@@ -1,0 +1,8 @@
+sample-design export-ignore
+sample-design/** export-ignore
+runtime/data export-ignore
+runtime/data/** export-ignore
+runtime/exports export-ignore
+runtime/exports/** export-ignore
+dist export-ignore
+dist/** export-ignore

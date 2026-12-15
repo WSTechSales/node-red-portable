@@ -1,0 +1,623 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+CONTAINERFILE="$REPO_ROOT/runtime/Containerfile"
+DATA_DIR="$REPO_ROOT/runtime/data"
+PANELS_DIR="$DATA_DIR/panels"
+EXPORTS_DIR="$REPO_ROOT/runtime/exports"
+
+IMAGE_NAME="node-red-portable:4.0.9"
+CONTAINER_NAME="node-red-portable"
+NR_PORT="${NR_PORT:-1880}"
+
+ENGINE=""
+
+usage() {
+  cat <<EOF
+Usage: $(basename -- "$0") <command> [args]
+
+Manage the local Node-RED portable container ($IMAGE_NAME).
+
+Commands:
+  build                         Build the container image ($IMAGE_NAME)
+  start                         Build if needed, start the container, and wait until ready
+  stop                          Stop the running container
+  restart                       Stop and start the container
+  status                        Show engine, image, container, and HTTP readiness status
+  logs [-f]                     Show container logs (use -f to follow)
+  deploy FLOW.json              Validate JSON array and POST flows to Node-RED (full deploy)
+  export [OUT.json]             GET /flows to OUT.json (default: runtime/exports/flows-YYYYmmdd-HHMMSS.json)
+  open                          Open the Node-RED editor URL in the default browser
+  press TPID PATH [HOLD_MS]     Trigger a panel button press (default HOLD_MS: 100)
+  event TPID PATH EVENT [VALUE] Send a panel event (EVENT: Push, Release, or Slide)
+  state                         GET /panel-standin/state and pretty-print recorded panel state
+  panels SITE_DIR               Copy SITE_DIR/panels/*.json into runtime/data/panels/ and reload
+  reset                         DELETE /panel-standin/state to clear recorded panel feedback
+  help                          Show this help message
+
+Environment variables:
+  CONTAINER_ENGINE            Override engine detection (e.g. podman or docker)
+  NR_PORT                     Host port mapped to 127.0.0.1:NR_PORT (default: 1880)
+  TZ                          Timezone passed through to the container if set
+  NODE_RED_CREDENTIAL_SECRET  Credential secret passed through to the container if set
+EOF
+}
+
+detect_engine() {
+  if [[ -n "${CONTAINER_ENGINE:-}" ]]; then
+    if ! command -v "$CONTAINER_ENGINE" >/dev/null 2>&1; then
+      echo "Error: CONTAINER_ENGINE='$CONTAINER_ENGINE' was not found on PATH." >&2
+      exit 1
+    fi
+    ENGINE="$CONTAINER_ENGINE"
+  elif command -v podman >/dev/null 2>&1; then
+    ENGINE="podman"
+  elif command -v docker >/dev/null 2>&1; then
+    ENGINE="docker"
+  else
+    cat >&2 <<'EOF'
+Error: Neither podman nor docker was found on PATH.
+Install a container engine and try again:
+  - Podman: https://podman.io/docs/installation
+  - Docker: https://docs.docker.com/get-docker/
+EOF
+    exit 1
+  fi
+}
+
+is_podman() {
+  case "$(basename -- "$ENGINE")" in
+    podman*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_ready() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS "http://127.0.0.1:${NR_PORT}/settings" >/dev/null 2>&1
+  else
+    (
+      exec 3<>"/dev/tcp/127.0.0.1/${NR_PORT}"
+      printf 'GET /settings HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&3
+      grep -qE '^HTTP/[0-9.]+ 200' <&3
+    ) >/dev/null 2>&1
+  fi
+}
+
+print_urls() {
+  echo "Node-RED editor: http://127.0.0.1:${NR_PORT}/"
+  echo "Panel stand-in:  http://127.0.0.1:${NR_PORT}/panel-standin/"
+}
+
+require_no_args() {
+  if [[ $# -ne 0 ]]; then
+    echo "Error: Unexpected argument(s): $*" >&2
+    exit 1
+  fi
+}
+
+json_escape() {
+  local s="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$s"
+    return
+  elif command -v node >/dev/null 2>&1; then
+    node -e 'console.log(JSON.stringify(process.argv[1]))' "$s"
+    return
+  fi
+
+  local out="" i ch len=${#s}
+  for ((i = 0; i < len; i++)); do
+    ch="${s:i:1}"
+    case "$ch" in
+      '\') out="${out}\\\\" ;;
+      '"') out="${out}\\\"" ;;
+      $'\n') out="${out}\\n" ;;
+      $'\r') out="${out}\\r" ;;
+      $'\t') out="${out}\\t" ;;
+      *) out="${out}${ch}" ;;
+    esac
+  done
+  printf '"%s"\n' "$out"
+}
+
+pretty_print_json() {
+  local file="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -m json.tool "$file" 2>/dev/null || awk '1' "$file"
+  elif command -v python >/dev/null 2>&1; then
+    python -m json.tool "$file" 2>/dev/null || awk '1' "$file"
+  elif command -v node >/dev/null 2>&1; then
+    node -e '
+      const fs = require("fs");
+      console.log(JSON.stringify(JSON.parse(fs.readFileSync(process.argv[1], "utf8")), null, 2));
+    ' "$file" 2>/dev/null || awk '1' "$file"
+  else
+    awk '1' "$file"
+  fi
+}
+
+standin_request() {
+  local method="$1"
+  local endpoint="$2"
+  local body="${3:-}"
+  local pretty="${4:-0}"
+
+  if ! command -v curl >/dev/null 2>&1; then
+    echo "Error: curl is required for this command." >&2
+    exit 1
+  fi
+
+  local resp_file http_code
+  resp_file="$(mktemp)"
+
+  local -a curl_args=(
+    -sS
+    -o "$resp_file"
+    -w '%{http_code}'
+    -X "$method"
+  )
+  if [[ -n "$body" ]]; then
+    curl_args+=(-H 'Content-Type: application/json' --data "$body")
+  fi
+
+  http_code="$(curl "${curl_args[@]}" "http://127.0.0.1:${NR_PORT}${endpoint}")" || {
+    rm -f "$resp_file"
+    exit 1
+  }
+
+  case "$http_code" in
+    2[0-9][0-9])
+      if [[ -s "$resp_file" ]]; then
+        if [[ "$pretty" -eq 1 ]]; then
+          pretty_print_json "$resp_file"
+        else
+          awk '1' "$resp_file"
+        fi
+      else
+        echo "OK (HTTP $http_code)"
+      fi
+      rm -f "$resp_file"
+      ;;
+    *)
+      if [[ -s "$resp_file" ]]; then
+        awk '1' "$resp_file" >&2
+      fi
+      rm -f "$resp_file"
+      if [[ "$http_code" == "404" && "$endpoint" == "/panel-standin/press" ]]; then
+        echo "Error: HTTP 404 from $endpoint (no deployed ui command with that tpId/path)." >&2
+      else
+        echo "Error: Request $method $endpoint failed with HTTP status $http_code." >&2
+      fi
+      exit 1
+      ;;
+  esac
+}
+
+cmd_build() {
+  require_no_args "$@"
+  detect_engine
+  echo "Building $IMAGE_NAME using $ENGINE..."
+  "$ENGINE" build -t "$IMAGE_NAME" -f "$CONTAINERFILE" "$REPO_ROOT"
+}
+
+cmd_start() {
+  require_no_args "$@"
+  detect_engine
+
+  if ! "$ENGINE" image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
+    cmd_build
+  fi
+
+  mkdir -p "$PANELS_DIR"
+
+  local status
+  status="$("$ENGINE" inspect -f '{{.State.Status}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+  if [[ "$status" == "running" ]]; then
+    echo "Container '$CONTAINER_NAME' is already running."
+    print_urls
+    return 0
+  elif [[ -n "$status" ]]; then
+    "$ENGINE" rm "$CONTAINER_NAME" >/dev/null
+  fi
+
+  local -a run_args=(
+    -d
+    --name "$CONTAINER_NAME"
+    --restart unless-stopped
+    -p "127.0.0.1:${NR_PORT}:1880"
+  )
+
+  if is_podman; then
+    if [[ "$(uname -s)" == "Linux" ]]; then
+      run_args+=(--userns=keep-id:uid=1000,gid=1000 -v "${DATA_DIR}:/data:Z")
+    else
+      run_args+=(-v "${DATA_DIR}:/data")
+    fi
+  else
+    run_args+=(-v "${DATA_DIR}:/data")
+    if [[ "$(uname -s)" == "Linux" ]]; then
+      run_args+=(--user "$(id -u):$(id -g)")
+    fi
+  fi
+
+  if [[ -n "${TZ:-}" ]]; then
+    run_args+=(-e "TZ=${TZ}")
+  fi
+
+  if [[ -n "${NODE_RED_CREDENTIAL_SECRET:-}" ]]; then
+    run_args+=(-e "NODE_RED_CREDENTIAL_SECRET=${NODE_RED_CREDENTIAL_SECRET}")
+  fi
+
+  "$ENGINE" run "${run_args[@]}" "$IMAGE_NAME" >/dev/null
+
+  local deadline=$((SECONDS + 60))
+  local ready=0
+  while [[ "$SECONDS" -lt "$deadline" ]]; do
+    if is_ready; then
+      ready=1
+      break
+    fi
+    sleep 1
+  done
+
+  if [[ "$ready" -eq 0 ]]; then
+    echo "Error: Node-RED did not become ready within 60 seconds on http://127.0.0.1:${NR_PORT}." >&2
+    echo "Check logs with: $(basename -- "$0") logs" >&2
+    exit 1
+  fi
+
+  print_urls
+}
+
+cmd_stop() {
+  require_no_args "$@"
+  detect_engine
+
+  local status
+  status="$("$ENGINE" inspect -f '{{.State.Status}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+  if [[ -z "$status" ]]; then
+    echo "Container '$CONTAINER_NAME' does not exist."
+    return 0
+  fi
+
+  if [[ "$status" == "running" ]]; then
+    "$ENGINE" stop "$CONTAINER_NAME" >/dev/null
+    echo "Stopped '$CONTAINER_NAME'."
+  else
+    echo "Container '$CONTAINER_NAME' is not running (status: $status)."
+  fi
+}
+
+cmd_restart() {
+  require_no_args "$@"
+  cmd_stop
+  cmd_start
+}
+
+cmd_status() {
+  require_no_args "$@"
+  detect_engine
+
+  local image_state="missing"
+  if "$ENGINE" image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
+    image_state="present"
+  fi
+
+  local container_state
+  container_state="$("$ENGINE" inspect -f '{{.State.Status}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+  if [[ -z "$container_state" ]]; then
+    container_state="not created"
+  fi
+
+  echo "Engine:    $ENGINE"
+  echo "Image:     $IMAGE_NAME ($image_state)"
+  echo "Container: $CONTAINER_NAME ($container_state)"
+  echo "Data dir:  $DATA_DIR"
+
+  if [[ "$container_state" == "running" ]]; then
+    if is_ready; then
+      echo "HTTP:      ready (http://127.0.0.1:${NR_PORT}/)"
+    else
+      echo "HTTP:      not ready (http://127.0.0.1:${NR_PORT}/)"
+    fi
+  fi
+}
+
+cmd_logs() {
+  detect_engine
+  local follow=0
+  if [[ $# -eq 1 && "$1" == "-f" ]]; then
+    follow=1
+  elif [[ $# -ne 0 ]]; then
+    echo "Error: Usage: $(basename -- "$0") logs [-f]" >&2
+    exit 1
+  fi
+
+  if ! "$ENGINE" inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    echo "Error: Container '$CONTAINER_NAME' does not exist." >&2
+    exit 1
+  fi
+
+  if [[ "$follow" -eq 1 ]]; then
+    "$ENGINE" logs -f "$CONTAINER_NAME"
+  else
+    "$ENGINE" logs "$CONTAINER_NAME"
+  fi
+}
+
+validate_json_array() {
+  local flow_file="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$flow_file" <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+except Exception as exc:
+    sys.stderr.write(f"Error: Failed to parse '{sys.argv[1]}' as JSON: {exc}\n")
+    sys.exit(1)
+
+if not isinstance(data, list):
+    sys.stderr.write(f"Error: '{sys.argv[1]}' must be a JSON array.\n")
+    sys.exit(1)
+PY
+  elif command -v node >/dev/null 2>&1; then
+    node -e '
+      const fs = require("fs");
+      const file = process.argv[1];
+      let data;
+      try {
+        data = JSON.parse(fs.readFileSync(file, "utf8"));
+      } catch (err) {
+        console.error(`Error: Failed to parse "${file}" as JSON: ${err.message}`);
+        process.exit(1);
+      }
+      if (!Array.isArray(data)) {
+        console.error(`Error: "${file}" must be a JSON array.`);
+        process.exit(1);
+      }
+    ' "$flow_file"
+  else
+    echo "Warning: Neither python3 nor node found; skipping JSON array validation." >&2
+  fi
+}
+
+cmd_deploy() {
+  if [[ $# -ne 1 ]]; then
+    echo "Error: Usage: $(basename -- "$0") deploy FLOW.json" >&2
+    exit 1
+  fi
+
+  local flow_file="$1"
+  if [[ ! -f "$flow_file" ]]; then
+    echo "Error: Flow file not found: $flow_file" >&2
+    exit 1
+  fi
+
+  validate_json_array "$flow_file"
+
+  if ! command -v curl >/dev/null 2>&1; then
+    echo "Error: curl is required for 'deploy'." >&2
+    exit 1
+  fi
+
+  local resp_file http_code
+  resp_file="$(mktemp)"
+  http_code="$(curl -sS -o "$resp_file" -w '%{http_code}' \
+    -X POST \
+    -H 'Content-Type: application/json' \
+    -H 'Node-RED-Deployment-Type: full' \
+    --data-binary "@${flow_file}" \
+    "http://127.0.0.1:${NR_PORT}/flows")" || {
+      rm -f "$resp_file"
+      exit 1
+    }
+
+  echo "HTTP status: $http_code"
+  case "$http_code" in
+    2[0-9][0-9])
+      rm -f "$resp_file"
+      ;;
+    *)
+      if [[ -s "$resp_file" ]]; then
+        awk '1' "$resp_file" >&2
+      fi
+      rm -f "$resp_file"
+      echo "Error: Deploy failed with HTTP status $http_code." >&2
+      exit 1
+      ;;
+  esac
+}
+
+cmd_export() {
+  if [[ $# -gt 1 ]]; then
+    echo "Error: Usage: $(basename -- "$0") export [OUT.json]" >&2
+    exit 1
+  fi
+
+  local out_file
+  if [[ $# -eq 1 ]]; then
+    out_file="$1"
+  else
+    out_file="${EXPORTS_DIR}/flows-$(date +%Y%m%d-%H%M%S).json"
+  fi
+
+  if ! command -v curl >/dev/null 2>&1; then
+    echo "Error: curl is required for 'export'." >&2
+    exit 1
+  fi
+
+  local tmp_file http_code
+  tmp_file="$(mktemp)"
+  http_code="$(curl -sS -o "$tmp_file" -w '%{http_code}' \
+    -H 'Node-RED-API-Version: v1' \
+    "http://127.0.0.1:${NR_PORT}/flows")" || {
+      rm -f "$tmp_file"
+      exit 1
+    }
+
+  echo "HTTP status: $http_code"
+  case "$http_code" in
+    2[0-9][0-9])
+      mkdir -p "$(dirname -- "$out_file")"
+      mv "$tmp_file" "$out_file"
+      chmod 644 "$out_file"
+      echo "Exported flows to $out_file"
+      ;;
+    *)
+      if [[ -s "$tmp_file" ]]; then
+        awk '1' "$tmp_file" >&2
+      fi
+      rm -f "$tmp_file"
+      echo "Error: Export failed with HTTP status $http_code." >&2
+      exit 1
+      ;;
+  esac
+}
+
+cmd_open() {
+  require_no_args "$@"
+  local url="http://127.0.0.1:${NR_PORT}/"
+
+  if [[ "$(uname -s)" == "Darwin" ]] && command -v open >/dev/null 2>&1; then
+    open "$url"
+  elif command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$url"
+  elif command -v open >/dev/null 2>&1; then
+    open "$url"
+  else
+    echo "Open the editor in your browser: $url"
+  fi
+}
+
+cmd_press() {
+  if [[ $# -lt 2 || $# -gt 3 ]]; then
+    echo "Error: Usage: $(basename -- "$0") press TPID PATH [HOLD_MS]" >&2
+    exit 1
+  fi
+
+  local tp_id="$1"
+  local path="$2"
+  local hold_ms="${3:-100}"
+
+  case "$hold_ms" in
+    ''|*[!0-9]*)
+      echo "Error: HOLD_MS must be a non-negative integer (got '$hold_ms')." >&2
+      exit 1
+      ;;
+  esac
+
+  local payload
+  payload="{\"tpId\":$(json_escape "$tp_id"),\"path\":$(json_escape "$path"),\"holdMs\":${hold_ms}}"
+  standin_request POST "/panel-standin/press" "$payload"
+}
+
+cmd_event() {
+  if [[ $# -lt 3 || $# -gt 4 ]]; then
+    echo "Error: Usage: $(basename -- "$0") event TPID PATH EVENT [VALUE]" >&2
+    exit 1
+  fi
+
+  local tp_id="$1"
+  local path="$2"
+  local event="$3"
+
+  case "$event" in
+    Push|Release|Slide) ;;
+    *)
+      echo "Error: EVENT must be Push, Release, or Slide (got '$event')." >&2
+      exit 1
+      ;;
+  esac
+
+  local payload
+  if [[ $# -eq 4 ]]; then
+    payload="{\"tpId\":$(json_escape "$tp_id"),\"path\":$(json_escape "$path"),\"event\":$(json_escape "$event"),\"value\":$(json_escape "$4")}"
+  else
+    payload="{\"tpId\":$(json_escape "$tp_id"),\"path\":$(json_escape "$path"),\"event\":$(json_escape "$event")}"
+  fi
+
+  standin_request POST "/panel-standin/event" "$payload"
+}
+
+cmd_state() {
+  require_no_args "$@"
+  standin_request GET "/panel-standin/state" "" 1
+}
+
+cmd_panels() {
+  if [[ $# -ne 1 ]]; then
+    echo "Error: Usage: $(basename -- "$0") panels SITE_DIR" >&2
+    exit 1
+  fi
+
+  local site_dir="$1"
+  local src_panels_dir="${site_dir}/panels"
+  if [[ ! -d "$src_panels_dir" ]]; then
+    echo "Error: Panel manifest directory not found: $src_panels_dir" >&2
+    exit 1
+  fi
+
+  local -a json_files=()
+  local f
+  for f in "${src_panels_dir}/"*.json; do
+    if [[ -e "$f" ]]; then
+      json_files+=("$f")
+    fi
+  done
+
+  if [[ "${#json_files[@]}" -eq 0 ]]; then
+    echo "Error: No *.json manifests found in $src_panels_dir" >&2
+    exit 1
+  fi
+
+  mkdir -p "$PANELS_DIR"
+  cp "${json_files[@]}" "$PANELS_DIR/"
+  echo "Copied ${#json_files[@]} manifest(s) to $PANELS_DIR."
+  standin_request GET "/panel-standin/reload" "" 1
+}
+
+cmd_reset() {
+  require_no_args "$@"
+  standin_request DELETE "/panel-standin/state"
+}
+
+main() {
+  if [[ $# -eq 0 ]]; then
+    usage >&2
+    exit 1
+  fi
+
+  local subcommand="$1"
+  shift
+
+  case "$subcommand" in
+    build)   cmd_build "$@" ;;
+    start)   cmd_start "$@" ;;
+    stop)    cmd_stop "$@" ;;
+    restart) cmd_restart "$@" ;;
+    status)  cmd_status "$@" ;;
+    logs)    cmd_logs "$@" ;;
+    deploy)  cmd_deploy "$@" ;;
+    export)  cmd_export "$@" ;;
+    open)    cmd_open "$@" ;;
+    press)   cmd_press "$@" ;;
+    event)   cmd_event "$@" ;;
+    state)   cmd_state "$@" ;;
+    panels)  cmd_panels "$@" ;;
+    reset)   cmd_reset "$@" ;;
+    help|-h|--help) usage ;;
+    *)
+      echo "Error: Unknown subcommand '$subcommand'." >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"

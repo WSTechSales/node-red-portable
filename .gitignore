@@ -1,9 +1,9 @@
-# Large third-party bundles: kept on disk, added at packaging time
 vendor/*.zip
-# Real customer material: never committed or packaged
 sample-design/
-# Build output and local runtime data
 dist/
 runtime/data/
+runtime/exports/
 node_modules/
 __pycache__/
+*_cred.json
+.env*

@@ -1,0 +1,95 @@
+# Agent Instructions
+
+## What this workspace is
+This workspace builds and edits Node-RED control flows for WyreStorm AV systems.
+- Production target: a WyreStorm SYN-CTL controller running Node-RED with WyreStorm touch panel nodes (`ui command` and `ui feedback`), driving a SYN-TP10-B Synergy touch panel.
+- Local development: a Node-RED 4.0.9 container with a stand-in palette (`palette/node-red-panel-standin/`) providing the same two node types so flows move to the controller unchanged.
+
+## Before any flow work
+1. Read `docs/style-guide.md` in full.
+2. Read `skills/node-red-flows/SKILL.md` for the build and edit procedure.
+3. If editing an existing flow, get the latest export (`runtime/nr export`) and work from that file, never an older copy.
+4. Open the official device API PDF in `api/` (or the user-supplied API document) for every device in the flow.
+
+## Folder map
+~~~
+AGENTS.md                         rules for every agent (this file)
+CLAUDE.md / GEMINI.md             agent-specific entry files and notes
+README.md                         human overview and quick start
+docs/style-guide.md               Node-RED AV Control Flow Style Guide (v3)
+skills/node-red-flows/SKILL.md    flow build and edit procedure
+api/                              official device API PDFs
+runtime/                          nr / nr.ps1 / nr.cmd, Containerfile, settings.js; runtime/data/ (gitignored)
+palette/node-red-panel-standin/   stand-in ui command / ui feedback nodes + /panel-standin/ page
+tools/validate_flow.py            flow validator (stdlib Python)
+sites/_template/                  copy to sites/<site-name>/ per job (flows/, panels/, notes.md)
+vendor/                           plugin_install_guide.pdf; the two WyreStorm zips are added in packaged copies only
+scripts/package.sh                builds dist/node-red-portable-<version>.zip
+~~~
+
+## Hard rules
+- Commands: use only commands from an official API PDF in `api/` (or user-supplied docs). Test any undocumented command with `<PREFIX> raw replies` on first and record it in the style guide's quirks table.
+- Nodes: core Node-RED nodes only. Use a `function` node only for tasks standard nodes cannot express cleanly (such as volume slider handling); keep it small, name it for what it does, and state why in its Description. Touch panel `ui command` and `ui feedback` are the panel exception.
+- Connections: one `tcp request` node per device in the whole workspace. Put the address only in the tab env var `<PREFIX>_IP` (or `<PREFIX>_URL`). Never put an IP in a node.
+- State: derive state only from device replies. Keep one `global.<prefix>` object per device.
+- Layout: put every node in a group, start every group with a comment node, and follow the guide's colors.
+- Edits: edit incrementally from the latest export. Keep existing node IDs, give new nodes a fresh ID prefix, and move nothing unasked.
+- Touch panel: `tpId` must be a string (e.g., `"1"`). `buttonType` must be `"Button"` or `"Slider"`. Feedback `msg.payload` must be an object carrying every field the button shows (replace semantics). `status` must be one of that button's status IDs. `ui command` and `ui feedback` for a button share `tpId` + `path`, matching the panel file exactly.
+- Validation: `tools/validate_flow.py` must exit 0 before delivering.
+- Secrets: no secrets in files. Put device IPs in tab env vars only.
+
+## Precedence
+When sources disagree, follow this order:
+1. Official device API document -> wins over everything for command strings and reply formats.
+2. `docs/style-guide.md` -> governs flow structure, device connections (core `tcp request`, one per device, address in tab env var), queueing/pacing, parsing, state, polling, layout, and naming.
+3. Vendor plugin (`vendor/wyrestorm-syn-ctl-1.9.3.zip`) -> governs touch panel design (`.wtp` files, styles, layouts), SYN-CTL REST deploy/projects, `touch-ctl-cli`, and end-to-end tests through Synergy Designer. Plugin flow-generation rules that conflict with the guide (`telnet-session`/`telnet in`/`telnet out`, global `cmd_queue` 0.1 s drain, function-node reply parsing, generate-from-scratch, band layout) do NOT apply here; use `docs/style-guide.md` instead.
+4. Plugin hook rule -> never load the vendor plugin's SessionStart hook in this workspace. If the plugin is used, load it per session only for panel design or SYN-CTL deploy tasks.
+
+## The local loop
+1. Start the local Node-RED container:
+   - bash: `runtime/nr start`
+   - Windows: `.\runtime\nr.cmd start` (PowerShell) or `runtime\nr start` (cmd.exe). Other `nr` commands below follow the same pattern.
+   -> Editor: `http://127.0.0.1:1880`
+   -> Stand-in control page: `http://127.0.0.1:1880/panel-standin/`
+2. Write or edit the flow in `sites/<site>/flows/<name>.json`.
+3. Validate the flow (must exit 0):
+   - bash: `python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<site>/panels/<panel>.json [--base <previous export>]`
+   - Windows: `py -3 tools\validate_flow.py sites\<site>\flows\<name>.json --panel sites\<site>\panels\<panel>.json [--base <previous export>]`
+4. Load the site's panel manifests into the stand-in (only when manifests changed):
+   - bash: `runtime/nr panels sites/<site>`
+   - Windows: `.\runtime\nr.cmd panels sites\<site>`
+5. Deploy to the local container (full deploy replaces all flows):
+   - bash: `runtime/nr deploy sites/<site>/flows/<name>.json`
+   - Windows: `.\runtime\nr.cmd deploy sites\<site>\flows\<name>.json`
+   - After a redeploy, clear old panel feedback with `runtime/nr reset`.
+6. Test buttons and read results:
+   - Use `/panel-standin/` or send a press (Push, then Release after `holdMs`, default 100):
+     `runtime/nr press 1 BTN1-1` (Windows: `.\runtime\nr.cmd press 1 BTN1-1`). Sliders: `runtime/nr event 1 <path> Slide 65`.
+   - Read panel button states and `lastPage`:
+     `runtime/nr state` (Windows: `.\runtime\nr.cmd state`)
+   - Check the Node-RED debug sidebar.
+7. Devices: the container reaches LAN devices by outbound TCP using each device tab's `<PREFIX>_IP` env var. Without hardware, test against a small simulated TCP device.
+8. When the user edits in the editor, export first and work from that export:
+   - bash: `runtime/nr export`
+   - Windows: `runtime\nr export`
+
+## Panel manifests
+Store manifests at `sites/<site>/panels/<panel>.json` (written by hand or from the `.wtp` panel design's button `statuses`). Used by `validate_flow.py --panel` and the stand-in status check:
+~~~json
+{"tpId":"1","buttons":{"BTN1-1":{"type":"Button","statuses":[1,2]},"VOL":{"type":"Slider","statuses":[1]}}}
+~~~
+
+## Delivering
+Always include:
+- The full flow JSON file ready for Import > Replace on the SYN-CTL.
+- A summary of changes.
+- The new ID prefix used for any new nodes.
+- Every device command the flow sends with its source (API document + section).
+- Assumptions to confirm on real hardware (including pacing/timing).
+- Anything noticed in the flow or workspace that was not changed.
+
+## What needs the user
+Hand these back to the user:
+- Any step requiring real hardware (real-device tests, pacing/timing verification, undocumented command tests).
+- Importing the flow onto the production SYN-CTL controller (Import > Replace or plugin deploy).
+- Installing any tools or plugins from `vendor/`.

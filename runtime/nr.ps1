@@ -1,0 +1,670 @@
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$ScriptName = Split-Path -Leaf $PSCommandPath
+$ScriptDir = $PSScriptRoot
+$RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $ScriptDir '..'))
+$Containerfile = Join-Path (Join-Path $RepoRoot 'runtime') 'Containerfile'
+$DataDir = Join-Path (Join-Path $RepoRoot 'runtime') 'data'
+$PanelsDir = Join-Path $DataDir 'panels'
+$ExportsDir = Join-Path (Join-Path $RepoRoot 'runtime') 'exports'
+
+$ImageName = 'node-red-portable:4.0.9'
+$ContainerName = 'node-red-portable'
+$NrPort = if ($env:NR_PORT) { $env:NR_PORT } else { '1880' }
+
+$script:Engine = ''
+
+function Show-Usage {
+    @"
+Usage: $ScriptName <command> [args]
+
+Manage the local Node-RED portable container ($ImageName).
+
+Commands:
+  build                         Build the container image ($ImageName)
+  start                         Build if needed, start the container, and wait until ready
+  stop                          Stop the running container
+  restart                       Stop and start the container
+  status                        Show engine, image, container, and HTTP readiness status
+  logs [-f]                     Show container logs (use -f to follow)
+  deploy FLOW.json              Check JSON array prefix and POST flows to Node-RED (full deploy)
+  export [OUT.json]             GET /flows to OUT.json (default: runtime\exports\flows-YYYYmmdd-HHMMSS.json)
+  open                          Open the Node-RED editor URL in the default browser
+  press TPID PATH [HOLD_MS]     Trigger a panel stand-in press (default holdMs: 100)
+  event TPID PATH EVENT [VALUE] Send a panel stand-in event (Push, Release, or Slide)
+  state                         GET and pretty-print /panel-standin/state
+  panels SITE_DIR               Copy SITE_DIR\panels\*.json to runtime\data\panels and reload
+  reset                         DELETE /panel-standin/state to clear recorded panel feedback
+  help                          Show this help message
+
+Environment variables:
+  CONTAINER_ENGINE            Override engine detection (e.g. podman or docker)
+  NR_PORT                     Host port mapped to 127.0.0.1:NR_PORT (default: 1880)
+  TZ                          Timezone passed through to the container if set
+  NODE_RED_CREDENTIAL_SECRET  Credential secret passed through to the container if set
+"@
+}
+
+function Write-Stderr {
+    param([string]$Message)
+    [Console]::Error.WriteLine($Message)
+}
+
+function Detect-Engine {
+    if ($env:CONTAINER_ENGINE) {
+        $cmd = Get-Command -Name $env:CONTAINER_ENGINE -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $cmd) {
+            Write-Stderr "Error: CONTAINER_ENGINE='$($env:CONTAINER_ENGINE)' was not found on PATH."
+            exit 1
+        }
+        $script:Engine = $cmd.Source
+    } elseif (Get-Command -Name 'podman' -ErrorAction SilentlyContinue) {
+        $script:Engine = (Get-Command -Name 'podman' -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    } elseif (Get-Command -Name 'docker' -ErrorAction SilentlyContinue) {
+        $script:Engine = (Get-Command -Name 'docker' -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    } else {
+        Write-Stderr 'Error: Neither podman nor docker was found on PATH.'
+        Write-Stderr 'Install a container engine and try again:'
+        Write-Stderr '  - Podman: https://podman.io/docs/installation'
+        Write-Stderr '  - Docker: https://docs.docker.com/get-docker/'
+        exit 1
+    }
+}
+
+function Invoke-EngineQuiet {
+    param([string[]]$EngineArgs)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = & $script:Engine @EngineArgs 2>$null
+        return [pscustomobject]@{
+            ExitCode = $LASTEXITCODE
+            Output   = (($out | Out-String).Trim())
+        }
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
+function Invoke-Engine {
+    param(
+        [string[]]$EngineArgs,
+        [switch]$SuppressOutput
+    )
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($SuppressOutput) {
+            & $script:Engine @EngineArgs | Out-Null
+        } else {
+            & $script:Engine @EngineArgs
+        }
+        if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+        }
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
+function Test-Ready {
+    try {
+        $resp = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:${NrPort}/settings" -Method Get -TimeoutSec 5
+        $code = [int]$resp.StatusCode
+        return ($code -ge 200 -and $code -lt 300)
+    } catch {
+        return $false
+    }
+}
+
+function Write-Urls {
+    Write-Output "Node-RED editor: http://127.0.0.1:${NrPort}/"
+    Write-Output "Panel stand-in:  http://127.0.0.1:${NrPort}/panel-standin/"
+}
+
+function Assert-NoArgs {
+    param([string[]]$ExtraArgs)
+    if ($ExtraArgs -and $ExtraArgs.Count -gt 0) {
+        Write-Stderr "Error: Unexpected argument(s): $($ExtraArgs -join ' ')"
+        exit 1
+    }
+}
+
+function Get-ContainerStatus {
+    $res = Invoke-EngineQuiet -EngineArgs @('inspect', '-f', '{{.State.Status}}', $ContainerName)
+    if ($res.ExitCode -ne 0) {
+        return ''
+    }
+    return $res.Output
+}
+
+function Get-HttpErrorDetails {
+    param($ErrorRecord)
+    $resp = $ErrorRecord.Exception.Response
+    if ($null -eq $resp) {
+        return $null
+    }
+    $statusCode = [int]$resp.StatusCode
+    $body = ''
+    if ($ErrorRecord.ErrorDetails -and $ErrorRecord.ErrorDetails.Message) {
+        $body = $ErrorRecord.ErrorDetails.Message
+    } elseif ($resp -is [System.Net.HttpWebResponse]) {
+        $stream = $resp.GetResponseStream()
+        if ($null -ne $stream) {
+            $reader = New-Object System.IO.StreamReader($stream)
+            try {
+                $body = $reader.ReadToEnd()
+            } finally {
+                $reader.Dispose()
+            }
+        }
+    }
+    return [pscustomobject]@{
+        StatusCode = $statusCode
+        Body       = $body
+    }
+}
+
+function Invoke-StandinRequest {
+    param(
+        [string]$Method,
+        [string]$Path,
+        [hashtable]$BodyObject = $null,
+        [string]$NotFoundHint = ''
+    )
+    $uri = "http://127.0.0.1:${NrPort}${Path}"
+    try {
+        if ($null -ne $BodyObject) {
+            $json = $BodyObject | ConvertTo-Json -Compress
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+            $resp = Invoke-WebRequest -UseBasicParsing `
+                -Uri $uri `
+                -Method $Method `
+                -ContentType 'application/json' `
+                -Body $bytes
+        } else {
+            $resp = Invoke-WebRequest -UseBasicParsing `
+                -Uri $uri `
+                -Method $Method
+        }
+        $statusCode = [int]$resp.StatusCode
+        if ($statusCode -lt 200 -or $statusCode -ge 300) {
+            if ($resp.Content) {
+                Write-Stderr $resp.Content
+            }
+            Write-Stderr "Error: Request to $Path failed with HTTP status $statusCode."
+            if ($statusCode -eq 404 -and $NotFoundHint) {
+                Write-Stderr $NotFoundHint
+            }
+            exit 1
+        }
+        return [string]$resp.Content
+    } catch {
+        $errInfo = Get-HttpErrorDetails -ErrorRecord $_
+        if ($null -ne $errInfo) {
+            if ($errInfo.Body) {
+                Write-Stderr $errInfo.Body
+            }
+            Write-Stderr "Error: Request to $Path failed with HTTP status $($errInfo.StatusCode)."
+            if ($errInfo.StatusCode -eq 404 -and $NotFoundHint) {
+                Write-Stderr $NotFoundHint
+            }
+        } else {
+            Write-Stderr "Error: Request to $Path failed: $($_.Exception.Message)"
+        }
+        exit 1
+    }
+}
+
+function Invoke-Build {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    Detect-Engine
+    Write-Output "Building $ImageName using $script:Engine..."
+    Invoke-Engine -EngineArgs @('build', '-t', $ImageName, '-f', $Containerfile, $RepoRoot)
+}
+
+function Invoke-Start {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    Detect-Engine
+
+    $imgCheck = Invoke-EngineQuiet -EngineArgs @('image', 'inspect', $ImageName)
+    if ($imgCheck.ExitCode -ne 0) {
+        Invoke-Build -ExtraArgs @()
+    }
+
+    New-Item -ItemType Directory -Force -Path $PanelsDir | Out-Null
+
+    $status = Get-ContainerStatus
+    if ($status -eq 'running') {
+        Write-Output "Container '$ContainerName' is already running."
+        Write-Urls
+        return
+    } elseif ($status) {
+        Invoke-Engine -EngineArgs @('rm', $ContainerName) -SuppressOutput
+    }
+
+    $runArgs = [System.Collections.Generic.List[string]]::new()
+    $runArgs.AddRange([string[]]@(
+        'run',
+        '-d',
+        '--name', $ContainerName,
+        '--restart', 'unless-stopped',
+        '-p', "127.0.0.1:${NrPort}:1880",
+        '-v', "${DataDir}:/data"
+    ))
+
+    if ($env:TZ) {
+        $runArgs.AddRange([string[]]@('-e', "TZ=$($env:TZ)"))
+    }
+
+    if ($env:NODE_RED_CREDENTIAL_SECRET) {
+        $runArgs.AddRange([string[]]@('-e', "NODE_RED_CREDENTIAL_SECRET=$($env:NODE_RED_CREDENTIAL_SECRET)"))
+    }
+
+    $runArgs.Add($ImageName)
+    Invoke-Engine -EngineArgs $runArgs.ToArray() -SuppressOutput
+
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    $ready = $false
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if (Test-Ready) {
+            $ready = $true
+            break
+        }
+        Start-Sleep -Seconds 1
+    }
+
+    if (-not $ready) {
+        Write-Stderr "Error: Node-RED did not become ready within 60 seconds on http://127.0.0.1:${NrPort}."
+        Write-Stderr "Check logs with: $ScriptName logs"
+        exit 1
+    }
+
+    Write-Urls
+}
+
+function Invoke-Stop {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    Detect-Engine
+
+    $status = Get-ContainerStatus
+    if (-not $status) {
+        Write-Output "Container '$ContainerName' does not exist."
+        return
+    }
+
+    if ($status -eq 'running') {
+        Invoke-Engine -EngineArgs @('stop', $ContainerName) -SuppressOutput
+        Write-Output "Stopped '$ContainerName'."
+    } else {
+        Write-Output "Container '$ContainerName' is not running (status: $status)."
+    }
+}
+
+function Invoke-Restart {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    Invoke-Stop -ExtraArgs @()
+    Invoke-Start -ExtraArgs @()
+}
+
+function Invoke-Status {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    Detect-Engine
+
+    $imgCheck = Invoke-EngineQuiet -EngineArgs @('image', 'inspect', $ImageName)
+    $imageState = if ($imgCheck.ExitCode -eq 0) { 'present' } else { 'missing' }
+
+    $containerState = Get-ContainerStatus
+    if (-not $containerState) {
+        $containerState = 'not created'
+    }
+
+    Write-Output "Engine:    $script:Engine"
+    Write-Output "Image:     $ImageName ($imageState)"
+    Write-Output "Container: $ContainerName ($containerState)"
+    Write-Output "Data dir:  $DataDir"
+
+    if ($containerState -eq 'running') {
+        if (Test-Ready) {
+            Write-Output "HTTP:      ready (http://127.0.0.1:${NrPort}/)"
+        } else {
+            Write-Output "HTTP:      not ready (http://127.0.0.1:${NrPort}/)"
+        }
+    }
+}
+
+function Invoke-Logs {
+    param([string[]]$ExtraArgs)
+    Detect-Engine
+
+    $follow = $false
+    if ($ExtraArgs -and $ExtraArgs.Count -eq 1 -and $ExtraArgs[0] -eq '-f') {
+        $follow = $true
+    } elseif ($ExtraArgs -and $ExtraArgs.Count -ne 0) {
+        Write-Stderr "Error: Usage: $ScriptName logs [-f]"
+        exit 1
+    }
+
+    $inspect = Invoke-EngineQuiet -EngineArgs @('inspect', $ContainerName)
+    if ($inspect.ExitCode -ne 0) {
+        Write-Stderr "Error: Container '$ContainerName' does not exist."
+        exit 1
+    }
+
+    if ($follow) {
+        Invoke-Engine -EngineArgs @('logs', '-f', $ContainerName)
+    } else {
+        Invoke-Engine -EngineArgs @('logs', $ContainerName)
+    }
+}
+
+function Assert-JsonArrayPrefix {
+    param(
+        [string]$FlowFile,
+        [string]$JsonText
+    )
+    $trimmed = $JsonText.TrimStart([char]0xFEFF).Trim()
+    if (-not $trimmed.StartsWith('[')) {
+        Write-Stderr "Error: '$FlowFile' must be a JSON array."
+        exit 1
+    }
+}
+
+function Invoke-Deploy {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -ne 1) {
+        Write-Stderr "Error: Usage: $ScriptName deploy FLOW.json"
+        exit 1
+    }
+
+    $flowFile = $ExtraArgs[0]
+    if (-not (Test-Path -LiteralPath $flowFile -PathType Leaf)) {
+        Write-Stderr "Error: Flow file not found: $flowFile"
+        exit 1
+    }
+
+    $resolvedFlowFile = (Resolve-Path -LiteralPath $flowFile).Path
+    $bytes = [System.IO.File]::ReadAllBytes($resolvedFlowFile)
+    $jsonText = [System.Text.Encoding]::UTF8.GetString($bytes)
+    Assert-JsonArrayPrefix -FlowFile $flowFile -JsonText $jsonText
+
+    $headers = @{
+        'Node-RED-Deployment-Type' = 'full'
+    }
+
+    try {
+        $resp = Invoke-WebRequest -UseBasicParsing `
+            -Uri "http://127.0.0.1:${NrPort}/flows" `
+            -Method Post `
+            -ContentType 'application/json' `
+            -Headers $headers `
+            -Body $bytes
+        $statusCode = [int]$resp.StatusCode
+        Write-Output "HTTP status: $statusCode"
+        if ($statusCode -lt 200 -or $statusCode -ge 300) {
+            if ($resp.Content) {
+                Write-Stderr $resp.Content
+            }
+            Write-Stderr "Error: Deploy failed with HTTP status $statusCode."
+            exit 1
+        }
+    } catch {
+        $errInfo = Get-HttpErrorDetails -ErrorRecord $_
+        if ($null -ne $errInfo) {
+            Write-Output "HTTP status: $($errInfo.StatusCode)"
+            if ($errInfo.Body) {
+                Write-Stderr $errInfo.Body
+            }
+            Write-Stderr "Error: Deploy failed with HTTP status $($errInfo.StatusCode)."
+        } else {
+            Write-Stderr "Error: Deploy failed: $($_.Exception.Message)"
+        }
+        exit 1
+    }
+}
+
+function Invoke-Export {
+    param([string[]]$ExtraArgs)
+    if ($ExtraArgs -and $ExtraArgs.Count -gt 1) {
+        Write-Stderr "Error: Usage: $ScriptName export [OUT.json]"
+        exit 1
+    }
+
+    $outFile = if ($ExtraArgs -and $ExtraArgs.Count -eq 1) {
+        $ExtraArgs[0]
+    } else {
+        Join-Path $ExportsDir ("flows-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    }
+
+    $outFullPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($outFile)
+
+    $headers = @{
+        'Node-RED-API-Version' = 'v1'
+    }
+
+    try {
+        $resp = Invoke-WebRequest -UseBasicParsing `
+            -Uri "http://127.0.0.1:${NrPort}/flows" `
+            -Method Get `
+            -Headers $headers
+        $statusCode = [int]$resp.StatusCode
+        Write-Output "HTTP status: $statusCode"
+        if ($statusCode -lt 200 -or $statusCode -ge 300) {
+            if ($resp.Content) {
+                Write-Stderr $resp.Content
+            }
+            Write-Stderr "Error: Export failed with HTTP status $statusCode."
+            exit 1
+        }
+
+        $outParent = Split-Path -Parent $outFullPath
+        if ($outParent) {
+            New-Item -ItemType Directory -Force -Path $outParent | Out-Null
+        }
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllText($outFullPath, [string]$resp.Content, $utf8NoBom)
+        Write-Output "Exported flows to $outFile"
+    } catch {
+        $errInfo = Get-HttpErrorDetails -ErrorRecord $_
+        if ($null -ne $errInfo) {
+            Write-Output "HTTP status: $($errInfo.StatusCode)"
+            if ($errInfo.Body) {
+                Write-Stderr $errInfo.Body
+            }
+            Write-Stderr "Error: Export failed with HTTP status $($errInfo.StatusCode)."
+        } else {
+            Write-Stderr "Error: Export failed: $($_.Exception.Message)"
+        }
+        exit 1
+    }
+}
+
+function Invoke-Open {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    $url = "http://127.0.0.1:${NrPort}/"
+    Start-Process $url
+}
+
+function Invoke-Press {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -lt 2 -or $ExtraArgs.Count -gt 3) {
+        Write-Stderr "Error: Usage: $ScriptName press TPID PATH [HOLD_MS]"
+        exit 1
+    }
+
+    $tpId = $ExtraArgs[0]
+    $path = $ExtraArgs[1]
+    [int]$holdMs = 100
+    if ($ExtraArgs.Count -eq 3) {
+        if (-not [int]::TryParse($ExtraArgs[2], [ref]$holdMs) -or $holdMs -lt 0) {
+            Write-Stderr 'Error: HOLD_MS must be a non-negative integer.'
+            exit 1
+        }
+    }
+
+    $payload = @{
+        tpId   = $tpId
+        path   = $path
+        holdMs = $holdMs
+    }
+
+    $content = Invoke-StandinRequest `
+        -Method 'Post' `
+        -Path '/panel-standin/press' `
+        -BodyObject $payload `
+        -NotFoundHint "No deployed 'ui command' with tpId='$tpId' and path='$path'."
+    if ($content) {
+        Write-Output $content
+    }
+}
+
+function Invoke-Event {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -lt 3 -or $ExtraArgs.Count -gt 4) {
+        Write-Stderr "Error: Usage: $ScriptName event TPID PATH EVENT [VALUE]"
+        exit 1
+    }
+
+    $tpId = $ExtraArgs[0]
+    $path = $ExtraArgs[1]
+    $event = $ExtraArgs[2]
+    if ($event -cnotin @('Push', 'Release', 'Slide')) {
+        Write-Stderr 'Error: EVENT must be Push, Release, or Slide.'
+        exit 1
+    }
+
+    $payload = @{
+        tpId  = $tpId
+        path  = $path
+        event = $event
+    }
+    if ($ExtraArgs.Count -eq 4) {
+        $payload['value'] = $ExtraArgs[3]
+    }
+
+    $content = Invoke-StandinRequest `
+        -Method 'Post' `
+        -Path '/panel-standin/event' `
+        -BodyObject $payload
+    if ($content) {
+        Write-Output $content
+    }
+}
+
+function Invoke-State {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    $content = Invoke-StandinRequest -Method 'Get' -Path '/panel-standin/state'
+    if (-not [string]::IsNullOrWhiteSpace($content)) {
+        try {
+            $pretty = $content | ConvertFrom-Json | ConvertTo-Json -Depth 20
+            Write-Output $pretty
+        } catch {
+            Write-Output $content
+        }
+    }
+}
+
+function Invoke-Panels {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -ne 1) {
+        Write-Stderr "Error: Usage: $ScriptName panels SITE_DIR"
+        exit 1
+    }
+
+    $siteDir = $ExtraArgs[0]
+    $resolvedSiteDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($siteDir)
+    if (-not (Test-Path -LiteralPath $resolvedSiteDir -PathType Container)) {
+        Write-Stderr "Error: Site directory not found: $siteDir"
+        exit 1
+    }
+
+    $sitePanelsDir = Join-Path $resolvedSiteDir 'panels'
+    if (-not (Test-Path -LiteralPath $sitePanelsDir -PathType Container)) {
+        Write-Stderr "Error: Panels directory not found: $sitePanelsDir"
+        exit 1
+    }
+
+    New-Item -ItemType Directory -Force -Path $PanelsDir | Out-Null
+    $jsonFiles = @(Get-ChildItem -LiteralPath $sitePanelsDir -Filter '*.json' -File)
+    foreach ($file in $jsonFiles) {
+        Copy-Item -LiteralPath $file.FullName -Destination $PanelsDir -Force
+    }
+    Write-Output "Copied $($jsonFiles.Count) panel manifest(s) to $PanelsDir."
+
+    $content = Invoke-StandinRequest -Method 'Get' -Path '/panel-standin/reload'
+    if (-not [string]::IsNullOrWhiteSpace($content)) {
+        try {
+            $reloadObj = $content | ConvertFrom-Json
+            if ($null -ne $reloadObj.PSObject.Properties['loaded']) {
+                Write-Output "Loaded $($reloadObj.loaded) panel manifest(s)."
+            } elseif ($null -ne $reloadObj.PSObject.Properties['count']) {
+                Write-Output "Loaded $($reloadObj.count) panel manifest(s)."
+            } else {
+                Write-Output $content
+            }
+        } catch {
+            Write-Output $content
+        }
+    }
+}
+
+function Invoke-Reset {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    $content = Invoke-StandinRequest -Method 'Delete' -Path '/panel-standin/state'
+    if ($content) {
+        Write-Output $content
+    } else {
+        Write-Output 'Reset panel stand-in state.'
+    }
+}
+
+function Main {
+    param([string[]]$CliArgs)
+    if (-not $CliArgs -or $CliArgs.Count -eq 0) {
+        Show-Usage | ForEach-Object { Write-Stderr $_ }
+        exit 1
+    }
+
+    $subcommand = $CliArgs[0]
+    $rest = if ($CliArgs.Count -gt 1) {
+        [string[]]$CliArgs[1..($CliArgs.Count - 1)]
+    } else {
+        @()
+    }
+
+    switch -Exact ($subcommand) {
+        'build'   { Invoke-Build -ExtraArgs $rest }
+        'start'   { Invoke-Start -ExtraArgs $rest }
+        'stop'    { Invoke-Stop -ExtraArgs $rest }
+        'restart' { Invoke-Restart -ExtraArgs $rest }
+        'status'  { Invoke-Status -ExtraArgs $rest }
+        'logs'    { Invoke-Logs -ExtraArgs $rest }
+        'deploy'  { Invoke-Deploy -ExtraArgs $rest }
+        'export'  { Invoke-Export -ExtraArgs $rest }
+        'open'    { Invoke-Open -ExtraArgs $rest }
+        'press'   { Invoke-Press -ExtraArgs $rest }
+        'event'   { Invoke-Event -ExtraArgs $rest }
+        'state'   { Invoke-State -ExtraArgs $rest }
+        'panels'  { Invoke-Panels -ExtraArgs $rest }
+        'reset'   { Invoke-Reset -ExtraArgs $rest }
+        'help'    { Show-Usage }
+        '-h'      { Show-Usage }
+        '--help'  { Show-Usage }
+        default {
+            Write-Stderr "Error: Unknown subcommand '$subcommand'."
+            Show-Usage | ForEach-Object { Write-Stderr $_ }
+            exit 1
+        }
+    }
+}
+
+Main -CliArgs $args

@@ -1,0 +1,169 @@
+# Node-RED Portable Runtime
+
+Local containerized runtime for Node-RED `4.0.9` with the local `node-red-panel-standin` palette pre-installed in the image.
+
+## Requirements
+
+Install either **Podman** or **Docker**:
+
+- Podman: <https://podman.io/docs/installation>
+- Docker: <https://docs.docker.com/get-docker/>
+
+## Quick Start
+
+Run from the repository root (or invoke the script from anywhere; it resolves the repo root from its own location).
+
+### Linux
+
+~~~bash
+runtime/nr start
+~~~
+
+### macOS
+
+~~~bash
+runtime/nr start
+~~~
+
+If using Podman on macOS, make sure the Podman VM is running first (`podman machine start`).
+
+### Windows
+
+From PowerShell:
+
+~~~powershell
+.\runtime\nr.cmd start
+~~~
+
+From `cmd.exe`:
+
+~~~bat
+runtime\nr start
+~~~
+
+If using Podman on Windows, make sure the Podman VM is running first (`podman machine start`).
+
+Once ready, open:
+
+- Node-RED editor: `http://127.0.0.1:1880/`
+- Panel stand-in: `http://127.0.0.1:1880/panel-standin/`
+
+## Subcommands
+
+- `build` — Build the `node-red-portable:4.0.9` image from `runtime/Containerfile`. The image build ignores `node_modules` via the repository's `.containerignore`/`.dockerignore`.
+- `start` — Build the image if missing, remove any stopped `node-red-portable` container, start the container in the background (`--restart unless-stopped`, bound to `127.0.0.1` only), and wait up to 60 seconds for `/settings` to return HTTP 200.
+- `stop` — Stop the running `node-red-portable` container.
+- `restart` — Stop and start the container.
+- `status` — Show the detected container engine, image state, container state, data directory path, and HTTP readiness.
+- `logs [-f]` — Show container logs (pass `-f` to follow).
+- `deploy FLOW.json` — Check that `FLOW.json` starts with `[` and perform a full deploy (`POST /flows` with `Node-RED-Deployment-Type: full`); Node-RED reports JSON parse errors and non-2xx responses fail.
+- `export [OUT.json]` — Export active flows (`GET /flows` with `Node-RED-API-Version: v1`) to `OUT.json`, or by default to `runtime/exports/flows-YYYYmmdd-HHMMSS.json` (`runtime\exports\flows-yyyyMMdd-HHmmss.json` on Windows).
+- `open` — Open the Node-RED editor URL in the default browser.
+- `press TPID PATH [HOLD_MS]` — `POST /panel-standin/press` with `{"tpId":TPID,"path":PATH,"holdMs":HOLD_MS}` (default `holdMs`: `100`) and print the response. Exits non-zero on non-2xx (`404` means no deployed `ui command` matches that `tpId` and `path`).
+- `event TPID PATH EVENT [VALUE]` — `POST /panel-standin/event` with `{tpId, path, event, value?}`, where `EVENT` is `Push`, `Release`, or `Slide`.
+- `state` — `GET /panel-standin/state` and pretty-print the recorded panel feedback state.
+- `panels SITE_DIR` — Copy `SITE_DIR/panels/*.json` into `runtime/data/panels/` and call `GET /panel-standin/reload`, printing how many manifests loaded.
+- `reset` — `DELETE /panel-standin/state` to clear recorded panel feedback (use after a redeploy).
+- `help` — Show usage and environment variable help.
+
+### Panel Testing Example
+
+Linux / macOS:
+
+~~~bash
+runtime/nr panels sites/<site>
+runtime/nr press 1 BTN1-1
+runtime/nr state
+runtime/nr reset
+~~~
+
+Windows PowerShell:
+
+~~~powershell
+.\runtime\nr.cmd panels sites\<site>
+.\runtime\nr.cmd press 1 BTN1-1
+.\runtime\nr.cmd state
+.\runtime\nr.cmd reset
+~~~
+
+## Where Data Lives
+
+All persistent user flows, panel data (`/data/panels`), and Node-RED runtime data live in `runtime/data` (bind-mounted to `/data` inside the container). `runtime/data` is gitignored so your local workspace state stays separate from the image and source repository.
+
+## Reaching Devices on the LAN
+
+The container uses the container engine's default NAT networking for outbound TCP connections. Node-RED flows inside the container can reach devices on your LAN without extra network configuration, while incoming access to Node-RED itself remains restricted to `127.0.0.1` on the host.
+
+## Security
+
+The Node-RED editor has no login. To keep it local-only, the container port is published exclusively on `127.0.0.1`, and `runtime/settings.js` configures `httpAdminMiddleware` and `httpNodeMiddleware` to reject (HTTP `403`) any request whose `Host` header hostname is not `127.0.0.1`, `localhost`, or `[::1]` (any port), blocking DNS rebinding attacks.
+
+## Configuration
+
+### Changing the Port
+
+Set `NR_PORT` before running commands (default is `1880`):
+
+~~~bash
+NR_PORT=2880 runtime/nr start
+~~~
+
+~~~powershell
+$env:NR_PORT = "2880"
+.\runtime\nr.cmd start
+~~~
+
+~~~bat
+set NR_PORT=2880
+runtime\nr start
+~~~
+
+The container always binds to `127.0.0.1:<NR_PORT>:1880`.
+
+### Credentials Secret
+
+Set `NODE_RED_CREDENTIAL_SECRET` before `start` or `restart` to pass a credential encryption secret into the container (if unset, `runtime/settings.js` sets `credentialSecret` to `false`):
+
+~~~bash
+NODE_RED_CREDENTIAL_SECRET=<your-secret> runtime/nr start
+~~~
+
+~~~powershell
+$env:NODE_RED_CREDENTIAL_SECRET = "<your-secret>"
+.\runtime\nr.cmd start
+~~~
+
+~~~bat
+set NODE_RED_CREDENTIAL_SECRET=<your-secret>
+runtime\nr start
+~~~
+
+You can also pass `TZ` (timezone) and `CONTAINER_ENGINE` (to force `podman` or `docker` when both are installed).
+
+## Troubleshooting
+
+### Port already in use
+
+Another service or container is listening on `127.0.0.1:1880` (or your chosen `NR_PORT`). Stop the conflicting process or start with another port:
+
+~~~bash
+NR_PORT=2880 runtime/nr start
+~~~
+
+### Podman on macOS or Windows fails to connect
+
+Podman runs Linux containers inside a virtual machine on macOS and Windows. Initialize/start the machine before running `nr`:
+
+~~~bash
+podman machine start
+~~~
+
+### SELinux volume errors or `:Z` on Linux
+
+On Linux hosts (including SELinux-enforcing systems such as Fedora or Bluefin), `runtime/nr` passes `--userns=keep-id:uid=1000,gid=1000` and mounts `runtime/data` with `:Z` when using Podman (`uname -s` = `Linux`). On macOS Podman (VM) and Windows, neither flag is passed. If you switch between Docker and Podman on the same `runtime/data` directory on Linux, SELinux labels may need relabeling via Podman's `:Z` mount or `chcon`.
+
+### Permission denied on `runtime/data`
+
+- With **Podman on Linux**, `runtime/nr` uses `--userns=keep-id:uid=1000,gid=1000` so UID 1000 inside the container maps to your host user.
+- With **Docker on Linux**, `runtime/nr` runs with `--user $(id -u):$(id -g)` so files created in `runtime/data` are owned by your host user.
+- If `runtime/data` was previously created by a root-owned container or mismatched UID, fix ownership on the host (`sudo chown -R "$(id -u):$(id -g)" runtime/data`) and run `runtime/nr restart`.

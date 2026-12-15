@@ -1,0 +1,21 @@
+{
+  "tpId": "1",
+  "buttons": {
+    "BTN1-1": {
+      "type": "Button",
+      "statuses": [1, 2]
+    },
+    "BTN1-2": {
+      "type": "Button",
+      "statuses": [1, 2]
+    },
+    "BTN1-3": {
+      "type": "Button",
+      "statuses": [1, 2]
+    },
+    "VOL": {
+      "type": "Slider",
+      "statuses": [1]
+    }
+  }
+}

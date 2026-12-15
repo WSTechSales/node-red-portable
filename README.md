@@ -1,0 +1,54 @@
+# node-red-portable
+
+## What it is
+This folder is a self-contained workspace for building and testing Node-RED control flows for WyreStorm AV systems with an AI coding agent.
+It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui feedback` nodes) so you can build and test flows before moving them unchanged to a WyreStorm SYN-CTL controller and SYN-TP10-B touch panel.
+
+## What you need
+- Podman or Docker (to run the local Node-RED container)
+- Python 3 (to run the flow validator)
+- An AI coding agent (such as Claude Code, Codex, or Antigravity/Gemini)
+
+## Quick start (5 steps)
+1. **Set up a site folder**: Unzip this workspace, copy `sites/_template/` to `sites/<site-name>/`, and open the workspace root in your AI coding agent.
+2. **Start local Node-RED**:
+   - macOS / Linux: `runtime/nr start`
+   - Windows: `.\runtime\nr.cmd start` (PowerShell) or `runtime\nr start` (cmd.exe)
+   Open the Node-RED editor at `http://127.0.0.1:1880` and the stand-in touch panel at `http://127.0.0.1:1880/panel-standin/`.
+3. **Ask your agent to build or edit a flow**: Have the agent write the flow in `sites/<site-name>/flows/<name>.json` and, if needed, update the panel manifest in `sites/<site-name>/panels/<panel>.json`.
+4. **Validate, deploy, and test locally**:
+   - Validate: `python3 tools/validate_flow.py sites/<site-name>/flows/<name>.json --panel sites/<site-name>/panels/<panel>.json` (Windows: `py -3 tools\validate_flow.py ...`)
+   - If panel manifests changed: `runtime/nr panels sites/<site-name>`
+   - Deploy locally: `runtime/nr deploy sites/<site-name>/flows/<name>.json` (Windows: `.\runtime\nr.cmd deploy sites\<site-name>\flows\<name>.json`).
+   - Test buttons on `/panel-standin/`, or `runtime/nr press 1 BTN1-1` then `runtime/nr state`. If you edit in the Node-RED editor, run `runtime/nr export` (Windows: `.\runtime\nr.cmd export`) so your agent works from the latest copy.
+5. **Load onto the controller**: Import the final flow file onto your SYN-CTL controller using **Import -> Replace**, set the device IP environment variables on each device tab, and test on hardware.
+
+## How to ask the agent for a flow
+- "Build a flow in `sites/boardroom/flows/room.json` matching `sites/boardroom/panels/tp1.json` to switch inputs on an MX-0404-SCL and control volume on an APO-VX20-UCv2."
+- "Run `runtime/nr export`, then add button feedback on `BTN1-1` for our SW-640L-TX-W following `docs/style-guide.md`."
+- "Validate `sites/boardroom/flows/room.json` against `sites/boardroom/panels/tp1.json`, fix any issues, and list every device command with its API PDF source."
+
+## Folder map
+~~~
+AGENTS.md / CLAUDE.md / GEMINI.md  agent instructions
+docs/style-guide.md                AV control flow style guide (v3)
+skills/node-red-flows/             step-by-step agent flow skill
+api/                               official WyreStorm device API PDFs
+runtime/                           local Node-RED container scripts and data/
+palette/                           stand-in touch panel nodes and test page
+tools/                             flow validator (validate_flow.py)
+sites/                             your site folders (copy sites/_template/)
+vendor/                            optional WyreStorm tools and plugins
+scripts/                           release packaging script (package.sh)
+~~~
+
+## Optional WyreStorm tools in `vendor/`
+The two zips are included in the shared zip of this workspace, not in its git repository.
+- `vendor/wyrestorm-syn-ctl-1.9.3.zip` -> WyreStorm's official plugin for Synergy `.wtp` touch panel design, SYN-CTL REST deploy/projects, and Synergy Designer end-to-end tests. Do not install it globally here; unzip it and load it per session with `claude --plugin-dir <unzipped>/wyrestorm-syn-ctl` only when working on panel design or SYN-CTL deploy.
+- `vendor/touch-ctl-cli-0.5.1-all-platforms.zip` -> WyreStorm's cross-platform touch panel CLI (`touch-ctl-cli`). Unzip the archive to use the CLI for panel tasks.
+- `vendor/plugin_install_guide.pdf` -> WyreStorm's plugin installation guide (written in Chinese).
+
+## Limits
+- The `/panel-standin/` page is a local stand-in, not a real SYN-TP10-B panel. Always confirm final panel layout and behavior on hardware.
+- Command pacing, timeouts, and any timing changes cannot be verified locally and must be tested on real WyreStorm devices.
+- Without physical devices on the LAN, local testing uses a small simulated TCP device instead of real AV hardware.

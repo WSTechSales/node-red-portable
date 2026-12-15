@@ -1,0 +1,164 @@
+<script type="text/javascript">
+  RED.nodes.registerType("ui command", {
+    category: "panel stand-in",
+    color: "#a6bbcf",
+    defaults: {
+      name: { value: "" },
+      tpId: { value: "" },
+      path: { value: "" },
+      buttonType: { value: "Button" },
+      eventType: { value: "" },
+      outputs: { value: 1 },
+      minValue: { value: "" },
+      maxValue: { value: "" }
+    },
+    inputs: 0,
+    outputs: 1,
+    icon: "font-awesome/fa-mouse-pointer",
+    paletteLabel: "ui command",
+    label: function () {
+      return this.name || this.path || "ui command";
+    },
+    outputLabels: function (index) {
+      if (this.buttonType === "Button" && this.eventType === "push_release") {
+        return index === 0 ? "Push" : "Release";
+      }
+      return this.buttonType === "Slider" ? "Slide" : "Push";
+    },
+    button: {
+      enabled: function () {
+        return !this.changed;
+      },
+      onclick: function () {
+        if (this.changed) {
+          RED.notify("Deploy changes before triggering this node", "warning");
+          return;
+        }
+        var tpId = this.tpId === undefined || this.tpId === null ? "" : String(this.tpId);
+        var path = this.path === undefined || this.path === null ? "" : String(this.path);
+        $.ajax({
+          url: "panel-standin/press",
+          type: "POST",
+          contentType: "application/json",
+          data: JSON.stringify({ tpId: tpId, path: path }),
+          success: function (resp) {
+            var count = resp && resp.delivered !== undefined ? resp.delivered : 0;
+            RED.notify("Triggered " + tpId + "/" + path + " (delivered: " + count + ")", "success");
+          },
+          error: function (jqXHR) {
+            if (jqXHR.status === 404) {
+              var msg =
+                (jqXHR.responseJSON && jqXHR.responseJSON.error) ||
+                "No deployed ui command node matches " + tpId + "/" + path;
+              RED.notify(msg, "error");
+            } else {
+              RED.notify("Request failed (" + jqXHR.status + ")", "error");
+            }
+          }
+        });
+      }
+    },
+    oneditprepare: function () {
+      var typeSelect = $("#node-input-buttonType");
+      var currentType = this.buttonType === undefined ? "Button" : this.buttonType;
+      if (currentType !== "Button" && currentType !== "Slider") {
+        typeSelect.append($("<option></option>").attr("value", currentType).text(currentType));
+      }
+      typeSelect.val(currentType);
+
+      $("#node-input-pushRelease").prop("checked", this.eventType === "push_release");
+
+      function updateVisibility() {
+        var bt = typeSelect.val();
+        $("#standin-row-push-release").toggle(bt === "Button");
+        $(".standin-row-slider").toggle(bt === "Slider");
+      }
+
+      typeSelect.on("change", updateVisibility);
+      updateVisibility();
+    },
+    oneditsave: function () {
+      var bt = $("#node-input-buttonType").val();
+      var isPushRelease = bt === "Button" && $("#node-input-pushRelease").is(":checked");
+      this.eventType = isPushRelease ? "push_release" : "";
+      this.outputs = isPushRelease ? 2 : 1;
+    }
+  });
+
+  RED.nodes.registerType("ui feedback", {
+    category: "panel stand-in",
+    color: "#E6E0F8",
+    defaults: {
+      name: { value: "" },
+      tpId: { value: "" },
+      path: { value: "" }
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: "font-awesome/fa-comment",
+    paletteLabel: "ui feedback",
+    label: function () {
+      return this.name || this.path || "ui feedback";
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="ui command">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="Name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-tpId"><i class="fa fa-tablet"></i> Panel ID (tpId)</label>
+    <input type="text" id="node-input-tpId" placeholder="1">
+  </div>
+  <div class="form-row">
+    <label for="node-input-path"><i class="fa fa-sitemap"></i> Path</label>
+    <input type="text" id="node-input-path" placeholder="BTN1-1">
+  </div>
+  <div class="form-row">
+    <label for="node-input-buttonType"><i class="fa fa-sliders"></i> Button Type</label>
+    <select id="node-input-buttonType">
+      <option value="Button">Button</option>
+      <option value="Slider">Slider</option>
+    </select>
+  </div>
+  <div class="form-row" id="standin-row-push-release">
+    <label for="node-input-pushRelease"><i class="fa fa-exchange"></i> Events</label>
+    <input type="checkbox" id="node-input-pushRelease" style="width: auto; vertical-align: middle;">
+    <label for="node-input-pushRelease" style="width: auto; margin-left: 6px;">Push/Release (2 outputs)</label>
+  </div>
+  <div class="form-row standin-row-slider">
+    <label for="node-input-minValue"><i class="fa fa-step-backward"></i> Min Value</label>
+    <input type="text" id="node-input-minValue" placeholder="0">
+  </div>
+  <div class="form-row standin-row-slider">
+    <label for="node-input-maxValue"><i class="fa fa-step-forward"></i> Max Value</label>
+    <input type="text" id="node-input-maxValue" placeholder="100">
+  </div>
+</script>
+
+<script type="text/html" data-help-name="ui command">
+  <p>Stand-in node for a touch panel <code>ui command</code> node. No real panel or WebSocket connection is used; events can be triggered from the editor button, the <code>panel-standin/</code> control page, or the HTTP API.</p>
+  <p><b>Button</b> emits <code>Push</code> on output 1 (and optionally <code>Release</code> on output 2 when <i>Push/Release (2 outputs)</i> is checked). <b>Slider</b> emits <code>Slide</code> with a string <code>value</code>.</p>
+</script>
+
+<script type="text/html" data-template-name="ui feedback">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="Name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-tpId"><i class="fa fa-tablet"></i> Panel ID (tpId)</label>
+    <input type="text" id="node-input-tpId" placeholder="1">
+  </div>
+  <div class="form-row">
+    <label for="node-input-path"><i class="fa fa-sitemap"></i> Path</label>
+    <input type="text" id="node-input-path" placeholder="BTN1-1">
+  </div>
+</script>
+
+<script type="text/html" data-help-name="ui feedback">
+  <p>Stand-in node for a touch panel <code>ui feedback</code> node. Records panel feedback in memory instead of sending it to a real panel.</p>
+  <p>An object <code>msg.payload</code> replaces the stored fields (<code>status</code>, <code>text1</code>, <code>text2</code>, <code>value</code>, <code>page</code>). A non-object payload updates only <code>value</code> and logs a warning.</p>
+</script>
