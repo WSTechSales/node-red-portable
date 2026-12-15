@@ -5,12 +5,19 @@ $ScriptName = Split-Path -Leaf $PSCommandPath
 $ScriptDir = $PSScriptRoot
 $RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $ScriptDir '..'))
 $Containerfile = Join-Path (Join-Path $RepoRoot 'runtime') 'Containerfile'
-$DataDir = Join-Path (Join-Path $RepoRoot 'runtime') 'data'
+$DataDir = if ($env:NR_DATA) {
+    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:NR_DATA)
+} else {
+    Join-Path (Join-Path $RepoRoot 'runtime') 'data'
+}
+if ($DataDir.Length -gt 1 -and $DataDir -notmatch '^[A-Za-z]:[\\/]$') {
+    $DataDir = $DataDir.TrimEnd([char[]]@('\', '/'))
+}
 $PanelsDir = Join-Path $DataDir 'panels'
 $ExportsDir = Join-Path (Join-Path $RepoRoot 'runtime') 'exports'
 
 $ImageName = 'node-red-portable:4.0.9'
-$ContainerName = 'node-red-portable'
+$ContainerName = if ($env:NR_CONTAINER) { $env:NR_CONTAINER } else { 'node-red-portable' }
 $NrPort = if ($env:NR_PORT) { $env:NR_PORT } else { '1880' }
 
 $script:Engine = ''
@@ -34,7 +41,7 @@ Commands:
   press TPID PATH [HOLD_MS]       Trigger a panel stand-in press (default holdMs: 100)
   event TPID PATH EVENT [VALUE]   Send a panel stand-in event (Push, Release, or Slide)
   state                           GET and pretty-print /panel-standin/state
-  panels SITE_DIR                 Copy SITE_DIR\panels\*.json to runtime\data\panels and reload
+  panels SITE_DIR                 Copy SITE_DIR\panels\*.json to NR_DATA\panels and reload
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
@@ -48,6 +55,8 @@ Commands:
 Environment variables:
   CONTAINER_ENGINE            Override engine detection (e.g. podman or docker)
   NR_PORT                     Host port mapped to 127.0.0.1:NR_PORT (default: 1880)
+  NR_CONTAINER                Override container name (default: node-red-portable)
+  NR_DATA                     Override data directory bind-mounted to /data (default: runtime\data)
   TZ                          Timezone passed through to the container if set
   NODE_RED_CREDENTIAL_SECRET  Credential secret passed through to the container if set
 "@
@@ -345,7 +354,7 @@ function Invoke-Start {
     if ($status) {
         $containerHash = Get-BuildHashLabel -Kind 'container' -Name $ContainerName
         if ($containerHash -ne $buildHash) {
-            Write-Output 'Container is out of date; recreating (flows and settings in runtime/data are kept)...'
+            Write-Output "Container is out of date; recreating (flows and settings in $DataDir are kept)..."
             if ($status -eq 'running') {
                 Invoke-Engine -EngineArgs @('stop', $ContainerName) -SuppressOutput
             }
