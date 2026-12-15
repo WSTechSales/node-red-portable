@@ -1,0 +1,22 @@
+{
+  "name": "node-red-panel-standin",
+  "version": "0.1.0",
+  "license": "MIT",
+  "scripts": {
+    "test": "mocha test/*_spec.js --exit"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "node-red": {
+    "version": ">=4.0.0",
+    "nodes": {
+      "panel-standin": "standin.js"
+    }
+  },
+  "devDependencies": {
+    "mocha": "^10",
+    "node-red": "4.0.9",
+    "node-red-node-test-helper": "^0.3.4"
+  }
+}

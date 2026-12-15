@@ -1,49 +1,57 @@
 ---
-name: wyrestorm-node-red-flows
-description: Build or edit Node-RED control flows for WyreStorm AV devices (NetworkHD, APO, SW-640L, CAM-420, MX, touch panels) following the AV Control Flow Style Guide v2.
+name: node-red-flows
+description: "Build, edit or review Node-RED control flows for WyreStorm AV systems (NetworkHD, APO, SW-640L/620, CAM-420, MX, COM-MIC-HUB, SYN-TP10-B touch panels) in this workspace, following docs/style-guide.md."
 ---
 
 # WyreStorm Node-RED control flows
 
-Use this whenever you create or change a Node-RED flow for a WyreStorm system, or review one against the style guide.
+Use this whenever you create, edit, or review a Node-RED flow for a WyreStorm system in this workspace.
 
 ## Before you start
 
-1. Read the **Node-RED AV Control Flow Style Guide v2** in full (in the project files or `style-guide/`). It is the source of truth; this skill is the procedure around it.
-2. Get the user's **latest Node-RED export** (one tab or all flows). Never work from your own earlier copy: imports can regenerate IDs and the user may have edited by hand.
-3. Open the device's **API PDF** and confirm every command you will send and the exact reply format. A command not in the API gets tested with `<PREFIX> raw replies` on first, and goes into the guide's Known device quirks table.
+1. Read docs/style-guide.md in full. It is the source of truth; this skill is the procedure around it.
+2. Get the latest Node-RED export (from sites/<site>/flows/ or via runtime/nr export if edited in the local editor). Never work from an earlier copy.
+3. Open the device API PDF in api/ (or a user-supplied doc) and confirm every command string and reply format. An undocumented command is tested with <PREFIX> raw replies on first and recorded in docs/style-guide.md's quirks table.
 
 ## Hard rules
 
-- Core nodes only, **no function nodes** (touch panel `ui command` / `ui feedback` excepted). Use change nodes with JSONata.
-- **One command per change node**: payload = exact API string, topic = node name, no CR/LF.
-- **One TCP connection per device** in the whole workspace. The address lives only in tab env var `<PREFIX>_IP` (or `<PREFIX>_URL`). Never type an IP into a node.
-- **State only from replies**, into one `global.<prefix>` object per device.
-- Every node in a group; every group starts with a comment node; groups colored by role on device tabs, by device on room tabs.
-- Device tabs carry the four infrastructure groups: Polling, Connection, Reply Parser, State Changes. Room tabs only link into `<PREFIX> Telnet` link ins.
+- Core nodes only. Function nodes only for a specific task standard nodes cannot express cleanly (such as volume slider local-echo/debounce); keep them small, named for what they do, and explain why in the node Description. Touch panel ui command / ui feedback are the panel exception.
+- One command per change node: payload = exact API string, topic = node name, no CR/LF.
+- One tcp request per device in the whole workspace; address only in tab env var <PREFIX>_IP (or <PREFIX>_URL), never an IP in a node.
+- State only from device replies, into one global.<prefix> object per device.
+- Every node in a group; every group starts with a comment node; colors per docs/style-guide.md.
+- Device tabs carry the four infrastructure groups: Polling, Connection, Reply Parser, State Changes. Room tabs only link into <PREFIX> Telnet link ins.
+- No secrets in files.
+
+## Touch panel rules (see docs/style-guide.md for details)
+
+- ui command: tpId is a string (e.g. "1"), path matches sites/<site>/panels/<panel>.json verbatim, buttonType is "Button" or "Slider" only; set eventType "push_release" with outputs 2 when Release is needed.
+- ui feedback: matching tpId + path; msg.payload is an object {status, text1, text2, value, page} carrying every field the button shows (replace semantics); status must be one of that button's status IDs; send page only on user navigation.
+- Sliders show dB directly (min/max match device range). Drive feedback from <PREFIX> State Changed links on the room tab (plus inject once after 3s on connect/deploy).
 
 ## Editing procedure
 
-1. Plan the change against the guide's checklists (Add a control / Add a touch panel button / Track a new state / Add a new device).
-2. **Incremental edit**: keep every existing node ID, give new nodes a fresh ID prefix not used anywhere in the export, and move nothing the user didn't ask to move.
-3. Every state-changing command gets a parser rule, a `Store <path>` node into `Only real changes`, and a GET in the polling chain.
-4. Lay out on the 10px grid per the guide (group columns ~40/760/1480, rows ~50px apart).
+1. Plan the change against docs/style-guide.md checklists (Add a control / Add a touch panel button / Track a new state / Add a new device).
+2. Incremental edit: keep every existing node ID, give new nodes a fresh ID prefix unused anywhere in the export, and move nothing unasked.
+3. Every state-changing command gets a parser rule, a Store <path> node into Only real changes, and a GET in the polling chain.
+4. Lay out on the 10px grid per docs/style-guide.md.
 
-## Validate before delivering
+## Validate and test locally
 
-Write and run a script over the JSON that checks:
+1. Run the validator (must exit 0):
 
-- every wire target and every link id points at an existing node;
-- every link out has a matching link in (check cross-tab links from the link-out side);
-- every node is inside a group, and no two groups on a tab overlap;
-- no two link outs share a position;
-- no duplicate IDs across all tabs, and no new ID collides with the user's export;
-- no function nodes, no IP literals in node fields, one tcp node per device.
+Windows: use `py -3` in place of `python3`.
 
-Where possible, run new logic in Node-RED against a simulated device (a small TCP server that answers like the API) before delivery.
+~~~bash
+python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<site>/panels/<panel>.json [--base <previous-export>]
+~~~
+
+2. Start Node-RED if needed (runtime/nr start; editor at http://127.0.0.1:1880). If panel manifests changed, run runtime/nr panels sites/<site>.
+3. Deploy locally with runtime/nr deploy sites/<site>/flows/<name>.json, then runtime/nr reset to clear old panel feedback. On Windows PowerShell, run nr as .\runtime\nr.cmd.
+4. Test panel interactions via http://127.0.0.1:1880/panel-standin/ or runtime/nr press <tpId> <path> (sliders: runtime/nr event <tpId> <path> Slide <value>), and check runtime/nr state plus the debug sidebar. Without hardware, test against a small simulated TCP device.
 
 ## Delivering
 
-- Give the full flow file for **Import > Replace**, named so the user can tell versions apart.
-- Summarize what changed, the new ID prefix, any assumptions to confirm on hardware, and a list of things you noticed but did not change.
+- Provide the validated flow file for Import > Replace (or plugin deploy), named so versions are distinguishable.
+- List every device command the flow sends with its source (API document + section), summarize what changed and the new ID prefix, state assumptions to confirm on hardware, and list anything noticed but not changed.
 - Pacing or timing changes are not done until tested on the real device.

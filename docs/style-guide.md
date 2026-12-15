@@ -1,15 +1,14 @@
-# Node-RED AV Control Flow Style Guide v2
+# Node-RED AV Control Flow Style Guide v3
 
-Oct 9, 2026
+Dec 15, 2026
 
-## What changed from v1
+## What changed from v2
 
-- **Room tabs** now have a defined structure: a Touch Panel Buttons group, `Mode:` / `Camera:` / `Volume:` link outs, and one group per mode per device. This replaces v1's "Mode Triggers" group.
-- **Touch panel buttons** (`ui command` nodes) have their own rules, with two button behaviors: hold-to-repeat and tap/hold.
-- **Pacing** is now set per device from a hardware test. Slow devices also pace their polling (`Poll pace 3s`).
-- **Non-Telnet devices** (WebSocket / JSON-RPC, such as Kodi) have a connection group pattern, and `<PREFIX>_URL` joins `<PREFIX>_IP`.
-- **Working with Claude** now covers combined exports, regenerated IDs, and dropped cross-tab links.
-- The reference build is now the E4 Boston flows (NHD-CTL-PROv2, APO-VX20-UCv2, Kodi and AV Room Control tabs), alongside the MX-0404-SCL Control tab.
+- **Workspace and targets:** updated for the shareable workspace: production target is a WyreStorm SYN-CTL controller with touch panel nodes (`ui command` / `ui feedback`), while local development uses the workspace's Node-RED container with the stand-in palette. Reference builds are described generically without site names.
+- **Function nodes:** still avoided by default, with a narrow exception for specific tasks standard nodes can't express cleanly (such as volume slider handling), requiring a small single-purpose node, a descriptive name, and a non-empty Description (enforced by the validator).
+- **Touch panel rules:** added `ui command` fields, `ui feedback` (full-object replace semantics, status IDs, `page`), sliders (dB values and matching range), panel feedback wiring from State Changes (plus 3 s deploy recompute), and the volume slider function-node exception; updated the touch panel checklist.
+- **Known device quirks:** added the SW-640L-TX-W `STANDBY ON` after `SET SW INx` no-signal behavior.
+- **Working with an AI agent:** replaced the Claude-specific section with an agent-neutral local loop (`runtime/nr export`, `tools/validate_flow.py` with `--panel` and `--base`, `runtime/nr deploy`, stand-in testing via `/panel-standin/state`, listing every device command with its API source, `Import > Replace` on the SYN-CTL, and hardware testing for timing).
 
 ## Purpose and scope
 
@@ -18,10 +17,12 @@ Every Node-RED control flow for WyreStorm systems follows one pattern:
 - Buttons send one command per change node into a single paced connection per device.
 - Every device reply is parsed into a global state object.
 
+Production target: a WyreStorm SYN-CTL controller running Node-RED with WyreStorm's touch panel nodes (`ui command` and `ui feedback`), driving a SYN-TP10-B touch panel. Local development uses the workspace's Node-RED container with a stand-in palette that has the same two node types, so flows move to the controller unchanged.
+
 Reference builds:
 
-- **MX-0404-SCL Control** (Oct 2026), the model for a single device tab.
-- **E4 Boston** (Oct 9, 2026), the model for a complete room: the NHD-CTL-PROv2, APO-VX20-UCv2 and Kodi device tabs plus the AV Room Control tab driven by a SYN-TP10-B touch panel.
+- **Single-device tab**, the model for controlling one device on its own tab.
+- **The reference room**, the model for a complete room: a NetworkHD controller, a video bar, and a media player device tab plus an `AV Room Control` tab driven by a SYN-TP10-B touch panel.
 
 Priorities, in order:
 
@@ -29,7 +30,7 @@ Priorities, in order:
 2. **Performance.** One connection per device, paced commands, feedback only on real changes.
 3. **Maintainability.** IPs in one place, stable node IDs, every new feature added the same way.
 
-The guide covers devices controlled with Node-RED core nodes only: no function nodes and no contrib packages. Touch panel `ui command` nodes from the panel's own palette are the one exception. Telnet/TCP is the default transport; WebSocket devices follow the same layers (see Device connection group).
+The guide covers devices controlled with Node-RED core nodes only: no contrib packages, and no function nodes except for a specific task standard nodes can't express cleanly, such as volume slider handling. Any allowed function node must be small, serve one purpose, be named for what it does, and explain why in its Description (the validator flags every function node and fails one with an empty Description). Touch panel `ui command` and `ui feedback` nodes from the panel's palette are the panel exception. Telnet/TCP is the default transport; WebSocket devices follow the same layers (see Device connection group).
 
 When a rule here and a device's API disagree, the API wins, and the exception is written in that group's comment node.
 
@@ -93,7 +94,7 @@ All groups use fill opacity `0.35`, label shown, and label color `#000000`.
 Color means different things on the two kinds of tab:
 
 - **Device tab** (a flow for one device, such as APO-VX20-UCv2 Control): color marks the group's role, so the same color means the same kind of thing on every device tab.
-- **Room tab** (a flow that performs a task across several devices, such as AV Room Control): color marks the device each group controls, so you can see at a glance which device a group talks to. In E4 Boston, NHD groups are green and APO groups are blue, and the Touch Panel Buttons group is grey (system).
+- **Room tab** (a flow that performs a task across several devices, such as AV Room Control): color marks the device each group controls, so you can see at a glance which device a group talks to. In the reference room, NHD groups are green and APO groups are blue, and the Touch Panel Buttons group is grey (system).
 
 | Fill | Role on a device tab | Used for |
 | --- | --- | --- |
@@ -143,7 +144,7 @@ Arrows are always ASCII `->`. Names say what happens, never how it is wired.
 - **One command per change node.** Rule 1 sets `msg.payload` to the command, typed exactly as the API spells it (case included). For Telnet this is a plain string. For JSON-RPC it is a JSON object (see Device connection group). Rule 2 sets `msg.topic` to the node's own name, so debug output says which button fired.
 - **Never put CR/LF in a command.** The connection group adds it.
 - **Toggles are the only computed commands.** A toggle uses JSONata to read the device's reported state and send the opposite, for example `"SET AVMUTE out1 " & ($globalContext("mx.avMute.out1") = true ? "off" : "on")`. A toggle is always followed by a confirming GET, so its next press reads fresh state.
-- **No function nodes.** Change nodes with JSONata cover commands, parsing and state. Trigger, switch and delay nodes cover button timing. Revisit only if a single device needs more than about a dozen parser keywords.
+- **No function nodes by default.** Change nodes with JSONata cover commands, parsing and state; trigger, switch and delay nodes cover button timing. Use a function node only for a specific task standard nodes can't express cleanly, such as volume slider handling. Keep it small and single-purpose, name it for what it does, and state why in its Description (the validator flags every function node and fails one with an empty Description).
 
 ### Order-sensitive commands
 
@@ -159,17 +160,11 @@ Control groups never wire across groups. They reach the connection through a lin
 
 Touch panels, dashboard buttons and room modes wire into a group's change nodes or a room link out, never into the TCP node.
 
-**Every link out sits at its own position.** Two link outs stacked on the same x/y hide each other, and one can end up unlinked without anyone seeing it. (This happened on the `Wake (APO)` group in E4 Boston.)
+**Every link out sits at its own position.** Two link outs stacked on the same x/y hide each other, and one can end up unlinked without anyone seeing it. (This happened on the `Wake (APO)` group in the reference room.)
 
 ## Touch panel buttons
 
-Touch panel buttons use the panel's `ui command` node.
-
-**Settings:**
-
-- `tpId` is the panel ID (`1`).
-- `path` is the button (`BTN2-5`, `Select`).
-- Event type is `push_release`, with 2 outputs: output 1 fires on push, output 2 on release.
+Touch panel controls use the panel's `ui command` (input) and `ui feedback` (output) nodes.
 
 **Placement:**
 
@@ -181,6 +176,38 @@ Where a button lives depends on what it controls:
 
 - **Room actions** (modes, camera modes, volume) go in the room tab's Touch Panel Buttons group.
 - **Device-only remotes** (Kodi navigation) go in that device tab's control groups.
+
+### ui command fields
+
+- `tpId` is the panel ID as a **string** (a short number such as `"1"`; a number type is silently ignored by the controller).
+- `path` is the exact button path from the panel design (`BTN2-5`, `Select`); the panel sends it verbatim.
+- `buttonType` must be `"Button"` or `"Slider"` (any other value is silently ignored).
+- `eventType` is `"push_release"` with `outputs` set to `2` for buttons that need Release (output 1 fires on push, output 2 on release); without it only Push is delivered.
+- For a slider, set `minValue` and `maxValue`. The slider value arrives in `msg.websocket.originalData.value` (string), the button path in `msg.path`, and the event in `msg.websocket.originalData.event` (`"Push"` or `"Release"`).
+
+### ui feedback
+
+- Use the same `tpId` and `path` as the button's `ui command`.
+- `msg.payload` must be an object `{status, text1, text2, value, page}`; sending a scalar only sets `value` and never changes the button highlight.
+- **Replace semantics:** the panel replaces the button's state with what is sent, so every message must carry every field the button shows.
+- `status` must be one of that button's own status IDs from the panel design (default two-state buttons use `1` = standby, `2` = selected); an unknown ID is silently ignored.
+- Send `page` only when the user's action should navigate; never send `page` from background sync.
+
+### Sliders
+
+- Sliders show dB directly: `value` is the device dB, and `text1` shows the dB text (for example `"-30 dB"`).
+- Match the slider's `minValue` and `maxValue` to the device range.
+
+### Panel feedback
+
+- Drive panel feedback from each device's State Changes link (`-> <PREFIX> State Changed`) on the room tab: a switch on `msg.topic` -> a change node building the full feedback object -> `ui feedback`.
+- On panel connect or deploy, recompute feedback from globals using an inject set to fire once after 3 s through the same builder change nodes.
+
+### Volume slider (the function-node exception)
+
+- Dragging a volume slider and receiving device replies fight each other (the slider bounces). This is the one allowed function-node pattern: echo locally while dragging or holding, park the latest device value, and write it back once ~1.2 s after the last interaction.
+- Keep the function node small and single-purpose, name it for what it does, and state why in its Description.
+- Hold-to-repeat `VOL±` buttons stay on the guide's trigger-node pattern.
 
 ### Hold-to-repeat (volume, zoom)
 
@@ -429,9 +456,11 @@ The connection group's title shows the variable, so readers know where the addre
 
 ### Add a touch panel button
 
-- [ ] Add a `ui command` under the matching inject: panel `tpId`, button `path`, `push_release`, 2 outputs. Name it `<inject name> TP`.
-- [ ] Plain button: wire output 1 to the same node as the inject. Hold-to-repeat or tap/hold: build that pattern in the row.
+- [ ] Add a `ui command` under the matching inject: `tpId` as a string (`"1"`), exact `path` from the panel design, `buttonType` (`"Button"` or `"Slider"`), and `push_release` with 2 outputs if Release is needed. Name it `<inject name> TP`.
+- [ ] Plain button: wire output 1 to the same node as the inject. Hold-to-repeat or tap/hold: build that pattern in the row. (Use the volume slider function-node pattern only for a slider.)
 - [ ] Room action? Use a room link out (`Mode:`, `Camera:`, `Volume:`) and one `<Mode> (<PREFIX>)` group per device it touches.
+- [ ] Wire `ui feedback` (same `tpId` + `path`) on the room tab from `<PREFIX> State Changed` through a switch on `msg.topic` -> change node building the full feedback object (all fields the button shows, with a `status` ID from that button's statuses in the panel design), plus the 3 s deploy recompute inject.
+- [ ] Update the panel manifest (`sites/<site>/panels/<panel>.json`) with the button's type and status IDs from the panel design (and copy/reload it in `runtime/data/panels/` when testing locally).
 - [ ] Add the button path and its tap/hold behavior to the group comment and the tab info.
 - [ ] Check every new link out is linked and sits at its own position.
 
@@ -446,7 +475,7 @@ The connection group's title shows the variable, so readers know where the addre
 ### Add a new device
 
 - [ ] New tab `<Model> Control`, with `<PREFIX>_IP` (or `<PREFIX>_URL`) in its environment variables.
-- [ ] Copy the four infrastructure groups from the closest reference tab (APO or NHD for Telnet, Kodi for WebSocket), then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
+- [ ] Build the four infrastructure groups as described above (or copy them from an existing device tab of the same transport, if you have one), then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
 - [ ] Check the API for the reply format, prompt characters and line endings before writing parser rules.
 - [ ] Set the pace from a test on the real device, and add `Poll pace 3s` if it needs 1 msg/s.
 - [ ] Build control groups per the layout grid.
@@ -455,7 +484,7 @@ The connection group's title shows the variable, so readers know where the addre
 
 ## Known device quirks
 
-These were found while building the reference flows. Each one belongs in the relevant group's comment as well as here.
+These were found while building WyreStorm's internal reference flows. Each one belongs in the relevant group's comment as well as here.
 
 | Device | Quirk | Handled by |
 | --- | --- | --- |
@@ -471,8 +500,9 @@ These were found while building the reference flows. Each one belongs in the rel
 | SW-640L-TX-W | Multiview isn't available when both HDMI outputs are connected | Note in mode comment |
 | SW-640L-TX-W | Auto-switching overrides manual source and layout selection | `SET AUTOSW_FN OFF` where manual control matters |
 | SW-640L-TX-W | API v2.0 (FW 1.4.9+) has no volume step command (`VOLGAIN_INC`/`DEC` are SW-620 only) and no per-output mute (`SET AUDIO_MUTE ON|OFF` covers both outputs) | Volume Up/Down computed from `sw640.volume` (+/-5 dB, JSONata), falls back to `GET VOLGAIN_DATA` when unknown; polls through `Poll pace 2s` so presses read fresh state |
-| SW-640L-TX-W | API v2.0 doesn't say which of `IN1`-`IN4` is which port; `USBNIC` only takes IN1/IN2 (USB-C) | Conference Room assumes IN1/IN2 = USB-C, IN3/IN4 = HDMI; untested |
+| SW-640L-TX-W | API v2.0 doesn't say which of `IN1`-`IN4` is which port; `USBNIC` only takes IN1/IN2 (USB-C) | A conference room build assumes IN1/IN2 = USB-C, IN3/IN4 = HDMI; untested |
 | SW-640L-TX-W | No Telnet login setting in API v2.0; `TELNETS` (Telnet over TLS) must stay OFF for a plain TCP node | Noted in the connection comment |
+| SW-640L-TX-W | Returns `STANDBY ON` after `SET SW INx` when the input has no signal (firmware behavior) | Report the state as returned; do not mask with a counter-command |
 | NHD-CTL-PROv2 | Endpoints are addressed by alias; aliases change in the field | Aliases kept in change nodes only |
 | NHD-CTL-PROv2 | Query results (`matrix video get`, `matrix usb get`) come as a header line plus bare `<TX> <RX>` lines with no keyword | Header ack rule; route-line rule `^\S+\s+\S+$` kept last, after `unknown command` |
 | NHD-CTL-PROv2 | Sends a `Welcome to NetworkHD` banner on connect (not in the API; inferred) | Ack rule |
@@ -483,16 +513,16 @@ These were found while building the reference flows. Each one belongs in the rel
 | APO-VX20-UCv2 | Presets and zoom only work in `NORMAL` camera mode | Set NORMAL before a preset (chained) |
 | APO-VX20-UCv2 | No mic mute, speaker mute or input switching command in API v1.1; `SET AUDOUT_VOLUME <0-100>` marked not implemented | Volume up/down only; find the rest by testing with raw replies on |
 | APO-VX20-UCv2 | Telnet authentication can be enabled (`TELNET_AUTH_FN`) | Flow assumes OFF |
-| APO-VX20-UCv2 | Mic mute is undocumented in API v1.1 but exists: `SET MIC_MUTE ON|OFF`, `GET MIC_MUTE` (field test, Nov 5 2026). Reply format not confirmed | Conference Room parses `MIC_MUTE ON|OFF` as `apo.micMuted` and sends a confirming `GET MIC_MUTE` after every set; check with raw replies on |
+| APO-VX20-UCv2 | Mic mute is undocumented in API v1.1 but exists: `SET MIC_MUTE ON|OFF`, `GET MIC_MUTE` (field test, Nov 5 2026). Reply format not confirmed | A conference room build parses `MIC_MUTE ON|OFF` as `apo.micMuted` and sends a confirming `GET MIC_MUTE` after every set; check with raw replies on |
 | APO-VX20-UCv2 | With a Linux/PipeWire laptop on its USB, the bar's volume snaps back to silent after each change; fine from Windows (found on site Oct 8) | Host-side issue, not the flow; note in Speaker Volume group |
 | APO-VX20-UCv2 | Needs about 1s between commands: at 2 msg/s volume commands stopped working (field test, Oct 8) | Pace 1 msg/s; space polling GETs (1 per 3s) so button presses never wait behind a GET burst |
 | APO-VX20-UCv2 | APO-DG2 casting only works with `BYOD_EN ON`; dual-view can show local HDMI IN next to a wireless source (field test, Oct 8) | Turn BYOD on in any mode that should accept the dongle |
 | APO-VX20-UCv2 | Output routing isn't in API v1.1: `SET SW GUIDE OUT1`, `SET SW IN1 OUT1` and `GET SW OUT1` work (reply `SW <source> OUT1`, the integrator, Oct 13). `SET SW IN2 OUT1` (USB-C IN, assumed) and `SET SW BYOD1 OUT1` (cast) follow the same pattern but are untested. The bar also auto-switches (last in, first out) | Comment in the Route to OUT1 group; poll `GET SW OUT1` |
-| APO-VX20-UCv2 | Supports multiview on one screen, but API v1.1 has no multiview, layout or dual-view command (Nov 2026) | Huddle Room relies on the bar's auto-switching for dual view; no multiview command is sent |
+| APO-VX20-UCv2 | Supports multiview on one screen, but API v1.1 has no multiview, layout or dual-view command (Nov 2026) | A room build relies on the bar's auto-switching for dual view; no multiview command is sent |
 | Kodi (JSON-RPC over WebSocket :9090) | Node-RED only substitutes an env var that fills the whole field, so `ws://${KODI_IP}:9090/jsonrpc` stays literal | Tab env `KODI_URL` holds the full URL; websocket-client config scoped to the tab, path `${KODI_URL}`; requests use string ids (`poll_*`) so poll replies differ from command acks (id 1) |
 | Touch panel `ui command` | Output 1 fires on push, output 2 on release (`push_release`) | Plain buttons wire output 1 only; hold patterns use both |
 | Kodi (JSON-RPC over WebSocket :9090) | Sends notifications from every namespace (`Player.OnAVChange`, `GUI.*`, `Input.*`) the flow doesn't track | Ignore rule above `otherwise` |
-| SW-620-TX-W | API v2.1 doesn't say which video input is `IN1`; its `USBNIC` command calls IN1 the USB-C IN and IN2 the USB HOST (HDMI IN side) (Nov 2026) | Conference Room assumes IN1 = USB-C, IN2 = HDMI; untested |
+| SW-620-TX-W | API v2.1 doesn't say which video input is `IN1`; its `USBNIC` command calls IN1 the USB-C IN and IN2 the USB HOST (HDMI IN side) (Nov 2026) | A conference room build assumes IN1 = USB-C, IN2 = HDMI; untested |
 | SW-620-TX-W | `SET SW GUIDE` replies `SW GUIDE` with no output | Parser re-asks with `GET SW ALL` |
 | SW-620-TX-W | With auto standby on (default, 120s), showing the Guide screen puts the switcher in standby and powers the display off over CEC; a timeout of 0 makes `SET SW GUIDE` go to standby at once | Noted in Route and BYOD mode comments |
 | SW-620-TX-W | `GET AUDIO_MUTE` answers one line (`AUDIO_MUTE ON`) when both outputs match, two lines otherwise | Two parser rules |
@@ -503,27 +533,21 @@ These were found while building the reference flows. Each one belongs in the rel
 
 An undocumented command is tested with raw replies on before its parser rule is written.
 
-## Working with Claude
+## Working with an AI agent
 
-Claude can't see the Node-RED editor, so every change starts from the latest export and ends with a Replace on import.
+An AI agent can't see the live Node-RED editor, so every change starts from the latest export and ends with `Import > Replace` on the SYN-CTL.
 
-1. **Export and upload the current flow** with every request, either one tab (Menu > Export > current flow) or all flows in one file (Menu > Export > all flows), as with E4 Boston.json. An old copy means your manual edits get overwritten.
-2. **Attach this guide and the device's API**, or keep them in a Claude Project, so new work follows the same rules.
-3. **Ask for incremental edits that keep existing node IDs.** New nodes get a new ID prefix, and nothing you didn't ask for moves.
-   - Importing can regenerate IDs, so Claude always works from your newest export, never its own earlier copy.
-4. **Claude validates before delivering:**
-   - Every wire and link points at a real node.
-   - Every link out has a matching link in.
-   - No groups overlap, and no two link outs share a position.
-   - New logic is run against a simulated device before delivery.
-5. **Claude checks cross-tab links from the link out side.** Exports can drop a device tab's link-in references to the room tab. Node-RED runs from the link outs, so those are what must be linked.
-6. **Claude lists anything it noticed but didn't change** (label mismatches, orphaned nodes, API inconsistencies), so you decide.
-7. **Import with Replace**, deploy, and test with `<PREFIX> raw replies` on. Paste raw replies back when something doesn't parse.
-8. **Pacing and timing changes get a hardware test** before they count as done; the simulator accepts rates the real device doesn't.
+1. **Start from the latest export.** If the user edited in the local editor, run `runtime/nr export` first (or export from the SYN-CTL) so edits to `sites/<site>/flows/<name>.json` start from the newest export, never from the agent's own older copy.
+2. **Make incremental edits that keep existing node IDs.** New nodes get a fresh ID prefix, and nothing unasked moves.
+3. **Validate before deploying:** run `python3 tools/validate_flow.py` (Windows: `py -3 tools\validate_flow.py`) as `python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<site>/panels/<panel>.json [--base <previous export>]` and confirm it exits 0 (it checks panel manifests/statuses and flags function nodes, failing any with an empty Description). Also confirm every wire and link points at a real node, every link out has a matching link in, no groups overlap, and no two link outs share a position.
+4. **Deploy to the local container:** if panel manifests changed, run `runtime/nr panels sites/<site>`; then run `runtime/nr deploy sites/<site>/flows/<name>.json`.
+5. **Test against the stand-in:** press buttons on `http://127.0.0.1:1880/panel-standin/` (or run `runtime/nr press <tpId> <path>`) and inspect results with `runtime/nr state` and the Node-RED debug sidebar. Without hardware, test new logic against a simulated TCP device.
+6. **Check cross-tab links from the link out side.** Exports can drop a device tab's link-in references to the room tab. Node-RED runs from the link outs, so those are what must be linked.
+7. **Before delivering:** list every device command the flow sends with its API source (document + section), and list anything noticed but not changed (label mismatches, orphaned nodes, API inconsistencies) so the user decides.
+8. **Deliver for `Import > Replace` on the SYN-CTL** (or WyreStorm's plugin deploy), then deploy and test with `<PREFIX> raw replies` on.
+9. **Pacing and timing changes get a hardware test** before they count as done; the simulator accepts rates the real device doesn't.
 
-### Open questions for v3
+### Open questions
 
-- Move the CAM-420 Feedback tab onto this structure (AV Room Control moved in E4 Boston).
-- Touch panel feedback: wire State Changes into panel button states (active mode, camera mode, volume level).
-- Split the Touch Panel Buttons group by panel page once it grows further (it is past 8 rows in E4 Boston).
-- Decide whether the guide becomes a Claude skill now that the room pattern is settled.
+- Move the CAM-420 Feedback tab onto this structure (AV Room Control moved in the reference room).
+- Split the Touch Panel Buttons group by panel page once it grows further (it is past 8 rows in the reference room).

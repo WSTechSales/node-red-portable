@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel Stand-In</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --border: #d8dde6;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --active-bg: #dbeafe;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      max-width: 1100px;
+      margin: 0 auto 20px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+    .status-bar.error { color: var(--danger); }
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+    .panel-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .panel-title {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+    .last-page {
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+    .section-title {
+      margin: 0 0 8px;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    button.cmd-btn {
+      padding: 8px 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #f9fafb;
+      color: var(--text);
+      font-size: 0.9rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    button.cmd-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: #eff6ff;
+    }
+    button.cmd-btn.pressed {
+      background: var(--active-bg);
+      border-color: var(--accent-hover);
+    }
+    button.cmd-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .cmd-tag {
+      margin-left: 6px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .slider-control {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #f9fafb;
+    }
+    .slider-control label {
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+    .slider-val {
+      min-width: 3ch;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .empty {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin: 4px 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Panel Stand-In Control</h1>
+    <div id="status-bar" class="status-bar">Loading...</div>
+  </header>
+  <main id="panels-root"></main>
+
+  <script>
+    (function () {
+      var root = document.getElementById("panels-root");
+      var statusBar = document.getElementById("status-bar");
+      var lastStructureKey = "";
+      var feedbackContainers = new Map();
+      var pageLabels = new Map();
+      var inFlight = false;
+
+      function setStatus(text, isError) {
+        statusBar.textContent = text;
+        statusBar.className = isError ? "status-bar error" : "status-bar";
+      }
+
+      function postJson(url, body) {
+        return fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        }).then(function (res) {
+          if (!res.ok) {
+            return res.json().catch(function () { return {}; }).then(function (data) {
+              throw new Error(data.error || ("HTTP " + res.status));
+            });
+          }
+          return res.json();
+        }).catch(function (err) {
+          setStatus("Error: " + err.message, true);
+        });
+      }
+
+      function collectTpIds(state) {
+        var set = new Set();
+        (state.commandNodes || []).forEach(function (n) { set.add(String(n.tpId)); });
+        (state.feedbackNodes || []).forEach(function (n) { set.add(String(n.tpId)); });
+        Object.keys(state.panels || {}).forEach(function (k) { set.add(String(k)); });
+        return Array.from(set).sort();
+      }
+
+      function buildStructureKey(tpIds, commandNodes) {
+        return JSON.stringify({
+          tpIds: tpIds,
+          commandNodes: (commandNodes || []).map(function (n) {
+            return [n.id, n.tpId, n.path, n.buttonType, n.eventType, n.minValue, n.maxValue];
+          })
+        });
+      }
+
+      function createCommandControl(node) {
+        var tpId = String(node.tpId || "");
+        var btnPath = String(node.path || "");
+
+        if (node.buttonType === "Slider") {
+          var wrap = document.createElement("div");
+          wrap.className = "slider-control";
+
+          var label = document.createElement("label");
+          label.textContent = btnPath || "(no path)";
+          wrap.appendChild(label);
+
+          var min = node.minValue !== "" && Number.isFinite(Number(node.minValue))
+            ? Number(node.minValue)
+            : 0;
+          var max = node.maxValue !== "" && Number.isFinite(Number(node.maxValue))
+            ? Number(node.maxValue)
+            : 100;
+
+          var range = document.createElement("input");
+          range.type = "range";
+          range.min = String(min);
+          range.max = String(max);
+          range.value = String(min);
+
+          var valOut = document.createElement("span");
+          valOut.className = "slider-val";
+          valOut.textContent = range.value;
+
+          range.addEventListener("input", function () {
+            valOut.textContent = range.value;
+          });
+          range.addEventListener("change", function () {
+            postJson("./event", {
+              tpId: tpId,
+              path: btnPath,
+              event: "Slide",
+              value: range.value
+            });
+          });
+
+          wrap.appendChild(range);
+          wrap.appendChild(valOut);
+          return wrap;
+        }
+
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cmd-btn";
+        btn.textContent = btnPath || "(no path)";
+
+        if (node.buttonType !== "Button") {
+          btn.disabled = true;
+          var invalidTag = document.createElement("span");
+          invalidTag.className = "cmd-tag";
+          invalidTag.textContent = "(invalid: " + node.buttonType + ")";
+          btn.appendChild(invalidTag);
+          return btn;
+        }
+
+        if (node.eventType === "push_release") {
+          var tag = document.createElement("span");
+          tag.className = "cmd-tag";
+          tag.textContent = "push/release";
+          btn.appendChild(tag);
+
+          var pressed = false;
+          btn.addEventListener("mousedown", function (e) {
+            if (e.button !== 0) return;
+            pressed = true;
+            btn.classList.add("pressed");
+            postJson("./event", { tpId: tpId, path: btnPath, event: "Push" });
+          });
+          function release() {
+            if (!pressed) return;
+            pressed = false;
+            btn.classList.remove("pressed");
+            postJson("./event", { tpId: tpId, path: btnPath, event: "Release" });
+          }
+          btn.addEventListener("mouseup", release);
+          btn.addEventListener("mouseleave", release);
+        } else {
+          btn.addEventListener("click", function () {
+            postJson("./press", { tpId: tpId, path: btnPath });
+          });
+        }
+
+        return btn;
+      }
+
+      function renderStructure(tpIds, state) {
+        root.textContent = "";
+        feedbackContainers.clear();
+        pageLabels.clear();
+
+        if (tpIds.length === 0) {
+          var empty = document.createElement("p");
+          empty.className = "empty";
+          empty.textContent = "No panel stand-in nodes or state found.";
+          root.appendChild(empty);
+          return;
+        }
+
+        var commandsByTp = new Map();
+        (state.commandNodes || []).forEach(function (n) {
+          var key = String(n.tpId);
+          if (!commandsByTp.has(key)) commandsByTp.set(key, []);
+          commandsByTp.get(key).push(n);
+        });
+
+        tpIds.forEach(function (tpId) {
+          var card = document.createElement("section");
+          card.className = "panel-card";
+
+          var header = document.createElement("div");
+          header.className = "panel-header";
+
+          var title = document.createElement("h2");
+          title.className = "panel-title";
+          title.textContent = "Panel: " + (tpId === "" ? "(empty tpId)" : tpId);
+          header.appendChild(title);
+
+          var lastPage = document.createElement("span");
+          lastPage.className = "last-page";
+          header.appendChild(lastPage);
+          pageLabels.set(tpId, lastPage);
+
+          card.appendChild(header);
+
+          var cmdHeading = document.createElement("h3");
+          cmdHeading.className = "section-title";
+          cmdHeading.textContent = "Commands";
+          card.appendChild(cmdHeading);
+
+          var cmds = commandsByTp.get(tpId) || [];
+          if (cmds.length === 0) {
+            var noCmds = document.createElement("p");
+            noCmds.className = "empty";
+            noCmds.textContent = "No command nodes";
+            card.appendChild(noCmds);
+          } else {
+            var controls = document.createElement("div");
+            controls.className = "controls";
+            cmds.forEach(function (n) {
+              controls.appendChild(createCommandControl(n));
+            });
+            card.appendChild(controls);
+          }
+
+          var fbHeading = document.createElement("h3");
+          fbHeading.className = "section-title";
+          fbHeading.textContent = "Feedback State";
+          card.appendChild(fbHeading);
+
+          var fbWrap = document.createElement("div");
+          card.appendChild(fbWrap);
+          feedbackContainers.set(tpId, fbWrap);
+
+          root.appendChild(card);
+        });
+      }
+
+      function renderFeedback(tpIds, state) {
+        var panels = state.panels || {};
+        var fbByTp = new Map();
+        (state.feedbackNodes || []).forEach(function (n) {
+          var key = String(n.tpId);
+          if (!fbByTp.has(key)) fbByTp.set(key, new Set());
+          fbByTp.get(key).add(String(n.path));
+        });
+
+        tpIds.forEach(function (tpId) {
+          var panel = panels[tpId] || { lastPage: null, buttons: {} };
+          var pageEl = pageLabels.get(tpId);
+          if (pageEl) {
+            pageEl.textContent = "lastPage: " + (panel.lastPage != null && panel.lastPage !== "" ? panel.lastPage : "—");
+          }
+
+          var fbWrap = feedbackContainers.get(tpId);
+          if (!fbWrap) return;
+
+          var buttons = panel.buttons || {};
+          var pathsSet = new Set(Object.keys(buttons));
+          var declared = fbByTp.get(tpId);
+          if (declared) {
+            declared.forEach(function (p) { pathsSet.add(p); });
+          }
+          var paths = Array.from(pathsSet).sort();
+
+          fbWrap.textContent = "";
+          if (paths.length === 0) {
+            var none = document.createElement("p");
+            none.className = "empty";
+            none.textContent = "No feedback state recorded";
+            fbWrap.appendChild(none);
+            return;
+          }
+
+          var table = document.createElement("table");
+          var thead = document.createElement("thead");
+          var headRow = document.createElement("tr");
+          ["Path", "Status", "Text 1", "Text 2", "Value"].forEach(function (col) {
+            var th = document.createElement("th");
+            th.textContent = col;
+            headRow.appendChild(th);
+          });
+          thead.appendChild(headRow);
+          table.appendChild(thead);
+
+          var tbody = document.createElement("tbody");
+          paths.forEach(function (btnPath) {
+            var entry = buttons[btnPath] || {};
+            var tr = document.createElement("tr");
+            [
+              btnPath,
+              entry.status !== undefined ? String(entry.status) : "",
+              entry.text1 !== undefined ? String(entry.text1) : "",
+              entry.text2 !== undefined ? String(entry.text2) : "",
+              entry.value !== undefined ? String(entry.value) : ""
+            ].forEach(function (cellVal) {
+              var td = document.createElement("td");
+              td.textContent = cellVal;
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+          table.appendChild(tbody);
+          fbWrap.appendChild(table);
+        });
+      }
+
+      function refresh() {
+        if (inFlight) return;
+        inFlight = true;
+        fetch("./state")
+          .then(function (res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
+          })
+          .then(function (state) {
+            var tpIds = collectTpIds(state);
+            var structKey = buildStructureKey(tpIds, state.commandNodes);
+            if (structKey !== lastStructureKey) {
+              lastStructureKey = structKey;
+              renderStructure(tpIds, state);
+            }
+            renderFeedback(tpIds, state);
+            setStatus("Connected (polling 1s)", false);
+          })
+          .catch(function (err) {
+            setStatus("Disconnected: " + err.message, true);
+          })
+          .finally(function () {
+            inFlight = false;
+          });
+      }
+
+      refresh();
+      setInterval(refresh, 1000);
+    })();
+  </script>
+</body>
+</html>
