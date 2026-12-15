@@ -1,0 +1,520 @@
+{
+  "id": "mx-0404-scl",
+  "model": "MX-0404-SCL",
+  "api": "MX-0404-SCL_API.txt (v1.0, November 2023)",
+  "port": 23,
+  "lineEnding": "\r\n",
+  "replyPrefix": ">",
+  "banner": [],
+  "login": null,
+  "echo": false,
+  "minGapMs": 0,
+  "replyDelayMs": 20,
+  "blankLineBetween": false,
+  "caseInsensitive": true,
+  "state": {
+    "video": {
+      "out1": "in1",
+      "out2": "in2",
+      "out3": "in3",
+      "out4": "in4"
+    },
+    "audioMute": {
+      "zone1": "off",
+      "zone2": "off"
+    },
+    "avmute": {
+      "out1": "off",
+      "out2": "off",
+      "out3": "off",
+      "out4": "off"
+    },
+    "presets": {
+      "1": {
+        "out1": "in1",
+        "out2": "in2",
+        "out3": "in3",
+        "out4": "in4"
+      },
+      "2": {
+        "out1": "in1",
+        "out2": "in2",
+        "out3": "in3",
+        "out4": "in4"
+      },
+      "3": {
+        "out1": "in1",
+        "out2": "in2",
+        "out3": "in3",
+        "out4": "in4"
+      }
+    },
+    "standby": "WAKE",
+    "autoCecFn": {
+      "out1": "off",
+      "out2": "off",
+      "out3": "off",
+      "out4": "off"
+    },
+    "autoCecDelay": {
+      "out1": 5,
+      "out2": 5,
+      "out3": 5,
+      "out4": 5
+    },
+    "scaleMode": {
+      "out1": "auto",
+      "out2": "auto",
+      "out3": "auto",
+      "out4": "auto"
+    },
+    "scaleRes": {
+      "out1": 1,
+      "out2": 1,
+      "out3": 1,
+      "out4": 1
+    },
+    "edid": {
+      "in1": 1,
+      "in2": 1,
+      "in3": 1,
+      "in4": 1
+    },
+    "irSystemCode": "mode1",
+    "ipAddr": "192.168.11.143",
+    "ver": "1.0"
+  },
+  "rules": [
+    {
+      "match": "^SET SW (in[0-4]) out([1-4])$",
+      "set": {
+        "video.out$2": "$1"
+      },
+      "reply": [
+        "SW $1 out$2"
+      ]
+    },
+    {
+      "match": "^SET SW (in[0-4]) all$",
+      "set": {
+        "video.out1": "$1",
+        "video.out2": "$1",
+        "video.out3": "$1",
+        "video.out4": "$1"
+      },
+      "reply": [
+        "SW $1 all"
+      ]
+    },
+    {
+      "match": "^GET MP out1$",
+      "reply": [
+        "MP hdmi{video.out1} out1"
+      ]
+    },
+    {
+      "match": "^GET MP out([2-4])$",
+      "reply": [
+        "MP {video.out$1} out$1"
+      ]
+    },
+    {
+      "match": "^GET MP all$",
+      "reply": [
+        "MP hdmi{video.out1} out1",
+        "MP {video.out2} out2",
+        "MP {video.out3} out3",
+        "MP {video.out4} out4"
+      ]
+    },
+    {
+      "match": "^(?:SET )?AVMUTE out([1-4]) (on|off)$",
+      "set": {
+        "avmute.out$1": "$2"
+      },
+      "reply": [
+        "AVMUTE out$1 $2"
+      ]
+    },
+    {
+      "match": "^(?:SET )?AVMUTE all (on|off)$",
+      "set": {
+        "avmute.out1": "$1",
+        "avmute.out2": "$1",
+        "avmute.out3": "$1",
+        "avmute.out4": "$1"
+      },
+      "reply": [
+        "AVMUTE all $1"
+      ]
+    },
+    {
+      "match": "^GET AVMUTE out([1-4])$",
+      "reply": [
+        "AVMUTE out$1 {avmute.out$1}"
+      ]
+    },
+    {
+      "match": "^GET AVMUTE all$",
+      "reply": [
+        "AVMUTE out1 {avmute.out1}",
+        "AVMUTE out2 {avmute.out2}",
+        "AVMUTE out3 {avmute.out3}",
+        "AVMUTE out4 {avmute.out4}"
+      ]
+    },
+    {
+      "match": "^SET AUDIO_MUTE zone([12]) (on|off)$",
+      "set": {
+        "audioMute.zone$1": "$2"
+      },
+      "reply": [
+        "AUDIO_MUTE zone$1 $2"
+      ]
+    },
+    {
+      "match": "^GET AUDIO_MUTE zone([12])$",
+      "reply": [
+        "AUDIO_MUTE zone$1 {audioMute.zone$1}"
+      ]
+    },
+    {
+      "match": "^SAVE PRESET 1$",
+      "set": {
+        "presets.1.out1": "{video.out1}",
+        "presets.1.out2": "{video.out2}",
+        "presets.1.out3": "{video.out3}",
+        "presets.1.out4": "{video.out4}"
+      },
+      "reply": [
+        "PRESET 1"
+      ]
+    },
+    {
+      "match": "^SAVE PRESET 2$",
+      "set": {
+        "presets.2.out1": "{video.out1}",
+        "presets.2.out2": "{video.out2}",
+        "presets.2.out3": "{video.out3}",
+        "presets.2.out4": "{video.out4}"
+      },
+      "reply": [
+        "PRESET 2"
+      ]
+    },
+    {
+      "match": "^SAVE PRESET 3$",
+      "set": {
+        "presets.3.out1": "{video.out1}",
+        "presets.3.out2": "{video.out2}",
+        "presets.3.out3": "{video.out3}",
+        "presets.3.out4": "{video.out4}"
+      },
+      "reply": [
+        "PRESET 3"
+      ]
+    },
+    {
+      "match": "^RESTORE PRESET 1$",
+      "set": {
+        "video.out1": "{presets.1.out1}",
+        "video.out2": "{presets.1.out2}",
+        "video.out3": "{presets.1.out3}",
+        "video.out4": "{presets.1.out4}"
+      },
+      "reply": [
+        "PRESET 1"
+      ]
+    },
+    {
+      "match": "^RESTORE PRESET 2$",
+      "set": {
+        "video.out1": "{presets.2.out1}",
+        "video.out2": "{presets.2.out2}",
+        "video.out3": "{presets.2.out3}",
+        "video.out4": "{presets.2.out4}"
+      },
+      "reply": [
+        "PRESET 2"
+      ]
+    },
+    {
+      "match": "^RESTORE PRESET 3$",
+      "set": {
+        "video.out1": "{presets.3.out1}",
+        "video.out2": "{presets.3.out2}",
+        "video.out3": "{presets.3.out3}",
+        "video.out4": "{presets.3.out4}"
+      },
+      "reply": [
+        "PRESET 3"
+      ]
+    },
+    {
+      "match": "^SET CEC_PWR (out[1-4]|all) (on|off)$",
+      "reply": [
+        "CEC_PWR $1 $2"
+      ]
+    },
+    {
+      "match": "^SET AUTOCEC_FN out([1-4]) (on|off)$",
+      "set": {
+        "autoCecFn.out$1": "$2"
+      },
+      "reply": [
+        "AUTOCEC_FN out$1 $2"
+      ]
+    },
+    {
+      "match": "^SET AUTOCEC_FN all (on|off)$",
+      "set": {
+        "autoCecFn.out1": "$1",
+        "autoCecFn.out2": "$1",
+        "autoCecFn.out3": "$1",
+        "autoCecFn.out4": "$1"
+      },
+      "reply": [
+        "AUTOCEC_FN all $1"
+      ]
+    },
+    {
+      "match": "^GET AUTOCEC_FN out([1-4])$",
+      "reply": [
+        "AUTOCEC_FN out$1 {autoCecFn.out$1}"
+      ]
+    },
+    {
+      "match": "^GET AUTOCEC_FN all$",
+      "reply": [
+        "AUTOCEC_FN out1 {autoCecFn.out1}",
+        "AUTOCEC_FN out2 {autoCecFn.out2}",
+        "AUTOCEC_FN out3 {autoCecFn.out3}",
+        "AUTOCEC_FN out4 {autoCecFn.out4}"
+      ]
+    },
+    {
+      "match": "^SET AUTOCEC_D out([1-4]) ([1-9]|[12][0-9]|30)$",
+      "set": {
+        "autoCecDelay.out$1": "$2:int"
+      },
+      "reply": [
+        "AUTOCEC_D out$1 {autoCecDelay.out$1}"
+      ]
+    },
+    {
+      "match": "^SET AUTOCEC_D all ([1-9]|[12][0-9]|30)$",
+      "set": {
+        "autoCecDelay.out1": "$1:int",
+        "autoCecDelay.out2": "$1:int",
+        "autoCecDelay.out3": "$1:int",
+        "autoCecDelay.out4": "$1:int"
+      },
+      "reply": [
+        "AUTOCEC_D all $1"
+      ]
+    },
+    {
+      "match": "^GET AUTOCEC_D out([1-4])$",
+      "reply": [
+        "AUTOCEC_D out$1 {autoCecDelay.out$1}"
+      ]
+    },
+    {
+      "match": "^GET AUTOCEC_D all$",
+      "reply": [
+        "AUTOCEC_D out1 {autoCecDelay.out1}",
+        "AUTOCEC_D out2 {autoCecDelay.out2}",
+        "AUTOCEC_D out3 {autoCecDelay.out3}",
+        "AUTOCEC_D out4 {autoCecDelay.out4}"
+      ]
+    },
+    {
+      "match": "^STANDBY$",
+      "set": {
+        "standby": "STANDBY"
+      },
+      "reply": [
+        "STANDBY"
+      ]
+    },
+    {
+      "match": "^WAKE$",
+      "set": {
+        "standby": "WAKE"
+      },
+      "reply": [
+        "WAKE"
+      ]
+    },
+    {
+      "match": "^GET STANDBY$",
+      "reply": [
+        "{standby}"
+      ]
+    },
+    {
+      "match": "^SET VIDOUT_SCALE out([12]) (auto|manual|bypass)$",
+      "set": {
+        "scaleMode.out$1": "$2"
+      },
+      "reply": [
+        "VIDOUT_SCALE out$1 $2"
+      ]
+    },
+    {
+      "match": "^SET VIDOUT_SCALE out([34]) (auto|manual)$",
+      "set": {
+        "scaleMode.out$1": "$2"
+      },
+      "reply": [
+        "VIDOUT_SCALE out$1 $2"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_SCALE out([1-4])$",
+      "reply": [
+        "VIDOUT_SCALE out$1 {scaleMode.out$1}"
+      ]
+    },
+    {
+      "match": "^SET VIDOUT_RES out([1-4]) ([1-9]|1[0-9]|2[0-6])$",
+      "set": {
+        "scaleRes.out$1": "$2:int"
+      },
+      "reply": [
+        "VIDOUT_RES out$1 {scaleRes.out$1}"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_RES out([1-4])$",
+      "reply": [
+        "VIDOUT_RES out$1 {scaleRes.out$1}"
+      ]
+    },
+    {
+      "match": "^SET EDID in([1-4]) ([1-9]|1[0-6])$",
+      "set": {
+        "edid.in$1": "$2:int"
+      },
+      "reply": [
+        "EDID in$1 {edid.in$1}"
+      ]
+    },
+    {
+      "match": "^SET EDID all ([1-9]|1[0-6])$",
+      "set": {
+        "edid.in1": "$1:int",
+        "edid.in2": "$1:int",
+        "edid.in3": "$1:int",
+        "edid.in4": "$1:int"
+      },
+      "reply": [
+        "EDID all $1"
+      ]
+    },
+    {
+      "match": "^GET EDID (?:hdmi)?in([1-4])$",
+      "reply": [
+        "EDID in$1 {edid.in$1}"
+      ]
+    },
+    {
+      "match": "^GET EDID all$",
+      "reply": [
+        "EDID in1 {edid.in1}",
+        "EDID in2 {edid.in2}",
+        "EDID in3 {edid.in3}",
+        "EDID in4 {edid.in4}"
+      ]
+    },
+    {
+      "match": "^SET IR_SC (mode1|mode2|all)$",
+      "set": {
+        "irSystemCode": "$1"
+      },
+      "reply": [
+        "IR_SC $1"
+      ]
+    },
+    {
+      "match": "^GET IR_SC$",
+      "reply": [
+        "IR_SC {irSystemCode}"
+      ]
+    },
+    {
+      "match": "^GET IPADDR$",
+      "reply": [
+        "IPADDR {ipAddr}"
+      ]
+    },
+    {
+      "match": "^GET VER$",
+      "reply": [
+        "VER {ver}"
+      ]
+    },
+    {
+      "match": "^REBOOT$",
+      "reply": [
+        "REBOOT"
+      ]
+    },
+    {
+      "match": "^RESET$",
+      "set": {
+        "video.out1": "in1",
+        "video.out2": "in2",
+        "video.out3": "in3",
+        "video.out4": "in4",
+        "audioMute.zone1": "off",
+        "audioMute.zone2": "off",
+        "avmute.out1": "off",
+        "avmute.out2": "off",
+        "avmute.out3": "off",
+        "avmute.out4": "off",
+        "standby": "WAKE",
+        "autoCecFn.out1": "off",
+        "autoCecFn.out2": "off",
+        "autoCecFn.out3": "off",
+        "autoCecFn.out4": "off",
+        "autoCecDelay.out1": 5,
+        "autoCecDelay.out2": 5,
+        "autoCecDelay.out3": 5,
+        "autoCecDelay.out4": 5,
+        "scaleMode.out1": "auto",
+        "scaleMode.out2": "auto",
+        "scaleMode.out3": "auto",
+        "scaleMode.out4": "auto",
+        "scaleRes.out1": 1,
+        "scaleRes.out2": 1,
+        "scaleRes.out3": 1,
+        "scaleRes.out4": 1,
+        "edid.in1": 1,
+        "edid.in2": 1,
+        "edid.in3": 1,
+        "edid.in4": 1,
+        "irSystemCode": "mode1"
+      },
+      "reply": [
+        "RESET"
+      ]
+    }
+  ],
+  "unknownReply": [],
+  "notes": [
+    "Delimiters (Section 3.1): API only has 'Command Delimiter for Sent Commands' (LF or CRLF, last char LF) and no 'Command Delimiter for Received Data' section, so replyPrefix is \"\" and lineEnding is \"\\r\\n\" per T6-sim spec. quirks.md notes WyreStorm Telnet replies may have '>'/'>>' prompts and CRLF.",
+    "Network & auth (Section 2.2.1): Default TCP port 23; Web UI default password is 'admin' (not a Telnet login), and no connect banner is documented (login=null, banner=[]).",
+    "Routing (Section 4.1, quirks.md): Boilerplate <OUTPUT>='out1~out8' is restricted to 'out1~out4' for the 4x4 MX-0404-SCL (matching Sections 6, 7, 9). Response Syntax says 'MP GET <INPUT> <OUTPUT>' while Example Response says 'MP in4 out1'; 'MP <INPUT> <OUTPUT>' is used per Example Response and quirks.md.",
+    "Routing quirk (quirks.md, Section 4.1): GET MP for out1 replies with 'hdmiinX' ('MP hdmi{video.out1} out1') and out2~out4 reply with 'inX' ('MP {video.out$1} out$1'); 'GET MP all' expands to 4 lines (out1~out4, inferred).",
+    "Audio & volume (Sections 4.2, 5): Only SET/GET AUDIO_MUTE (zone1, zone2) is documented; no volume commands exist in MX-0404-SCL API v1.0. Section 4.2's example typo 'GET MUTE audioout2' is ignored in favor of 'GET AUDIO_MUTE <OUTPUT>'; Section 5 notes mute is not supported on MK2.",
+    "Undocumented AVMUTE (quirks.md): 'AVMUTE' and 'GET AVMUTE outX/all' are not in the published API. '(SET )?AVMUTE outX|all on|off' and reply 'AVMUTE outX|all on|off' (with 4-line expansion for 'GET AVMUTE all') are inferred from Sections 4.2 and 6.",
+    "DUAL_VIEW / multiview (quirks.md): quirks.md mentions 'API example uses dual, parameter list says DUAL_VIEW', but no DUAL_VIEW or multiview command appears in MX-0404-SCL_API.txt (page 6 of 16 is absent between Section 3.1 and Section 4.1), so no DUAL_VIEW rule is included.",
+    "CEC (Section 6, quirks.md): SET CEC_PWR acknowledges only with no state stored. SET AUTOCEC_FN Response Syntax typo 'AUTOCEC_PWR' and SET AUTOCEC_D Example Response typo 'AUTOCEC_FN' are corrected to 'AUTOCEC_FN' and 'AUTOCEC_D'. Multi-line 'all' GET replies are inferred.",
+    "Low Power Mode (Section 8): STANDBY/WAKE/GET STANDBY return 'STANDBY' or 'WAKE'. Section 8 prose notes any command wakes the unit, which is not modeled on other rules so GET STANDBY remains testable.",
+    "Scaling (Section 9.1): 'bypass' mode is restricted to out1/out2. SET VIDOUT_RES omits <PRM> in Command Structure and GET VIDOUT_RES Example Response has typo 'VIDOUT_S CALE'; 'VIDOUT_RES outX <1-26>' is used.",
+    "EDID (Section 7): SET EDID lists <PRM>=1~12 and GET EDID lists 1~14 while the table defines 1~16 (5-10 Reserved); 1~16 is accepted. GET EDID accepts both 'in1~in4' (example) and 'hdmiin1~hdmiin4' (parameter list). SET EDID_W / GET EDID_R block transfers are omitted.",
+    "Initial state & unknown commands (Sections 1.1, 2.2.1, 5, 10.1, 11): Default state (1:1 routing, unmuted, WAKE, autoCecFn off, autoCecDelay 5, scaleMode auto, scaleRes 1, edid 1, irSystemCode mode1, ipAddr 192.168.11.143 per Section 2.2.1, ver '1.0' inferred from Section 1.1) and unknownReply=[] (none documented) are assumed.",
+    "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'."
+  ]
+}

@@ -1,0 +1,479 @@
+{
+  "id": "apo-vx20",
+  "model": "APO-VX20-UC v2",
+  "api": "APO-VX20-UC v2 API V1.1",
+  "port": 23,
+  "lineEnding": "\r\n",
+  "replyPrefix": ">",
+  "banner": [],
+  "login": null,
+  "echo": false,
+  "minGapMs": 900,
+  "replyDelayMs": 20,
+  "blankLineBetween": false,
+  "caseInsensitive": true,
+  "state": {
+    "alias": "MeetingRoom",
+    "deviceModel": "APO-VX20-UC-V2",
+    "ver": {
+      "MAINSOC": "1.2.0",
+      "CPLD": "1.0.0",
+      "AUDIOSOC": "1.0.0",
+      "VIDEOSOC": "1.0.0",
+      "VIDEOCHIP": "1.0.0",
+      "USBCCHIP": "1.0.0",
+      "USBCVIDEO": "1.0.0"
+    },
+    "standby": "OFF",
+    "autoStandbyFn": "OFF",
+    "autoStandbyD": 100,
+    "cecPwr": {
+      "OUT1": "OFF",
+      "OUT2": "OFF"
+    },
+    "sw": {
+      "OUT1": "IN1"
+    },
+    "byodEn": "OFF",
+    "audoutType": "SPEAKER",
+    "volume": 80,
+    "micMute": "OFF",
+    "camera": {
+      "mode": "NORMAL",
+      "zoom": 100,
+      "x": 0,
+      "y": 0,
+      "preset": 1
+    },
+    "presets": {
+      "1": "FALSE",
+      "2": "FALSE",
+      "3": "FALSE",
+      "4": "FALSE"
+    },
+    "vidinConnect": {
+      "IN1": "CONNECTED",
+      "IN2": "DISCONNECTED"
+    },
+    "vidinSig": {
+      "IN1": "VALID",
+      "IN2": "NO",
+      "BYOD1": "NO",
+      "BYOD2": "NO"
+    },
+    "vidoutConnect": {
+      "OUT1": "CONNECTED",
+      "OUT2": "DISCONNECTED"
+    },
+    "vidoutRes": {
+      "OUT1": "3840x2160P@60 AUTO",
+      "OUT2": "DISCONNECTED AUTO"
+    }
+  },
+  "rules": [
+    {
+      "match": "^SET STANDBY ON$",
+      "set": {
+        "standby": "ON"
+      },
+      "reply": [
+        "STANDBY ON"
+      ]
+    },
+    {
+      "match": "^SET STANDBY OFF$",
+      "set": {
+        "standby": "OFF"
+      },
+      "reply": [
+        "STANDBY OFF"
+      ]
+    },
+    {
+      "match": "^GET STANDBY$",
+      "reply": [
+        "STANDBY {standby}"
+      ]
+    },
+    {
+      "match": "^SET AUTO_STANDBY_FN (ON|OFF)$",
+      "set": {
+        "autoStandbyFn": "$1"
+      },
+      "reply": [
+        "AUTO_STANDBY_FN {autoStandbyFn}"
+      ]
+    },
+    {
+      "match": "^GET AUTO_STANDBY_FN$",
+      "reply": [
+        "AUTO_STANDBY_FN {autoStandbyFn}"
+      ]
+    },
+    {
+      "match": "^SET AUTO_STANDBY_D (\\d+)$",
+      "set": {
+        "autoStandbyD": "$1:int"
+      },
+      "clamp": {
+        "autoStandbyD": [
+          0,
+          3600
+        ]
+      },
+      "reply": [
+        "AUTO_STANDBY_D {autoStandbyD}"
+      ]
+    },
+    {
+      "match": "^GET AUTO_STANDBY_D$",
+      "reply": [
+        "AUTO_STANDBY_D {autoStandbyD}"
+      ]
+    },
+    {
+      "match": "^SET CEC_PWR (OUT1|OUT2) (ON|OFF)$",
+      "set": {
+        "cecPwr.$1": "$2"
+      },
+      "reply": [
+        "CEC_PWR $1 $2"
+      ]
+    },
+    {
+      "match": "^SET SW (GUIDE|IN1|IN2|BYOD1) OUT1$",
+      "set": {
+        "sw.OUT1": "$1"
+      },
+      "reply": [
+        "SW {sw.OUT1} OUT1"
+      ]
+    },
+    {
+      "match": "^GET SW OUT1$",
+      "reply": [
+        "SW {sw.OUT1} OUT1"
+      ]
+    },
+    {
+      "match": "^SET BYOD_EN (ON|OFF)$",
+      "set": {
+        "byodEn": "$1"
+      },
+      "reply": [
+        "BYOD_EN {byodEn}"
+      ]
+    },
+    {
+      "match": "^GET BYOD_EN$",
+      "reply": [
+        "BYOD_EN {byodEn}"
+      ]
+    },
+    {
+      "match": "^SET AUDOUT_VOLUME INC$",
+      "add": {
+        "volume": 2
+      },
+      "clamp": {
+        "volume": [
+          0,
+          100
+        ]
+      },
+      "reply": [
+        "AUDOUT_VOLUME {volume}"
+      ]
+    },
+    {
+      "match": "^SET AUDOUT_VOLUME DEC$",
+      "add": {
+        "volume": -2
+      },
+      "clamp": {
+        "volume": [
+          0,
+          100
+        ]
+      },
+      "reply": [
+        "AUDOUT_VOLUME {volume}"
+      ]
+    },
+    {
+      "match": "^GET AUDOUT_VOLUME$",
+      "reply": [
+        "AUDOUT_VOLUME {volume}"
+      ]
+    },
+    {
+      "match": "^SET MIC_MUTE (ON|OFF)$",
+      "set": {
+        "micMute": "$1"
+      },
+      "reply": [
+        "MIC_MUTE {micMute}"
+      ]
+    },
+    {
+      "match": "^GET MIC_MUTE$",
+      "reply": [
+        "MIC_MUTE {micMute}"
+      ]
+    },
+    {
+      "match": "^SET AUDOUT_TYPE (SPEAKER|HDMI_PRIORITY|ALL)$",
+      "set": {
+        "audoutType": "$1"
+      },
+      "reply": [
+        "AUDOUT_TYPE {audoutType}"
+      ]
+    },
+    {
+      "match": "^GET AUDOUT_TYPE$",
+      "reply": [
+        "AUDOUT_TYPE {audoutType}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_MODE (NORMAL|AUTO_FRAMING|SPEAKER_TRACKING|PRESENTER_TRACKING|INDIVIDUALS_GALLERY)$",
+      "set": {
+        "camera.mode": "$1"
+      },
+      "reply": [
+        "CAMERA_MODE {camera.mode}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_MODE$",
+      "reply": [
+        "CAMERA_MODE {camera.mode}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_ZOOM (\\d+)$",
+      "set": {
+        "camera.zoom": "$1:int"
+      },
+      "clamp": {
+        "camera.zoom": [
+          100,
+          500
+        ]
+      },
+      "reply": [
+        "CAMERA_ZOOM {camera.zoom}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_ZOOM$",
+      "reply": [
+        "CAMERA_ZOOM {camera.zoom}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE (-?\\d+) (-?\\d+)$",
+      "set": {
+        "camera.x": "$1:int",
+        "camera.y": "$2:int"
+      },
+      "clamp": {
+        "camera.x": [
+          -108000,
+          108000
+        ],
+        "camera.y": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE {camera.x} {camera.y}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_COORDINATE$",
+      "reply": [
+        "CAMERA_COORDINATE {camera.x} {camera.y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_PRESET_POSITION ([1-4])$",
+      "set": {
+        "presets.$1": "TRUE"
+      },
+      "reply": [
+        "CAMERA_PRESET_POSITION $1"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 1$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 1 {presets.1}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 2$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 2 {presets.2}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 3$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 3 {presets.3}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 4$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 4 {presets.4}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_PRESET_LOAD ([1-4])$",
+      "set": {
+        "camera.preset": "$1:int"
+      },
+      "reply": [
+        "CAMERA_PRESET_LOAD $1"
+      ]
+    },
+    {
+      "match": "^GET ALIAS$",
+      "reply": [
+        "ALIAS {alias}"
+      ]
+    },
+    {
+      "match": "^GET DEVICE_MODEL$",
+      "reply": [
+        "DEVICE_MODEL {deviceModel}"
+      ]
+    },
+    {
+      "match": "^GET VER ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "ver",
+        "line": "VER {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VER(?:\\s+MAINSOC)?$",
+      "reply": [
+        "VER MAINSOC {ver.MAINSOC}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_CONNECT ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "vidinConnect",
+        "line": "VIDIN_CONNECT {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VIDIN_CONNECT IN1$",
+      "reply": [
+        "VIDIN_CONNECT IN1 {vidinConnect.IN1}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_CONNECT IN2$",
+      "reply": [
+        "VIDIN_CONNECT IN2 {vidinConnect.IN2}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "vidinSig",
+        "line": "VIDIN_SIG {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VIDIN_SIG IN1$",
+      "reply": [
+        "VIDIN_SIG IN1 {vidinSig.IN1}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG IN2$",
+      "reply": [
+        "VIDIN_SIG IN2 {vidinSig.IN2}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG BYOD1$",
+      "reply": [
+        "VIDIN_SIG BYOD1 {vidinSig.BYOD1}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG BYOD2$",
+      "reply": [
+        "VIDIN_SIG BYOD2 {vidinSig.BYOD2}"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_CONNECT ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "vidoutConnect",
+        "line": "VIDOUT_CONNECT {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VIDOUT_CONNECT OUT1$",
+      "reply": [
+        "VIDOUT_CONNECT OUT1 {vidoutConnect.OUT1}"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_CONNECT OUT2$",
+      "reply": [
+        "VIDOUT_CONNECT OUT2 {vidoutConnect.OUT2}"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_RES ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "vidoutRes",
+        "line": "VIDOUT_RES {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VIDOUT_RES OUT1$",
+      "reply": [
+        "VIDOUT_RES OUT1 {vidoutRes.OUT1}"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_RES OUT2$",
+      "reply": [
+        "VIDOUT_RES OUT2 {vidoutRes.OUT2}"
+      ]
+    }
+  ],
+  "unknownReply": [],
+  "notes": [
+    "Sections 0.2, 0.3: Port 23 per Section 0.2. API v1.1 has '0.3 Command Delimiters for Sent Commands' (LF or CRLF) and no 'Command Delimiter for Received Data' section, so replyPrefix is \"\" and lineEnding is \"\\r\\n\" per spec; no connect banner is documented (banner: []).",
+    "Section 0.3 & spec: echo is false, blankLineBetween is false (multi-line examples in Sections 1.3, 2.2, 2.4, 2.5, 2.7 show no blank lines), replyDelayMs is 20 per spec example, and unknownReply is [] because API v1.1 documents no generic unknown-command reply.",
+    "Chapter 7 & quirks table: Telnet authentication (TELNET_AUTH_FN, Chapter 7 omitted from excerpt) is assumed OFF (login: null).",
+    "Quirks table (timing): minGapMs is 900 because the real bar requires ~1 s between commands and drops faster commands (2 msg/s failed in field test).",
+    "Sections 3.5, 3.6 & quirks table (STANDBY): Quirks table overrides API v1.1; SET STANDBY OFF wakes/powers on the bar and SET STANDBY ON puts it in standby, replying STANDBY ON|OFF. Initial standby state is \"OFF\" (powered on).",
+    "Section 3.7 (CEC_PWR): SET CEC_PWR <OUT1|OUT2> <ON|OFF> only acknowledges (CEC_PWR <OUT1|OUT2> <ON|OFF>); API v1.1 has no GET CEC_PWR to read back display power state.",
+    "Quirks table (SW routing): Output routing is undocumented in API v1.1. SET SW GUIDE|IN1|IN2|BYOD1 OUT1 and GET SW OUT1 reply SW <source> OUT1; IN2 (assumed USB-C IN) and BYOD1 follow GUIDE/IN1 and are untested per quirks table. LIFO auto-switching and dual-view/multiview are not simulated. Initial sw.OUT1 is \"IN1\".",
+    "TOC 4.13, 4.14 & quirks table (BYOD_EN): Chapter 4 body is omitted from the API excerpt; SET BYOD_EN ON|OFF, GET BYOD_EN, and reply BYOD_EN ON|OFF are inferred from the quirks table ('BYOD_EN ON'), TOC 4.13-4.14, and the API's standard SET/GET reply pattern. Initial byodEn is \"OFF\".",
+    "Sections 5.5, 5.6 & quirks table (AUDOUT_VOLUME): SET AUDOUT_VOLUME <0-100> is marked not implemented in Section 5.5 and omitted per quirks table; only INC/DEC and GET AUDOUT_VOLUME are modeled using a +/-2% step per Section 5.5 (initial volume 80).",
+    "Quirks table (MIC_MUTE): SET MIC_MUTE ON|OFF and GET MIC_MUTE are undocumented in API v1.1; reply format MIC_MUTE ON|OFF is unconfirmed per quirks table. Initial micMute is \"OFF\".",
+    "Sections 6.1-6.3, 6.6, 6.9-6.11 & quirks table (camera/presets): The engine has no conditional rule matching, so the NORMAL-mode restriction for zoom (6.3), coordinates (6.6), saving presets (6.9), and recalling presets (6.11), plus CAMERA_NOT_OPENED / ERR_CAMERA_* errors, unset-preset checks on recall, and the 3600-multiple coordinate constraint (6.6) are not simulated.",
+    "Sections 1.2, 1.3, 1.8, 2.2, 2.4, 2.5, 2.7, 3.2, 3.4, 5.4, 6.2, 6.4, 6.8, 6.10: Initial state values (alias \"MeetingRoom\", deviceModel \"APO-VX20-UC-V2\", ver.MAINSOC \"1.2.0\", vidoutRes.OUT1 \"3840x2160P@60 AUTO\", autoStandbyFn \"OFF\", autoStandbyD 100, audoutType \"SPEAKER\", camera defaults, presets \"FALSE\") match API examples where given or use plausible defaults (non-MAINSOC versions \"1.0.0\", OUT2 \"DISCONNECTED\").",
+    "Sections 1.3, 2.5 & caseInsensitive: Section 2.5 response structure mentions BYOD3|BYOD4 in the single-port template while command structure and ALL response use IN1|IN2|BYOD1|BYOD2 (modeled here); Section 1.3 non-MAINSOC single-module queries are omitted for compactness; caseInsensitive: true preserves regex group casing in replies.",
+    "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'."
+  ]
+}

@@ -21,27 +21,51 @@ Usage: $(basename -- "$0") <command> [args]
 Manage the local Node-RED portable container ($IMAGE_NAME).
 
 Commands:
-  build                         Build the container image ($IMAGE_NAME)
-  start                         Build if needed, start the container, and wait until ready
-  stop                          Stop the running container
-  restart                       Stop and start the container
-  status                        Show engine, image, container, and HTTP readiness status
-  logs [-f]                     Show container logs (use -f to follow)
-  deploy FLOW.json              Validate JSON array and POST flows to Node-RED (full deploy)
-  export [OUT.json]             GET /flows to OUT.json (default: runtime/exports/flows-YYYYmmdd-HHMMSS.json)
-  open                          Open the Node-RED editor URL in the default browser
-  press TPID PATH [HOLD_MS]     Trigger a panel button press (default HOLD_MS: 100)
-  event TPID PATH EVENT [VALUE] Send a panel event (EVENT: Push, Release, or Slide)
-  state                         GET /panel-standin/state and pretty-print recorded panel state
-  panels SITE_DIR               Copy SITE_DIR/panels/*.json into runtime/data/panels/ and reload
-  reset                         DELETE /panel-standin/state to clear recorded panel feedback
-  help                          Show this help message
+  build                           Build the container image ($IMAGE_NAME)
+  start                           Build if needed, start the container, and wait until ready
+  stop                            Stop the running container
+  restart                         Stop and start the container
+  status                          Show engine, image, container, and HTTP readiness status
+  logs [-f]                       Show container logs (use -f to follow)
+  deploy FLOW.json                Validate JSON array and POST flows to Node-RED (full deploy)
+  export [OUT.json]               GET /flows to OUT.json (default: runtime/exports/flows-YYYYmmdd-HHMMSS.json)
+  open                            Open the Node-RED editor URL in the default browser
+  press TPID PATH [HOLD_MS]       Trigger a panel button press (default HOLD_MS: 100)
+  event TPID PATH EVENT [VALUE]   Send a panel event (EVENT: Push, Release, or Slide)
+  state                           GET /panel-standin/state and pretty-print recorded panel state
+  panels SITE_DIR                 Copy SITE_DIR/panels/*.json into runtime/data/panels/ and reload
+  reset                           DELETE /panel-standin/state to clear recorded panel feedback
+  sim profiles                    List available device simulator profiles
+  sim list                        List running device simulators
+  sim start PROFILE [NAME] [HOST] Start a device simulator
+  sim stop NAME|all               Stop a running device simulator (or all)
+  sim show NAME                   Show simulator state and recent log
+  sim send NAME LINE...           Send line(s) to all connected simulator clients
+  sim reset NAME                  Reset simulator state and clear its log
+  help                            Show this help message
 
 Environment variables:
   CONTAINER_ENGINE            Override engine detection (e.g. podman or docker)
   NR_PORT                     Host port mapped to 127.0.0.1:NR_PORT (default: 1880)
   TZ                          Timezone passed through to the container if set
   NODE_RED_CREDENTIAL_SECRET  Credential secret passed through to the container if set
+EOF
+}
+
+sim_usage() {
+  cat <<EOF
+Usage: $(basename -- "$0") sim <subcommand> [args]
+
+Manage in-container device simulators.
+
+Subcommands:
+  sim profiles                    List available device simulator profiles
+  sim list                        List running device simulators
+  sim start PROFILE [NAME] [HOST] Start a device simulator
+  sim stop NAME|all               Stop a running device simulator (or all)
+  sim show NAME                   Show simulator state and recent log
+  sim send NAME LINE...           Send line(s) to all connected simulator clients
+  sim reset NAME                  Reset simulator state and clear its log
 EOF
 }
 
@@ -121,6 +145,17 @@ json_escape() {
     esac
   done
   printf '"%s"\n' "$out"
+}
+
+url_encode() {
+  local s="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$s"
+  elif command -v node >/dev/null 2>&1; then
+    node -e 'console.log(encodeURIComponent(process.argv[1]))' "$s"
+  else
+    printf '%s\n' "$s"
+  fi
 }
 
 pretty_print_json() {
@@ -228,6 +263,7 @@ cmd_start() {
     --name "$CONTAINER_NAME"
     --restart unless-stopped
     -p "127.0.0.1:${NR_PORT}:1880"
+    --sysctl net.ipv4.ip_unprivileged_port_start=0
   )
 
   if is_podman; then
@@ -587,6 +623,140 @@ cmd_reset() {
   standin_request DELETE "/panel-standin/state"
 }
 
+cmd_sim_start() {
+  if [[ $# -lt 1 || $# -gt 3 || -z "$1" ]]; then
+    echo "Error: Usage: $(basename -- "$0") sim start PROFILE [NAME] [HOST]" >&2
+    exit 1
+  fi
+
+  local payload="{\"profile\":$(json_escape "$1")"
+  if [[ $# -ge 2 && -n "$2" ]]; then
+    payload="${payload},\"name\":$(json_escape "$2")"
+  fi
+  if [[ $# -eq 3 && -n "$3" ]]; then
+    payload="${payload},\"host\":$(json_escape "$3")"
+  fi
+  payload="${payload}}"
+
+  local resp
+  resp="$(standin_request POST "/device-sim/sims" "$payload")"
+
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+    print("%s listening on %s:%s - set the device tab\x27s <PREFIX>_IP to %s" % (d["name"], d["host"], d["port"], d["host"]))
+except Exception:
+    print(sys.argv[1])
+' "$resp"
+  elif command -v python >/dev/null 2>&1; then
+    python -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+    print("%s listening on %s:%s - set the device tab\x27s <PREFIX>_IP to %s" % (d["name"], d["host"], d["port"], d["host"]))
+except Exception:
+    print(sys.argv[1])
+' "$resp"
+  elif command -v node >/dev/null 2>&1; then
+    node -e '
+try {
+  const d = JSON.parse(process.argv[1]);
+  if (d && d.name && d.host && d.port !== undefined) {
+    console.log(`${d.name} listening on ${d.host}:${d.port} - set the device tab\x27s <PREFIX>_IP to ${d.host}`);
+  } else {
+    console.log(process.argv[1]);
+  }
+} catch (_) {
+  console.log(process.argv[1]);
+}
+' "$resp"
+  else
+    printf '%s\n' "$resp"
+  fi
+}
+
+cmd_sim_send() {
+  if [[ $# -lt 2 || -z "$1" ]]; then
+    echo "Error: Usage: $(basename -- "$0") sim send NAME LINE..." >&2
+    exit 1
+  fi
+
+  local encoded_name
+  encoded_name="$(url_encode "$1")"
+  shift
+
+  local lines_json="" line escaped
+  for line in "$@"; do
+    escaped="$(json_escape "$line")"
+    if [[ -z "$lines_json" ]]; then
+      lines_json="$escaped"
+    else
+      lines_json="${lines_json},${escaped}"
+    fi
+  done
+
+  local payload="{\"lines\":[${lines_json}]}"
+  standin_request POST "/device-sim/sims/${encoded_name}/send" "$payload"
+}
+
+cmd_sim() {
+  if [[ $# -eq 0 ]]; then
+    sim_usage >&2
+    exit 1
+  fi
+
+  local sub="$1"
+  shift
+
+  case "$sub" in
+    profiles)
+      require_no_args "$@"
+      standin_request GET "/device-sim/profiles" "" 1
+      ;;
+    list)
+      require_no_args "$@"
+      standin_request GET "/device-sim/sims" "" 1
+      ;;
+    start)
+      cmd_sim_start "$@"
+      ;;
+    stop)
+      if [[ $# -ne 1 || -z "$1" ]]; then
+        echo "Error: Usage: $(basename -- "$0") sim stop NAME|all" >&2
+        exit 1
+      fi
+      standin_request DELETE "/device-sim/sims/$(url_encode "$1")"
+      ;;
+    show)
+      if [[ $# -ne 1 || -z "$1" ]]; then
+        echo "Error: Usage: $(basename -- "$0") sim show NAME" >&2
+        exit 1
+      fi
+      standin_request GET "/device-sim/sims/$(url_encode "$1")" "" 1
+      ;;
+    send)
+      cmd_sim_send "$@"
+      ;;
+    reset)
+      if [[ $# -ne 1 || -z "$1" ]]; then
+        echo "Error: Usage: $(basename -- "$0") sim reset NAME" >&2
+        exit 1
+      fi
+      standin_request POST "/device-sim/sims/$(url_encode "$1")/reset"
+      ;;
+    help|-h|--help)
+      sim_usage
+      ;;
+    *)
+      echo "Error: Unknown sim subcommand '$sub'." >&2
+      sim_usage >&2
+      exit 1
+      ;;
+  esac
+}
+
 main() {
   if [[ $# -eq 0 ]]; then
     usage >&2
@@ -611,6 +781,7 @@ main() {
     state)   cmd_state "$@" ;;
     panels)  cmd_panels "$@" ;;
     reset)   cmd_reset "$@" ;;
+    sim)     cmd_sim "$@" ;;
     help|-h|--help) usage ;;
     *)
       echo "Error: Unknown subcommand '$subcommand'." >&2

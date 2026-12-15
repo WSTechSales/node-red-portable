@@ -1,0 +1,1270 @@
+{
+  "id": "sw-640l",
+  "model": "SW-640L-TX-W",
+  "api": "SW-640L-TX-W API V2.0",
+  "port": 23,
+  "lineEnding": "\r\n",
+  "replyPrefix": ">",
+  "banner": [],
+  "login": null,
+  "echo": false,
+  "minGapMs": 0,
+  "replyDelayMs": 20,
+  "blankLineBetween": false,
+  "caseInsensitive": true,
+  "state": {
+    "alias": "SW-640L-TX-W-327C",
+    "ver": {
+      "MAINSOC": "1.4.9",
+      "USBCCHIP": "1.0.0",
+      "USBCVIDEO": "1.0.0",
+      "VIDEOCHIP": "1.0.0"
+    },
+    "macaddr": {
+      "CONTROL": "E4:CE:02:13:5F:A1",
+      "SERVICE": "E4:CE:02:13:5F:A2"
+    },
+    "vidout_res": {
+      "OUT1": "3840x2160P@60 AUTO",
+      "OUT2": "3840x2160P@60 AUTO"
+    },
+    "vidin_connect": {
+      "IN1": "CONNECTED",
+      "IN2": "DISCONNECTED",
+      "IN3": "CONNECTED",
+      "IN4": "DISCONNECTED"
+    },
+    "vidin_sig": {
+      "IN1": "VALID",
+      "IN2": "NO",
+      "IN3": "VALID",
+      "IN4": "NO",
+      "BYOD1": "NO",
+      "BYOD2": "NO",
+      "BYOD3": "NO",
+      "BYOD4": "NO"
+    },
+    "vidin_format": {
+      "IN1": "1920X1080P,60;NONE HDR;RGB;8BIT",
+      "IN2": "INVALID",
+      "IN3": "1920X1080P,60;NONE HDR;RGB;8BIT",
+      "IN4": "INVALID",
+      "BYOD1": "INVALID",
+      "BYOD2": "INVALID",
+      "BYOD3": "INVALID",
+      "BYOD4": "INVALID",
+      "CAM1": "INVALID",
+      "CAM2": "INVALID",
+      "CAM3": "INVALID"
+    },
+    "audin_format": {
+      "IN1": "PCM;48kHz;8BIT",
+      "IN2": "INVALID",
+      "IN3": "PCM;48kHz;8BIT",
+      "IN4": "INVALID",
+      "BYOD1": "INVALID",
+      "BYOD2": "INVALID",
+      "BYOD3": "INVALID",
+      "BYOD4": "INVALID"
+    },
+    "vidout_connect": {
+      "OUT1": "CONNECTED",
+      "OUT2": "CONNECTED"
+    },
+    "volume": 0,
+    "audioMute": "OFF",
+    "usbcDm": "SST",
+    "autoswFn": "ON",
+    "mvEnable": "ON",
+    "sw": {
+      "OUT1": "IN1",
+      "OUT2": "IN1"
+    },
+    "mvLayoutId": "0X100",
+    "mvLayoutName": "FULLSCREEN",
+    "mvWin": {
+      "WIN1": "IN1",
+      "WIN2": "IN2",
+      "WIN3": "IN3",
+      "WIN4": "IN4"
+    },
+    "audioAutoswFn": "ON",
+    "audioSw": "IN1",
+    "usbAutoswFn": "ON",
+    "usbHost": "USBHOST1",
+    "autoStandbyFn": "ON",
+    "autoStandbyD": 120,
+    "standby": "ON",
+    "relay": "NC",
+    "muteControl": "LOW",
+    "netIsolation": "OFF",
+    "usbnic": {
+      "IN1": "ON",
+      "IN2": "ON"
+    }
+  },
+  "rules": [
+    {
+      "match": "^GET ALIAS$",
+      "reply": [
+        "ALIAS {alias}"
+      ]
+    },
+    {
+      "match": "^SET ALIAS ([A-Za-z0-9_-](?:[A-Za-z0-9 _-]{0,29}[A-Za-z0-9_-])?)$",
+      "set": {
+        "alias": "$1"
+      },
+      "reply": [
+        "ALIAS $1"
+      ]
+    },
+    {
+      "match": "^GET VER ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "ver",
+        "line": "VER {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VER MAINSOC$",
+      "reply": [
+        "VER MAINSOC {ver.MAINSOC}"
+      ]
+    },
+    {
+      "match": "^GET VER USBCCHIP$",
+      "reply": [
+        "VER USBCCHIP {ver.USBCCHIP}"
+      ]
+    },
+    {
+      "match": "^GET VER USBCVIDEO$",
+      "reply": [
+        "VER USBCVIDEO {ver.USBCVIDEO}"
+      ]
+    },
+    {
+      "match": "^GET VER VIDEOCHIP$",
+      "reply": [
+        "VER VIDEOCHIP {ver.VIDEOCHIP}"
+      ]
+    },
+    {
+      "match": "^GET MACADDR ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "macaddr",
+        "line": "MACADDR {key} {value}"
+      }
+    },
+    {
+      "match": "^GET MACADDR CONTROL$",
+      "reply": [
+        "MACADDR CONTROL {macaddr.CONTROL}"
+      ]
+    },
+    {
+      "match": "^GET MACADDR SERVICE$",
+      "reply": [
+        "MACADDR SERVICE {macaddr.SERVICE}"
+      ]
+    },
+    {
+      "match": "^SET VIDOUT_RES OUT1 AUTO$",
+      "set": {
+        "vidout_res.OUT1": "3840x2160P@60 AUTO"
+      },
+      "reply": [
+        "VIDOUT_RES OUT1 AUTO"
+      ]
+    },
+    {
+      "match": "^SET VIDOUT_RES OUT2 AUTO$",
+      "set": {
+        "vidout_res.OUT2": "3840x2160P@60 AUTO"
+      },
+      "reply": [
+        "VIDOUT_RES OUT2 AUTO"
+      ]
+    },
+    {
+      "match": "^SET VIDOUT_RES OUT1 (\\d+x\\d+P@\\d+)$",
+      "set": {
+        "vidout_res.OUT1": "$1"
+      },
+      "reply": [
+        "VIDOUT_RES OUT1 $1"
+      ]
+    },
+    {
+      "match": "^SET VIDOUT_RES OUT2 (\\d+x\\d+P@\\d+)$",
+      "set": {
+        "vidout_res.OUT2": "$1"
+      },
+      "reply": [
+        "VIDOUT_RES OUT2 $1"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_RES ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "vidout_res",
+        "line": "VIDOUT_RES {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VIDOUT_RES OUT1$",
+      "reply": [
+        "VIDOUT_RES OUT1 {vidout_res.OUT1}"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_RES OUT2$",
+      "reply": [
+        "VIDOUT_RES OUT2 {vidout_res.OUT2}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_CONNECT ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "vidin_connect",
+        "line": "VIDIN_CONNECT {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VIDIN_CONNECT IN1$",
+      "reply": [
+        "VIDIN_CONNECT IN1 {vidin_connect.IN1}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_CONNECT IN2$",
+      "reply": [
+        "VIDIN_CONNECT IN2 {vidin_connect.IN2}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_CONNECT IN3$",
+      "reply": [
+        "VIDIN_CONNECT IN3 {vidin_connect.IN3}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_CONNECT IN4$",
+      "reply": [
+        "VIDIN_CONNECT IN4 {vidin_connect.IN4}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "vidin_sig",
+        "line": "VIDIN_SIG {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VIDIN_SIG IN1$",
+      "reply": [
+        "VIDIN_SIG IN1 {vidin_sig.IN1}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG IN2$",
+      "reply": [
+        "VIDIN_SIG IN2 {vidin_sig.IN2}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG IN3$",
+      "reply": [
+        "VIDIN_SIG IN3 {vidin_sig.IN3}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG IN4$",
+      "reply": [
+        "VIDIN_SIG IN4 {vidin_sig.IN4}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG BYOD1$",
+      "reply": [
+        "VIDIN_SIG BYOD1 {vidin_sig.BYOD1}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG BYOD2$",
+      "reply": [
+        "VIDIN_SIG BYOD2 {vidin_sig.BYOD2}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG BYOD3$",
+      "reply": [
+        "VIDIN_SIG BYOD3 {vidin_sig.BYOD3}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_SIG BYOD4$",
+      "reply": [
+        "VIDIN_SIG BYOD4 {vidin_sig.BYOD4}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "vidin_format",
+        "line": "VIDIN_FORMAT {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VIDIN_FORMAT IN1$",
+      "reply": [
+        "VIDIN_FORMAT IN1 {vidin_format.IN1}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT IN2$",
+      "reply": [
+        "VIDIN_FORMAT IN2 {vidin_format.IN2}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT IN3$",
+      "reply": [
+        "VIDIN_FORMAT IN3 {vidin_format.IN3}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT IN4$",
+      "reply": [
+        "VIDIN_FORMAT IN4 {vidin_format.IN4}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT BYOD1$",
+      "reply": [
+        "VIDIN_FORMAT BYOD1 {vidin_format.BYOD1}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT BYOD2$",
+      "reply": [
+        "VIDIN_FORMAT BYOD2 {vidin_format.BYOD2}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT BYOD3$",
+      "reply": [
+        "VIDIN_FORMAT BYOD3 {vidin_format.BYOD3}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT BYOD4$",
+      "reply": [
+        "VIDIN_FORMAT BYOD4 {vidin_format.BYOD4}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT CAM1$",
+      "reply": [
+        "VIDIN_FORMAT CAM1 {vidin_format.CAM1}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT CAM2$",
+      "reply": [
+        "VIDIN_FORMAT CAM2 {vidin_format.CAM2}"
+      ]
+    },
+    {
+      "match": "^GET VIDIN_FORMAT CAM3$",
+      "reply": [
+        "VIDIN_FORMAT CAM3 {vidin_format.CAM3}"
+      ]
+    },
+    {
+      "match": "^GET AUDIN_FORMAT ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "audin_format",
+        "line": "AUDIN_FORMAT {key} {value}"
+      }
+    },
+    {
+      "match": "^GET AUDIN_FORMAT IN1$",
+      "reply": [
+        "AUDIN_FORMAT IN1 {audin_format.IN1}"
+      ]
+    },
+    {
+      "match": "^GET AUDIN_FORMAT IN2$",
+      "reply": [
+        "AUDIN_FORMAT IN2 {audin_format.IN2}"
+      ]
+    },
+    {
+      "match": "^GET AUDIN_FORMAT IN3$",
+      "reply": [
+        "AUDIN_FORMAT IN3 {audin_format.IN3}"
+      ]
+    },
+    {
+      "match": "^GET AUDIN_FORMAT IN4$",
+      "reply": [
+        "AUDIN_FORMAT IN4 {audin_format.IN4}"
+      ]
+    },
+    {
+      "match": "^GET AUDIN_FORMAT BYOD1$",
+      "reply": [
+        "AUDIN_FORMAT BYOD1 {audin_format.BYOD1}"
+      ]
+    },
+    {
+      "match": "^GET AUDIN_FORMAT BYOD2$",
+      "reply": [
+        "AUDIN_FORMAT BYOD2 {audin_format.BYOD2}"
+      ]
+    },
+    {
+      "match": "^GET AUDIN_FORMAT BYOD3$",
+      "reply": [
+        "AUDIN_FORMAT BYOD3 {audin_format.BYOD3}"
+      ]
+    },
+    {
+      "match": "^GET AUDIN_FORMAT BYOD4$",
+      "reply": [
+        "AUDIN_FORMAT BYOD4 {audin_format.BYOD4}"
+      ]
+    },
+    {
+      "match": "^SET VOLGAIN_DATA (-?\\d+)$",
+      "set": {
+        "volume": "$1:int"
+      },
+      "clamp": {
+        "volume": [
+          -100,
+          6
+        ]
+      },
+      "reply": [
+        "VOLGAIN_DATA {volume}"
+      ]
+    },
+    {
+      "match": "^GET VOLGAIN_DATA$",
+      "reply": [
+        "VOLGAIN_DATA {volume}"
+      ]
+    },
+    {
+      "match": "^SET AUDIO_MUTE ON$",
+      "set": {
+        "audioMute": "ON"
+      },
+      "reply": [
+        "AUDIO_MUTE ON"
+      ]
+    },
+    {
+      "match": "^SET AUDIO_MUTE OFF$",
+      "set": {
+        "audioMute": "OFF"
+      },
+      "reply": [
+        "AUDIO_MUTE OFF"
+      ]
+    },
+    {
+      "match": "^GET AUDIO_MUTE$",
+      "reply": [
+        "AUDIO_MUTE {audioMute}"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_CONNECT ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "vidout_connect",
+        "line": "VIDOUT_CONNECT {key} {value}"
+      }
+    },
+    {
+      "match": "^GET VIDOUT_CONNECT OUT1$",
+      "reply": [
+        "VIDOUT_CONNECT OUT1 {vidout_connect.OUT1}"
+      ]
+    },
+    {
+      "match": "^GET VIDOUT_CONNECT OUT2$",
+      "reply": [
+        "VIDOUT_CONNECT OUT2 {vidout_connect.OUT2}"
+      ]
+    },
+    {
+      "match": "^SET USBC_DM SST$",
+      "set": {
+        "usbcDm": "SST"
+      },
+      "reply": [
+        "USBC_DM SST"
+      ]
+    },
+    {
+      "match": "^SET USBC_DM MST$",
+      "set": {
+        "usbcDm": "MST"
+      },
+      "reply": [
+        "USBC_DM MST"
+      ]
+    },
+    {
+      "match": "^GET USBC_DM$",
+      "reply": [
+        "USBC_DM {usbcDm}"
+      ]
+    },
+    {
+      "match": "^SET AUTOSW_FN ON$",
+      "set": {
+        "autoswFn": "ON"
+      },
+      "reply": [
+        "AUTOSW_FN ON"
+      ]
+    },
+    {
+      "match": "^SET AUTOSW_FN OFF$",
+      "set": {
+        "autoswFn": "OFF"
+      },
+      "reply": [
+        "AUTOSW_FN OFF"
+      ]
+    },
+    {
+      "match": "^GET AUTOSW_FN$",
+      "reply": [
+        "AUTOSW_FN {autoswFn}"
+      ]
+    },
+    {
+      "match": "^SET MV_ENABLE ON$",
+      "set": {
+        "mvEnable": "ON"
+      },
+      "reply": [
+        "MV_ENABLE ON"
+      ]
+    },
+    {
+      "match": "^SET MV_ENABLE OFF$",
+      "set": {
+        "mvEnable": "OFF"
+      },
+      "reply": [
+        "MV_ENABLE OFF"
+      ]
+    },
+    {
+      "match": "^GET MV_ENABLE$",
+      "reply": [
+        "MV_ENABLE {mvEnable}"
+      ]
+    },
+    {
+      "match": "^SET SW IN2$",
+      "set": {
+        "sw.OUT1": "IN2",
+        "sw.OUT2": "IN2"
+      },
+      "reply": [
+        "SW IN2 OUT1",
+        "SW IN2 OUT2",
+        "STANDBY ON"
+      ]
+    },
+    {
+      "match": "^SET SW IN4$",
+      "set": {
+        "sw.OUT1": "IN4",
+        "sw.OUT2": "IN4"
+      },
+      "reply": [
+        "SW IN4 OUT1",
+        "SW IN4 OUT2",
+        "STANDBY ON"
+      ]
+    },
+    {
+      "match": "^SET SW IN2 OUT1$",
+      "set": {
+        "sw.OUT1": "IN2"
+      },
+      "reply": [
+        "SW IN2 OUT1",
+        "STANDBY ON"
+      ]
+    },
+    {
+      "match": "^SET SW IN2 OUT2$",
+      "set": {
+        "sw.OUT2": "IN2"
+      },
+      "reply": [
+        "SW IN2 OUT2",
+        "STANDBY ON"
+      ]
+    },
+    {
+      "match": "^SET SW IN4 OUT1$",
+      "set": {
+        "sw.OUT1": "IN4"
+      },
+      "reply": [
+        "SW IN4 OUT1",
+        "STANDBY ON"
+      ]
+    },
+    {
+      "match": "^SET SW IN4 OUT2$",
+      "set": {
+        "sw.OUT2": "IN4"
+      },
+      "reply": [
+        "SW IN4 OUT2",
+        "STANDBY ON"
+      ]
+    },
+    {
+      "match": "^SET SW IN1$",
+      "set": {
+        "sw.OUT1": "IN1",
+        "sw.OUT2": "IN1"
+      },
+      "reply": [
+        "SW IN1 OUT1",
+        "SW IN1 OUT2"
+      ]
+    },
+    {
+      "match": "^SET SW IN3$",
+      "set": {
+        "sw.OUT1": "IN3",
+        "sw.OUT2": "IN3"
+      },
+      "reply": [
+        "SW IN3 OUT1",
+        "SW IN3 OUT2"
+      ]
+    },
+    {
+      "match": "^SET SW IN1 OUT1$",
+      "set": {
+        "sw.OUT1": "IN1"
+      },
+      "reply": [
+        "SW IN1 OUT1"
+      ]
+    },
+    {
+      "match": "^SET SW IN1 OUT2$",
+      "set": {
+        "sw.OUT2": "IN1"
+      },
+      "reply": [
+        "SW IN1 OUT2"
+      ]
+    },
+    {
+      "match": "^SET SW IN3 OUT1$",
+      "set": {
+        "sw.OUT1": "IN3"
+      },
+      "reply": [
+        "SW IN3 OUT1"
+      ]
+    },
+    {
+      "match": "^SET SW IN3 OUT2$",
+      "set": {
+        "sw.OUT2": "IN3"
+      },
+      "reply": [
+        "SW IN3 OUT2"
+      ]
+    },
+    {
+      "match": "^SET SW (IN[1-4]|BYOD[1-4])$",
+      "set": {
+        "sw.OUT1": "$1",
+        "sw.OUT2": "$1"
+      },
+      "reply": [
+        "SW $1 OUT1",
+        "SW $1 OUT2"
+      ]
+    },
+    {
+      "match": "^SET SW (IN[1-4]|BYOD[1-4]) OUT1$",
+      "set": {
+        "sw.OUT1": "$1"
+      },
+      "reply": [
+        "SW $1 OUT1"
+      ]
+    },
+    {
+      "match": "^SET SW (IN[1-4]|BYOD[1-4]) OUT2$",
+      "set": {
+        "sw.OUT2": "$1"
+      },
+      "reply": [
+        "SW $1 OUT2"
+      ]
+    },
+    {
+      "match": "^SET SW GUIDE$",
+      "set": {
+        "sw.OUT1": "GUIDE",
+        "sw.OUT2": "GUIDE"
+      },
+      "reply": [
+        "SW GUIDE"
+      ]
+    },
+    {
+      "match": "^GET SW ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "sw",
+        "line": "SW {value} {key}"
+      }
+    },
+    {
+      "match": "^GET SW OUT1$",
+      "reply": [
+        "SW {sw.OUT1} OUT1"
+      ]
+    },
+    {
+      "match": "^GET SW OUT2$",
+      "reply": [
+        "SW {sw.OUT2} OUT2"
+      ]
+    },
+    {
+      "match": "^SET MV_LAYOUT FULLSCREEN$",
+      "set": {
+        "mvLayoutId": "0X100",
+        "mvLayoutName": "FULLSCREEN"
+      },
+      "reply": [
+        "MV_LAYOUT FULLSCREEN"
+      ]
+    },
+    {
+      "match": "^SET MV_LAYOUT DUALVIEW$",
+      "set": {
+        "mvLayoutId": "0X101",
+        "mvLayoutName": "DUALVIEW"
+      },
+      "reply": [
+        "MV_LAYOUT DUALVIEW"
+      ]
+    },
+    {
+      "match": "^SET MV_LAYOUT 3WAYSPLIT$",
+      "set": {
+        "mvLayoutId": "0X102",
+        "mvLayoutName": "3WAYSPLIT"
+      },
+      "reply": [
+        "MV_LAYOUT 3WAYSPLIT"
+      ]
+    },
+    {
+      "match": "^SET MV_LAYOUT QUADVIEW$",
+      "set": {
+        "mvLayoutId": "0X103",
+        "mvLayoutName": "QUADVIEW"
+      },
+      "reply": [
+        "MV_LAYOUT QUADVIEW"
+      ]
+    },
+    {
+      "match": "^SET MV_LAYOUT 0X100$",
+      "set": {
+        "mvLayoutId": "0X100",
+        "mvLayoutName": "FULLSCREEN"
+      },
+      "reply": [
+        "MV_LAYOUT 0X100"
+      ]
+    },
+    {
+      "match": "^SET MV_LAYOUT 0X101$",
+      "set": {
+        "mvLayoutId": "0X101",
+        "mvLayoutName": "DUALVIEW"
+      },
+      "reply": [
+        "MV_LAYOUT 0X101"
+      ]
+    },
+    {
+      "match": "^SET MV_LAYOUT 0X102$",
+      "set": {
+        "mvLayoutId": "0X102",
+        "mvLayoutName": "3WAYSPLIT"
+      },
+      "reply": [
+        "MV_LAYOUT 0X102"
+      ]
+    },
+    {
+      "match": "^SET MV_LAYOUT 0X103$",
+      "set": {
+        "mvLayoutId": "0X103",
+        "mvLayoutName": "QUADVIEW"
+      },
+      "reply": [
+        "MV_LAYOUT 0X103"
+      ]
+    },
+    {
+      "match": "^GET MV_LAYOUT$",
+      "reply": [
+        "MV_LAYOUT {mvLayoutId} {mvLayoutName}"
+      ]
+    },
+    {
+      "match": "^SET MV_WIN_SRC (FULLSCREEN|DUALVIEW|3WAYSPLIT|QUADVIEW) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE)$",
+      "set": {
+        "mvLayoutName": "$1",
+        "mvWin.$2": "$3"
+      },
+      "reply": [
+        "MV_WIN_SRC $1 $2 $3"
+      ]
+    },
+    {
+      "match": "^SET MV_WIN_SRC (FULLSCREEN|DUALVIEW|3WAYSPLIT|QUADVIEW) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE)$",
+      "set": {
+        "mvLayoutName": "$1",
+        "mvWin.$2": "$3",
+        "mvWin.$4": "$5"
+      },
+      "reply": [
+        "MV_WIN_SRC $1 $2 $3 $4 $5"
+      ]
+    },
+    {
+      "match": "^SET MV_WIN_SRC (FULLSCREEN|DUALVIEW|3WAYSPLIT|QUADVIEW) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE)$",
+      "set": {
+        "mvLayoutName": "$1",
+        "mvWin.$2": "$3",
+        "mvWin.$4": "$5",
+        "mvWin.$6": "$7"
+      },
+      "reply": [
+        "MV_WIN_SRC $1 $2 $3 $4 $5 $6 $7"
+      ]
+    },
+    {
+      "match": "^SET MV_WIN_SRC (FULLSCREEN|DUALVIEW|3WAYSPLIT|QUADVIEW) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE)$",
+      "set": {
+        "mvLayoutName": "$1",
+        "mvWin.$2": "$3",
+        "mvWin.$4": "$5",
+        "mvWin.$6": "$7",
+        "mvWin.$8": "$9"
+      },
+      "reply": [
+        "MV_WIN_SRC $1 $2 $3 $4 $5 $6 $7 $8 $9"
+      ]
+    },
+    {
+      "match": "^SET MV_WIN_SRC CURRENT (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE)$",
+      "set": {
+        "mvWin.$1": "$2"
+      },
+      "reply": [
+        "MV_WIN_SRC {mvLayoutName} $1 $2"
+      ]
+    },
+    {
+      "match": "^SET MV_WIN_SRC CURRENT (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE)$",
+      "set": {
+        "mvWin.$1": "$2",
+        "mvWin.$3": "$4"
+      },
+      "reply": [
+        "MV_WIN_SRC {mvLayoutName} $1 $2 $3 $4"
+      ]
+    },
+    {
+      "match": "^SET MV_WIN_SRC CURRENT (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE)$",
+      "set": {
+        "mvWin.$1": "$2",
+        "mvWin.$3": "$4",
+        "mvWin.$5": "$6"
+      },
+      "reply": [
+        "MV_WIN_SRC {mvLayoutName} $1 $2 $3 $4 $5 $6"
+      ]
+    },
+    {
+      "match": "^SET MV_WIN_SRC CURRENT (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE) (WIN[1-4]) (IN[1-4]|BYOD[1-4]|NONE)$",
+      "set": {
+        "mvWin.$1": "$2",
+        "mvWin.$3": "$4",
+        "mvWin.$5": "$6",
+        "mvWin.$7": "$8"
+      },
+      "reply": [
+        "MV_WIN_SRC {mvLayoutName} $1 $2 $3 $4 $5 $6 $7 $8"
+      ]
+    },
+    {
+      "match": "^GET MV_WIN_SRC$",
+      "reply": [
+        "MV_WIN_SRC {mvLayoutName} WIN1 {mvWin.WIN1} WIN2 {mvWin.WIN2} WIN3 {mvWin.WIN3} WIN4 {mvWin.WIN4}"
+      ]
+    },
+    {
+      "match": "^GET MV_WIN_SRC CURRENT WIN1$",
+      "reply": [
+        "MV_WIN_SRC CURRENT WIN1 {mvWin.WIN1}"
+      ]
+    },
+    {
+      "match": "^GET MV_WIN_SRC CURRENT WIN2$",
+      "reply": [
+        "MV_WIN_SRC CURRENT WIN2 {mvWin.WIN2}"
+      ]
+    },
+    {
+      "match": "^GET MV_WIN_SRC CURRENT WIN3$",
+      "reply": [
+        "MV_WIN_SRC CURRENT WIN3 {mvWin.WIN3}"
+      ]
+    },
+    {
+      "match": "^GET MV_WIN_SRC CURRENT WIN4$",
+      "reply": [
+        "MV_WIN_SRC CURRENT WIN4 {mvWin.WIN4}"
+      ]
+    },
+    {
+      "match": "^SET AUDIO_AUTOSW_FN ON$",
+      "set": {
+        "audioAutoswFn": "ON"
+      },
+      "reply": [
+        "AUDIO_AUTOSW_FN ON"
+      ]
+    },
+    {
+      "match": "^SET AUDIO_AUTOSW_FN OFF$",
+      "set": {
+        "audioAutoswFn": "OFF"
+      },
+      "reply": [
+        "AUDIO_AUTOSW_FN OFF"
+      ]
+    },
+    {
+      "match": "^GET AUDIO_AUTOSW_FN$",
+      "reply": [
+        "AUDIO_AUTOSW_FN {audioAutoswFn}"
+      ]
+    },
+    {
+      "match": "^SET AUDIOSW (IN[1-4]|BYOD[1-4])$",
+      "set": {
+        "audioSw": "$1"
+      },
+      "reply": [
+        "AUDIOSW $1"
+      ]
+    },
+    {
+      "match": "^GET AUDIOSW$",
+      "reply": [
+        "AUDIOSW {audioSw}"
+      ]
+    },
+    {
+      "match": "^SET USB_AUTOSW_FN ON$",
+      "set": {
+        "usbAutoswFn": "ON"
+      },
+      "reply": [
+        "USB_AUTOSW_FN ON"
+      ]
+    },
+    {
+      "match": "^SET USB_AUTOSW_FN OFF$",
+      "set": {
+        "usbAutoswFn": "OFF"
+      },
+      "reply": [
+        "USB_AUTOSW_FN OFF"
+      ]
+    },
+    {
+      "match": "^GET USB_AUTOSW_FN$",
+      "reply": [
+        "USB_AUTOSW_FN {usbAutoswFn}"
+      ]
+    },
+    {
+      "match": "^SET USB_HOST (USBCIN1|USBCIN2|USBHOST1|USBHOST2|WIRELESS)$",
+      "set": {
+        "usbHost": "$1"
+      },
+      "reply": [
+        "USB_HOST $1"
+      ]
+    },
+    {
+      "match": "^GET USB_HOST$",
+      "reply": [
+        "USB_HOST {usbHost}"
+      ]
+    },
+    {
+      "match": "^SET AUTO_STANDBY_FN ON$",
+      "set": {
+        "autoStandbyFn": "ON"
+      },
+      "reply": [
+        "AUTO_STANDBY_FN ON"
+      ]
+    },
+    {
+      "match": "^SET AUTO_STANDBY_FN OFF$",
+      "set": {
+        "autoStandbyFn": "OFF"
+      },
+      "reply": [
+        "AUTO_STANDBY_FN OFF"
+      ]
+    },
+    {
+      "match": "^GET AUTO_STANDBY_FN$",
+      "reply": [
+        "AUTO_STANDBY_FN {autoStandbyFn}"
+      ]
+    },
+    {
+      "match": "^SET AUTO_STANDBY_D (\\d+)$",
+      "set": {
+        "autoStandbyD": "$1:int"
+      },
+      "clamp": {
+        "autoStandbyD": [
+          0,
+          3600
+        ]
+      },
+      "reply": [
+        "AUTO_STANDBY_D {autoStandbyD}"
+      ]
+    },
+    {
+      "match": "^GET AUTO_STANDBY_D$",
+      "reply": [
+        "AUTO_STANDBY_D {autoStandbyD}"
+      ]
+    },
+    {
+      "match": "^SET STANDBY ON$",
+      "set": {
+        "standby": "ON"
+      },
+      "reply": [
+        "STANDBY ON"
+      ]
+    },
+    {
+      "match": "^SET STANDBY OFF$",
+      "set": {
+        "standby": "OFF"
+      },
+      "reply": [
+        "STANDBY OFF"
+      ]
+    },
+    {
+      "match": "^GET STANDBY$",
+      "reply": [
+        "STANDBY {standby}"
+      ]
+    },
+    {
+      "match": "^SET CEC_PWR OUT1 ON$",
+      "reply": [
+        "CEC_PWR OUT1 ON"
+      ]
+    },
+    {
+      "match": "^SET CEC_PWR OUT1 OFF$",
+      "reply": [
+        "CEC_PWR OUT1 OFF"
+      ]
+    },
+    {
+      "match": "^SET CEC_PWR OUT2 ON$",
+      "reply": [
+        "CEC_PWR OUT2 ON"
+      ]
+    },
+    {
+      "match": "^SET CEC_PWR OUT2 OFF$",
+      "reply": [
+        "CEC_PWR OUT2 OFF"
+      ]
+    },
+    {
+      "match": "^SET RELAY NC$",
+      "set": {
+        "relay": "NC"
+      },
+      "reply": [
+        "RELAY NC"
+      ]
+    },
+    {
+      "match": "^SET RELAY NO$",
+      "set": {
+        "relay": "NO"
+      },
+      "reply": [
+        "RELAY NO"
+      ]
+    },
+    {
+      "match": "^GET RELAY$",
+      "reply": [
+        "RELAY {relay}"
+      ]
+    },
+    {
+      "match": "^GET MUTE_CONTROL$",
+      "reply": [
+        "MUTE_CONTROL {muteControl}"
+      ]
+    },
+    {
+      "match": "^SET NET_ISOLATION ON$",
+      "set": {
+        "netIsolation": "ON"
+      },
+      "reply": [
+        "NET_ISOLATION ON"
+      ]
+    },
+    {
+      "match": "^SET NET_ISOLATION OFF$",
+      "set": {
+        "netIsolation": "OFF"
+      },
+      "reply": [
+        "NET_ISOLATION OFF"
+      ]
+    },
+    {
+      "match": "^GET NET_ISOLATION$",
+      "reply": [
+        "NET_ISOLATION {netIsolation}"
+      ]
+    },
+    {
+      "match": "^SET USBNIC IN1 ON$",
+      "set": {
+        "usbnic.IN1": "ON"
+      },
+      "reply": [
+        "USBNIC IN1 ON"
+      ]
+    },
+    {
+      "match": "^SET USBNIC IN1 OFF$",
+      "set": {
+        "usbnic.IN1": "OFF"
+      },
+      "reply": [
+        "USBNIC IN1 OFF"
+      ]
+    },
+    {
+      "match": "^SET USBNIC IN2 ON$",
+      "set": {
+        "usbnic.IN2": "ON"
+      },
+      "reply": [
+        "USBNIC IN2 ON"
+      ]
+    },
+    {
+      "match": "^SET USBNIC IN2 OFF$",
+      "set": {
+        "usbnic.IN2": "OFF"
+      },
+      "reply": [
+        "USBNIC IN2 OFF"
+      ]
+    },
+    {
+      "match": "^GET USBNIC ALL$",
+      "reply": [],
+      "replyEach": {
+        "of": "usbnic",
+        "line": "USBNIC {key} {value}"
+      }
+    },
+    {
+      "match": "^GET USBNIC IN1$",
+      "reply": [
+        "USBNIC IN1 {usbnic.IN1}"
+      ]
+    },
+    {
+      "match": "^GET USBNIC IN2$",
+      "reply": [
+        "USBNIC IN2 {usbnic.IN2}"
+      ]
+    }
+  ],
+  "unknownReply": [
+    "unknown command"
+  ],
+  "notes": [
+    "Section 0.2: TCP port 23.",
+    "Section 0.4 & T6-sim.md: API v2.0 has '0.4 Command Delimiters for Sent Commands' (LF or CRLF) and no 'Command Delimiter for Received Data' section; per T6-sim.md, replyPrefix is \"\" and lineEnding is \"\\r\\n\" (blankLineBetween is false). Note from quirks.md: real WyreStorm Telnet devices may prepend '>'/'>>' prompts and emit blank lines.",
+    "No banner or Telnet login: API v2.0 specifies neither, and quirks.md notes SW-640L-TX-W has no Telnet login setting (TELNETS must remain OFF for plain TCP).",
+    "replyDelayMs (20), minGapMs (0), echo (false), caseInsensitive (true) are T6-sim.md simulator defaults not specified in API v2.0.",
+    "API v2.0 does not document an error/unknown-command reply string; unknownReply [\"unknown command\"] is assumed per T6-sim.md. VOLGAIN_INC/VOLGAIN_DEC (SW-620 only per quirks.md) and SET USBNIC IN3/IN4 (IN1/IN2 only per Section 6.6) intentionally fall through to unknownReply.",
+    "Sections 1.1, 1.3, 1.9: Assumed initial values where not fixed by defaults: alias 'SW-640L-TX-W-327C' (1.1 example suffix), ver.MAINSOC '1.4.9' (from task FW 1.4.9) with '1.0.0' assumed for USBCCHIP/USBCVIDEO/VIDEOCHIP (1.3), macaddr.CONTROL 'E4:CE:02:13:5F:A1' (1.9 example) and macaddr.SERVICE 'E4:CE:02:13:5F:A2' (assumed).",
+    "Sections 2.9-2.12, 2.17: Static signal model assumes IN1 and IN3 are CONNECTED with VALID video/audio (1920X1080P,60;NONE HDR;RGB;8BIT, PCM;48kHz;8BIT), while IN2 and IN4 are DISCONNECTED with NO/INVALID signal, and BYOD1-4/CAM1-3 are NO/INVALID. Both OUT1 and OUT2 default to CONNECTED and '3840x2160P@60 AUTO' (2.1-2.2, 2.17).",
+    "Sections 3.5-3.6 & quirks.md: Fixed rules for SET SW IN2 and SET SW IN4 (ordered before IN1/IN3 and general SET SW rules) append a 'STANDBY ON' line after the 'SW ...' reply to reproduce the firmware no-signal quirk; standby state stays 'ON' (Section 5.5: ON = power on, OFF = standby).",
+    "Sections 3.7, 5.1, 5.3: SET SW GUIDE switches both outputs to GUIDE and replies 'SW GUIDE', but automatic standby countdown (default 120s, immediate if 0) is not timer-simulated.",
+    "Sections 3.3-3.4, 3.9-3.14 & quirks.md: Multiview commands (MV_ENABLE, MV_LAYOUT, MV_WIN_SRC) are kept active for testing even though both OUT1 and OUT2 default to CONNECTED (on real hardware multiview is unavailable when both HDMI outputs are connected). SET MV_WIN_SRC updates mvLayoutName only (not mvLayoutId) and GET MV_WIN_SRC always formats all four windows WIN1-WIN4.",
+    "Sections 4.3-4.5, 4.8-4.9: Initial audioSw ('IN1') and usbHost ('USBHOST1') are taken from API examples because defaults are not stated; AUDIOSW does not dynamically append STOP while on the Guide screen.",
+    "Sections 2.13-2.16, 3.1-3.2, 4.1-4.2, 4.6-4.7, 5.1-5.6, 5.27-5.29, 6.1-6.2, 6.6-6.7: Initial state uses documented API defaults (volume 0 clamped [-100, 6], audioMute OFF, usbcDm SST, autoswFn ON, mvEnable ON, audioAutoswFn ON, usbAutoswFn ON, autoStandbyFn ON, autoStandbyD 120 clamped [0, 3600], standby ON assumed, relay NC, muteControl LOW assumed, netIsolation OFF, usbnic ON on IN1/IN2).",
+    "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'."
+  ]
+}

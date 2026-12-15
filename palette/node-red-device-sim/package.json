@@ -1,0 +1,22 @@
+{
+  "name": "node-red-device-sim",
+  "version": "0.1.0",
+  "description": "Device simulators for testing node-red-portable flows without hardware",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "node-red": {
+    "version": ">=4.0.0",
+    "plugins": {
+      "device-sim": "plugin.js"
+    }
+  },
+  "scripts": {
+    "test": "mocha test/*_spec.js --exit"
+  },
+  "devDependencies": {
+    "express": "^4.0.0",
+    "mocha": "^10.0.0"
+  }
+}

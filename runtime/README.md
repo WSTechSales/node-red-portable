@@ -64,6 +64,13 @@ Once ready, open:
 - `state` — `GET /panel-standin/state` and pretty-print the recorded panel feedback state.
 - `panels SITE_DIR` — Copy `SITE_DIR/panels/*.json` into `runtime/data/panels/` and call `GET /panel-standin/reload`, printing how many manifests loaded.
 - `reset` — `DELETE /panel-standin/state` to clear recorded panel feedback (use after a redeploy).
+- `sim profiles` — List built-in and user device simulator profiles (`GET /device-sim/profiles`).
+- `sim list` — List running device simulators (`GET /device-sim/sims`).
+- `sim start PROFILE [NAME] [HOST]` — Start a simulator on the next free loopback IP from `127.0.0.11` (or `HOST`) and print its address (`POST /device-sim/sims`).
+- `sim stop NAME|all` — Stop a simulator or all simulators (`DELETE /device-sim/sims/:name`).
+- `sim show NAME` — Pretty-print a simulator's state and last 200 log entries (`GET /device-sim/sims/:name`).
+- `sim send NAME LINE...` — Push one or more unsolicited lines to all connected clients (`POST /device-sim/sims/:name/send`).
+- `sim reset NAME` — Reset a simulator's state and clear its log (`POST /device-sim/sims/:name/reset`).
 - `help` — Show usage and environment variable help.
 
 ### Panel Testing Example
@@ -85,6 +92,20 @@ Windows PowerShell:
 .\runtime\nr.cmd state
 .\runtime\nr.cmd reset
 ~~~
+
+### Device simulators
+
+Start a shipped simulator profile (`nhd-ctl`, `apo-vx20`, `sw-640l`, `cam-420`, `mx-0404-scl`), point the device tab's `<PREFIX>_IP` env var at the printed `127.0.0.x` address (keeping the real port), deploy, and inspect state/traffic (`runtime/nr.ps1 sim ...` on Windows PowerShell):
+
+~~~bash
+runtime/nr sim start nhd-ctl
+runtime/nr sim show nhd-ctl
+runtime/nr sim send nhd-ctl "notify video TX1 RX1"
+runtime/nr sim reset nhd-ctl
+runtime/nr sim stop nhd-ctl
+~~~
+
+Running simulators are saved in `runtime/data/sims/running.json`, survive deploys, and come back on `runtime/nr restart`. User profiles go in `runtime/data/sims/profiles/` (picked up on container start). See `palette/node-red-device-sim/README.md` for the profile format and HTTP API.
 
 ## Where Data Lives
 

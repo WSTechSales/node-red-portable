@@ -22,21 +22,28 @@ Usage: $ScriptName <command> [args]
 Manage the local Node-RED portable container ($ImageName).
 
 Commands:
-  build                         Build the container image ($ImageName)
-  start                         Build if needed, start the container, and wait until ready
-  stop                          Stop the running container
-  restart                       Stop and start the container
-  status                        Show engine, image, container, and HTTP readiness status
-  logs [-f]                     Show container logs (use -f to follow)
-  deploy FLOW.json              Check JSON array prefix and POST flows to Node-RED (full deploy)
-  export [OUT.json]             GET /flows to OUT.json (default: runtime\exports\flows-YYYYmmdd-HHMMSS.json)
-  open                          Open the Node-RED editor URL in the default browser
-  press TPID PATH [HOLD_MS]     Trigger a panel stand-in press (default holdMs: 100)
-  event TPID PATH EVENT [VALUE] Send a panel stand-in event (Push, Release, or Slide)
-  state                         GET and pretty-print /panel-standin/state
-  panels SITE_DIR               Copy SITE_DIR\panels\*.json to runtime\data\panels and reload
-  reset                         DELETE /panel-standin/state to clear recorded panel feedback
-  help                          Show this help message
+  build                           Build the container image ($ImageName)
+  start                           Build if needed, start the container, and wait until ready
+  stop                            Stop the running container
+  restart                         Stop and start the container
+  status                          Show engine, image, container, and HTTP readiness status
+  logs [-f]                       Show container logs (use -f to follow)
+  deploy FLOW.json                Check JSON array prefix and POST flows to Node-RED (full deploy)
+  export [OUT.json]               GET /flows to OUT.json (default: runtime\exports\flows-YYYYmmdd-HHMMSS.json)
+  open                            Open the Node-RED editor URL in the default browser
+  press TPID PATH [HOLD_MS]       Trigger a panel stand-in press (default holdMs: 100)
+  event TPID PATH EVENT [VALUE]   Send a panel stand-in event (Push, Release, or Slide)
+  state                           GET and pretty-print /panel-standin/state
+  panels SITE_DIR                 Copy SITE_DIR\panels\*.json to runtime\data\panels and reload
+  reset                           DELETE /panel-standin/state to clear recorded panel feedback
+  sim profiles                    List available device simulator profiles
+  sim list                        List running device simulators
+  sim start PROFILE [NAME] [HOST] Start a device simulator (default host: 127.0.0.11+)
+  sim stop NAME|all               Stop a running simulator or all simulators
+  sim show NAME                   GET and pretty-print simulator state and log
+  sim send NAME LINE...           Send raw line(s) to all connected simulator clients
+  sim reset NAME                  Reset simulator state and clear its log
+  help                            Show this help message
 
 Environment variables:
   CONTAINER_ENGINE            Override engine detection (e.g. podman or docker)
@@ -176,7 +183,7 @@ function Invoke-StandinRequest {
     $uri = "http://127.0.0.1:${NrPort}${Path}"
     try {
         if ($null -ne $BodyObject) {
-            $json = $BodyObject | ConvertTo-Json -Compress
+            $json = ConvertTo-Json -Compress -InputObject $BodyObject -Depth 5
             $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
             $resp = Invoke-WebRequest -UseBasicParsing `
                 -Uri $uri `
@@ -253,6 +260,7 @@ function Invoke-Start {
         '--name', $ContainerName,
         '--restart', 'unless-stopped',
         '-p', "127.0.0.1:${NrPort}:1880",
+        '--sysctl', 'net.ipv4.ip_unprivileged_port_start=0',
         '-v', "${DataDir}:/data"
     ))
 
@@ -627,6 +635,171 @@ function Invoke-Reset {
     }
 }
 
+function Write-PrettyJson {
+    param([string]$Content)
+    if ([string]::IsNullOrWhiteSpace($Content)) {
+        return
+    }
+    if ($Content.Trim() -eq '[]') {
+        Write-Output '[]'
+        return
+    }
+    try {
+        $pretty = $Content | ConvertFrom-Json | ConvertTo-Json -Depth 20
+        Write-Output $pretty
+    } catch {
+        Write-Output $Content
+    }
+}
+
+function Invoke-SimProfiles {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    $content = Invoke-StandinRequest -Method 'Get' -Path '/device-sim/profiles'
+    Write-PrettyJson -Content $content
+}
+
+function Invoke-SimList {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+    $content = Invoke-StandinRequest -Method 'Get' -Path '/device-sim/sims'
+    Write-PrettyJson -Content $content
+}
+
+function Invoke-SimStart {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -lt 1 -or $ExtraArgs.Count -gt 3) {
+        Write-Stderr "Error: Usage: $ScriptName sim start PROFILE [NAME] [HOST]"
+        exit 1
+    }
+
+    $payload = @{
+        profile = $ExtraArgs[0]
+    }
+    if ($ExtraArgs.Count -ge 2 -and -not [string]::IsNullOrEmpty($ExtraArgs[1])) {
+        $payload['name'] = $ExtraArgs[1]
+    }
+    if ($ExtraArgs.Count -ge 3 -and -not [string]::IsNullOrEmpty($ExtraArgs[2])) {
+        $payload['host'] = $ExtraArgs[2]
+    }
+
+    $content = Invoke-StandinRequest -Method 'Post' -Path '/device-sim/sims' -BodyObject $payload
+    if (-not [string]::IsNullOrWhiteSpace($content)) {
+        try {
+            $sim = $content | ConvertFrom-Json
+            if ($null -ne $sim.PSObject.Properties['name'] -and
+                $null -ne $sim.PSObject.Properties['host'] -and
+                $null -ne $sim.PSObject.Properties['port']) {
+                Write-Output "$($sim.name) listening on $($sim.host):$($sim.port) - set the device tab's <PREFIX>_IP to $($sim.host)"
+            } else {
+                Write-Output $content
+            }
+        } catch {
+            Write-Output $content
+        }
+    }
+}
+
+function Invoke-SimStop {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -ne 1) {
+        Write-Stderr "Error: Usage: $ScriptName sim stop NAME|all"
+        exit 1
+    }
+
+    $target = $ExtraArgs[0]
+    $escaped = [Uri]::EscapeDataString($target)
+    $content = Invoke-StandinRequest -Method 'Delete' -Path "/device-sim/sims/$escaped"
+    if ($content) {
+        Write-Output $content
+    } elseif ($target -eq 'all') {
+        Write-Output 'Stopped all simulators.'
+    } else {
+        Write-Output "Stopped simulator '$target'."
+    }
+}
+
+function Invoke-SimShow {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -ne 1) {
+        Write-Stderr "Error: Usage: $ScriptName sim show NAME"
+        exit 1
+    }
+
+    $name = $ExtraArgs[0]
+    $escaped = [Uri]::EscapeDataString($name)
+    $content = Invoke-StandinRequest -Method 'Get' -Path "/device-sim/sims/$escaped"
+    Write-PrettyJson -Content $content
+}
+
+function Invoke-SimSend {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -lt 2) {
+        Write-Stderr "Error: Usage: $ScriptName sim send NAME LINE..."
+        exit 1
+    }
+
+    $name = $ExtraArgs[0]
+    $lines = @($ExtraArgs | Select-Object -Skip 1)
+    $payload = @{
+        lines = @($lines)
+    }
+
+    $escaped = [Uri]::EscapeDataString($name)
+    $content = Invoke-StandinRequest -Method 'Post' -Path "/device-sim/sims/${escaped}/send" -BodyObject $payload
+    if ($content) {
+        Write-Output $content
+    }
+}
+
+function Invoke-SimReset {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -ne 1) {
+        Write-Stderr "Error: Usage: $ScriptName sim reset NAME"
+        exit 1
+    }
+
+    $name = $ExtraArgs[0]
+    $escaped = [Uri]::EscapeDataString($name)
+    $content = Invoke-StandinRequest -Method 'Post' -Path "/device-sim/sims/${escaped}/reset"
+    if ($content) {
+        Write-Output $content
+    } else {
+        Write-Output "Reset simulator '$name'."
+    }
+}
+
+function Invoke-Sim {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -eq 0) {
+        Write-Stderr "Error: Missing 'sim' subcommand."
+        Show-Usage | ForEach-Object { Write-Stderr $_ }
+        exit 1
+    }
+
+    $simSub = $ExtraArgs[0]
+    $rest = if ($ExtraArgs.Count -gt 1) {
+        [string[]]$ExtraArgs[1..($ExtraArgs.Count - 1)]
+    } else {
+        @()
+    }
+
+    switch -Exact ($simSub) {
+        'profiles' { Invoke-SimProfiles -ExtraArgs $rest }
+        'list'     { Invoke-SimList -ExtraArgs $rest }
+        'start'    { Invoke-SimStart -ExtraArgs $rest }
+        'stop'     { Invoke-SimStop -ExtraArgs $rest }
+        'show'     { Invoke-SimShow -ExtraArgs $rest }
+        'send'     { Invoke-SimSend -ExtraArgs $rest }
+        'reset'    { Invoke-SimReset -ExtraArgs $rest }
+        default {
+            Write-Stderr "Error: Unknown 'sim' subcommand '$simSub'."
+            Show-Usage | ForEach-Object { Write-Stderr $_ }
+            exit 1
+        }
+    }
+}
+
 function Main {
     param([string[]]$CliArgs)
     if (-not $CliArgs -or $CliArgs.Count -eq 0) {
@@ -656,6 +829,7 @@ function Main {
         'state'   { Invoke-State -ExtraArgs $rest }
         'panels'  { Invoke-Panels -ExtraArgs $rest }
         'reset'   { Invoke-Reset -ExtraArgs $rest }
+        'sim'     { Invoke-Sim -ExtraArgs $rest }
         'help'    { Show-Usage }
         '-h'      { Show-Usage }
         '--help'  { Show-Usage }

@@ -48,7 +48,7 @@ python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<sit
 
 2. Start Node-RED if needed (runtime/nr start; editor at http://127.0.0.1:1880). If panel manifests changed, run runtime/nr panels sites/<site>.
 3. Deploy locally with runtime/nr deploy sites/<site>/flows/<name>.json, then runtime/nr reset to clear old panel feedback. On Windows PowerShell, run nr as .\runtime\nr.cmd.
-4. Test panel interactions via http://127.0.0.1:1880/panel-standin/ or runtime/nr press <tpId> <path> (sliders: runtime/nr event <tpId> <path> Slide <value>), and check runtime/nr state plus the debug sidebar. Without hardware, test against a small simulated TCP device.
+4. Test panel interactions via http://127.0.0.1:1880/panel-standin/ or runtime/nr press <tpId> <path> (sliders: runtime/nr event <tpId> <path> Slide <value>), and check runtime/nr state plus the debug sidebar. Without hardware, start an in-container simulator with runtime/nr sim start <profile>, set the device tab's <PREFIX>_IP to the printed 127.0.0.x address (keep the real port), deploy, and inspect state/traffic with runtime/nr sim show <name> (use runtime/nr sim send <name> <line> for unsolicited replies).
 
 ## Delivering
 

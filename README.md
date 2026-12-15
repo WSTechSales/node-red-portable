@@ -35,7 +35,7 @@ docs/style-guide.md                AV control flow style guide (v3)
 skills/node-red-flows/             step-by-step agent flow skill
 api/                               official WyreStorm device API PDFs
 runtime/                           local Node-RED container scripts and data/
-palette/                           stand-in touch panel nodes and test page
+palette/                           stand-in touch panel nodes, test page, and in-container device simulators
 tools/                             flow validator (validate_flow.py)
 sites/                             your site folders (copy sites/_template/)
 vendor/                            optional WyreStorm tools and plugins
@@ -51,4 +51,4 @@ The two zips are included in the shared zip of this workspace, not in its git re
 ## Limits
 - The `/panel-standin/` page is a local stand-in, not a real SYN-TP10-B panel. Always confirm final panel layout and behavior on hardware.
 - Command pacing, timeouts, and any timing changes cannot be verified locally and must be tested on real WyreStorm devices.
-- Without physical devices on the LAN, local testing uses a small simulated TCP device instead of real AV hardware.
+- Without physical devices on the LAN, local testing uses the in-container device simulators (`runtime/nr sim start <profile>`); simulators model documented replies and selected field quirks, not hardware timing, and are reachable only inside the container (see `palette/node-red-device-sim/README.md`).
