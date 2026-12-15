@@ -244,37 +244,89 @@ standin_request() {
   esac
 }
 
+sha256_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | awk '{print tolower($1)}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 | awk '{print tolower($1)}'
+  else
+    echo "Error: Neither sha256sum nor shasum was found on PATH." >&2
+    exit 1
+  fi
+}
+
+build_hash() {
+  (
+    cd "$REPO_ROOT"
+    local rel digest
+    {
+      find runtime/Containerfile runtime/settings.js palette/node-red-panel-standin palette/node-red-device-sim \
+        \( -name node_modules -o -name test \) -prune -o -type f -print \
+        | LC_ALL=C sort \
+        | while IFS= read -r rel; do
+            [[ -n "$rel" ]] || continue
+            digest="$(sha256_stdin < "$rel")"
+            printf '%s  %s\n' "$digest" "$rel"
+          done
+      printf 'run-flags v2\n'
+    } | sha256_stdin
+  )
+}
+
 cmd_build() {
   require_no_args "$@"
   detect_engine
+  local hash
+  hash="$(build_hash)"
   echo "Building $IMAGE_NAME using $ENGINE..."
-  "$ENGINE" build -t "$IMAGE_NAME" -f "$CONTAINERFILE" "$REPO_ROOT"
+  "$ENGINE" build --label "org.wyrestorm.nrp.build-hash=$hash" -t "$IMAGE_NAME" -f "$CONTAINERFILE" "$REPO_ROOT"
 }
 
 cmd_start() {
   require_no_args "$@"
   detect_engine
 
+  local expected_hash
+  expected_hash="$(build_hash)"
+
   if ! "$ENGINE" image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
     cmd_build
+  else
+    local img_hash
+    img_hash="$("$ENGINE" image inspect -f '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}' "$IMAGE_NAME" 2>/dev/null || true)"
+    if [[ "$img_hash" != "$expected_hash" ]]; then
+      echo "Image is out of date; rebuilding..."
+      cmd_build
+    fi
   fi
 
   mkdir -p "$PANELS_DIR"
 
   local status
   status="$("$ENGINE" inspect -f '{{.State.Status}}' "$CONTAINER_NAME" 2>/dev/null || true)"
-  if [[ "$status" == "running" ]]; then
-    echo "Container '$CONTAINER_NAME' is already running."
-    print_urls
-    return 0
-  elif [[ -n "$status" ]]; then
-    "$ENGINE" rm "$CONTAINER_NAME" >/dev/null
+  if [[ -n "$status" ]]; then
+    local container_hash
+    container_hash="$("$ENGINE" inspect -f '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+    if [[ "$container_hash" != "$expected_hash" ]]; then
+      echo "Container is out of date; recreating (flows and settings in runtime/data are kept)..."
+      if [[ "$status" == "running" ]]; then
+        "$ENGINE" stop "$CONTAINER_NAME" >/dev/null
+      fi
+      "$ENGINE" rm "$CONTAINER_NAME" >/dev/null
+    elif [[ "$status" == "running" ]]; then
+      echo "Container '$CONTAINER_NAME' is already running."
+      print_urls
+      return 0
+    else
+      "$ENGINE" rm "$CONTAINER_NAME" >/dev/null
+    fi
   fi
 
   local -a run_args=(
     -d
     --name "$CONTAINER_NAME"
     --restart unless-stopped
+    --label "org.wyrestorm.nrp.build-hash=$expected_hash"
     -p "127.0.0.1:${NR_PORT}:1880"
     --sysctl net.ipv4.ip_unprivileged_port_start=0
   )
@@ -350,15 +402,31 @@ cmd_status() {
   require_no_args "$@"
   detect_engine
 
+  local expected_hash
+  expected_hash="$(build_hash)"
+
   local image_state="missing"
   if "$ENGINE" image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
-    image_state="present"
+    local img_hash
+    img_hash="$("$ENGINE" image inspect -f '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}' "$IMAGE_NAME" 2>/dev/null || true)"
+    if [[ "$img_hash" == "$expected_hash" ]]; then
+      image_state="present"
+    else
+      image_state="present (out of date)"
+    fi
   fi
 
-  local container_state
-  container_state="$("$ENGINE" inspect -f '{{.State.Status}}' "$CONTAINER_NAME" 2>/dev/null || true)"
-  if [[ -z "$container_state" ]]; then
+  local container_status container_state
+  container_status="$("$ENGINE" inspect -f '{{.State.Status}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+  if [[ -z "$container_status" ]]; then
     container_state="not created"
+  else
+    container_state="$container_status"
+    local container_hash
+    container_hash="$("$ENGINE" inspect -f '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+    if [[ "$container_hash" != "$expected_hash" ]]; then
+      container_state="$container_state (out of date)"
+    fi
   fi
 
   echo "Engine:    $ENGINE"
@@ -366,7 +434,7 @@ cmd_status() {
   echo "Container: $CONTAINER_NAME ($container_state)"
   echo "Data dir:  $DATA_DIR"
 
-  if [[ "$container_state" == "running" ]]; then
+  if [[ "$container_status" == "running" ]]; then
     if is_ready; then
       echo "HTTP:      ready (http://127.0.0.1:${NR_PORT}/)"
     else
