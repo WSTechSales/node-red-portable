@@ -1,0 +1,317 @@
+[
+  {
+    "id": "vr_tab_1",
+    "type": "tab",
+    "label": "Verify Device Sims",
+    "disabled": false,
+    "info": "End-to-end verification flow driving nhd-ctl and apo-vx20 simulators with core tcp request nodes and tab env vars.",
+    "env": [
+      {
+        "name": "NHD_IP",
+        "value": "127.0.0.11",
+        "type": "str"
+      },
+      {
+        "name": "NHD_PORT",
+        "value": "23",
+        "type": "str"
+      },
+      {
+        "name": "APO_IP",
+        "value": "127.0.0.12",
+        "type": "str"
+      },
+      {
+        "name": "APO_PORT",
+        "value": "23",
+        "type": "str"
+      }
+    ]
+  },
+  {
+    "id": "vr_grp_nhd",
+    "type": "group",
+    "z": "vr_tab_1",
+    "name": "NHD-CTL-PROv2 Verify (${NHD_IP}:${NHD_PORT})",
+    "style": {
+      "fill": "#d1e7dd",
+      "fill-opacity": "0.35",
+      "label": true,
+      "color": "#000000"
+    },
+    "nodes": [
+      "vr_nhd_cmt",
+      "vr_nhd_inj",
+      "vr_nhd_cmd",
+      "vr_nhd_crlf",
+      "vr_nhd_tcp"
+    ],
+    "x": 40,
+    "y": 40,
+    "w": 920,
+    "h": 160
+  },
+  {
+    "id": "vr_nhd_cmt",
+    "type": "comment",
+    "z": "vr_tab_1",
+    "g": "vr_grp_nhd",
+    "name": "Route SOURCE1 to DISPLAY1 on the nhd-ctl simulator",
+    "info": "Verification fixture: triggers 'matrix video set SOURCE1 DISPLAY1' via POST /inject/vr_nhd_inj.",
+    "x": 230,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "vr_nhd_inj",
+    "type": "inject",
+    "z": "vr_tab_1",
+    "g": "vr_grp_nhd",
+    "name": "Route SOURCE1 -> DISPLAY1",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 160,
+    "y": 140,
+    "wires": [
+      [
+        "vr_nhd_cmd"
+      ]
+    ]
+  },
+  {
+    "id": "vr_nhd_cmd",
+    "type": "change",
+    "z": "vr_tab_1",
+    "g": "vr_grp_nhd",
+    "name": "NHD: Route SOURCE1 -> DISPLAY1",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "matrix video set SOURCE1 DISPLAY1",
+        "tot": "str"
+      },
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "NHD: Route SOURCE1 -> DISPLAY1",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 380,
+    "y": 140,
+    "wires": [
+      [
+        "vr_nhd_crlf"
+      ]
+    ]
+  },
+  {
+    "id": "vr_nhd_crlf",
+    "type": "change",
+    "z": "vr_tab_1",
+    "g": "vr_grp_nhd",
+    "name": "NHD Append CR/LF",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "$string(payload) & \"\\r\\n\"",
+        "tot": "jsonata"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 600,
+    "y": 140,
+    "wires": [
+      [
+        "vr_nhd_tcp"
+      ]
+    ]
+  },
+  {
+    "id": "vr_nhd_tcp",
+    "type": "tcp request",
+    "z": "vr_tab_1",
+    "g": "vr_grp_nhd",
+    "name": "Telnet NHD-CTL-PROv2",
+    "server": "${NHD_IP}",
+    "port": "${NHD_PORT}",
+    "out": "sit",
+    "ret": "string",
+    "splitc": "\\n",
+    "newline": "",
+    "trim": false,
+    "tls": "",
+    "x": 820,
+    "y": 140,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "vr_grp_apo",
+    "type": "group",
+    "z": "vr_tab_1",
+    "name": "APO-VX20-UCv2 Verify (${APO_IP}:${APO_PORT})",
+    "style": {
+      "fill": "#cfe2ff",
+      "fill-opacity": "0.35",
+      "label": true,
+      "color": "#000000"
+    },
+    "nodes": [
+      "vr_apo_cmt",
+      "vr_apo_inj",
+      "vr_apo_cmd",
+      "vr_apo_crlf",
+      "vr_apo_tcp"
+    ],
+    "x": 40,
+    "y": 230,
+    "w": 920,
+    "h": 160
+  },
+  {
+    "id": "vr_apo_cmt",
+    "type": "comment",
+    "z": "vr_tab_1",
+    "g": "vr_grp_apo",
+    "name": "Increment volume on the apo-vx20 simulator",
+    "info": "Verification fixture: triggers 'SET AUDOUT_VOLUME INC' via POST /inject/vr_apo_inj.",
+    "x": 210,
+    "y": 270,
+    "wires": []
+  },
+  {
+    "id": "vr_apo_inj",
+    "type": "inject",
+    "z": "vr_tab_1",
+    "g": "vr_grp_apo",
+    "name": "Volume Up",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 160,
+    "y": 330,
+    "wires": [
+      [
+        "vr_apo_cmd"
+      ]
+    ]
+  },
+  {
+    "id": "vr_apo_cmd",
+    "type": "change",
+    "z": "vr_tab_1",
+    "g": "vr_grp_apo",
+    "name": "APO: Volume Up",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "SET AUDOUT_VOLUME INC",
+        "tot": "str"
+      },
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "APO: Volume Up",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 380,
+    "y": 330,
+    "wires": [
+      [
+        "vr_apo_crlf"
+      ]
+    ]
+  },
+  {
+    "id": "vr_apo_crlf",
+    "type": "change",
+    "z": "vr_tab_1",
+    "g": "vr_grp_apo",
+    "name": "APO Append CR/LF",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "$string(payload) & \"\\r\\n\"",
+        "tot": "jsonata"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 600,
+    "y": 330,
+    "wires": [
+      [
+        "vr_apo_tcp"
+      ]
+    ]
+  },
+  {
+    "id": "vr_apo_tcp",
+    "type": "tcp request",
+    "z": "vr_tab_1",
+    "g": "vr_grp_apo",
+    "name": "Telnet APO-VX20-UCv2",
+    "server": "${APO_IP}",
+    "port": "${APO_PORT}",
+    "out": "sit",
+    "ret": "string",
+    "splitc": "\\n",
+    "newline": "",
+    "trim": false,
+    "tls": "",
+    "x": 820,
+    "y": 330,
+    "wires": [
+      []
+    ]
+  }
+]

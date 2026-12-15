@@ -161,6 +161,28 @@ runtime\nr start
 
 You can also pass `TZ` (timezone) and `CONTAINER_ENGINE` (to force `podman` or `docker` when both are installed).
 
+## Verifying
+
+Run the rerunnable end-to-end verification script from the repository root:
+
+~~~bash
+tests/verify.sh
+~~~
+
+Options and environment variables:
+
+- `NR_PORT=<port>` — Host port for Node-RED during verification (default `18890`, so it does not collide with `1880`).
+- `--force` — Stop an already-running `node-red-portable` container before launching (otherwise `verify.sh` refuses to touch a running container).
+- `--keep` — Skip cleanup so the container and simulators stay up for debugging.
+
+What it proves:
+
+1. **Launch:** Starts the `node-red-portable` container on `NR_PORT` via `runtime/nr start`.
+2. **Doctor (before):** Waits for the Node-RED admin API (`/settings`) to answer HTTP 200 and confirms the `device-sim` plugin exposes all five profiles (`nhd-ctl`, `apo-vx20`, `sw-640l`, `cam-420`, `mx-0404-scl`).
+3. **Drive:** Starts `nhd-ctl` and `apo-vx20`, deploys `tests/fixtures/verify-flow.json` (core `tcp request` nodes using tab env vars) via `POST /flows`, triggers both flows via `POST /inject/<id>`, verifies the simulator states change via `runtime/nr sim show`, and confirms simulators survive a full redeploy.
+4. **Evidence:** Writes `nr-status.txt`, before/after simulator snapshots, `deployed-flow.json`, and `summary.txt` into a timestamped folder under `tests/evidence/` (git-ignored).
+5. **Doctor (after) + Cleanup:** Stops the simulators and container (via an `EXIT` trap even on failure) and confirms nothing it started remains running.
+
 ## Troubleshooting
 
 ### Port already in use
