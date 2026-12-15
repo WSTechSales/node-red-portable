@@ -4,12 +4,19 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 CONTAINERFILE="$REPO_ROOT/runtime/Containerfile"
-DATA_DIR="$REPO_ROOT/runtime/data"
+DATA_DIR="${NR_DATA:-$REPO_ROOT/runtime/data}"
+case "$DATA_DIR" in
+  /*) ;;
+  *) DATA_DIR="$PWD/$DATA_DIR" ;;
+esac
+if [[ "$DATA_DIR" != "/" ]]; then
+  DATA_DIR="${DATA_DIR%/}"
+fi
 PANELS_DIR="$DATA_DIR/panels"
 EXPORTS_DIR="$REPO_ROOT/runtime/exports"
 
 IMAGE_NAME="node-red-portable:4.0.9"
-CONTAINER_NAME="node-red-portable"
+CONTAINER_NAME="${NR_CONTAINER:-node-red-portable}"
 NR_PORT="${NR_PORT:-1880}"
 
 ENGINE=""
@@ -33,7 +40,7 @@ Commands:
   press TPID PATH [HOLD_MS]       Trigger a panel button press (default HOLD_MS: 100)
   event TPID PATH EVENT [VALUE]   Send a panel event (EVENT: Push, Release, or Slide)
   state                           GET /panel-standin/state and pretty-print recorded panel state
-  panels SITE_DIR                 Copy SITE_DIR/panels/*.json into runtime/data/panels/ and reload
+  panels SITE_DIR                 Copy SITE_DIR/panels/*.json into NR_DATA/panels/ and reload
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
@@ -47,6 +54,8 @@ Commands:
 Environment variables:
   CONTAINER_ENGINE            Override engine detection (e.g. podman or docker)
   NR_PORT                     Host port mapped to 127.0.0.1:NR_PORT (default: 1880)
+  NR_CONTAINER                Override container name (default: node-red-portable)
+  NR_DATA                     Override data directory bind-mounted to /data (default: runtime/data)
   TZ                          Timezone passed through to the container if set
   NODE_RED_CREDENTIAL_SECRET  Credential secret passed through to the container if set
 EOF
@@ -100,7 +109,7 @@ is_podman() {
 
 is_ready() {
   if command -v curl >/dev/null 2>&1; then
-    curl -fsS "http://127.0.0.1:${NR_PORT}/settings" >/dev/null 2>&1
+    curl -fsS --connect-timeout 2 --max-time 5 "http://127.0.0.1:${NR_PORT}/settings" >/dev/null 2>&1
   else
     (
       exec 3<>"/dev/tcp/127.0.0.1/${NR_PORT}"
@@ -190,6 +199,8 @@ standin_request() {
 
   local -a curl_args=(
     -sS
+    --connect-timeout 5
+    --max-time 30
     -o "$resp_file"
     -w '%{http_code}'
     -X "$method"
@@ -310,7 +321,7 @@ cmd_start() {
     local container_hash
     container_hash="$("$ENGINE" inspect -f '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}' "$CONTAINER_NAME" 2>/dev/null || true)"
     if [[ "$container_hash" != "$expected_hash" ]]; then
-      echo "Container is out of date; recreating (flows and settings in runtime/data are kept)..."
+      echo "Container is out of date; recreating (flows and settings in $DATA_DIR are kept)..."
       if [[ "$status" == "running" ]]; then
         "$ENGINE" stop "$CONTAINER_NAME" >/dev/null
       fi
@@ -527,7 +538,7 @@ cmd_deploy() {
 
   local resp_file http_code
   resp_file="$(mktemp)"
-  http_code="$(curl -sS -o "$resp_file" -w '%{http_code}' \
+  http_code="$(curl -sS --connect-timeout 5 --max-time 30 -o "$resp_file" -w '%{http_code}' \
     -X POST \
     -H 'Content-Type: application/json' \
     -H 'Node-RED-Deployment-Type: full' \
@@ -573,7 +584,7 @@ cmd_export() {
 
   local tmp_file http_code
   tmp_file="$(mktemp)"
-  http_code="$(curl -sS -o "$tmp_file" -w '%{http_code}' \
+  http_code="$(curl -sS --connect-timeout 5 --max-time 30 -o "$tmp_file" -w '%{http_code}' \
     -H 'Node-RED-API-Version: v1' \
     "http://127.0.0.1:${NR_PORT}/flows")" || {
       rm -f "$tmp_file"

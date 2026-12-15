@@ -141,6 +141,28 @@ runtime\nr start
 
 The container always binds to `127.0.0.1:<NR_PORT>:1880`.
 
+### Container Name and Data Directory
+
+By default, `runtime/nr` (and `runtime/nr.ps1`) manages a container named `node-red-portable` and bind-mounts `runtime/data` to `/data`. To run an isolated instance alongside your main workspace, override `NR_CONTAINER` and `NR_DATA`:
+
+~~~bash
+NR_CONTAINER=node-red-dev NR_DATA=/tmp/nr-dev NR_PORT=2880 runtime/nr start
+~~~
+
+~~~powershell
+$env:NR_CONTAINER = "node-red-dev"
+$env:NR_DATA = "$env:TEMP\nr-dev"
+$env:NR_PORT = "2880"
+.\runtime\nr.cmd start
+~~~
+
+~~~bat
+set NR_CONTAINER=node-red-dev
+set NR_DATA=%TEMP%\nr-dev
+set NR_PORT=2880
+runtime\nr start
+~~~
+
 ### Credentials Secret
 
 Set `NODE_RED_CREDENTIAL_SECRET` before `start` or `restart` to pass a credential encryption secret into the container (if unset, `runtime/settings.js` sets `credentialSecret` to `false`):
@@ -169,19 +191,23 @@ Run the rerunnable end-to-end verification script from the repository root:
 tests/verify.sh
 ~~~
 
+`verify.sh` uses a separate container name (`node-red-portable-verify`) and a fresh temporary `NR_DATA` directory (`mktemp -d`), so your `node-red-portable` container and `runtime/data/` are never touched.
+
 Options and environment variables:
 
-- `NR_PORT=<port>` — Host port for Node-RED during verification (default `18890`, so it does not collide with `1880`).
-- `--force` — Stop an already-running `node-red-portable` container before launching (otherwise `verify.sh` refuses to touch a running container).
-- `--keep` — Skip cleanup so the container and simulators stay up for debugging.
+- `NR_PORT=<port>` — Host port for Node-RED during verification (`1024`–`65535`, default `18890`, so it does not collide with `1880`).
+- `CONTAINER_ENGINE` — Passed through to `runtime/nr` (`podman` or `docker`).
+- `--force` — Stop and remove an existing `node-red-portable-verify` container before launching (never stops or removes `node-red-portable` or any other container).
+- `--keep` — Skip cleanup so the `node-red-portable-verify` container and simulators stay running on `NR_PORT` for debugging.
+- `-h`, `--help` — Show usage and options.
 
 What it proves:
 
-1. **Launch:** Starts the `node-red-portable` container on `NR_PORT` via `runtime/nr start`.
+1. **Launch:** Starts the isolated `node-red-portable-verify` container on `NR_PORT` with a fresh temporary `NR_DATA` directory via `runtime/nr start`.
 2. **Doctor (before):** Waits for the Node-RED admin API (`/settings`) to answer HTTP 200 and confirms the `device-sim` plugin exposes all five profiles (`nhd-ctl`, `apo-vx20`, `sw-640l`, `cam-420`, `mx-0404-scl`).
 3. **Drive:** Starts `nhd-ctl` and `apo-vx20`, deploys `tests/fixtures/verify-flow.json` (core `tcp request` nodes using tab env vars) via `POST /flows`, triggers both flows via `POST /inject/<id>`, verifies the simulator states change via `runtime/nr sim show`, and confirms simulators survive a full redeploy.
 4. **Evidence:** Writes `nr-status.txt`, before/after simulator snapshots, `deployed-flow.json`, and `summary.txt` into a timestamped folder under `tests/evidence/` (git-ignored).
-5. **Doctor (after) + Cleanup:** Stops the simulators and container (via an `EXIT` trap even on failure) and confirms nothing it started remains running.
+5. **Doctor (after) + Cleanup:** Stops the simulators, stops and removes the `node-red-portable-verify` container (via an `EXIT` trap even on failure), removes the temporary data directory, and confirms nothing it started remains running.
 
 ## Troubleshooting
 

@@ -6,11 +6,14 @@ REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 NR="$REPO_ROOT/runtime/nr"
 FIXTURE="$REPO_ROOT/tests/fixtures/verify-flow.json"
 EVIDENCE_ROOT="$REPO_ROOT/tests/evidence"
-CONTAINER_NAME="node-red-portable"
+CONTAINER_NAME="node-red-portable-verify"
+NR_CONTAINER="$CONTAINER_NAME"
+export NR_CONTAINER
 
 NR_PORT="${NR_PORT:-18890}"
 export NR_PORT
 
+ENGINE=""
 FORCE=0
 KEEP=0
 
@@ -21,13 +24,16 @@ Usage: $(basename -- "$0") [--force] [--keep] [-h|--help]
 Rerunnable end-to-end verification for node-red-portable:
   Launch -> Doctor (before) -> Drive -> Evidence -> Doctor (after) + Cleanup
 
+Uses an isolated container ('$CONTAINER_NAME') and a fresh temporary
+data directory so your runtime container and runtime/data/ are never touched.
+
 Options:
-  --force    Stop an already-running '$CONTAINER_NAME' container before starting
-  --keep     Skip Cleanup so the runtime and simulators stay running for debugging
+  --force    Stop and remove an existing '$CONTAINER_NAME' container before starting
+  --keep     Skip Cleanup so '$CONTAINER_NAME' and simulators stay running on NR_PORT
   -h, --help Show this help message
 
 Environment:
-  NR_PORT           Host port for Node-RED (default: 18890)
+  NR_PORT           Host port for Node-RED (1024-65535, default: 18890)
   CONTAINER_ENGINE  Passed through to runtime/nr (podman or docker)
 EOF
 }
@@ -55,6 +61,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 WORK_DIR="$(mktemp -d)"
+NR_DATA="$(mktemp -d)"
+export NR_DATA
 EVIDENCE_DIR=""
 STARTED_RUNTIME=0
 CLEANUP_DONE=0
@@ -80,16 +88,34 @@ fail_step() {
   return 1
 }
 
+detect_engine() {
+  if [[ -n "${CONTAINER_ENGINE:-}" ]]; then
+    if ! command -v "$CONTAINER_ENGINE" >/dev/null 2>&1; then
+      return 1
+    fi
+    ENGINE="$CONTAINER_ENGINE"
+  elif command -v podman >/dev/null 2>&1; then
+    ENGINE="podman"
+  elif command -v docker >/dev/null 2>&1; then
+    ENGINE="docker"
+  else
+    return 1
+  fi
+}
+
 run_cleanup() {
   CURRENT_STEP="Doctor (after) + Cleanup"
   CLEANUP_DONE=1
 
-  if [[ "$KEEP" -eq 1 ]]; then
-    pass_step "Doctor (after) + Cleanup" "skipped (--keep); runtime and simulators left running"
+  if [[ "$STARTED_RUNTIME" -eq 0 ]]; then
+    if [[ "$KEEP" -eq 1 ]]; then
+      printf 'NOTE Doctor (after) + Cleanup: skipped (--keep); nothing was started\n'
+    fi
     return 0
   fi
 
-  if [[ "$STARTED_RUNTIME" -eq 0 ]]; then
+  if [[ "$KEEP" -eq 1 ]]; then
+    pass_step "Doctor (after) + Cleanup" "skipped (--keep); '$CONTAINER_NAME' and simulators left running on 127.0.0.1:${NR_PORT} (data: $NR_DATA)"
     return 0
   fi
 
@@ -121,23 +147,47 @@ if not isinstance(data, list) or len(data) != 0:
     return 1
   fi
 
+  if [[ "$CONTAINER_NAME" != "node-red-portable-verify" ]]; then
+    fail_step "Doctor (after) + Cleanup" "refusing to remove unexpected container '$CONTAINER_NAME'"
+    return 1
+  fi
+
+  if [[ -z "$ENGINE" ]] && ! detect_engine; then
+    fail_step "Doctor (after) + Cleanup" "container engine not found to remove '$CONTAINER_NAME'"
+    return 1
+  fi
+
+  local rm_err
+  if ! rm_err="$("$ENGINE" rm -f "$CONTAINER_NAME" 2>&1)"; then
+    fail_step "Doctor (after) + Cleanup" "failed to remove container '$CONTAINER_NAME': $rm_err"
+    return 1
+  fi
+
   local post_status
   if ! post_status="$("$NR" status 2>&1)"; then
-    fail_step "Doctor (after) + Cleanup" "runtime/nr status failed after stop: $post_status"
+    fail_step "Doctor (after) + Cleanup" "runtime/nr status failed after cleanup: $post_status"
     return 1
   fi
 
-  if printf '%s\n' "$post_status" | grep -Eq "^Container:[[:space:]]+${CONTAINER_NAME}[[:space:]]+\(running"; then
-    fail_step "Doctor (after) + Cleanup" "container '$CONTAINER_NAME' is still running after stop"
+  local nl=$'\n'
+  local running_re="(^|${nl})Container:[[:space:]]+${CONTAINER_NAME}[[:space:]]+\\(running"
+  if [[ "$post_status" =~ $running_re ]]; then
+    fail_step "Doctor (after) + Cleanup" "container '$CONTAINER_NAME' is still running after stop/rm"
     return 1
   fi
 
-  if curl -fsS --max-time 2 "http://127.0.0.1:${NR_PORT}/settings" >/dev/null 2>&1; then
+  local not_created_re="(^|${nl})Container:[[:space:]]+${CONTAINER_NAME}[[:space:]]+\\(not created\\)(${nl}|$)"
+  if [[ ! "$post_status" =~ $not_created_re ]]; then
+    fail_step "Doctor (after) + Cleanup" "container '$CONTAINER_NAME' still exists after removal: $post_status"
+    return 1
+  fi
+
+  if curl -fsS --connect-timeout 2 --max-time 2 "http://127.0.0.1:${NR_PORT}/settings" >/dev/null 2>&1; then
     fail_step "Doctor (after) + Cleanup" "Node-RED HTTP API still responding on 127.0.0.1:${NR_PORT}"
     return 1
   fi
 
-  pass_step "Doctor (after) + Cleanup" "stopped sims and '$CONTAINER_NAME'; confirmed nothing left running"
+  pass_step "Doctor (after) + Cleanup" "stopped sims, stopped and removed '$CONTAINER_NAME'; confirmed nothing left running"
   return 0
 }
 
@@ -156,6 +206,9 @@ on_exit() {
   fi
 
   rm -rf "$WORK_DIR"
+  if [[ "$KEEP" -eq 0 || "$STARTED_RUNTIME" -eq 0 ]]; then
+    rm -rf "$NR_DATA"
+  fi
 
   if [[ "$OVERALL_OK" -eq 1 && "$rc" -eq 0 && "$cleanup_rc" -eq 0 && "$STEP_FAILED" -eq 0 ]]; then
     echo "VERIFY PASS"
@@ -171,13 +224,15 @@ trap on_exit EXIT
 step_launch() {
   CURRENT_STEP="Launch"
 
-  case "$NR_PORT" in
-    ''|*[!0-9]*)
-      fail_step "Launch" "NR_PORT must be an integer 1-65535 (got '$NR_PORT')"
-      ;;
-  esac
-  if [[ "$NR_PORT" -lt 1 || "$NR_PORT" -gt 65535 ]]; then
-    fail_step "Launch" "NR_PORT out of range 1-65535 (got '$NR_PORT')"
+  if [[ "$CONTAINER_NAME" != "node-red-portable-verify" ]]; then
+    fail_step "Launch" "refusing to use unexpected container name '$CONTAINER_NAME'"
+  fi
+
+  if [[ ! "$NR_PORT" =~ ^[1-9][0-9]{3,4}$ ]]; then
+    fail_step "Launch" "NR_PORT must be an integer 1024-65535 without leading zeros (got '$NR_PORT')"
+  fi
+  if (( NR_PORT < 1024 || NR_PORT > 65535 )); then
+    fail_step "Launch" "NR_PORT out of range 1024-65535 (got '$NR_PORT')"
   fi
 
   local cmd
@@ -187,6 +242,10 @@ step_launch() {
     fi
   done
 
+  if ! detect_engine; then
+    fail_step "Launch" "container engine not found (CONTAINER_ENGINE='${CONTAINER_ENGINE:-}', podman/docker unavailable)"
+  fi
+
   if [[ ! -x "$NR" ]]; then
     fail_step "Launch" "runtime CLI not executable at $NR"
   fi
@@ -194,26 +253,48 @@ step_launch() {
     fail_step "Launch" "flow fixture not found at $FIXTURE"
   fi
 
+  if ! mkdir -p "$NR_DATA/panels"; then
+    fail_step "Launch" "failed to seed temp data directory at $NR_DATA"
+  fi
+
   local pre_status
   if ! pre_status="$("$NR" status 2>&1)"; then
     fail_step "Launch" "runtime/nr status failed: $pre_status"
   fi
 
-  if printf '%s\n' "$pre_status" | grep -Eq "^Container:[[:space:]]+${CONTAINER_NAME}[[:space:]]+\(running"; then
+  local nl=$'\n'
+  local running_re="(^|${nl})Container:[[:space:]]+${CONTAINER_NAME}[[:space:]]+\\(running"
+  local not_created_re="(^|${nl})Container:[[:space:]]+${CONTAINER_NAME}[[:space:]]+\\(not created\\)(${nl}|$)"
+  if [[ "$pre_status" =~ $running_re ]]; then
     if [[ "$FORCE" -eq 0 ]]; then
-      fail_step "Launch" "container '$CONTAINER_NAME' is already running (runtime/nr has no container-name override; pass --force to replace it)"
+      fail_step "Launch" "container '$CONTAINER_NAME' is already running (pass --force to replace it)"
+    fi
+    if [[ "$CONTAINER_NAME" != "node-red-portable-verify" ]]; then
+      fail_step "Launch" "refusing to stop unexpected container '$CONTAINER_NAME'"
     fi
     local pre_stop
     if ! pre_stop="$("$NR" stop 2>&1)"; then
       fail_step "Launch" "failed to stop pre-existing container under --force: $pre_stop"
     fi
+    local pre_rm
+    if ! pre_rm="$("$ENGINE" rm -f "$CONTAINER_NAME" 2>&1)"; then
+      fail_step "Launch" "failed to remove pre-existing container under --force: $pre_rm"
+    fi
+  elif [[ "$FORCE" -eq 1 && ! "$pre_status" =~ $not_created_re ]]; then
+    if [[ "$CONTAINER_NAME" != "node-red-portable-verify" ]]; then
+      fail_step "Launch" "refusing to remove unexpected container '$CONTAINER_NAME'"
+    fi
+    local pre_rm
+    if ! pre_rm="$("$ENGINE" rm -f "$CONTAINER_NAME" 2>&1)"; then
+      fail_step "Launch" "failed to remove pre-existing container under --force: $pre_rm"
+    fi
   fi
 
-  STARTED_RUNTIME=1
   local start_out
   if ! start_out="$("$NR" start 2>&1)"; then
     fail_step "Launch" "runtime/nr start failed: $start_out"
   fi
+  STARTED_RUNTIME=1
 
   pass_step "Launch" "started '$CONTAINER_NAME' on 127.0.0.1:${NR_PORT}"
 }
@@ -224,7 +305,7 @@ step_doctor_before() {
   local deadline=$((SECONDS + 60))
   local ready=0
   while [[ "$SECONDS" -lt "$deadline" ]]; do
-    if curl -fsS --max-time 2 "http://127.0.0.1:${NR_PORT}/settings" >"$WORK_DIR/settings.json" 2>/dev/null; then
+    if curl -fsS --connect-timeout 2 --max-time 2 "http://127.0.0.1:${NR_PORT}/settings" >"$WORK_DIR/settings.json" 2>/dev/null; then
       if python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$WORK_DIR/settings.json" 2>/dev/null; then
         ready=1
         break
@@ -294,7 +375,7 @@ post_flows() {
   local flow_file="$1"
   local resp_file="$2"
   local http_code
-  http_code="$(curl -sS -o "$resp_file" -w '%{http_code}' \
+  http_code="$(curl -sS --connect-timeout 5 --max-time 30 -o "$resp_file" -w '%{http_code}' \
     -X POST \
     -H 'Content-Type: application/json' \
     -H 'Node-RED-Deployment-Type: full' \
@@ -313,7 +394,7 @@ trigger_inject() {
   local inject_id="$1"
   local resp_file="$2"
   local http_code
-  http_code="$(curl -sS -o "$resp_file" -w '%{http_code}' \
+  http_code="$(curl -sS --connect-timeout 5 --max-time 15 -o "$resp_file" -w '%{http_code}' \
     -X POST \
     "http://127.0.0.1:${NR_PORT}/inject/${inject_id}")" || return 1
   case "$http_code" in
@@ -525,6 +606,7 @@ node-red-portable end-to-end verification
 Timestamp (UTC): $stamp
 Container:       $CONTAINER_NAME
 NR_PORT:         $NR_PORT
+NR_DATA:         $NR_DATA
 Keep mode:       $KEEP
 Force mode:      $FORCE
 
