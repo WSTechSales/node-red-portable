@@ -146,6 +146,91 @@ function Get-ContainerStatus {
     return $res.Output
 }
 
+function Get-BuildHashLabel {
+    param(
+        [string]$Kind,
+        [string]$Name
+    )
+    $inspectArgs = if ($Kind -eq 'image') {
+        @('image', 'inspect', '-f', '{{json .Config.Labels}}', $Name)
+    } else {
+        @('inspect', '-f', '{{json .Config.Labels}}', $Name)
+    }
+    $res = Invoke-EngineQuiet -EngineArgs $inspectArgs
+    if ($res.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($res.Output) -or $res.Output -eq 'null') {
+        return ''
+    }
+    try {
+        $labels = $res.Output | ConvertFrom-Json
+        if ($null -eq $labels) {
+            return ''
+        }
+        $prop = $labels.PSObject.Properties['org.wyrestorm.nrp.build-hash']
+        if ($null -ne $prop -and $null -ne $prop.Value) {
+            return [string]$prop.Value
+        }
+    } catch {
+        return ''
+    }
+    return ''
+}
+
+function Get-BuildHash {
+    $fileMap = @{}
+
+    foreach ($relPath in @('runtime/Containerfile', 'runtime/settings.js')) {
+        $fullPath = Join-Path $RepoRoot ($relPath.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
+        if (Test-Path -LiteralPath $fullPath -PathType Leaf) {
+            $fileMap[$relPath] = $fullPath
+        }
+    }
+
+    $rootPrefix = $RepoRoot.TrimEnd('\', '/')
+    $paletteDirs = @(
+        (Join-Path (Join-Path $RepoRoot 'palette') 'node-red-panel-standin'),
+        (Join-Path (Join-Path $RepoRoot 'palette') 'node-red-device-sim')
+    )
+    foreach ($dir in $paletteDirs) {
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+            continue
+        }
+        foreach ($file in @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force)) {
+            $relPath = $file.FullName.Substring($rootPrefix.Length).TrimStart('\', '/').Replace('\', '/')
+            $segments = $relPath.Split([char[]]@('/'))
+            if (($segments -ccontains 'node_modules') -or ($segments -ccontains 'test')) {
+                continue
+            }
+            $fileMap[$relPath] = $file.FullName
+        }
+    }
+
+    $sortedRelPaths = [System.Collections.Generic.List[string]]::new()
+    foreach ($key in $fileMap.Keys) {
+        $sortedRelPaths.Add([string]$key)
+    }
+    $sortedRelPaths.Sort([System.StringComparer]::Ordinal)
+
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($relPath in $sortedRelPaths) {
+        $hashInfo = Get-FileHash -Algorithm SHA256 -LiteralPath $fileMap[$relPath]
+        $fileHash = $hashInfo.Hash.ToLowerInvariant()
+        $lines.Add("$fileHash  $relPath")
+    }
+    $lines.Add('run-flags v2')
+
+    $payload = ($lines -join "`n") + "`n"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $bytes = $utf8NoBom.GetBytes($payload)
+
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hashBytes = $sha256.ComputeHash($bytes)
+    } finally {
+        $sha256.Dispose()
+    }
+    return ([System.BitConverter]::ToString($hashBytes).Replace('-', '').ToLowerInvariant())
+}
+
 function Get-HttpErrorDetails {
     param($ErrorRecord)
     $resp = $ErrorRecord.Exception.Response
@@ -237,8 +322,9 @@ function Invoke-Build {
     param([string[]]$ExtraArgs)
     Assert-NoArgs -ExtraArgs $ExtraArgs
     Detect-Engine
+    $buildHash = Get-BuildHash
     Write-Output "Building $ImageName using $script:Engine..."
-    Invoke-Engine -EngineArgs @('build', '-t', $ImageName, '-f', $Containerfile, $RepoRoot)
+    Invoke-Engine -EngineArgs @('build', '--label', "org.wyrestorm.nrp.build-hash=$buildHash", '-t', $ImageName, '-f', $Containerfile, $RepoRoot)
 }
 
 function Invoke-Start {
@@ -246,20 +332,31 @@ function Invoke-Start {
     Assert-NoArgs -ExtraArgs $ExtraArgs
     Detect-Engine
 
-    $imgCheck = Invoke-EngineQuiet -EngineArgs @('image', 'inspect', $ImageName)
-    if ($imgCheck.ExitCode -ne 0) {
+    $buildHash = Get-BuildHash
+    $imageHash = Get-BuildHashLabel -Kind 'image' -Name $ImageName
+    if ($imageHash -ne $buildHash) {
+        Write-Output 'Image is out of date; rebuilding...'
         Invoke-Build -ExtraArgs @()
     }
 
     New-Item -ItemType Directory -Force -Path $PanelsDir | Out-Null
 
     $status = Get-ContainerStatus
-    if ($status -eq 'running') {
-        Write-Output "Container '$ContainerName' is already running."
-        Write-Urls
-        return
-    } elseif ($status) {
-        Invoke-Engine -EngineArgs @('rm', $ContainerName) -SuppressOutput
+    if ($status) {
+        $containerHash = Get-BuildHashLabel -Kind 'container' -Name $ContainerName
+        if ($containerHash -ne $buildHash) {
+            Write-Output 'Container is out of date; recreating (flows and settings in runtime/data are kept)...'
+            if ($status -eq 'running') {
+                Invoke-Engine -EngineArgs @('stop', $ContainerName) -SuppressOutput
+            }
+            Invoke-Engine -EngineArgs @('rm', '-f', $ContainerName) -SuppressOutput
+        } elseif ($status -eq 'running') {
+            Write-Output "Container '$ContainerName' is already running."
+            Write-Urls
+            return
+        } else {
+            Invoke-Engine -EngineArgs @('rm', '-f', $ContainerName) -SuppressOutput
+        }
     }
 
     $runArgs = [System.Collections.Generic.List[string]]::new()
@@ -268,6 +365,7 @@ function Invoke-Start {
         '-d',
         '--name', $ContainerName,
         '--restart', 'unless-stopped',
+        '--label', "org.wyrestorm.nrp.build-hash=$buildHash",
         '-p', "127.0.0.1:${NrPort}:1880",
         '--sysctl', 'net.ipv4.ip_unprivileged_port_start=0',
         '-v', "${DataDir}:/data"
@@ -334,20 +432,31 @@ function Invoke-Status {
     Assert-NoArgs -ExtraArgs $ExtraArgs
     Detect-Engine
 
+    $buildHash = Get-BuildHash
     $imgCheck = Invoke-EngineQuiet -EngineArgs @('image', 'inspect', $ImageName)
-    $imageState = if ($imgCheck.ExitCode -eq 0) { 'present' } else { 'missing' }
+    if ($imgCheck.ExitCode -eq 0) {
+        $imageHash = Get-BuildHashLabel -Kind 'image' -Name $ImageName
+        $imageState = if ($imageHash -eq $buildHash) { 'present' } else { 'present (out of date)' }
+    } else {
+        $imageState = 'missing'
+    }
 
-    $containerState = Get-ContainerStatus
-    if (-not $containerState) {
+    $containerStatus = Get-ContainerStatus
+    if ($containerStatus) {
+        $containerHash = Get-BuildHashLabel -Kind 'container' -Name $ContainerName
+        $containerState = $containerStatus
+        $containerSuffix = if ($containerHash -ne $buildHash) { ' (out of date)' } else { '' }
+    } else {
         $containerState = 'not created'
+        $containerSuffix = ''
     }
 
     Write-Output "Engine:    $script:Engine"
     Write-Output "Image:     $ImageName ($imageState)"
-    Write-Output "Container: $ContainerName ($containerState)"
+    Write-Output "Container: $ContainerName ($containerState)$containerSuffix"
     Write-Output "Data dir:  $DataDir"
 
-    if ($containerState -eq 'running') {
+    if ($containerStatus -eq 'running') {
         if (Test-Ready) {
             Write-Output "HTTP:      ready (http://127.0.0.1:${NrPort}/)"
         } else {
