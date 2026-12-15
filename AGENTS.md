@@ -23,7 +23,7 @@ runtime/                          nr / nr.ps1 / nr.cmd, Containerfile, settings.
 palette/node-red-panel-standin/   stand-in ui command / ui feedback nodes + /panel-standin/ page
 palette/node-red-device-sim/      in-container TCP device simulator plugin and profiles
 tools/validate_flow.py            flow validator (stdlib Python)
-sites/_template/                  copy to sites/<site-name>/ per job (flows/, panels/, notes.md)
+sites/_template/                  copy to sites/<site-name>/ per job (flows/, panels/, notes.md); replace its README and delete panels/example-panel.json in the copy
 vendor/                           plugin_install_guide.pdf; the two WyreStorm zips are added in packaged copies only
 scripts/package.sh                builds dist/node-red-portable-<version>.zip
 ~~~
@@ -85,9 +85,9 @@ Always include:
 - The full flow JSON file ready for Import > Replace on the SYN-CTL.
 - A summary of changes.
 - The new ID prefix used for any new nodes.
-- Every device command the flow sends with its source (API document + section).
+- Every device command the flow sends with its source (API document + section); also write this table into `sites/<site>/notes.md` under "Commands" so it outlives the chat.
 - Assumptions to confirm on real hardware (including pacing/timing).
-- Anything noticed in the flow or workspace that was not changed.
+- Anything noticed in the flow or workspace that was not changed. Always include this item; if there is nothing, write "Nothing else noticed."
 
 ## What needs the user
 Hand these back to the user:
