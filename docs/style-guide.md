@@ -143,7 +143,7 @@ Arrows are always ASCII `->`. Names say what happens, never how it is wired.
 
 - **One command per change node.** Rule 1 sets `msg.payload` to the command, typed exactly as the API spells it (case included). For Telnet this is a plain string. For JSON-RPC it is a JSON object (see Device connection group). Rule 2 sets `msg.topic` to the node's own name, so debug output says which button fired.
 - **Never put CR/LF in a command.** The connection group adds it.
-- **Toggles are the only computed commands.** A toggle uses JSONata to read the device's reported state and send the opposite, for example `"SET AVMUTE out1 " & ($globalContext("mx.avMute.out1") = true ? "off" : "on")`. A toggle is always followed by a confirming GET, so its next press reads fresh state.
+- **Toggles are the only computed commands.** A toggle uses JSONata to read the device's reported state and send the opposite, for example `"SET AVMUTE out1 " & ($globalContext("mx.avMute.out1") = true ? "off" : "on")`. A toggle is always followed by a confirming GET, so its next press reads fresh state. The stored state is unknown until the first reply arrives, so poll it once right after deploy; if it is still unset when the button is pressed, send the GET instead of guessing ON or OFF.
 - **No function nodes by default.** Change nodes with JSONata cover commands, parsing and state; trigger, switch and delay nodes cover button timing. Use a function node only for a specific task standard nodes can't express cleanly, such as volume slider handling. Keep it small and single-purpose, name it for what it does, and state why in its Description (the validator flags every function node and fails one with an empty Description).
 
 ### Order-sensitive commands

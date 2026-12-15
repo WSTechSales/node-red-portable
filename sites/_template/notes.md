@@ -15,6 +15,12 @@
 | --- | --- | --- | --- |
 | | panels/<panel>.json | "1" | |
 
+## Commands
+
+| Device | Command | API source (document + section) | Notes |
+| --- | --- | --- | --- |
+| | | | documented / undocumented (where it comes from); pacing |
+
 ## Open items
 
 - 

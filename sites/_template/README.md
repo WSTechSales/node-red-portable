@@ -6,11 +6,13 @@ Copy this directory to sites/<site-name>/ for each new job:
 cp -R sites/_template sites/<site-name>
 ~~~
 
+After copying, replace this README with a short summary of the site (or delete it), and delete `panels/example-panel.json` once the real panel manifests are in place: `runtime/nr panels` loads every manifest in `panels/`, so a leftover example shows up on the stand-in page.
+
 ## Folder layout
 
 - flows/ — Node-RED flow JSON files for this site. Whenever you export from the local Node-RED editor (runtime/nr export), save the export here with a date in the filename (for example, <site-name>-YYYY-MM-DD.json) and always edit from the latest export.
 - panels/ — Panel manifest JSON files (one per touch panel) used by tools/validate_flow.py (--panel) and the local stand-in palette.
-- notes.md — Site details: room list, devices (model, prefix, env var, firmware, API doc), panel tpId values, and open questions.
+- notes.md — Site details: room list, devices (model, prefix, env var, firmware, API doc), panel tpId values, device commands with their API sources, and open questions.
 
 ## Panel manifest format
 
