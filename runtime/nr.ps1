@@ -147,12 +147,32 @@ function Get-ContainerStatus {
 }
 
 function Get-BuildHashLabel {
-    param([string[]]$InspectArgs)
-    $res = Invoke-EngineQuiet -EngineArgs $InspectArgs
-    if ($res.ExitCode -ne 0 -or $res.Output -eq '<no value>') {
+    param(
+        [string]$Kind,
+        [string]$Name
+    )
+    $inspectArgs = if ($Kind -eq 'image') {
+        @('image', 'inspect', '-f', '{{json .Config.Labels}}', $Name)
+    } else {
+        @('inspect', '-f', '{{json .Config.Labels}}', $Name)
+    }
+    $res = Invoke-EngineQuiet -EngineArgs $inspectArgs
+    if ($res.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($res.Output) -or $res.Output -eq 'null') {
         return ''
     }
-    return $res.Output
+    try {
+        $labels = $res.Output | ConvertFrom-Json
+        if ($null -eq $labels) {
+            return ''
+        }
+        $prop = $labels.PSObject.Properties['org.wyrestorm.nrp.build-hash']
+        if ($null -ne $prop -and $null -ne $prop.Value) {
+            return [string]$prop.Value
+        }
+    } catch {
+        return ''
+    }
+    return ''
 }
 
 function Get-BuildHash {
@@ -174,7 +194,7 @@ function Get-BuildHash {
         if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
             continue
         }
-        foreach ($file in @(Get-ChildItem -LiteralPath $dir -Recurse -File)) {
+        foreach ($file in @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force)) {
             $relPath = $file.FullName.Substring($rootPrefix.Length).TrimStart('\', '/').Replace('\', '/')
             $segments = $relPath.Split([char[]]@('/'))
             if (($segments -ccontains 'node_modules') -or ($segments -ccontains 'test')) {
@@ -313,7 +333,7 @@ function Invoke-Start {
     Detect-Engine
 
     $buildHash = Get-BuildHash
-    $imageHash = Get-BuildHashLabel -InspectArgs @('image', 'inspect', '-f', '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}', $ImageName)
+    $imageHash = Get-BuildHashLabel -Kind 'image' -Name $ImageName
     if ($imageHash -ne $buildHash) {
         Write-Output 'Image is out of date; rebuilding...'
         Invoke-Build -ExtraArgs @()
@@ -323,19 +343,19 @@ function Invoke-Start {
 
     $status = Get-ContainerStatus
     if ($status) {
-        $containerHash = Get-BuildHashLabel -InspectArgs @('inspect', '-f', '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}', $ContainerName)
+        $containerHash = Get-BuildHashLabel -Kind 'container' -Name $ContainerName
         if ($containerHash -ne $buildHash) {
             Write-Output 'Container is out of date; recreating (flows and settings in runtime/data are kept)...'
             if ($status -eq 'running') {
                 Invoke-Engine -EngineArgs @('stop', $ContainerName) -SuppressOutput
             }
-            Invoke-Engine -EngineArgs @('rm', $ContainerName) -SuppressOutput
+            Invoke-Engine -EngineArgs @('rm', '-f', $ContainerName) -SuppressOutput
         } elseif ($status -eq 'running') {
             Write-Output "Container '$ContainerName' is already running."
             Write-Urls
             return
         } else {
-            Invoke-Engine -EngineArgs @('rm', $ContainerName) -SuppressOutput
+            Invoke-Engine -EngineArgs @('rm', '-f', $ContainerName) -SuppressOutput
         }
     }
 
@@ -415,7 +435,7 @@ function Invoke-Status {
     $buildHash = Get-BuildHash
     $imgCheck = Invoke-EngineQuiet -EngineArgs @('image', 'inspect', $ImageName)
     if ($imgCheck.ExitCode -eq 0) {
-        $imageHash = Get-BuildHashLabel -InspectArgs @('image', 'inspect', '-f', '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}', $ImageName)
+        $imageHash = Get-BuildHashLabel -Kind 'image' -Name $ImageName
         $imageState = if ($imageHash -eq $buildHash) { 'present' } else { 'present (out of date)' }
     } else {
         $imageState = 'missing'
@@ -423,7 +443,7 @@ function Invoke-Status {
 
     $containerStatus = Get-ContainerStatus
     if ($containerStatus) {
-        $containerHash = Get-BuildHashLabel -InspectArgs @('inspect', '-f', '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}', $ContainerName)
+        $containerHash = Get-BuildHashLabel -Kind 'container' -Name $ContainerName
         $containerState = $containerStatus
         $containerSuffix = if ($containerHash -ne $buildHash) { ' (out of date)' } else { '' }
     } else {

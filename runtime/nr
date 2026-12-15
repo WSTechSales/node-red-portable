@@ -291,12 +291,14 @@ cmd_start() {
 
   if ! "$ENGINE" image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
     cmd_build
+    expected_hash="$(build_hash)"
   else
     local img_hash
     img_hash="$("$ENGINE" image inspect -f '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}' "$IMAGE_NAME" 2>/dev/null || true)"
     if [[ "$img_hash" != "$expected_hash" ]]; then
       echo "Image is out of date; rebuilding..."
       cmd_build
+      expected_hash="$(build_hash)"
     fi
   fi
 
@@ -312,13 +314,13 @@ cmd_start() {
       if [[ "$status" == "running" ]]; then
         "$ENGINE" stop "$CONTAINER_NAME" >/dev/null
       fi
-      "$ENGINE" rm "$CONTAINER_NAME" >/dev/null
+      "$ENGINE" rm -f "$CONTAINER_NAME" >/dev/null
     elif [[ "$status" == "running" ]]; then
       echo "Container '$CONTAINER_NAME' is already running."
       print_urls
       return 0
     else
-      "$ENGINE" rm "$CONTAINER_NAME" >/dev/null
+      "$ENGINE" rm -f "$CONTAINER_NAME" >/dev/null
     fi
   fi
 
