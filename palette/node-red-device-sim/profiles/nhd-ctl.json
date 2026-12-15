@@ -1,0 +1,814 @@
+{
+  "id": "nhd-ctl",
+  "model": "NHD-CTL-PROv2",
+  "api": "NetworkHD_API_v6.7.pdf",
+  "port": 23,
+  "lineEnding": "\r\n",
+  "replyPrefix": ">",
+  "banner": [
+    "Welcome to NetworkHD"
+  ],
+  "login": null,
+  "echo": false,
+  "minGapMs": 0,
+  "replyDelayMs": 20,
+  "blankLineBetween": false,
+  "caseInsensitive": true,
+  "state": {
+    "encoders": [
+      "SOURCE1",
+      "SOURCE2",
+      "SOURCE3",
+      "SOURCE4"
+    ],
+    "decoders": [
+      "DISPLAY1",
+      "DISPLAY2",
+      "DISPLAY3",
+      "DISPLAY4"
+    ],
+    "all": {
+      "DISPLAY1": "NULL",
+      "DISPLAY2": "NULL",
+      "DISPLAY3": "NULL",
+      "DISPLAY4": "NULL"
+    },
+    "video": {
+      "DISPLAY1": "NULL",
+      "DISPLAY2": "NULL",
+      "DISPLAY3": "NULL",
+      "DISPLAY4": "NULL"
+    },
+    "audio": {
+      "DISPLAY1": "NULL",
+      "DISPLAY2": "NULL",
+      "DISPLAY3": "NULL",
+      "DISPLAY4": "NULL"
+    },
+    "usb": {
+      "DISPLAY1": "NULL",
+      "DISPLAY2": "NULL",
+      "DISPLAY3": "NULL",
+      "DISPLAY4": "NULL"
+    },
+    "sinkpower": {
+      "DISPLAY1": "off",
+      "DISPLAY2": "off",
+      "DISPLAY3": "off",
+      "DISPLAY4": "off"
+    },
+    "cec": {
+      "DISPLAY1": "standby",
+      "DISPLAY2": "standby",
+      "DISPLAY3": "standby",
+      "DISPLAY4": "standby"
+    },
+    "audioVolume": {},
+    "audioMute": {},
+    "cecNotify": {
+      "ALL_RX": "off"
+    },
+    "aliases": {
+      "NHD-500-TX-000000000001": "SOURCE1",
+      "NHD-500-TX-000000000002": "SOURCE2",
+      "NHD-500-TX-000000000003": "SOURCE3",
+      "NHD-500-TX-000000000004": "SOURCE4",
+      "NHD-500-RX-000000000001": "DISPLAY1",
+      "NHD-500-RX-000000000002": "DISPLAY2",
+      "NHD-500-RX-000000000003": "DISPLAY3",
+      "NHD-500-RX-000000000004": "DISPLAY4"
+    }
+  },
+  "rules": [
+    {
+      "match": "^matrix set null (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "video.$1": "NULL",
+        "video.$2": "NULL",
+        "video.$3": "NULL",
+        "video.$4": "NULL",
+        "audio.$1": "NULL",
+        "audio.$2": "NULL",
+        "audio.$3": "NULL",
+        "audio.$4": "NULL",
+        "usb.$1": "NULL",
+        "usb.$2": "NULL",
+        "usb.$3": "NULL",
+        "usb.$4": "NULL"
+      },
+      "reply": [
+        "matrix set null $1 $2 $3 $4"
+      ],
+      "broadcast": [
+        "notify video lost $1",
+        "notify video lost $2",
+        "notify video lost $3",
+        "notify video lost $4"
+      ]
+    },
+    {
+      "match": "^matrix set null (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "video.$1": "NULL",
+        "video.$2": "NULL",
+        "video.$3": "NULL",
+        "audio.$1": "NULL",
+        "audio.$2": "NULL",
+        "audio.$3": "NULL",
+        "usb.$1": "NULL",
+        "usb.$2": "NULL",
+        "usb.$3": "NULL"
+      },
+      "reply": [
+        "matrix set null $1 $2 $3"
+      ],
+      "broadcast": [
+        "notify video lost $1",
+        "notify video lost $2",
+        "notify video lost $3"
+      ]
+    },
+    {
+      "match": "^matrix set null (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "video.$1": "NULL",
+        "video.$2": "NULL",
+        "audio.$1": "NULL",
+        "audio.$2": "NULL",
+        "usb.$1": "NULL",
+        "usb.$2": "NULL"
+      },
+      "reply": [
+        "matrix set null $1 $2"
+      ],
+      "broadcast": [
+        "notify video lost $1",
+        "notify video lost $2"
+      ]
+    },
+    {
+      "match": "^matrix set null (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "video.$1": "NULL",
+        "audio.$1": "NULL",
+        "usb.$1": "NULL"
+      },
+      "reply": [
+        "matrix set null $1"
+      ],
+      "broadcast": [
+        "notify video lost $1"
+      ]
+    },
+    {
+      "match": "^matrix set (\\S+) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "$1",
+        "all.$3": "$1",
+        "all.$4": "$1",
+        "all.$5": "$1",
+        "video.$2": "$1",
+        "video.$3": "$1",
+        "video.$4": "$1",
+        "video.$5": "$1",
+        "audio.$2": "$1",
+        "audio.$3": "$1",
+        "audio.$4": "$1",
+        "audio.$5": "$1",
+        "usb.$2": "$1",
+        "usb.$3": "$1",
+        "usb.$4": "$1",
+        "usb.$5": "$1"
+      },
+      "reply": [
+        "matrix set $1 $2 $3 $4 $5"
+      ],
+      "broadcast": [
+        "notify video found $2 $1",
+        "notify video found $3 $1",
+        "notify video found $4 $1",
+        "notify video found $5 $1"
+      ]
+    },
+    {
+      "match": "^matrix set (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "$1",
+        "all.$3": "$1",
+        "all.$4": "$1",
+        "video.$2": "$1",
+        "video.$3": "$1",
+        "video.$4": "$1",
+        "audio.$2": "$1",
+        "audio.$3": "$1",
+        "audio.$4": "$1",
+        "usb.$2": "$1",
+        "usb.$3": "$1",
+        "usb.$4": "$1"
+      },
+      "reply": [
+        "matrix set $1 $2 $3 $4"
+      ],
+      "broadcast": [
+        "notify video found $2 $1",
+        "notify video found $3 $1",
+        "notify video found $4 $1"
+      ]
+    },
+    {
+      "match": "^matrix set (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "$1",
+        "all.$3": "$1",
+        "video.$2": "$1",
+        "video.$3": "$1",
+        "audio.$2": "$1",
+        "audio.$3": "$1",
+        "usb.$2": "$1",
+        "usb.$3": "$1"
+      },
+      "reply": [
+        "matrix set $1 $2 $3"
+      ],
+      "broadcast": [
+        "notify video found $2 $1",
+        "notify video found $3 $1"
+      ]
+    },
+    {
+      "match": "^matrix set (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "$1",
+        "video.$2": "$1",
+        "audio.$2": "$1",
+        "usb.$2": "$1"
+      },
+      "reply": [
+        "matrix set $1 $2"
+      ],
+      "broadcast": [
+        "notify video found $2 $1"
+      ]
+    },
+    {
+      "match": "^matrix video set null (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "video.$1": "NULL",
+        "video.$2": "NULL",
+        "video.$3": "NULL",
+        "video.$4": "NULL"
+      },
+      "reply": [
+        "matrix video set null $1 $2 $3 $4"
+      ],
+      "broadcast": [
+        "notify video lost $1",
+        "notify video lost $2",
+        "notify video lost $3",
+        "notify video lost $4"
+      ]
+    },
+    {
+      "match": "^matrix video set null (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "video.$1": "NULL",
+        "video.$2": "NULL",
+        "video.$3": "NULL"
+      },
+      "reply": [
+        "matrix video set null $1 $2 $3"
+      ],
+      "broadcast": [
+        "notify video lost $1",
+        "notify video lost $2",
+        "notify video lost $3"
+      ]
+    },
+    {
+      "match": "^matrix video set null (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "video.$1": "NULL",
+        "video.$2": "NULL"
+      },
+      "reply": [
+        "matrix video set null $1 $2"
+      ],
+      "broadcast": [
+        "notify video lost $1",
+        "notify video lost $2"
+      ]
+    },
+    {
+      "match": "^matrix video set null (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "video.$1": "NULL"
+      },
+      "reply": [
+        "matrix video set null $1"
+      ],
+      "broadcast": [
+        "notify video lost $1"
+      ]
+    },
+    {
+      "match": "^matrix video set (\\S+) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "all.$5": "NULL",
+        "video.$2": "$1",
+        "video.$3": "$1",
+        "video.$4": "$1",
+        "video.$5": "$1"
+      },
+      "reply": [
+        "matrix video set $1 $2 $3 $4 $5"
+      ],
+      "broadcast": [
+        "notify video found $2 $1",
+        "notify video found $3 $1",
+        "notify video found $4 $1",
+        "notify video found $5 $1"
+      ]
+    },
+    {
+      "match": "^matrix video set (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "video.$2": "$1",
+        "video.$3": "$1",
+        "video.$4": "$1"
+      },
+      "reply": [
+        "matrix video set $1 $2 $3 $4"
+      ],
+      "broadcast": [
+        "notify video found $2 $1",
+        "notify video found $3 $1",
+        "notify video found $4 $1"
+      ]
+    },
+    {
+      "match": "^matrix video set (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "video.$2": "$1",
+        "video.$3": "$1"
+      },
+      "reply": [
+        "matrix video set $1 $2 $3"
+      ],
+      "broadcast": [
+        "notify video found $2 $1",
+        "notify video found $3 $1"
+      ]
+    },
+    {
+      "match": "^matrix video set (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "video.$2": "$1"
+      },
+      "reply": [
+        "matrix video set $1 $2"
+      ],
+      "broadcast": [
+        "notify video found $2 $1"
+      ]
+    },
+    {
+      "match": "^matrix audio set null (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "audio.$1": "NULL",
+        "audio.$2": "NULL",
+        "audio.$3": "NULL",
+        "audio.$4": "NULL"
+      },
+      "reply": [
+        "matrix audio set null $1 $2 $3 $4"
+      ]
+    },
+    {
+      "match": "^matrix audio set null (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "audio.$1": "NULL",
+        "audio.$2": "NULL",
+        "audio.$3": "NULL"
+      },
+      "reply": [
+        "matrix audio set null $1 $2 $3"
+      ]
+    },
+    {
+      "match": "^matrix audio set null (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "audio.$1": "NULL",
+        "audio.$2": "NULL"
+      },
+      "reply": [
+        "matrix audio set null $1 $2"
+      ]
+    },
+    {
+      "match": "^matrix audio set null (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "audio.$1": "NULL"
+      },
+      "reply": [
+        "matrix audio set null $1"
+      ]
+    },
+    {
+      "match": "^matrix audio set (\\S+) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "all.$5": "NULL",
+        "audio.$2": "$1",
+        "audio.$3": "$1",
+        "audio.$4": "$1",
+        "audio.$5": "$1"
+      },
+      "reply": [
+        "matrix audio set $1 $2 $3 $4 $5"
+      ]
+    },
+    {
+      "match": "^matrix audio set (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "audio.$2": "$1",
+        "audio.$3": "$1",
+        "audio.$4": "$1"
+      },
+      "reply": [
+        "matrix audio set $1 $2 $3 $4"
+      ]
+    },
+    {
+      "match": "^matrix audio set (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "audio.$2": "$1",
+        "audio.$3": "$1"
+      },
+      "reply": [
+        "matrix audio set $1 $2 $3"
+      ]
+    },
+    {
+      "match": "^matrix audio set (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "audio.$2": "$1"
+      },
+      "reply": [
+        "matrix audio set $1 $2"
+      ]
+    },
+    {
+      "match": "^matrix usb set null (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "usb.$1": "NULL",
+        "usb.$2": "NULL",
+        "usb.$3": "NULL",
+        "usb.$4": "NULL"
+      },
+      "reply": [
+        "matrix usb set null $1 $2 $3 $4"
+      ]
+    },
+    {
+      "match": "^matrix usb set null (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "usb.$1": "NULL",
+        "usb.$2": "NULL",
+        "usb.$3": "NULL"
+      },
+      "reply": [
+        "matrix usb set null $1 $2 $3"
+      ]
+    },
+    {
+      "match": "^matrix usb set null (\\S+) (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "all.$2": "NULL",
+        "usb.$1": "NULL",
+        "usb.$2": "NULL"
+      },
+      "reply": [
+        "matrix usb set null $1 $2"
+      ]
+    },
+    {
+      "match": "^matrix usb set null (\\S+)$",
+      "set": {
+        "all.$1": "NULL",
+        "usb.$1": "NULL"
+      },
+      "reply": [
+        "matrix usb set null $1"
+      ]
+    },
+    {
+      "match": "^matrix usb set (\\S+) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "all.$5": "NULL",
+        "usb.$2": "$1",
+        "usb.$3": "$1",
+        "usb.$4": "$1",
+        "usb.$5": "$1"
+      },
+      "reply": [
+        "matrix usb set $1 $2 $3 $4 $5"
+      ]
+    },
+    {
+      "match": "^matrix usb set (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "all.$4": "NULL",
+        "usb.$2": "$1",
+        "usb.$3": "$1",
+        "usb.$4": "$1"
+      },
+      "reply": [
+        "matrix usb set $1 $2 $3 $4"
+      ]
+    },
+    {
+      "match": "^matrix usb set (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "all.$3": "NULL",
+        "usb.$2": "$1",
+        "usb.$3": "$1"
+      },
+      "reply": [
+        "matrix usb set $1 $2 $3"
+      ]
+    },
+    {
+      "match": "^matrix usb set (\\S+) (\\S+)$",
+      "set": {
+        "all.$2": "NULL",
+        "usb.$2": "$1"
+      },
+      "reply": [
+        "matrix usb set $1 $2"
+      ]
+    },
+    {
+      "match": "^matrix get$",
+      "reply": [
+        "matrix information:"
+      ],
+      "replyEach": {
+        "of": "all",
+        "line": "{value} {key}"
+      }
+    },
+    {
+      "match": "^matrix video get$",
+      "reply": [
+        "matrix video information:"
+      ],
+      "replyEach": {
+        "of": "video",
+        "line": "{value} {key}"
+      }
+    },
+    {
+      "match": "^matrix audio get$",
+      "reply": [
+        "matrix audio information:"
+      ],
+      "replyEach": {
+        "of": "audio",
+        "line": "{value} {key}"
+      }
+    },
+    {
+      "match": "^matrix usb get$",
+      "reply": [
+        "matrix usb information:"
+      ],
+      "replyEach": {
+        "of": "usb",
+        "line": "{value} {key}"
+      }
+    },
+    {
+      "match": "^config set device sinkpower (on|off) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "sinkpower.$2": "$1",
+        "sinkpower.$3": "$1",
+        "sinkpower.$4": "$1",
+        "sinkpower.$5": "$1"
+      },
+      "reply": [
+        "config set device sinkpower $1 $2 $3 $4 $5"
+      ]
+    },
+    {
+      "match": "^config set device sinkpower (on|off) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "sinkpower.$2": "$1",
+        "sinkpower.$3": "$1",
+        "sinkpower.$4": "$1"
+      },
+      "reply": [
+        "config set device sinkpower $1 $2 $3 $4"
+      ]
+    },
+    {
+      "match": "^config set device sinkpower (on|off) (\\S+) (\\S+)$",
+      "set": {
+        "sinkpower.$2": "$1",
+        "sinkpower.$3": "$1"
+      },
+      "reply": [
+        "config set device sinkpower $1 $2 $3"
+      ]
+    },
+    {
+      "match": "^config set device sinkpower (on|off) (\\S+)$",
+      "set": {
+        "sinkpower.$2": "$1"
+      },
+      "reply": [
+        "config set device sinkpower $1 $2"
+      ]
+    },
+    {
+      "match": "^config set device cec notify (on|off) (\\S+)$",
+      "set": {
+        "cecNotify.$2": "$1"
+      },
+      "reply": [
+        "config set device cec notify $1 $2"
+      ]
+    },
+    {
+      "match": "^config set device cec (onetouchplay|standby) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "cec.$2": "$1",
+        "cec.$3": "$1",
+        "cec.$4": "$1",
+        "cec.$5": "$1"
+      },
+      "reply": [
+        "config set device cec $1 $2 $3 $4 $5"
+      ]
+    },
+    {
+      "match": "^config set device cec (onetouchplay|standby) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "cec.$2": "$1",
+        "cec.$3": "$1",
+        "cec.$4": "$1"
+      },
+      "reply": [
+        "config set device cec $1 $2 $3 $4"
+      ]
+    },
+    {
+      "match": "^config set device cec (onetouchplay|standby) (\\S+) (\\S+)$",
+      "set": {
+        "cec.$2": "$1",
+        "cec.$3": "$1"
+      },
+      "reply": [
+        "config set device cec $1 $2 $3"
+      ]
+    },
+    {
+      "match": "^config set device cec (onetouchplay|standby) (\\S+)$",
+      "set": {
+        "cec.$2": "$1"
+      },
+      "reply": [
+        "config set device cec $1 $2"
+      ]
+    },
+    {
+      "match": "^config set device audio volume (up|down) analog (\\S+)$",
+      "set": {
+        "audioVolume.$2": "$1"
+      },
+      "reply": [
+        "config set device audio volume $1 analog $2"
+      ]
+    },
+    {
+      "match": "^config set device audio volume (mute|unmute) analog (\\S+)$",
+      "set": {
+        "audioMute.$2": "$1"
+      },
+      "reply": [
+        "config set device audio volume $1 analog $2"
+      ]
+    },
+    {
+      "match": "^config get version$",
+      "reply": [
+        "API version: v1.21",
+        "System version: v8.3.1(v8.3.8)"
+      ]
+    },
+    {
+      "match": "^config get ipsetting$",
+      "reply": [
+        "ipsetting is: ip4addr 169.254.1.1 netmask 255.255.0.0 gateway 169.254.1.254"
+      ]
+    },
+    {
+      "match": "^config get ipsetting2$",
+      "reply": [
+        "ipsetting2 is: ip4addr 192.168.11.243 netmask 255.255.255.0 gateway 192.168.11.1"
+      ]
+    },
+    {
+      "match": "^config get devicelist$",
+      "reply": [
+        "devicelist is SOURCE1 SOURCE2 SOURCE3 SOURCE4 DISPLAY1 DISPLAY2 DISPLAY3 DISPLAY4"
+      ]
+    },
+    {
+      "match": "^config get name$",
+      "reply": [],
+      "replyEach": {
+        "of": "aliases",
+        "line": "{key}'s alias is {value}"
+      }
+    }
+  ],
+  "unknownReply": [
+    "unknown command"
+  ],
+  "notes": [
+    "Port 23, login null, echo false, minGapMs 0, replyDelayMs 20, blankLineBetween false, caseInsensitive true follow T6-sim.md (Sections 3.1-3.2 describe Telnet channel without specifying port).",
+    "lineEnding '\\r\\n' follows Section 3.2 (CR LF); replyPrefix '' follows T6-sim.md and Sections 3.2-3.5/13.3 examples (no '>' prompt shown in NHD-CTL API v6.7, unlike the general WyreStorm Telnet row in quirks.md).",
+    "Banner 'Welcome to NetworkHD' is inferred per quirks.md and T6-sim.md, not in API v6.7.",
+    "unknownReply 'unknown command' follows Section 3.5.",
+    "Initial routes default to 'NULL' for DISPLAY1..DISPLAY4 per Section 13.3; rules match \\S+ aliases/hostnames per Section 3.7 and quirks.md, assuming callers use uppercase DISPLAY1..DISPLAY4 to update pre-seeded keys (set dot-paths are case-sensitive).",
+    "Variadic RX rules (matrix [video|audio|usb] set, config set device sinkpower|cec) are expanded for 1-4 RXs due to $1..$9 static captures in T6-sim.md; 5+ RXs fall through to 'unknown command'.",
+    "matrix video|audio|usb set clears state.all.<RX> to 'NULL' per Section 13.3 Note 3 (discrete stream assignments report NULL in matrix get).",
+    "matrix [|video|audio|usb] get supports full-table queries only via replyEach (header line + bare '<TX> <RX>' lines per Section 13.3 and quirks.md); optional RX filter arguments are not modeled.",
+    "matrix set and matrix video set broadcast 'notify video found <RX> <TX>' (and 'notify video lost <RX>' on null) per Section 3.6 and Section 12.2 (<RX> <TX> order per Section 12.2, correcting T6-sim.md's snippet); Section 12.2 has no audio/USB route notifications.",
+    "config set device audio volume (Section 9.1) mirrors up|down|mute|unmute without series filtering or numeric level (none exists in Section 9.1).",
+    "config get version/ipsetting/ipsetting2/devicelist (Section 13.1) return static sample/seeded values; config get name (Section 13.2) uses ASCII apostrophe and omits single-endpoint argument; devicejsonstring/device info/device status (Sections 13.1-13.2) are omitted because Appendix A is absent from the excerpt.",
+    "NHD-USB-TRX (quirks.md) uses the standard matrix usb set/get rules.",
+    "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'."
+  ]
+}

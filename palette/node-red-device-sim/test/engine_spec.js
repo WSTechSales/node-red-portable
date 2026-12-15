@@ -1,0 +1,475 @@
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+
+const {
+  validateProfile,
+  loadProfiles,
+  createSimulator
+} = require('../lib/engine');
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function connectClient(port, host = '127.0.0.1') {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host, port });
+    socket.setEncoding('utf8');
+    const chunks = [];
+    const waiters = [];
+
+    function notify() {
+      for (let i = waiters.length - 1; i >= 0; i--) {
+        waiters[i]();
+      }
+    }
+
+    socket.on('data', (chunk) => {
+      chunks.push(chunk);
+      notify();
+    });
+
+    socket.once('error', reject);
+    socket.once('connect', () => {
+      socket.removeListener('error', reject);
+      socket.on('error', () => {});
+      resolve({
+        socket,
+        chunks,
+        get received() {
+          return chunks.join('');
+        },
+        clear() {
+          chunks.length = 0;
+        },
+        send(text) {
+          socket.write(text);
+        },
+        waitFor(predicate, timeoutMs = 1000) {
+          const current = chunks.join('');
+          if (predicate(current, chunks)) {
+            return Promise.resolve(current);
+          }
+          return new Promise((res, rej) => {
+            const timer = setTimeout(() => {
+              const idx = waiters.indexOf(check);
+              if (idx !== -1) waiters.splice(idx, 1);
+              rej(new Error(`Timed out waiting for data. Received: ${JSON.stringify(chunks.join(''))}`));
+            }, timeoutMs);
+            function check() {
+              const buf = chunks.join('');
+              if (predicate(buf, chunks)) {
+                clearTimeout(timer);
+                const idx = waiters.indexOf(check);
+                if (idx !== -1) waiters.splice(idx, 1);
+                res(buf);
+              }
+            }
+            waiters.push(check);
+          });
+        },
+        close() {
+          socket.destroy();
+        }
+      });
+    });
+  });
+}
+
+function baseProfile(overrides = {}) {
+  return {
+    id: 'test-dev',
+    model: 'TEST-1',
+    port: 23,
+    lineEnding: '\r\n',
+    replyPrefix: '',
+    banner: [],
+    login: null,
+    echo: false,
+    minGapMs: 0,
+    replyDelayMs: 0,
+    blankLineBetween: false,
+    caseInsensitive: true,
+    state: {},
+    rules: [],
+    unknownReply: ['unknown command'],
+    ...overrides
+  };
+}
+
+describe('engine', function () {
+  const activeSims = [];
+  const openClients = [];
+
+  async function startSim(profile, opts = {}) {
+    const sim = createSimulator({
+      profile,
+      host: '127.0.0.1',
+      port: 0,
+      ...opts
+    });
+    activeSims.push(sim);
+    await sim.start();
+    return sim;
+  }
+
+  async function openClient(port) {
+    const client = await connectClient(port);
+    openClients.push(client);
+    return client;
+  }
+
+  afterEach(async function () {
+    while (openClients.length) {
+      openClients.pop().close();
+    }
+    while (activeSims.length) {
+      await activeSims.pop().stop();
+    }
+  });
+
+  it('sends banner with replyPrefix and CRLF on connect', async function () {
+    const sim = await startSim(
+      baseProfile({
+        banner: ['Welcome to NetworkHD', 'API v6.7'],
+        replyPrefix: '>',
+        lineEnding: '\r\n'
+      })
+    );
+    const client = await openClient(sim.port);
+    const data = await client.waitFor((s) => s.includes('API v6.7\r\n'));
+    assert.strictEqual(data, '>Welcome to NetworkHD\r\n>API v6.7\r\n');
+  });
+
+  it('supports set/get round trip with $n keys and deep-copied getState()', async function () {
+    const sim = await startSim(
+      baseProfile({
+        state: { video: { RX1: 'TX1' } },
+        rules: [
+          {
+            match: '^matrix video set (\\S+) (\\S+)$',
+            set: { 'video.$2': '$1' },
+            reply: ['matrix video set $1 $2']
+          },
+          {
+            match: '^matrix video get$',
+            reply: ['matrix video get:'],
+            replyEach: { of: 'video', line: '{value} {key}' }
+          }
+        ]
+      })
+    );
+    const client = await openClient(sim.port);
+    client.send('MATRIX VIDEO SET TX2 RX2\r\n');
+    await client.waitFor((s) => s.includes('matrix video set TX2 RX2\r\n'));
+    client.clear();
+
+    client.send('matrix video get\r\n');
+    const out = await client.waitFor((s) => s.includes('TX2 RX2\r\n'));
+    assert.strictEqual(out, 'matrix video get:\r\nTX1 RX1\r\nTX2 RX2\r\n');
+
+    const snapshot = sim.getState();
+    assert.deepStrictEqual(snapshot, { video: { RX1: 'TX1', RX2: 'TX2' } });
+    snapshot.video.RX1 = 'MUTATED';
+    assert.strictEqual(sim.getState().video.RX1, 'TX1');
+
+    sim.reset();
+    assert.deepStrictEqual(sim.getState(), { video: { RX1: 'TX1' } });
+  });
+
+  it('preserves insertion order in replyEach', async function () {
+    const sim = await startSim(
+      baseProfile({
+        state: {
+          ports: { out1: 'in3', out2: 'in1', out3: 'in2' }
+        },
+        rules: [
+          {
+            match: '^list$',
+            reply: ['ports:'],
+            replyEach: { of: 'ports', line: '{key}={value}' }
+          }
+        ]
+      })
+    );
+    const client = await openClient(sim.port);
+    client.send('list\r\n');
+    const out = await client.waitFor((s) => s.includes('out3=in2\r\n'));
+    assert.strictEqual(out, 'ports:\r\nout1=in3\r\nout2=in1\r\nout3=in2\r\n');
+  });
+
+  it('performs add and clamp with :int conversion', async function () {
+    const sim = await startSim(
+      baseProfile({
+        state: { volume: 98 },
+        rules: [
+          {
+            match: '^SET AUDOUT_VOLUME (\\d+)$',
+            set: { volume: '$1:int' },
+            clamp: { volume: [0, 100] },
+            reply: ['AUDOUT_VOLUME {volume}']
+          },
+          {
+            match: '^VOLGAIN_INC$',
+            add: { volume: 5 },
+            clamp: { volume: [0, 100] },
+            reply: ['VOLGAIN {volume}']
+          },
+          {
+            match: '^VOLGAIN_DROP$',
+            add: { volume: -200 },
+            clamp: { volume: [0, 100] },
+            reply: ['VOLGAIN {volume}']
+          }
+        ]
+      })
+    );
+    const client = await openClient(sim.port);
+
+    client.send('VOLGAIN_INC\r\n');
+    await client.waitFor((s) => s === 'VOLGAIN 100\r\n');
+    assert.strictEqual(sim.getState().volume, 100);
+    client.clear();
+
+    client.send('SET AUDOUT_VOLUME 42\r\n');
+    await client.waitFor((s) => s === 'AUDOUT_VOLUME 42\r\n');
+    assert.strictEqual(sim.getState().volume, 42);
+    client.clear();
+
+    client.send('VOLGAIN_DROP\r\n');
+    await client.waitFor((s) => s === 'VOLGAIN 0\r\n');
+    assert.strictEqual(sim.getState().volume, 0);
+  });
+
+  it('sends multi-line reply in a single socket write (one data event)', async function () {
+    const sim = await startSim(
+      baseProfile({
+        rules: [
+          {
+            match: '^multi$',
+            reply: ['line1', 'line2', 'line3', 'line4']
+          }
+        ]
+      })
+    );
+    const client = await openClient(sim.port);
+    let dataEvents = 0;
+    client.socket.on('data', () => {
+      dataEvents++;
+    });
+
+    client.send('multi\r\n');
+    const out = await client.waitFor((s) => s.includes('line4\r\n'));
+    await delay(30);
+    assert.strictEqual(dataEvents, 1);
+    assert.strictEqual(out, 'line1\r\nline2\r\nline3\r\nline4\r\n');
+  });
+
+  it('inserts an empty line (just lineEnding) when blankLineBetween is true', async function () {
+    const sim = await startSim(
+      baseProfile({
+        replyPrefix: '>',
+        lineEnding: '\r\n',
+        blankLineBetween: true,
+        rules: [
+          {
+            match: '^info$',
+            reply: ['first', 'second', 'third']
+          }
+        ]
+      })
+    );
+    const client = await openClient(sim.port);
+    client.send('info\r\n');
+    const out = await client.waitFor((s) => s.includes('>third\r\n'));
+    assert.strictEqual(out, '>first\r\n\r\n>second\r\n\r\n>third\r\n');
+  });
+
+  it('sends broadcast only to other connected clients', async function () {
+    const sim = await startSim(
+      baseProfile({
+        replyPrefix: '>',
+        rules: [
+          {
+            match: '^route (\\S+) (\\S+)$',
+            reply: ['routed $1->$2'],
+            broadcast: ['notify $1->$2']
+          }
+        ]
+      })
+    );
+    const clientA = await openClient(sim.port);
+    const clientB = await openClient(sim.port);
+    assert.strictEqual(sim.clientCount(), 2);
+
+    clientA.send('route TX1 RX1\r\n');
+    const outA = await clientA.waitFor((s) => s.includes('routed TX1->RX1\r\n'));
+    const outB = await clientB.waitFor((s) => s.includes('notify TX1->RX1\r\n'));
+    await delay(30);
+
+    assert.strictEqual(outA, '>routed TX1->RX1\r\n');
+    assert.strictEqual(outB, '>notify TX1->RX1\r\n');
+  });
+
+  it('drops commands arriving faster than minGapMs and logs dropped', async function () {
+    const logs = [];
+    const sim = await startSim(
+      baseProfile({
+        minGapMs: 120,
+        state: { count: 0 },
+        rules: [
+          {
+            match: '^inc$',
+            add: { count: 1 },
+            reply: ['count={count}']
+          }
+        ]
+      }),
+      { log: (entry) => logs.push(entry) }
+    );
+    const client = await openClient(sim.port);
+
+    client.send('inc\r\n');
+    await client.waitFor((s) => s === 'count=1\r\n');
+    client.clear();
+
+    client.send('inc\r\n');
+    await delay(40);
+    assert.strictEqual(client.received, '');
+    assert.strictEqual(sim.getState().count, 1);
+    assert.ok(logs.some((e) => e.dir === 'dropped' && e.text === 'inc'));
+
+    await delay(110);
+    client.send('inc\r\n');
+    await client.waitFor((s) => s === 'count=2\r\n');
+    assert.strictEqual(sim.getState().count, 2);
+  });
+
+  it('enforces login failure and success flow including empty password and shellPrompt', async function () {
+    const sim = await startSim(
+      baseProfile({
+        banner: ['Welcome'],
+        login: {
+          userPrompt: 'login: ',
+          passwordPrompt: 'Password: ',
+          user: 'admin',
+          password: '',
+          shellPrompt: '/ # '
+        },
+        rules: [{ match: '^ping$', reply: ['pong'] }]
+      })
+    );
+    const client = await openClient(sim.port);
+
+    const init = await client.waitFor((s) => s.endsWith('login: '));
+    assert.strictEqual(init, 'Welcome\r\nlogin: ');
+    client.clear();
+
+    client.send('wrong\r\n');
+    await client.waitFor((s) => s === 'Password: ');
+    client.clear();
+    client.send('badpass\r\n');
+    const failed = await client.waitFor((s) => s.endsWith('login: '));
+    assert.strictEqual(failed, 'Login incorrect\r\nlogin: ');
+    client.clear();
+
+    client.send('admin\r\n');
+    await client.waitFor((s) => s === 'Password: ');
+    client.clear();
+    client.send('\r\n');
+    const prompt = await client.waitFor((s) => s === '/ # ');
+    assert.strictEqual(prompt, '/ # ');
+    client.clear();
+
+    client.send('ping\r\n');
+    const resp = await client.waitFor((s) => s === 'pong\r\n/ # ');
+    assert.strictEqual(resp, 'pong\r\n/ # ');
+  });
+
+  it('echoes received line before reply when echo is true', async function () {
+    const sim = await startSim(
+      baseProfile({
+        echo: true,
+        replyPrefix: '>',
+        rules: [{ match: '^hello$', reply: ['world'] }]
+      })
+    );
+    const client = await openClient(sim.port);
+    client.send('hello\r\n');
+    const out = await client.waitFor((s) => s.includes('>world\r\n'));
+    assert.strictEqual(out, 'hello\r\n>world\r\n');
+  });
+
+  it('returns unknownReply on unmatched command and nothing when unknownReply is empty', async function () {
+    const sim1 = await startSim(
+      baseProfile({
+        unknownReply: ['ERR_UNKNOWN']
+      })
+    );
+    const c1 = await openClient(sim1.port);
+    c1.send('nope\r\n');
+    const out1 = await c1.waitFor((s) => s === 'ERR_UNKNOWN\r\n');
+    assert.strictEqual(out1, 'ERR_UNKNOWN\r\n');
+
+    const sim2 = await startSim(
+      baseProfile({
+        unknownReply: [],
+        rules: [{ match: '^ok$', reply: ['YES'] }]
+      })
+    );
+    const c2 = await openClient(sim2.port);
+    c2.send('nope\r\nok\r\n');
+    const out2 = await c2.waitFor((s) => s === 'YES\r\n');
+    assert.strictEqual(out2, 'YES\r\n');
+  });
+
+  it('rejects invalid profiles (bad regex, bad id) and overrides in loadProfiles', function () {
+    const badId = validateProfile(baseProfile({ id: 'Bad_ID!' }), 'bad-id.json');
+    assert.strictEqual(badId.ok, false);
+    assert.ok(badId.error.includes('bad-id.json'));
+
+    const badRegex = validateProfile(
+      baseProfile({ rules: [{ match: '[unclosed', reply: [] }] }),
+      'bad-regex.json'
+    );
+    assert.strictEqual(badRegex.ok, false);
+    assert.ok(badRegex.error.includes('bad-regex.json'));
+
+    const badPort = validateProfile(baseProfile({ port: 70000 }), 'bad-port.json');
+    assert.strictEqual(badPort.ok, false);
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'device-sim-test-'));
+    try {
+      const dir1 = path.join(tmpRoot, 'd1');
+      const dir2 = path.join(tmpRoot, 'd2');
+      fs.mkdirSync(dir1);
+      fs.mkdirSync(dir2);
+
+      fs.writeFileSync(
+        path.join(dir1, 'dev.json'),
+        JSON.stringify(baseProfile({ id: 'dev-one', model: 'V1' }))
+      );
+      fs.writeFileSync(
+        path.join(dir1, 'broken.json'),
+        JSON.stringify(baseProfile({ id: 'INVALID_ID' }))
+      );
+      fs.writeFileSync(
+        path.join(dir2, 'dev.json'),
+        JSON.stringify(baseProfile({ id: 'dev-one', model: 'V2' }))
+      );
+
+      const { profiles, warnings } = loadProfiles([dir1, dir2, path.join(tmpRoot, 'missing')]);
+      assert.strictEqual(profiles.size, 1);
+      assert.strictEqual(profiles.get('dev-one').model, 'V2');
+      assert.strictEqual(warnings.length, 1);
+      assert.ok(warnings[0].includes('broken.json'));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+});

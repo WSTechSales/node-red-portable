@@ -21,6 +21,7 @@ skills/node-red-flows/SKILL.md    flow build and edit procedure
 api/                              official device API PDFs
 runtime/                          nr / nr.ps1 / nr.cmd, Containerfile, settings.js; runtime/data/ (gitignored)
 palette/node-red-panel-standin/   stand-in ui command / ui feedback nodes + /panel-standin/ page
+palette/node-red-device-sim/      in-container TCP device simulator plugin and profiles
 tools/validate_flow.py            flow validator (stdlib Python)
 sites/_template/                  copy to sites/<site-name>/ per job (flows/, panels/, notes.md)
 vendor/                           plugin_install_guide.pdf; the two WyreStorm zips are added in packaged copies only
@@ -68,7 +69,7 @@ When sources disagree, follow this order:
    - Read panel button states and `lastPage`:
      `runtime/nr state` (Windows: `.\runtime\nr.cmd state`)
    - Check the Node-RED debug sidebar.
-7. Devices: the container reaches LAN devices by outbound TCP using each device tab's `<PREFIX>_IP` env var. Without hardware, test against a small simulated TCP device.
+7. Devices: the container reaches LAN devices by outbound TCP using each device tab's `<PREFIX>_IP` env var. Without hardware, start an in-container simulator (`runtime/nr sim start <profile>`), set `<PREFIX>_IP` to the printed `127.0.0.x` address (real port unchanged), and inspect state/traffic with `runtime/nr sim show <name>` (see `palette/node-red-device-sim/README.md`).
 8. When the user edits in the editor, export first and work from that export:
    - bash: `runtime/nr export`
    - Windows: `runtime\nr export`

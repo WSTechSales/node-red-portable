@@ -1,11 +1,9 @@
 FROM docker.io/nodered/node-red:4.0.9
-
 COPY --chown=node-red:node-red palette/node-red-panel-standin /usr/src/node-red/node-red-panel-standin
 RUN cd /usr/src/node-red && npm install --omit=dev --no-audit --no-fund ./node-red-panel-standin
-
+COPY --chown=node-red:node-red palette/node-red-device-sim /usr/src/node-red/node-red-device-sim
+RUN cd /usr/src/node-red && npm install --omit=dev --no-audit --no-fund ./node-red-device-sim
 COPY --chown=node-red:node-red runtime/settings.js /usr/src/node-red/settings.js
-
 ENV STANDIN_PANEL_DIR=/data/panels
 EXPOSE 1880
-
 CMD ["--settings", "/usr/src/node-red/settings.js"]

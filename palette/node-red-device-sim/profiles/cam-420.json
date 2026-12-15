@@ -1,0 +1,660 @@
+{
+  "id": "cam-420",
+  "model": "CAM-420-PTZ",
+  "api": "CAM-420-PTZ API V2.1",
+  "port": 23,
+  "lineEnding": "\r\n",
+  "replyPrefix": ">",
+  "banner": [],
+  "login": null,
+  "echo": false,
+  "minGapMs": 0,
+  "replyDelayMs": 20,
+  "blankLineBetween": false,
+  "caseInsensitive": true,
+  "state": {
+    "alias": "MeetingRoom",
+    "mac": "E4:CE:02:13:5F:A1",
+    "serial": "WS29125320001",
+    "lowLatency": "OFF",
+    "ndiStream": "ON",
+    "standbyIndicator": "WHITE_BREATH",
+    "mode": "NORMAL",
+    "zoom": 100,
+    "x": 0,
+    "y": 0,
+    "lastPreset": "FALSE",
+    "presets": {
+      "1": "FALSE",
+      "2": "FALSE",
+      "3": "FALSE",
+      "4": "FALSE",
+      "5": "FALSE",
+      "6": "FALSE",
+      "7": "FALSE",
+      "8": "FALSE",
+      "9": "FALSE"
+    },
+    "mirror": {
+      "HORIZONTAL": "OFF",
+      "INVERTED": "OFF"
+    },
+    "pip": {
+      "NORMAL": {
+        "status": "OFF",
+        "position": "TOP_LEFT"
+      },
+      "SPEAKER_TRACKING": {
+        "status": "OFF",
+        "position": "TOP_LEFT"
+      },
+      "PRESENTER_TRACKING": {
+        "status": "OFF",
+        "position": "TOP_LEFT"
+      }
+    },
+    "hd": "ON",
+    "powerFreq": "50HZ",
+    "autoExposure": "ON",
+    "telnetAuth": "OFF"
+  },
+  "rules": [
+    {
+      "match": "^SET ALIAS (\\S(?:.*\\S)?)$",
+      "set": {
+        "alias": "$1"
+      },
+      "reply": [
+        "ALIAS {alias}"
+      ]
+    },
+    {
+      "match": "^GET ALIAS$",
+      "reply": [
+        "ALIAS {alias}"
+      ]
+    },
+    {
+      "match": "^GET VER(?: MAINSOC)?$",
+      "reply": [
+        "VER MAINSOC 1.2.0"
+      ]
+    },
+    {
+      "match": "^GET VER MOTORCHIP0$",
+      "reply": [
+        "VER MOTORCHIP0 1.0.0"
+      ]
+    },
+    {
+      "match": "^GET VER MOTORCHIP1$",
+      "reply": [
+        "VER MOTORCHIP1 1.0.0"
+      ]
+    },
+    {
+      "match": "^GET VER ALL$",
+      "reply": [
+        "VER MAINSOC 1.2.0",
+        "VER MOTORCHIP0 1.0.0",
+        "VER MOTORCHIP1 1.0.0"
+      ]
+    },
+    {
+      "match": "^REBOOT$",
+      "reply": [
+        "REBOOT"
+      ]
+    },
+    {
+      "match": "^RESET$",
+      "reply": [
+        "RESET"
+      ]
+    },
+    {
+      "match": "^GET MACADDR$",
+      "reply": [
+        "MACADDR {mac}"
+      ]
+    },
+    {
+      "match": "^GET SYS_SN$",
+      "reply": [
+        "SYS_SN {serial}"
+      ]
+    },
+    {
+      "match": "^GET DEVICE_MODEL$",
+      "reply": [
+        "DEVICE_MODEL CAM-420-PTZ"
+      ]
+    },
+    {
+      "match": "^GET BUILD_TIME$",
+      "reply": [
+        "BUILD_TIME 2025-11-11 11:29:30"
+      ]
+    },
+    {
+      "match": "^SET LOW_LATENCY_FN (ON|OFF)$",
+      "set": {
+        "lowLatency": "$1"
+      },
+      "reply": [
+        "LOW_LATENCY_FN {lowLatency}"
+      ]
+    },
+    {
+      "match": "^GET LOW_LATENCY_FN$",
+      "reply": [
+        "LOW_LATENCY_FN {lowLatency}"
+      ]
+    },
+    {
+      "match": "^SET NDI_TX_STREAM_FN (ON|OFF)$",
+      "set": {
+        "ndiStream": "$1"
+      },
+      "reply": [
+        "NDI_TX_STREAM_FN {ndiStream}"
+      ]
+    },
+    {
+      "match": "^GET NDI_TX_STREAM_FN$",
+      "reply": [
+        "NDI_TX_STREAM_FN {ndiStream}"
+      ]
+    },
+    {
+      "match": "^SET STANDBY_INDICATOR (WHITE_BREATH|RED_LIGHT|OFF)$",
+      "set": {
+        "standbyIndicator": "$1"
+      },
+      "reply": [
+        "STANDBY_INDICATOR {standbyIndicator}"
+      ]
+    },
+    {
+      "match": "^GET STANDBY_INDICATOR$",
+      "reply": [
+        "STANDBY_INDICATOR {standbyIndicator}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_MODE (NORMAL|AUTO_FRAMING|SPEAKER_TRACKING|PRESENTER_TRACKING|INDIVIDUALS_GALLERY)$",
+      "set": {
+        "mode": "$1"
+      },
+      "reply": [
+        "CAMERA_MODE {mode}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_MODE$",
+      "reply": [
+        "CAMERA_MODE {mode}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_ZOOM (\\d+)$",
+      "set": {
+        "zoom": "$1:int",
+        "lastPreset": "FALSE"
+      },
+      "clamp": {
+        "zoom": [
+          100,
+          1500
+        ]
+      },
+      "reply": [
+        "CAMERA_ZOOM {zoom}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_ZOOM$",
+      "reply": [
+        "CAMERA_ZOOM {zoom}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_EPTZ$",
+      "reply": [
+        "CAMERA_EPTZ 1;1500;108000;-108000;3600;108000;-108000;3600;1500"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE (-?\\d+) (-?\\d+)$",
+      "set": {
+        "x": "$1:int",
+        "y": "$2:int",
+        "lastPreset": "FALSE"
+      },
+      "clamp": {
+        "x": [
+          -108000,
+          108000
+        ],
+        "y": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE AUTO_START UP$",
+      "set": {
+        "lastPreset": "FALSE"
+      },
+      "add": {
+        "y": 3600
+      },
+      "clamp": {
+        "y": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE AUTO_START UP {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE AUTO_START DOWN$",
+      "set": {
+        "lastPreset": "FALSE"
+      },
+      "add": {
+        "y": -3600
+      },
+      "clamp": {
+        "y": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE AUTO_START DOWN {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE AUTO_START LEFT$",
+      "set": {
+        "lastPreset": "FALSE"
+      },
+      "add": {
+        "x": -3600
+      },
+      "clamp": {
+        "x": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE AUTO_START LEFT {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE AUTO_START RIGHT$",
+      "set": {
+        "lastPreset": "FALSE"
+      },
+      "add": {
+        "x": 3600
+      },
+      "clamp": {
+        "x": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE AUTO_START RIGHT {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE AUTO_STOP$",
+      "reply": [
+        "CAMERA_COORDINATE AUTO_STOP {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE SINGLE_STEP UP$",
+      "set": {
+        "lastPreset": "FALSE"
+      },
+      "add": {
+        "y": 3600
+      },
+      "clamp": {
+        "y": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE SINGLE_STEP UP {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE SINGLE_STEP DOWN$",
+      "set": {
+        "lastPreset": "FALSE"
+      },
+      "add": {
+        "y": -3600
+      },
+      "clamp": {
+        "y": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE SINGLE_STEP DOWN {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE SINGLE_STEP LEFT$",
+      "set": {
+        "lastPreset": "FALSE"
+      },
+      "add": {
+        "x": -3600
+      },
+      "clamp": {
+        "x": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE SINGLE_STEP LEFT {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE SINGLE_STEP RIGHT$",
+      "set": {
+        "lastPreset": "FALSE"
+      },
+      "add": {
+        "x": 3600
+      },
+      "clamp": {
+        "x": [
+          -108000,
+          108000
+        ]
+      },
+      "reply": [
+        "CAMERA_COORDINATE SINGLE_STEP RIGHT {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_COORDINATE HOME$",
+      "set": {
+        "x": "0:int",
+        "y": "0:int",
+        "lastPreset": "FALSE"
+      },
+      "reply": [
+        "CAMERA_COORDINATE HOME"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_COORDINATE$",
+      "reply": [
+        "CAMERA_COORDINATE {x} {y}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_PRESET_POSITION ([1-9])$",
+      "set": {
+        "presets.$1": "TRUE"
+      },
+      "reply": [
+        "CAMERA_PRESET_POSITION $1"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 1$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 1 {presets.1}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 2$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 2 {presets.2}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 3$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 3 {presets.3}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 4$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 4 {presets.4}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 5$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 5 {presets.5}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 6$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 6 {presets.6}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 7$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 7 {presets.7}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 8$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 8 {presets.8}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_POSITION 9$",
+      "reply": [
+        "CAMERA_PRESET_POSITION 9 {presets.9}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_PRESET_LOAD ([1-9])$",
+      "set": {
+        "lastPreset": "$1"
+      },
+      "reply": [
+        "CAMERA_PRESET_LOAD $1"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PRESET_LOAD$",
+      "reply": [
+        "CAMERA_PRESET_LOAD {lastPreset}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_MIRROR HORIZONTAL (ON|OFF)$",
+      "set": {
+        "mirror.HORIZONTAL": "$1"
+      },
+      "reply": [
+        "CAMERA_MIRROR HORIZONTAL {mirror.HORIZONTAL}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_MIRROR INVERTED (ON|OFF)$",
+      "set": {
+        "mirror.INVERTED": "$1"
+      },
+      "reply": [
+        "CAMERA_MIRROR INVERTED {mirror.INVERTED}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_MIRROR HORIZONTAL (ON|OFF) INVERTED (ON|OFF)$",
+      "set": {
+        "mirror.HORIZONTAL": "$1",
+        "mirror.INVERTED": "$2"
+      },
+      "reply": [
+        "CAMERA_MIRROR HORIZONTAL {mirror.HORIZONTAL} INVERTED {mirror.INVERTED}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_MIRROR INVERTED (ON|OFF) HORIZONTAL (ON|OFF)$",
+      "set": {
+        "mirror.INVERTED": "$1",
+        "mirror.HORIZONTAL": "$2"
+      },
+      "reply": [
+        "CAMERA_MIRROR INVERTED {mirror.INVERTED} HORIZONTAL {mirror.HORIZONTAL}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_MIRROR HORIZONTAL$",
+      "reply": [
+        "CAMERA_MIRROR HORIZONTAL {mirror.HORIZONTAL}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_MIRROR INVERTED$",
+      "reply": [
+        "CAMERA_MIRROR INVERTED {mirror.INVERTED}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_MIRROR HORIZONTAL INVERTED$",
+      "reply": [
+        "CAMERA_MIRROR HORIZONTAL {mirror.HORIZONTAL} INVERTED {mirror.INVERTED}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_MIRROR INVERTED HORIZONTAL$",
+      "reply": [
+        "CAMERA_MIRROR INVERTED {mirror.INVERTED} HORIZONTAL {mirror.HORIZONTAL}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_PIP (NORMAL|SPEAKER_TRACKING|PRESENTER_TRACKING) (ON|OFF) (TOP_LEFT|BOTTOM_RIGHT)$",
+      "set": {
+        "pip.$1.status": "$2",
+        "pip.$1.position": "$3"
+      },
+      "reply": [
+        "CAMERA_PIP $1 $2 $3"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PIP NORMAL$",
+      "reply": [
+        "CAMERA_PIP NORMAL {pip.NORMAL.status} {pip.NORMAL.position}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PIP SPEAKER_TRACKING$",
+      "reply": [
+        "CAMERA_PIP SPEAKER_TRACKING {pip.SPEAKER_TRACKING.status} {pip.SPEAKER_TRACKING.position}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_PIP PRESENTER_TRACKING$",
+      "reply": [
+        "CAMERA_PIP PRESENTER_TRACKING {pip.PRESENTER_TRACKING.status} {pip.PRESENTER_TRACKING.position}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_HD (ON|OFF)$",
+      "set": {
+        "hd": "$1"
+      },
+      "reply": [
+        "CAMERA_HD {hd}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_HD$",
+      "reply": [
+        "CAMERA_HD {hd}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_POWER_FREQ (50HZ|60HZ)$",
+      "set": {
+        "powerFreq": "$1"
+      },
+      "reply": [
+        "CAMERA_POWER_FREQ {powerFreq}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_POWER_FREQ$",
+      "reply": [
+        "CAMERA_POWER_FREQ {powerFreq}"
+      ]
+    },
+    {
+      "match": "^SET CAMERA_AUTO_EXPOSURE (ON|OFF)$",
+      "set": {
+        "autoExposure": "$1"
+      },
+      "reply": [
+        "CAMERA_AUTO_EXPOSURE {autoExposure}"
+      ]
+    },
+    {
+      "match": "^GET CAMERA_AUTO_EXPOSURE$",
+      "reply": [
+        "CAMERA_AUTO_EXPOSURE {autoExposure}"
+      ]
+    },
+    {
+      "match": "^SET TELNET_AUTH_FN (ON|OFF)$",
+      "set": {
+        "telnetAuth": "$1"
+      },
+      "reply": [
+        "TELNET_AUTH_FN {telnetAuth}"
+      ]
+    },
+    {
+      "match": "^GET TELNET_AUTH_FN$",
+      "reply": [
+        "TELNET_AUTH_FN {telnetAuth}"
+      ]
+    }
+  ],
+  "unknownReply": [
+    "unknown command"
+  ],
+  "notes": [
+    "Delimiters (Sec 0.3): API v2.1 has 'Command Delimiters for Sent Commands' (CR LF / \\r\\n) and no 'Command Delimiter for Received Data' section; per T6-sim spec, replyPrefix is \"\" and lineEnding is \"\\r\\n\" (Sec 7.3 example also shows [CR/LF]). Quirks table notes WyreStorm Telnet devices may emit '>'/'>>' prompts and blank lines, which are not enabled here (blankLineBetween: false).",
+    "Port & Banner & Echo (Sec 0.2, 7.3): Default Telnet port 23. No connection banner is documented in API v2.1 (banner: []). Command echo is not documented and Sec 7.3 explicitly notes commands/passwords are not echoed (echo: false); replyDelayMs: 20 is inferred.",
+    "Telnet Authentication (Sec 7.1-7.3, quirks): Assumed OFF (login: null). GET/SET TELNET_AUTH_FN are simulated as state only and do not toggle a login prompt at runtime.",
+    "Power / Standby (Sec 1.4, 1.5, 4.1, 4.2): API v2.1 has no device power or standby on/off command; only SET/GET STANDBY_INDICATOR (LED state) and REBOOT / RESET are documented. REBOOT and RESET reply with their command name only; device reboot/disconnect and factory state reset side effects are not simulated.",
+    "Focus / Auto-Focus & Mute / Privacy: Not documented anywhere in CAM-420-PTZ API v2.1 (only CAMERA_AUTO_EXPOSURE in Sec 6.23-6.24 is documented), so no focus or mute/privacy rules are included.",
+    "Presets & NORMAL-Mode Restriction (Sec 6.11-6.14, quirks): API v2.1 states SET CAMERA_PRESET_POSITION, SET CAMERA_PRESET_LOAD, and GET CAMERA_PRESET_LOAD are only valid in NORMAL mode (returning ERR_CAMERA_MODE_NOT_NORMAL or CAMERA_MODE_NOT_NORMAL, plus ERR_CAMERA_PRESET_NOT_EXIST if unset). Because the simulator engine has no conditional rules, the NORMAL-mode restriction, preset-existence check, and error replies are NOT simulated; SET CAMERA_PRESET_LOAD only updates state.lastPreset (initialized to \"FALSE\" and cleared to \"FALSE\" by zoom/coordinate/home moves).",
+    "PTZ Movement & EPTZ Bounds (Sec 6.3-6.10): Bounds x/y [-108000, 108000], step 3600, and zoom [100, 1500] follow Sec 6.3 and 6.5 (Sec 6.5 example OCR prints 'l500' for MaxZoom, normalized to 1500 here). Sec 6.7-6.8 show UP = +3600 on Y; DOWN = -3600 on Y and RIGHT/LEFT = +3600/-3600 on X are assumed. Continuous motion between AUTO_START and AUTO_STOP (Sec 6.7) and xStep/yStep divisibility validation (Sec 6.6) are not simulated; AUTO_START applies one step and AUTO_STOP returns current coordinates.",
+    "Reboot on Low-Latency / HD Change (Sec 2.1, 6.19, quirks): API v2.1 and quirks table note changing LOW_LATENCY_FN or CAMERA_HD (in non-low-latency mode) reboots the camera; reboot/disconnect is not simulated.",
+    "Firmware Versions & Response Formatting (Sec 1.3, 1.8, 1.9, 6.18): MOTORCHIP0 and MOTORCHIP1 version strings (1.0.0) are inferred placeholders (Sec 1.3 only exemplifies MAINSOC 1.2.0). Sec 1.9 example spacing is normalized to a single space. Sec 6.18 response structure typo ('CAMERA_PIP CAMERA_PIP ...') is ignored in favor of Sec 6.18 response example ('CAMERA_PIP NORMAL ON TOP_LEFT').",
+    "Unknown Command & Initial State: API v2.1 does not specify an unknown-command reply (using T6-sim default 'unknown command'). Initial state values (alias, mac, serial, NORMAL mode, zoom 100, x/y 0, presets FALSE, mirror OFF, pip OFF TOP_LEFT, hd ON, 50HZ, autoExposure ON) are taken from API examples or inferred defaults.",
+    "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'."
+  ]
+}
