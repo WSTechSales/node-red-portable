@@ -217,14 +217,27 @@ standin_request() {
       rm -f "$resp_file"
       ;;
     *)
+      local resp_has_error_key=0
+      local resp_has_eacces=0
       if [[ -s "$resp_file" ]]; then
         awk '1' "$resp_file" >&2
+        if grep -Fq '"error"' "$resp_file"; then
+          resp_has_error_key=1
+        fi
+        if grep -Fq 'EACCES' "$resp_file"; then
+          resp_has_eacces=1
+        fi
       fi
       rm -f "$resp_file"
       if [[ "$http_code" == "404" && "$endpoint" == "/panel-standin/press" ]]; then
         echo "Error: HTTP 404 from $endpoint (no deployed ui command with that tpId/path)." >&2
+      elif [[ "$http_code" == "404" && "$endpoint" == /device-sim/* && "$resp_has_error_key" -eq 0 ]]; then
+        echo "Error: device-sim plugin not found. The image is older than this workspace: run 'runtime/nr build' then 'runtime/nr stop' and 'runtime/nr start' (recreates the container)." >&2
       else
         echo "Error: Request $method $endpoint failed with HTTP status $http_code." >&2
+        if [[ "$http_code" == "500" && "$resp_has_eacces" -eq 1 ]]; then
+          echo "Hint: the container predates the port-23 fix; run 'runtime/nr stop' then 'runtime/nr start' after 'runtime/nr build'." >&2
+        fi
       fi
       exit 1
       ;;

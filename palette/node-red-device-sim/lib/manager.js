@@ -26,8 +26,40 @@ function isLoopbackIPv4(host) {
   return Number(parts[0]) === 127;
 }
 
+function hasJsonContentType(req) {
+  const ct = req.headers && req.headers['content-type'];
+  return typeof ct === 'string' && /^application\/json/i.test(ct.trim());
+}
+
+function abortWithStatus(req, res, status, message) {
+  if (res.headersSent) return;
+  req.pause();
+  res.once('finish', () => {
+    if (!req.destroyed) req.destroy();
+  });
+  res.status(status).json({ error: message });
+}
+
 function readJsonBody(req, res, next) {
-  if (req.body !== undefined) return next();
+  const ct = req.headers && req.headers['content-type'];
+  const contentLength = req.headers && req.headers['content-length'];
+  const hasZeroLength = contentLength === '0' && !(req.headers && req.headers['transfer-encoding']);
+
+  if (req.body !== undefined) {
+    if (typeof ct === 'string' && ct.trim() !== '' && !/^application\/json/i.test(ct.trim()) && !hasZeroLength) {
+      return res.status(415).json({ error: 'Content-Type must be application/json' });
+    }
+    return next();
+  }
+
+  const isJsonCt = hasJsonContentType(req);
+  if (!isJsonCt && contentLength !== undefined) {
+    const len = Number(contentLength);
+    if (Number.isFinite(len) && len > 0) {
+      abortWithStatus(req, res, 415, 'Content-Type must be application/json');
+      return;
+    }
+  }
 
   const chunks = [];
   let size = 0;
@@ -35,13 +67,15 @@ function readJsonBody(req, res, next) {
 
   req.on('data', (chunk) => {
     if (aborted) return;
+    if (!isJsonCt && chunk.length > 0) {
+      aborted = true;
+      abortWithStatus(req, res, 415, 'Content-Type must be application/json');
+      return;
+    }
     size += chunk.length;
     if (size > MAX_BODY_BYTES) {
       aborted = true;
-      req.destroy();
-      if (!res.headersSent) {
-        res.status(413).json({ error: 'Request body too large' });
-      }
+      abortWithStatus(req, res, 413, 'Request body too large');
       return;
     }
     chunks.push(chunk);
@@ -53,6 +87,9 @@ function readJsonBody(req, res, next) {
     if (!raw) {
       req.body = {};
       return next();
+    }
+    if (!isJsonCt) {
+      return res.status(415).json({ error: 'Content-Type must be application/json' });
     }
     try {
       req.body = JSON.parse(raw);
@@ -79,6 +116,7 @@ function createManager({ profileDirs = [], dataDir, log, engine } = {}) {
   const runningFile = dataDir ? path.join(dataDir, 'running.json') : null;
   let profiles = new Map();
   const sims = new Map();
+  const pending = new Map();
 
   function reloadProfiles() {
     const result = eng.loadProfiles(profileDirs);
@@ -91,27 +129,38 @@ function createManager({ profileDirs = [], dataDir, log, engine } = {}) {
     return { profiles, warnings: result.warnings || [] };
   }
 
-  function saveRunning() {
+  function saveRunning(recordsOverride) {
     if (!runningFile) return;
-    const records = Array.from(sims.values()).map((entry) => ({
-      name: entry.name,
-      profile: entry.profileId,
-      host: entry.host,
-    }));
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(runningFile, JSON.stringify(records, null, 2));
+    try {
+      const records = recordsOverride || Array.from(sims.values()).map((entry) => ({
+        name: entry.name,
+        profile: entry.profileId,
+        host: entry.host,
+      }));
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(runningFile, JSON.stringify(records, null, 2));
+    } catch (err) {
+      logger.warn(`Failed to save ${runningFile}: ${err.message}`);
+    }
+  }
+
+  function isNameTaken(name) {
+    return sims.has(name) || pending.has(name);
   }
 
   function nextDefaultName(profileId) {
-    if (!sims.has(profileId)) return profileId;
+    if (profileId !== 'all' && !isNameTaken(profileId)) return profileId;
     for (let i = 2; ; i += 1) {
       const candidate = `${profileId}-${i}`;
-      if (!sims.has(candidate)) return candidate;
+      if (candidate !== 'all' && !isNameTaken(candidate)) return candidate;
     }
   }
 
   function findFreeHost() {
-    const usedHosts = new Set(Array.from(sims.values(), (s) => s.host));
+    const usedHosts = new Set([
+      ...Array.from(sims.values(), (s) => s.host),
+      ...Array.from(pending.values(), (p) => p.host),
+    ]);
     for (let last = 11; last <= 254; last += 1) {
       const candidate = `127.0.0.${last}`;
       if (!usedHosts.has(candidate)) return candidate;
@@ -134,7 +183,7 @@ function createManager({ profileDirs = [], dataDir, log, engine } = {}) {
       if (typeof name !== 'string' || !SIM_NAME_RE.test(name) || name === 'all') {
         throw httpError(400, 'Invalid simulator name');
       }
-      if (sims.has(name)) {
+      if (isNameTaken(name)) {
         throw httpError(409, `Simulator name already in use: ${name}`);
       }
       simName = name;
@@ -152,58 +201,68 @@ function createManager({ profileDirs = [], dataDir, log, engine } = {}) {
       simHost = findFreeHost();
     }
 
-    for (const existing of sims.values()) {
+    for (const existing of [...sims.values(), ...pending.values()]) {
       if (existing.host === simHost && existing.port === prof.port) {
         throw httpError(409, `Address already in use: ${simHost}:${prof.port}`);
       }
     }
 
-    const logBuf = [];
-    const appendLog = (dirOrEntry, text) => {
-      let entry;
-      if (dirOrEntry && typeof dirOrEntry === 'object') {
-        entry = {
-          t: dirOrEntry.t || new Date().toISOString(),
-          dir: String(dirOrEntry.dir || ''),
-          text: dirOrEntry.text == null ? '' : String(dirOrEntry.text),
-        };
-      } else {
-        entry = {
-          t: new Date().toISOString(),
-          dir: String(dirOrEntry || ''),
-          text: text == null ? '' : String(text),
-        };
-      }
-      logBuf.push(entry);
-      if (logBuf.length > MAX_LOG_ENTRIES) {
-        logBuf.splice(0, logBuf.length - MAX_LOG_ENTRIES);
-      }
-    };
-
-    const sim = eng.createSimulator({
-      profile: prof,
+    pending.set(simName, {
+      name: simName,
       host: simHost,
       port: prof.port,
-      log: appendLog,
     });
 
     try {
-      await sim.start();
-    } catch (err) {
-      if (err && err.code === 'EADDRINUSE') {
-        throw httpError(409, `Address already in use: ${simHost}:${prof.port}`);
-      }
-      throw err;
-    }
+      const logBuf = [];
+      const appendLog = (dirOrEntry, text) => {
+        let entry;
+        if (dirOrEntry && typeof dirOrEntry === 'object') {
+          entry = {
+            t: dirOrEntry.t || new Date().toISOString(),
+            dir: String(dirOrEntry.dir || ''),
+            text: dirOrEntry.text == null ? '' : String(dirOrEntry.text),
+          };
+        } else {
+          entry = {
+            t: new Date().toISOString(),
+            dir: String(dirOrEntry || ''),
+            text: text == null ? '' : String(text),
+          };
+        }
+        logBuf.push(entry);
+        if (logBuf.length > MAX_LOG_ENTRIES) {
+          logBuf.splice(0, logBuf.length - MAX_LOG_ENTRIES);
+        }
+      };
 
-    sims.set(simName, {
-      name: simName,
-      profileId: prof.id,
-      host: simHost,
-      port: prof.port,
-      sim,
-      log: logBuf,
-    });
+      const sim = eng.createSimulator({
+        profile: prof,
+        host: simHost,
+        port: prof.port,
+        log: appendLog,
+      });
+
+      try {
+        await sim.start();
+      } catch (err) {
+        if (err && err.code === 'EADDRINUSE') {
+          throw httpError(409, `Address already in use: ${simHost}:${prof.port}`);
+        }
+        throw err;
+      }
+
+      sims.set(simName, {
+        name: simName,
+        profileId: prof.id,
+        host: simHost,
+        port: prof.port,
+        sim,
+        log: logBuf,
+      });
+    } finally {
+      pending.delete(simName);
+    }
 
     if (persist) {
       saveRunning();
@@ -283,6 +342,7 @@ function createManager({ profileDirs = [], dataDir, log, engine } = {}) {
       return;
     }
 
+    const failedRecords = [];
     for (const item of saved) {
       if (!item || typeof item !== 'object') {
         logger.warn(`Skipping invalid entry in ${runningFile}`);
@@ -295,10 +355,20 @@ function createManager({ profileDirs = [], dataDir, log, engine } = {}) {
         );
       } catch (err) {
         logger.warn(`Failed to restore simulator ${item.name || item.profile}: ${err.message}`);
+        failedRecords.push({
+          name: item.name,
+          profile: item.profile,
+          host: item.host,
+        });
       }
     }
 
-    saveRunning();
+    const restoredRecords = Array.from(sims.values()).map((entry) => ({
+      name: entry.name,
+      profile: entry.profileId,
+      host: entry.host,
+    }));
+    saveRunning([...restoredRecords, ...failedRecords]);
   }
 
   async function closeAll() {

@@ -173,6 +173,27 @@ function Get-HttpErrorDetails {
     }
 }
 
+function Write-StandinHttpError {
+    param(
+        [int]$StatusCode,
+        [string]$Body,
+        [string]$Path,
+        [string]$NotFoundHint
+    )
+    if ($Body) {
+        Write-Stderr $Body
+    }
+    Write-Stderr "Error: Request to $Path failed with HTTP status $StatusCode."
+    if ($StatusCode -eq 404 -and $Path.StartsWith('/device-sim/') -and -not ([string]$Body).Contains('"error"')) {
+        Write-Stderr "Error: device-sim plugin not found. The image is older than this workspace: run 'nr.ps1 build' then 'nr.ps1 stop' and 'nr.ps1 start' (recreates the container)."
+    } elseif ($StatusCode -eq 404 -and $NotFoundHint) {
+        Write-Stderr $NotFoundHint
+    }
+    if ($StatusCode -eq 500 -and ([string]$Body).Contains('EACCES')) {
+        Write-Stderr "Hint: the container predates the port-23 fix; run 'nr.ps1 build', 'nr.ps1 stop', 'nr.ps1 start'."
+    }
+}
+
 function Invoke-StandinRequest {
     param(
         [string]$Method,
@@ -197,26 +218,14 @@ function Invoke-StandinRequest {
         }
         $statusCode = [int]$resp.StatusCode
         if ($statusCode -lt 200 -or $statusCode -ge 300) {
-            if ($resp.Content) {
-                Write-Stderr $resp.Content
-            }
-            Write-Stderr "Error: Request to $Path failed with HTTP status $statusCode."
-            if ($statusCode -eq 404 -and $NotFoundHint) {
-                Write-Stderr $NotFoundHint
-            }
+            Write-StandinHttpError -StatusCode $statusCode -Body ([string]$resp.Content) -Path $Path -NotFoundHint $NotFoundHint
             exit 1
         }
         return [string]$resp.Content
     } catch {
         $errInfo = Get-HttpErrorDetails -ErrorRecord $_
         if ($null -ne $errInfo) {
-            if ($errInfo.Body) {
-                Write-Stderr $errInfo.Body
-            }
-            Write-Stderr "Error: Request to $Path failed with HTTP status $($errInfo.StatusCode)."
-            if ($errInfo.StatusCode -eq 404 -and $NotFoundHint) {
-                Write-Stderr $NotFoundHint
-            }
+            Write-StandinHttpError -StatusCode $errInfo.StatusCode -Body ([string]$errInfo.Body) -Path $Path -NotFoundHint $NotFoundHint
         } else {
             Write-Stderr "Error: Request to $Path failed: $($_.Exception.Message)"
         }
@@ -640,8 +649,8 @@ function Write-PrettyJson {
     if ([string]::IsNullOrWhiteSpace($Content)) {
         return
     }
-    if ($Content.Trim() -eq '[]') {
-        Write-Output '[]'
+    if ($Content.TrimStart().StartsWith('[')) {
+        Write-Output $Content
         return
     }
     try {

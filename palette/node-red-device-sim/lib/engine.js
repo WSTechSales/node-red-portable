@@ -6,6 +6,8 @@ const net = require('net');
 
 const ID_RE = /^[a-z0-9-]+$/;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_LINE_BYTES = 64 * 1024;
+const MAX_LOG_TEXT = 2000;
 
 function clone(value) {
   if (value === null || typeof value !== 'object') {
@@ -178,7 +180,10 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
 
   function emitLog(dir, text) {
     if (typeof log === 'function') {
-      log({ t: new Date().toISOString(), dir, text });
+      const raw = text === undefined || text === null ? '' : String(text);
+      const truncated =
+        raw.length > MAX_LOG_TEXT ? `${raw.slice(0, MAX_LOG_TEXT - 1)}…` : raw;
+      log({ t: new Date().toISOString(), dir, text: truncated });
     }
   }
 
@@ -226,6 +231,30 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     return rendered;
   }
 
+  function parseFiniteDelta(rawDelta, match) {
+    if (typeof rawDelta === 'number') {
+      return Number.isFinite(rawDelta) ? rawDelta : null;
+    }
+    if (typeof rawDelta !== 'string') {
+      return null;
+    }
+    let parsed;
+    if (rawDelta.endsWith(':int')) {
+      const rendered = renderTemplate(rawDelta.slice(0, -4), match).trim();
+      if (rendered === '') return null;
+      parsed = Number.parseInt(rendered, 10);
+    } else if (rawDelta.endsWith(':num')) {
+      const rendered = renderTemplate(rawDelta.slice(0, -4), match).trim();
+      if (rendered === '') return null;
+      parsed = Number(rendered);
+    } else {
+      const rendered = renderTemplate(rawDelta, match).trim();
+      if (rendered === '') return null;
+      parsed = Number(rendered);
+    }
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
   function writeToClient(client, text) {
     if (!text || client.socket.destroyed || !client.socket.writable) return false;
     client.socket.write(text);
@@ -244,12 +273,15 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
 
     if (rule.add && typeof rule.add === 'object') {
       for (const [rawKey, rawDelta] of Object.entries(rule.add)) {
+        const delta = parseFiniteDelta(rawDelta, match);
+        if (delta === null) continue;
         const key = expandGroups(rawKey, match);
-        const delta =
-          typeof rawDelta === 'number' ? rawDelta : evalValue(rawDelta, match, true);
         const cur = getPath(state, key);
         const base = typeof cur === 'number' && Number.isFinite(cur) ? cur : 0;
-        setPath(state, key, base + delta);
+        const next = base + delta;
+        if (Number.isFinite(next)) {
+          setPath(state, key, next);
+        }
       }
     }
 
@@ -260,7 +292,16 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
         const cur = getPath(state, key);
         if (typeof cur === 'number' && Number.isFinite(cur)) {
           const [min, max] = bounds;
-          setPath(state, key, Math.min(max, Math.max(min, cur)));
+          let next = cur;
+          if (typeof min === 'number' && Number.isFinite(min)) {
+            next = Math.max(min, next);
+          }
+          if (typeof max === 'number' && Number.isFinite(max)) {
+            next = Math.min(max, next);
+          }
+          if (Number.isFinite(next)) {
+            setPath(state, key, next);
+          }
         }
       }
     }
@@ -369,7 +410,12 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       if (broadcastPayload.length > 0) {
         let sentCount = 0;
         for (const other of clients) {
-          if (other !== client && !other.socket.destroyed && other.socket.writable) {
+          if (
+            other !== client &&
+            other.authState === 'READY' &&
+            !other.socket.destroyed &&
+            other.socket.writable
+          ) {
             other.socket.write(broadcastPayload);
             sentCount++;
           }
@@ -415,15 +461,28 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     }
 
     socket.on('data', (chunk) => {
+      if (socket.destroyed) return;
       client.buffer += chunk;
       let nlIdx;
       while ((nlIdx = client.buffer.indexOf('\n')) !== -1) {
         let rawLine = client.buffer.slice(0, nlIdx);
+        if (Buffer.byteLength(rawLine, 'utf8') > MAX_LINE_BYTES) {
+          client.buffer = '';
+          emitLog('dropped', 'line too long');
+          socket.destroy();
+          return;
+        }
         client.buffer = client.buffer.slice(nlIdx + 1);
         if (rawLine.endsWith('\r')) {
           rawLine = rawLine.slice(0, -1);
         }
         handleLine(client, rawLine);
+        if (socket.destroyed) return;
+      }
+      if (Buffer.byteLength(client.buffer, 'utf8') > MAX_LINE_BYTES) {
+        client.buffer = '';
+        emitLog('dropped', 'line too long');
+        socket.destroy();
       }
     });
 
@@ -497,7 +556,11 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       const payload = formatLines(list);
       let count = 0;
       for (const client of clients) {
-        if (!client.socket.destroyed && client.socket.writable) {
+        if (
+          client.authState === 'READY' &&
+          !client.socket.destroyed &&
+          client.socket.writable
+        ) {
           if (payload.length > 0) {
             client.socket.write(payload);
           }
