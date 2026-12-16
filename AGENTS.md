@@ -16,7 +16,7 @@ This workspace builds and edits Node-RED control flows for WyreStorm AV systems.
 AGENTS.md                         rules for every agent (this file)
 CLAUDE.md / GEMINI.md             agent-specific entry files and notes
 README.md                         human overview and quick start
-docs/style-guide.md               Node-RED AV Control Flow Style Guide (v3)
+docs/style-guide.md               Node-RED AV Control Flow Style Guide (v4)
 skills/node-red-flows/SKILL.md    flow build and edit procedure
 api/                              official device API PDFs
 runtime/                          nr / nr.ps1 / nr.cmd, Containerfile, settings.js; runtime/data/ (gitignored)
@@ -30,7 +30,7 @@ scripts/package.sh                builds dist/node-red-portable-<version>.zip
 
 ## Hard rules
 - Commands: use only commands from an official API PDF in `api/` (or user-supplied docs). Test any undocumented command with `<PREFIX> raw replies` on first and record it in the style guide's quirks table.
-- Nodes: core Node-RED nodes only. Use a `function` node only for tasks standard nodes cannot express cleanly (such as volume slider handling); keep it small, name it for what it does, and state why in its Description. Touch panel `ui command` and `ui feedback` are the panel exception.
+- Nodes: core Node-RED nodes only on tabs; no `function` nodes on tabs. `function` nodes are allowed only inside reusable component subflows in `components/` (small, single-purpose, named for what they do, with a Description). Touch panel `ui command` and `ui feedback` are the panel exception.
 - Connections: one `tcp request` node per device in the whole workspace. Put the address only in the tab env var `<PREFIX>_IP` (or `<PREFIX>_URL`). Never put an IP in a node.
 - State: derive state only from device replies. Keep one `global.<prefix>` object per device.
 - Layout: put every node in a group, start every group with a comment node, and follow the guide's colors.

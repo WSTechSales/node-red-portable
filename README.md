@@ -31,7 +31,7 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 ## Folder map
 ~~~
 AGENTS.md / CLAUDE.md / GEMINI.md  agent instructions
-docs/style-guide.md                AV control flow style guide (v3)
+docs/style-guide.md                AV control flow style guide (v4)
 skills/node-red-flows/             step-by-step agent flow skill
 api/                               official WyreStorm device API PDFs
 runtime/                           local Node-RED container scripts and data/
