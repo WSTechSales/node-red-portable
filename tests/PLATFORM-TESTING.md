@@ -102,18 +102,22 @@ runtime/nr start
 runtime/nr open
 ~~~
 
-2. Confirm `http://127.0.0.1:1880/` loads the Node-RED editor. To test a stand-in panel button, load the template manifest and deploy a `ui command` node configured with `tpId` `1` and `path` `BTN1-1` in the editor, then run:
+2. Load the template panel manifest, then open `http://127.0.0.1:1880/panel-standin/` in your browser and confirm the template buttons show:
 
 ~~~bash
 runtime/nr panels sites/_template
-runtime/nr press 1 BTN1-1
-runtime/nr state
 ~~~
 
-3. Start a device simulator and inspect it:
+3. Start the `nhd-ctl` device simulator and deploy the verification flow:
 
 ~~~bash
 runtime/nr sim start nhd-ctl
+runtime/nr deploy tests/fixtures/verify-flow.json
+~~~
+
+   Then, in the editor at `http://127.0.0.1:1880/`, click the square button on the left of the inject node named `Route SOURCE1 -> DISPLAY1`, and confirm `DISPLAY1` shows `SOURCE1`:
+
+~~~bash
 runtime/nr sim show nhd-ctl
 ~~~
 
@@ -133,18 +137,22 @@ runtime/nr stop
 .\runtime\nr.cmd open
 ~~~
 
-2. Confirm `http://127.0.0.1:1880/` loads the Node-RED editor. To test a stand-in panel button, load the template manifest and deploy a `ui command` node configured with `tpId` `1` and `path` `BTN1-1` in the editor, then run:
+2. Load the template panel manifest, then open `http://127.0.0.1:1880/panel-standin/` in your browser and confirm the template buttons show:
 
 ~~~powershell
 .\runtime\nr.cmd panels sites\_template
-.\runtime\nr.cmd press 1 BTN1-1
-.\runtime\nr.cmd state
 ~~~
 
-3. Start a device simulator and inspect it:
+3. Start the `nhd-ctl` device simulator and deploy the verification flow:
 
 ~~~powershell
 .\runtime\nr.cmd sim start nhd-ctl
+.\runtime\nr.cmd deploy tests\fixtures\verify-flow.json
+~~~
+
+   Then, in the editor at `http://127.0.0.1:1880/`, click the square button on the left of the inject node named `Route SOURCE1 -> DISPLAY1`, and confirm `DISPLAY1` shows `SOURCE1`:
+
+~~~powershell
 .\runtime\nr.cmd sim show nhd-ctl
 ~~~
 
@@ -174,6 +182,6 @@ Platform / OS version:
 CPU architecture (x86_64 / arm64):
 Container engine + version:
 Verify result (PASS / FAIL):
-Manual editor + press + sim show result (PASS / FAIL):
+Manual editor + stand-in + sim show result (PASS / FAIL):
 Notes or errors:
 ~~~
