@@ -8,7 +8,7 @@ targets=()
 if [[ $# -gt 0 ]]; then
   targets=("$@")
 else
-  targets=("$REPO_ROOT/runtime/nr" "$REPO_ROOT/tests/verify.sh")
+  targets=("$REPO_ROOT/runtime/nr" "$REPO_ROOT/tests/verify.sh" "$REPO_ROOT/sites/e4-boston/test.sh")
   for f in "$REPO_ROOT/scripts/"*.sh; do
     if [[ -e "$f" ]]; then
       targets+=("$f")
