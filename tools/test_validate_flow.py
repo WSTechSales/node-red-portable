@@ -323,16 +323,25 @@ class ValidateFlowTests(unittest.TestCase):
         with_reason = _wrap_group(
             _node("fn1", "function", x=100, y=80, info="Volume slider scaling", func="return msg;", wires=[[]]),
         )
-        codes_with = _codes(validate_flow.validate_flow(with_reason))
-        self.assertIn("function-node", codes_with)
-        self.assertNotIn("function-no-reason", codes_with)
+        findings_with = validate_flow.validate_flow(with_reason)
+        self.assertEqual([(f.level, f.code) for f in findings_with], [("ERROR", "function-node")])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            flow_path = Path(tmpdir) / "fn_tab.json"
+            flow_path.write_text(json.dumps(with_reason), encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = validate_flow.main([str(flow_path)])
+        self.assertEqual(code, 1)
 
         without_reason = _wrap_group(
             _node("fn2", "function", x=100, y=80, info="   ", func="return msg;", wires=[[]]),
         )
-        codes_without = _codes(validate_flow.validate_flow(without_reason))
-        self.assertIn("function-node", codes_without)
-        self.assertIn("function-no-reason", codes_without)
+        findings_without = validate_flow.validate_flow(without_reason)
+        self.assertEqual(
+            [(f.level, f.code) for f in findings_without],
+            [("ERROR", "function-node"), ("ERROR", "function-no-reason")],
+        )
 
     def test_ip_literal_and_allowances(self) -> None:
         bad_flow = _wrap_group(
@@ -624,6 +633,53 @@ class ValidateFlowTests(unittest.TestCase):
                     _codes(validate_flow.validate_flow(flow, panels=panels)),
                 )
 
+    def test_status_in_conditional_jsonata(self) -> None:
+        panels = {"1": {"BTN1-1": {"type": "Button", "statuses": [1, 2]}}}
+
+        def _flow_with_expr(expr: str) -> List[Dict[str, Any]]:
+            return _wrap_group(
+                _node(
+                    "uic1",
+                    "ui command",
+                    x=100,
+                    y=80,
+                    tpId="1",
+                    path="BTN1-1",
+                    buttonType="Button",
+                    eventType="push",
+                    outputs=1,
+                    wires=[[]],
+                ),
+                _node(
+                    "chg1",
+                    "change",
+                    x=100,
+                    y=140,
+                    rules=[{"t": "set", "p": "payload", "pt": "msg", "to": expr, "tot": "jsonata"}],
+                    wires=[["uif1"]],
+                ),
+                _node("uif1", "ui feedback", x=280, y=140, tpId="1", path="BTN1-1", wires=[]),
+            )
+
+        for bad_expr in (
+            '{"status": payload.value = "presentation" ? "99" : "1"}',
+            '{"status": payload.value = "presentation" ? "2" : "88"}',
+            '{"status": manualPreset ? "3" : (manualActive ? "2" : "1")}',
+            '{"status": awake ? 99 : 1}',
+        ):
+            with self.subTest(bad_expr=bad_expr):
+                findings = validate_flow.validate_flow(_flow_with_expr(bad_expr), panels=panels)
+                self.assertIn("status-not-in-button", _codes(findings))
+
+        for good_expr in (
+            '{"status": payload.value = "presentation" ? "2" : "1"}',
+            '{"status": manualPreset ? "2" : (manualActive ? "2" : "1")}',
+            '{"status": payload.count = 99 ? "2" : "1", "label": "88"}',
+        ):
+            with self.subTest(good_expr=good_expr):
+                findings = validate_flow.validate_flow(_flow_with_expr(good_expr), panels=panels)
+                self.assertEqual(findings, [])
+
     def test_removed_node(self) -> None:
         base = _make_clean_flow()
         new_flow = [n for n in _make_clean_flow() if n["id"] != "uif1"]
@@ -778,13 +834,13 @@ class ValidateFlowTests(unittest.TestCase):
 
         findings_ok = validate_flow.validate_flow([sf, fn_ok, *_wrap_group(inst)], components={})
         self.assertEqual([f.code for f in findings_ok], ["function-node"])
-        self.assertEqual(findings_ok[0].level, "WARN")
+        self.assertEqual(findings_ok[0].level, "ERROR")
 
         fn_no_info = {**fn_ok, "info": "  "}
         findings_bad = validate_flow.validate_flow([sf, fn_no_info, *_wrap_group(inst)], components={})
         self.assertEqual(
             [(f.level, f.code) for f in findings_bad],
-            [("WARN", "function-node"), ("ERROR", "function-no-reason")],
+            [("ERROR", "function-node"), ("ERROR", "function-no-reason")],
         )
 
     def test_component_subflow_matches_ignoring_ids_xy_and_order(self) -> None:

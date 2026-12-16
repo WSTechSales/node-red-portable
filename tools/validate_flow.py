@@ -14,7 +14,8 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 ENV_VAR_RE = re.compile(r"^\$\{[A-Za-z0-9_.-]+\}$")
-JSONATA_STATUS_RE = re.compile(r'"status"\s*:\s*"?(\d+)')
+JSONATA_STATUS_KEY_RE = re.compile(r'["\']status["\']\s*:')
+LITERAL_STATUS_RE = re.compile(r'^\s*(?:(\d+)|"(\d+)"|\'(\d+)\')\s*$')
 FUNC_STATUS_RE = re.compile(r'["\']?status["\']?\s*:\s*["\']?(\d+)')
 EXCLUDED_IPS = {"0.0.0.0", "127.0.0.1"}
 DEFAULT_COMPONENTS_DIR = Path(__file__).resolve().parent.parent / "components"
@@ -243,12 +244,12 @@ def check_function_nodes(
     flow: List[Dict[str, Any]], component_subflow_ids: Set[str], tabs: Dict[str, str]
 ) -> List[Finding]:
     findings: List[Finding] = []
-    msg = "function nodes are allowed only inside component subflows (or for specific justified tasks); explain why in the node's Description"
+    msg = "function nodes are allowed only inside library component subflows"
     for node in flow:
         if node.get("type") != "function":
             continue
         if node.get("z") not in component_subflow_ids:
-            findings.append(_finding("WARN", "function-node", node, tabs, msg))
+            findings.append(_finding("ERROR", "function-node", node, tabs, msg))
         if not str(node.get("info") or "").strip():
             findings.append(_finding("ERROR", "function-no-reason", node, tabs, "function node Description (info) is empty"))
     return findings
@@ -359,6 +360,129 @@ def check_ui_nodes(flow: List[Dict[str, Any]], tabs: Dict[str, str]) -> List[Fin
     return findings
 
 
+def _slice_jsonata_value(expr: str, start: int) -> str:
+    depth = 0
+    quote: Optional[str] = None
+    i = start
+    n = len(expr)
+    while i < n:
+        ch = expr[i]
+        if quote is not None:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        else:
+            if ch in {'"', "'"}:
+                quote = ch
+            elif ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif ch == "," and depth == 0:
+                break
+        i += 1
+    return expr[start:i]
+
+
+def _strip_outer_parens(expr: str) -> str:
+    expr = expr.strip()
+    while len(expr) >= 2 and expr[0] == "(" and expr[-1] == ")":
+        depth = 0
+        quote: Optional[str] = None
+        wraps_all = True
+        i = 0
+        n = len(expr)
+        while i < n:
+            ch = expr[i]
+            if quote is not None:
+                if ch == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if ch == quote:
+                    quote = None
+            else:
+                if ch in {'"', "'"}:
+                    quote = ch
+                elif ch in "([{":
+                    depth += 1
+                elif ch in ")]}":
+                    depth -= 1
+                    if depth == 0 and i < n - 1:
+                        wraps_all = False
+                        break
+            i += 1
+        if not wraps_all or depth != 0:
+            break
+        expr = expr[1:-1].strip()
+    return expr
+
+
+def _extract_status_literals_from_expr(expr: str) -> List[str]:
+    expr = _strip_outer_parens(expr)
+    if not expr:
+        return []
+    m = LITERAL_STATUS_RE.match(expr)
+    if m:
+        return [next(g for g in m.groups() if g is not None)]
+
+    depth = 0
+    quote: Optional[str] = None
+    q_idx: Optional[int] = None
+    ternary_depth = 0
+    colon_idx: Optional[int] = None
+    i = 0
+    n = len(expr)
+    while i < n:
+        ch = expr[i]
+        if quote is not None:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        else:
+            if ch in {'"', "'"}:
+                quote = ch
+            elif ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                if depth > 0:
+                    depth -= 1
+            elif depth == 0:
+                if ch == "?":
+                    if q_idx is None:
+                        q_idx = i
+                    else:
+                        ternary_depth += 1
+                elif ch == ":" and q_idx is not None:
+                    if ternary_depth == 0:
+                        colon_idx = i
+                        break
+                    ternary_depth -= 1
+        i += 1
+
+    if q_idx is not None:
+        if colon_idx is not None:
+            return (
+                _extract_status_literals_from_expr(expr[q_idx + 1 : colon_idx])
+                + _extract_status_literals_from_expr(expr[colon_idx + 1 :])
+            )
+        return _extract_status_literals_from_expr(expr[q_idx + 1 :])
+    return []
+
+
+def _extract_jsonata_status_ids(expr: str) -> List[str]:
+    statuses: List[str] = []
+    for match in JSONATA_STATUS_KEY_RE.finditer(expr):
+        val_expr = _slice_jsonata_value(expr, match.end())
+        statuses.extend(_extract_status_literals_from_expr(val_expr))
+    return statuses
+
+
 def _extract_status_ids(node: Dict[str, Any]) -> List[str]:
     ntype = node.get("type")
     statuses: List[str] = []
@@ -379,7 +503,7 @@ def _extract_status_ids(node: Dict[str, Any]) -> List[str]:
                 if isinstance(parsed, dict) and "status" in parsed and parsed["status"] is not None:
                     statuses.append(str(parsed["status"]))
             elif rule.get("tot") == "jsonata":
-                statuses.extend(JSONATA_STATUS_RE.findall(to_val))
+                statuses.extend(_extract_jsonata_status_ids(to_val))
     elif ntype == "function" and isinstance(node.get("func"), str):
         statuses.extend(FUNC_STATUS_RE.findall(node["func"]))
     return statuses
