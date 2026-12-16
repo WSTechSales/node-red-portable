@@ -15,25 +15,30 @@ Use this whenever you create, edit, or review a Node-RED flow for a WyreStorm sy
 
 ## Hard rules
 
-- Core nodes only. Function nodes only for a specific task standard nodes cannot express cleanly (such as volume slider local-echo/debounce); keep them small, named for what they do, and explain why in the node Description. Touch panel ui command / ui feedback are the panel exception.
-- One command per change node: payload = exact API string, topic = node name, no CR/LF.
-- One tcp request per device in the whole workspace; address only in tab env var <PREFIX>_IP (or <PREFIX>_URL), never an IP in a node.
-- State only from device replies, into one global.<prefix> object per device.
-- Every node in a group; every group starts with a comment node; colors per docs/style-guide.md.
-- Device tabs carry the four infrastructure groups: Polling, Connection, Reply Parser, State Changes. Room tabs only link into <PREFIX> Telnet link ins.
+- Core nodes only on tabs; no `function` nodes on tabs. `function` nodes are allowed only inside reusable component subflows in `components/` (see `components/README.md`), each small, single-purpose, named for what it does, and with a Description. Touch panel `ui command` / `ui feedback` are the panel exception.
+- Keep JSONata readable at a glance (one idea per change rule; split long expressions into named steps).
+- One command per change node: payload = exact API string, topic = node name, no CR/LF. No per-command Telnet retries (absolute commands + polling / re-query correct missed replies).
+- One `tcp request` per device in the whole workspace; address only in tab env var `<PREFIX>_IP` (or `<PREFIX>_URL`), never an IP in a node. Keep site values (endpoint aliases, media paths) in env vars, never inside commands or JSONata.
+- State only from device replies, into one `global.<prefix>` object per device. Flow context is for legacy button timing only (never device state or pending/held feedback).
+- Every node in a group; every group starts with a comment node; colors per `docs/style-guide.md`.
+- Device tabs are reusable modules (documented link-in/link-out contract in tab info) carrying Polling, Connection, Reply Parser, State Changes, and one `Watchdog` component (`components/watchdog.json`) in Connection fed from the reply path after `Clean line` (or `Key reply` on WebSocket; `TIMEOUT_MS` `60000`, status `waiting` / `online` / `"offline – no reply <s> s"`). Watchdog `Offline` / `Back online` and socket-loss status (`<PREFIX> connection status`) both feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed` (recovery comes from watchdog `Back online`, not TCP status). Keep `GETs × poll pace < poll interval` (≥1 s between messages for devices needing settle time).
+- Room tabs hold everything site-specific (`Touch Panel Buttons`, `Touch Panel Feedback: <page>`, modes, site env vars) and link into `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) and `<PREFIX> Poll Now` link ins.
+- All debug nodes stay wired in place and ship disabled (`active: false`).
 - No secrets in files.
 
-## Touch panel rules (see docs/style-guide.md for details)
+## Touch panel and component rules (see docs/style-guide.md and components/README.md)
 
-- ui command: tpId is a string (e.g. "1"), path matches sites/<site>/panels/<panel>.json verbatim, buttonType is "Button" or "Slider" only; set eventType "push_release" with outputs 2 when Release is needed.
-- ui feedback: matching tpId + path; msg.payload is an object {status, text1, text2, value, page} carrying every field the button shows (replace semantics); status must be one of that button's status IDs; send page only on user navigation.
-- Sliders show dB directly (min/max match device range). Drive feedback from <PREFIX> State Changed links on the room tab (plus inject once after 3s on connect/deploy).
+- Components (`components/`): `meta.version` semver (`1.0.0`), changelog in Description, category `"AV components"`, colour `#d1c4e9`; site flows embed a copy (validator reports drift). Current components: `Hold-press` (`components/hold-press.json`), `Expect → confirm` (`components/expect-confirm.json`), `Watchdog` (`components/watchdog.json`). Name instances for what the button, page, or watchdog does (e.g. `Select: tap Select, hold 600 ms Context`, `Feedback: Main`, `APO Watchdog`).
+- `ui command`: `tpId` is a string (e.g. `"1"`), `path` matches `sites/<site>/panels/<panel>.json` verbatim, `buttonType` is `"Button"` or `"Slider"` only; set `eventType` `"push_release"` with `outputs` `2` when Release is needed. Use `Hold-press` (`HOLD_MS` `600`, `REPEAT_MS` `0`, `MAX_MS` `10000`, status `idle`/`held`) for tap/hold (`Tap` out1, `Hold` out2, `Released after hold` out3), or `HOLD_MS = 0` for repeat-only volume ± (`Hold` immediately on Push, repeat every `REPEAT_MS` ≥ device pace, never `Tap`, `Released after hold` on Release).
+- `ui feedback`: matching `tpId` + `path`; `msg.payload` is an object `{status, text1, text2, value, page}` carrying every field the button shows (replace semantics); `status` must be one of that button's status IDs; send `page` only on user navigation. On frozen paths, offline (`global.<prefix>.online = false`, arriving as `Show` `{key, value: "offline", pending: false}`) drops that device's buttons to their inactive/off `status` (no new paths).
+- Optimistic feedback: use one `Expect → confirm` per panel page inside a `Touch Panel Feedback: <page>` group (`DEFAULT_TIMEOUT_MS` `8000`, status `"<n> pending"`). Send `expect` `{key, value, timeoutMs}` on press, and wire `<PREFIX> State Changed` (plus the 3 s deploy recompute) through `To expect/confirm state` (`msg.payload = {key: msg.topic, value: msg.payload}`, `msg.topic = "state"`) plus offline fan-out (`<prefix>.online = false` -> `"state"` `{key, value: "offline"}` for that device's keys). Output 1 (`Show` `{key, value, pending}`) wires through a `switch` on `msg.payload.key` -> builder change node -> `ui feedback`. Output 2 (`Timed out` `{key, expected, actual}`) wires to `<PREFIX> Poll Now` (or through a `switch` on `msg.payload.key` prefix to each device's `<PREFIX> Poll Now` on multi-device pages), then output 1 emits last real value `pending: false`. Pending wins over differing/offline state until timeout and clears early on a matching reply.
+- Sliders show dB directly (`minValue`/`maxValue` match device range); local-echo/settle belongs in a future slider component under `components/`, not a bare `function` node on a tab.
 
 ## Editing procedure
 
 1. Plan the change against docs/style-guide.md checklists (Add a control / Add a touch panel button / Track a new state / Add a new device).
 2. Incremental edit: keep every existing node ID, give new nodes a fresh ID prefix unused anywhere in the export, and move nothing unasked.
-3. Every state-changing command gets a parser rule, a Store <path> node into Only real changes, and a GET in the polling chain.
+3. Every state-changing command gets a parser rule, a Store <path> node into Only real changes, and a GET in the polling chain (keeping `GETs × poll pace < poll interval`).
 4. Lay out on the 10px grid per docs/style-guide.md.
 
 ## Validate and test locally
@@ -52,6 +57,6 @@ python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<sit
 
 ## Delivering
 
-- Provide the validated flow file for Import > Replace (or plugin deploy), named so versions are distinguishable.
+- Provide the validated flow file for Import > Replace (or plugin deploy), named so versions are distinguishable, with all debug nodes disabled (`active: false`).
 - List every device command the flow sends with its source (API document + section), summarize what changed and the new ID prefix, state assumptions to confirm on hardware, and list anything noticed but not changed.
 - Pacing or timing changes are not done until tested on the real device.

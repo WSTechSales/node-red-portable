@@ -1,14 +1,16 @@
-# Node-RED AV Control Flow Style Guide v3
+# Node-RED AV Control Flow Style Guide v4
 
-Dec 15, 2026
+Dec 16, 2026
 
-## What changed from v2
+## What changed from v3
 
-- **Workspace and targets:** updated for the shareable workspace: production target is a WyreStorm SYN-CTL controller with touch panel nodes (`ui command` / `ui feedback`), while local development uses the workspace's Node-RED container with the stand-in palette. Reference builds are described generically without site names.
-- **Function nodes:** still avoided by default, with a narrow exception for specific tasks standard nodes can't express cleanly (such as volume slider handling), requiring a small single-purpose node, a descriptive name, and a non-empty Description (enforced by the validator).
-- **Touch panel rules:** added `ui command` fields, `ui feedback` (full-object replace semantics, status IDs, `page`), sliders (dB values and matching range), panel feedback wiring from State Changes (plus 3 s deploy recompute), and the volume slider function-node exception; updated the touch panel checklist.
-- **Known device quirks:** added the SW-640L-TX-W `STANDBY ON` after `SET SW INx` no-signal behavior.
-- **Working with an AI agent:** replaced the Claude-specific section with an agent-neutral local loop (`runtime/nr export`, `tools/validate_flow.py` with `--panel` and `--base`, `runtime/nr deploy`, stand-in testing via `/panel-standin/state`, listing every device command with its API source, `Import > Replace` on the SYN-CTL, and hardware testing for timing).
+- **Reader and no-JS tabs:** written for a dealer/integrator tech who knows Node-RED but does not write JavaScript. Tabs carry no `function` nodes, and long JSONata expressions are split into named steps (one idea per change rule).
+- **Component exception:** replaces the volume slider function-node exception. `function` nodes are allowed only inside reusable component subflows in `components/` (`Hold-press`, `Expect → confirm`, and `Watchdog`; volume slider and lock screen are future components under the same rules). Hold-to-repeat and tap/hold move to `Hold-press` (the trigger-node pattern stays documented as the legacy form).
+- **Optimistic panel feedback:** panel feedback runs through `Expect → confirm`, one instance per panel page in a `Touch Panel Feedback: <page>` group. Pending expectations live in the component (flow context is for legacy button timing only), clear early on a matching device reply, and re-poll once on timeout before showing device truth.
+- **Device health (watchdog) and retries:** every device tab has a `Watchdog` component (`components/watchdog.json`) in the Connection group, fed from the reply path after `Clean line` (or `Key reply` on WebSocket). No reply for `TIMEOUT_MS` (60000 ms, 2 poll cycles at 30 s polling) emits `Offline` (`msg.payload = false`) and sets the component's own status `"offline – no reply <s> s"`. Watchdog `Offline` / `Back online` and socket-loss status both feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed`. On panels with frozen paths, offline drops that device's buttons to their inactive/off status (no new paths). No per-command Telnet retries.
+- **General poll pacing:** `GETs × poll pace` stays under the poll interval (for example, APO: 10 GETs × 2.5 s = 25 s < 30 s); devices needing settle time keep ≥1 s between messages.
+- **Modularity and site values:** device tabs are reusable modules with env vars for addresses and a documented link-in/link-out contract in tab info. The room tab holds everything site-specific; site values (endpoint aliases, media paths) live in env vars, never inside commands or JSONata.
+- **Debug nodes:** all debug nodes ship disabled (`active: false`) but stay wired in place.
 
 ## Purpose and scope
 
@@ -30,7 +32,7 @@ Priorities, in order:
 2. **Performance.** One connection per device, paced commands, feedback only on real changes.
 3. **Maintainability.** IPs in one place, stable node IDs, every new feature added the same way.
 
-The guide covers devices controlled with Node-RED core nodes only: no contrib packages, and no function nodes except for a specific task standard nodes can't express cleanly, such as volume slider handling. Any allowed function node must be small, serve one purpose, be named for what it does, and explain why in its Description (the validator flags every function node and fails one with an empty Description). Touch panel `ui command` and `ui feedback` nodes from the panel's palette are the panel exception. Telnet/TCP is the default transport; WebSocket devices follow the same layers (see Device connection group).
+The guide is written for a dealer/integrator tech who knows Node-RED but does not write JavaScript. Tabs carry no `function` nodes: use Node-RED core nodes only (no contrib packages), touch panel `ui command` / `ui feedback` nodes (the panel exception), and reusable component subflows from `components/` (the component exception). Telnet/TCP is the default transport; WebSocket devices follow the same layers (see Device connection group).
 
 When a rule here and a device's API disagree, the API wins, and the exception is written in that group's comment node.
 
@@ -48,7 +50,7 @@ The dashed lines in the diagram are the two loops:
 - Replies that change many things (SW, PRESET) trigger a re-query instead of being parsed.
 - Toggles read the stored state to decide what to send.
 
-A room tab sits on top of the device tabs. It holds the touch panel buttons and the room modes, and it links into each device's `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) link in. It never opens a connection of its own:
+A room tab sits on top of the device tabs. It holds the touch panel buttons and the room modes, and it links into each device's `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) and `<PREFIX> Poll Now` link ins. It never opens a connection of its own:
 
 ```
 Touch panel / inject -> Mode: <name> link out -> <Mode> (<PREFIX>) group, one per device -> change nodes -> -> <PREFIX> Telnet
@@ -77,6 +79,7 @@ Every node lives in a group, and every group answers one question: what does thi
 **Room groups** live only on a room tab (see Room tabs):
 
 - `Touch Panel Buttons`, which holds the buttons.
+- `Touch Panel Feedback: <page>`, one group per panel page, holding that page's `Expect → confirm` component, `To expect/confirm state` adapter, `msg.payload.key` switch, builder change nodes, and `ui feedback` nodes.
 - One mode group per mode per device, named `<Mode> (<PREFIX>)`, for example `Presentation Mode (NHD)` and `Presentation Mode (APO)`.
 
 ### Comment node per group
@@ -125,15 +128,16 @@ Each device has a short prefix used in every name: `MX`, `CAM`, `NHD`, `APO`, `K
 | --- | --- | --- |
 | Inject (button) | What a person would press | `IN2 -> OUT3`, `Standby`, `Volume Up` |
 | ui command (touch panel) | `<inject name> TP` | `Volume Up TP`, `Manual TP` |
+| Component instance | What the button, page, or watchdog does | `Select: tap Select, hold 600 ms Context`, `Feedback: Main`, `APO Watchdog` |
 | Change (command) | `<PREFIX>: <Action>` | `APO: Camera Presenter Tracking` |
 | Change (poll) | `<PREFIX>: <exact command>` | `APO: GET CAMERA_MODE`, `KODI: Player.GetActivePlayers` |
-| Change (store) | `Store <state path>` | `Store apo.cameraMode` |
-| Change (button timing) | What it marks | `Manual pressed`, `Mark as hold`, `Released: stop` |
-| Link in | `<PREFIX> <destination>` | `APO Telnet`, `KODI WebSocket`, `NHD Poll Now`, `APO State Changed` |
+| Change (store) | `Store <state path>` | `Store apo.cameraMode`, `Store apo.online` |
+| Change (legacy button timing) | What it marks | `Manual pressed`, `Mark as hold`, `Released: stop` |
+| Link in | `<PREFIX> <destination>` | `APO Telnet`, `KODI WebSocket`, `NHD Poll Now`, `APO Online Parser`, `APO State Changed` |
 | Link out | `-> <link in name>` | `-> APO Telnet` |
 | Link out (room) | `<Kind>: <name>` | `Mode: Presentation Mode`, `Camera: Auto Framing`, `Volume: Up` |
 | Link in (room mode group) | `<Mode> (<PREFIX>)` or `<link out name> (<PREFIX>)` | `Presentation Mode (NHD)`, `Camera: Preset 1 (APO)` |
-| Trigger / delay | What it waits for | `Repeat 1s while held`, `Wait 5s for the bar to wake` |
+| Trigger / delay | What it waits for | `Wait 5s for the bar to wake` |
 | Switch (condition) | A yes/no question | `CameraUSB not on IN1-PRESENT?`, `Was it a tap?` |
 | Debug | `<PREFIX> <what it shows>` | `APO raw replies`, `KODI unparsed / errors` |
 
@@ -143,8 +147,9 @@ Arrows are always ASCII `->`. Names say what happens, never how it is wired.
 
 - **One command per change node.** Rule 1 sets `msg.payload` to the command, typed exactly as the API spells it (case included). For Telnet this is a plain string. For JSON-RPC it is a JSON object (see Device connection group). Rule 2 sets `msg.topic` to the node's own name, so debug output says which button fired.
 - **Never put CR/LF in a command.** The connection group adds it.
+- **No per-command Telnet retries.** Commands set absolute states; if a command is missed, the next poll (or an `Expect → confirm` timeout re-poll) corrects it.
 - **Toggles are the only computed commands.** A toggle uses JSONata to read the device's reported state and send the opposite, for example `"SET AVMUTE out1 " & ($globalContext("mx.avMute.out1") = true ? "off" : "on")`. A toggle is always followed by a confirming GET, so its next press reads fresh state. The stored state is unknown until the first reply arrives, so poll it once right after deploy; if it is still unset when the button is pressed, send the GET instead of guessing ON or OFF.
-- **No function nodes by default.** Change nodes with JSONata cover commands, parsing and state; trigger, switch and delay nodes cover button timing. Use a function node only for a specific task standard nodes can't express cleanly, such as volume slider handling. Keep it small and single-purpose, name it for what it does, and state why in its Description (the validator flags every function node and fails one with an empty Description).
+- **Readable JSONata, no function nodes on tabs.** Change nodes with JSONata cover commands, parsing and state, while component subflows handle multi-step button timing and optimistic feedback. Keep JSONata expressions short and readable at a glance — one idea per change rule, splitting long expressions into named steps. Tabs carry no `function` nodes; `function` nodes live only inside `components/` subflows (see Components).
 
 ### Order-sensitive commands
 
@@ -160,7 +165,47 @@ Control groups never wire across groups. They reach the connection through a lin
 
 Touch panels, dashboard buttons and room modes wire into a group's change nodes or a room link out, never into the TCP node.
 
-**Every link out sits at its own position.** Two link outs stacked on the same x/y hide each other, and one can end up unlinked without anyone seeing it. (This happened on the `Wake (APO)` group in the reference room.)
+**Every link out sits at its own position.** Two link outs stacked on the same x/y hide each other, and one can end up unlinked without anyone seeing it. (This happened on a `Wake (APO)` group.)
+
+## Components
+
+Integrators should never have to read or write JavaScript on a flow tab. Any logic that core nodes cannot express cleanly lives inside reusable component subflows in `components/` (see `components/README.md`).
+
+### Component rules (the component exception)
+
+- **`function` nodes are allowed only inside `components/` subflows**, never on tabs.
+- Each `function` node inside a component must be small, single-purpose, named for what it does, and explain why in its Description.
+- Every component subflow carries:
+  - A semver string in `meta.version` (for example `1.0.0`).
+  - A changelog in its Description (`info`).
+  - `category` set to `"AV components"`.
+  - Colour `#d1c4e9`.
+- **Embedded copies and drift:** each site flow embeds a copy of the subflows it uses; `tools/validate_flow.py` checks embedded copies against `components/` and reports drift.
+- **Instance naming:** name each component instance on the tab for what that button, page, or watchdog does, never just the component type — for example `Select: tap Select, hold 600 ms Context`, `Feedback: Main`, or `APO Watchdog`.
+
+### Current components
+
+All three ship under category `AV components`, colour `#d1c4e9`, and semver `meta.version` `1.0.0`:
+
+- **Hold-press** (`components/hold-press.json`):
+  - **Input:** `ui command` push/release (`eventType: "push_release"`, 2 outputs).
+  - **Outputs:** output 1 `Tap` (released before `HOLD_MS`), output 2 `Hold` (at `HOLD_MS`, then every `REPEAT_MS` if non-zero), output 3 `Released after hold` (on release after hold or at `MAX_MS`).
+  - **Defaults:** `HOLD_MS` `600`, `REPEAT_MS` `0`, `MAX_MS` `10000`.
+  - **Repeat-only (`HOLD_MS = 0`):** `Hold` immediately on Push, repeat every `REPEAT_MS`, never `Tap`, `Released after hold` on Release (volume ±). `REPEAT_MS` must stay ≥ the device's pace, and `MAX_MS` stops runaway repeats if a release is lost.
+  - **Status:** `idle` / `held`.
+- **Expect → confirm** (`components/expect-confirm.json`): drives optimistic touch panel feedback per panel page without storing held feedback in flow context.
+  - **Inputs:** `msg.topic` `"expect"` `{key, value, timeoutMs}` / `"state"` `{key, value}` (value may be `"offline"`).
+  - **Outputs:** output 1 `Show` `{key, value, pending}`; output 2 `Timed out` `{key, expected, actual}`, then output 1 emits last real value `pending: false`. On multi-device pages, route `Timed out` through a `switch` on `msg.payload.key` prefix (e.g. `apo.` / `nhd.` / `kodi.`) -> each device's `<PREFIX> Poll Now` link out.
+  - **Defaults:** `DEFAULT_TIMEOUT_MS` `8000`.
+  - **Status:** `"<n> pending"`.
+- **Watchdog** (`components/watchdog.json`): monitors device replies in the Connection group and drives `global.<prefix>.online`.
+  - **Input:** every device reply (resets it), wired from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket).
+  - **Outputs:** output 1 `Offline` `msg.payload = false` once after `TIMEOUT_MS` (`60000`) silence; output 2 `Back online` `msg.payload = true` on first reply after deploy or after offline.
+  - **Status:** `waiting` / `online` / `"offline – no reply <s> s"` (set by the component itself).
+
+### Future components
+
+- **Volume slider** (local echo while dragging or holding, park the latest device value, write back once ~1.2 s after the last interaction) and **lock screen** will be added to `components/` under the same component rules.
 
 ## Touch panel buttons
 
@@ -192,66 +237,56 @@ Where a button lives depends on what it controls:
 - **Replace semantics:** the panel replaces the button's state with what is sent, so every message must carry every field the button shows.
 - `status` must be one of that button's own status IDs from the panel design (default two-state buttons use `1` = standby, `2` = selected); an unknown ID is silently ignored.
 - Send `page` only when the user's action should navigate; never send `page` from background sync.
+- **Offline on frozen paths:** when a device goes offline (`global.<prefix>.online = false`, arriving as `Show` `{key, value: "offline", pending: false}`), show it by dropping that device's buttons to their inactive/off `status` (such as `1`). Never add new paths to a panel with frozen paths.
 
 ### Sliders
 
 - Sliders show dB directly: `value` is the device dB, and `text1` shows the dB text (for example `"-30 dB"`).
 - Match the slider's `minValue` and `maxValue` to the device range.
+- Dragging a slider while receiving device replies causes bounce; local-echo / ~1.2 s settle logic will live in a future volume-slider component under `components/`, never as a bare `function` node on a tab.
 
 ### Panel feedback
 
-- Drive panel feedback from each device's State Changes link (`-> <PREFIX> State Changed`) on the room tab: a switch on `msg.topic` -> a change node building the full feedback object -> `ui feedback`.
-- On panel connect or deploy, recompute feedback from globals using an inject set to fire once after 3 s through the same builder change nodes.
+- Use one `Touch Panel Feedback: <page>` group per panel page on the room tab, holding one `Expect → confirm` instance (`components/expect-confirm.json`) for that page.
+- Button presses send `msg.topic = "expect"` with `{key, value, timeoutMs}` (`DEFAULT_TIMEOUT_MS = 8000`) to `Expect → confirm` for optimistic feedback.
+- **State adapter (`To expect/confirm state`):** `<PREFIX> State Changed` emits `msg.topic` = state path and `msg.payload` = value. Wire it (plus a once-after-3 s deploy/connect recompute inject from `global.<prefix>`) through a change node named `To expect/confirm state` setting `msg.payload` = `{key: msg.topic, value: msg.payload}` and `msg.topic` = `"state"` (payload rule first, topic rule second) into `Expect → confirm`.
+- **Offline fan-out:** when `<prefix>.online` goes `false` (`msg.topic = "<prefix>.online"`, `msg.payload = false`), use a simple switch + change node pattern to feed `msg.topic = "state"` with `{key, value: "offline"}` for each of that device's keys on the page into `Expect → confirm`.
+- Pending expectations live inside `Expect → confirm` — never in flow context. A matching device reply clears the expectation early; a differing or `"offline"` state waits until timeout.
+- **Timed out routing:** on a single-device page, wire output 2 (`Timed out` `{key, expected, actual}`) straight to `-> <PREFIX> Poll Now`. On pages that use several devices, wire output 2 through a `switch` on `msg.payload.key` prefix (for example `apo.`, `nhd.`, `kodi.`) -> each device's `-> <PREFIX> Poll Now` link out. After `Timed out`, output 1 (`Show`) emits the last real value with `pending: false`.
+- Wire output 1 (`Show` `{key, value, pending}`) through a `switch` on `msg.payload.key` -> change node building the full `{status, text1, text2, value, page}` feedback object -> `ui feedback`.
 
-### Volume slider (the function-node exception)
+### Tap, hold and repeat
 
-- Dragging a volume slider and receiving device replies fight each other (the slider bounces). This is the one allowed function-node pattern: echo locally while dragging or holding, park the latest device value, and write it back once ~1.2 s after the last interaction.
-- Keep the function node small and single-purpose, name it for what it does, and state why in its Description.
-- Hold-to-repeat `VOL±` buttons stay on the guide's trigger-node pattern.
+New buttons use **Hold-press** (`components/hold-press.json`) instead of multi-node timing rows on the tab:
 
-### Hold-to-repeat (volume, zoom)
+- Wire `ui command` (push and release outputs) into a `Hold-press` instance named for what the button does (for example `Select: tap Select, hold 600 ms Context` or `Volume Up: repeat 1s while held`).
+- **Tap and hold:** leave `HOLD_MS = 600`, `REPEAT_MS = 0`, `MAX_MS = 10000`. Wire output 1 (`Tap`) and output 2 (`Hold`) to the command change nodes or room link outs, and output 3 (`Released after hold`) if needed.
+- **Hold-to-repeat (volume ±):** set `HOLD_MS = 0` (repeat-only) and `REPEAT_MS` ≥ the device's pace (`MAX_MS = 10000`). `Hold` (output 2) fires immediately on Push and repeats every `REPEAT_MS` until Release, `Tap` (output 1) never fires, and `Released after hold` (output 3) fires on Release (or at `MAX_MS`).
+- Keep a test inject wired straight to the action's command or room link out.
+- **Repeat rate:** when `REPEAT_MS > 0`, never repeat faster than the device's pace. The APO needs at least 1000 ms (1 msg/s); 500 ms stacked commands in the queue and volume stopped responding.
 
-Each repeating button uses three nodes in its row:
+#### Legacy trigger and flow-context patterns
 
-| Node | Name | Setting |
-| --- | --- | --- |
-| trigger | `Repeat <interval> while held` | Send the payload, then resend it every interval; reset on payload `stop` |
-| trigger | `Stop after 10s` | Send nothing, then `stop` after 10 s; extend on each new message; reset on `stop`. This is a safety net if a release is lost |
-| change | `Released: stop` | `msg.payload` = `stop`, wired to both triggers |
+Existing flows built before v4 may still use these multi-node patterns. Keep them working if already present, or replace them with `Hold-press` when refactoring; do not use them for new buttons:
 
-- The push output wires to both triggers.
-- The release output wires to `Released: stop`.
-- The test inject sends a single step straight to the link out.
-- **The repeat interval is never faster than the device's pace.** The APO needs `Repeat 1s while held` at 1 msg/s; 0.5 s stacked commands in the queue and volume stopped responding.
-
-### Tap and hold (Select / Context, Manual / Preset 1)
-
-When one button does two things, the decision is made on release, so a tap never also fires the hold action:
-
-| Step | Node | Setting |
-| --- | --- | --- |
-| Push | change `<Button> pressed` | `flow.<button>Press` = `short` |
-| | trigger `Wait 600ms for a hold` | Send nothing, then `hold` after 600 ms; reset on `release` |
-| Hold | change `Mark as hold` | `flow.<button>Press` = `long`, then on to the hold command |
-| Release | change `<Button> released` | `msg.payload` = `release`, wired to the trigger (reset) and to the switch |
-| | switch `Was it a tap?` | `flow.<button>Press` = `short` -> tap command |
-
-- The tap and hold commands each get their own test inject.
-- **Flow context is used only for button timing.** Device state always lives in `global.<prefix>`, written from replies.
+- **Legacy hold-to-repeat (three nodes):** `Repeat <interval> while held` trigger (send payload, resend every interval, reset on `stop`) + `Stop after 10s` trigger (send nothing, then `stop` after 10 s, extend on new message, reset on `stop`) + `Released: stop` change node (`msg.payload` = `stop` wired to both triggers).
+- **Legacy tap and hold (flow context):** `<Button> pressed` (`flow.<button>Press` = `short`) + `Wait 600ms for a hold` trigger -> `Mark as hold` (`flow.<button>Press` = `long`) -> hold command; release -> `<Button> released` (`stop`/`release` reset) -> `Was it a tap?` switch checking `flow.<button>Press` = `short`.
+- **Flow context is only for legacy button timing.** It never holds device state and never holds pending or held panel feedback.
 
 ## Room tabs
 
-A room tab (`AV Room Control`) holds the touch panel and the room's modes. It holds no connections and stores no state.
+A room tab (`AV Room Control`) holds everything site-specific: the touch panel buttons, `Touch Panel Feedback: <page>` groups, room modes, and site env vars (endpoint aliases, media paths). It holds no device connections and stores no device state.
 
 - **Touch Panel Buttons group (grey):** one inject and `ui command` pair per button, each wired to a room link out:
   - `Mode: <name>` for whole-room modes (Wake, Sleep, Presentation Mode, Collaboration Mode)
   - `Camera: <mode>` for camera actions
   - `Volume: <step>` for volume
   - Group the buttons by panel page (BTN1 modes, BTN2 camera and volume). Split into one group per page once a page passes about 8 rows.
+- **Touch Panel Feedback: `<page>` groups (grey):** one per panel page, each holding one `Expect → confirm` instance, `To expect/confirm state` adapter, offline fan-out, `msg.payload.key` switch, full-object builder change nodes, 3 s recompute inject, and `ui feedback` nodes.
 - **One group per mode per device**, named `<Mode> (<PREFIX>)` and colored by device. It contains:
   - a link in of the same name, linked from the room link out
-  - the change nodes, chained in order
-  - one link out `-> <PREFIX> Telnet`, linked to the device tab's link in
+  - the change nodes (reading site values such as aliases or media paths from env vars), chained in order
+  - one link out `-> <PREFIX> Telnet` (or `-> <PREFIX> WebSocket`), linked to the device tab's link in
 
   A mode that touches two devices has two groups, one for each device.
 - **Conditional commands** use a switch reading the device's global state, named as a question, for example `CameraUSB not on IN1-PRESENT?`, which reads `global.nhd`. Skip a command only when the stored state shows it is already done. When unsure, send it.
@@ -286,8 +321,9 @@ Reply path, continuing on the same row:
 
 Second row:
 
-- **Debug `<PREFIX> raw replies`**, wired straight off the TCP node and left **off** in production. Turn it on first when troubleshooting.
-- **Status node `<PREFIX> connection status`**, scoped to the TCP node and wired to a link out `-> <PREFIX> Online Parser`. Its green dot is the online signal.
+- **Debug `<PREFIX> raw replies`**, wired straight off the TCP node. All debug nodes ship disabled (`active: false`) but stay in place; turn this one on first when troubleshooting.
+- **Watchdog `<PREFIX> Watchdog`** (`components/watchdog.json`), fed from the reply path after `Clean line (strip > prompt)` (step 7). Its `Offline` (`msg.payload = false`) and `Back online` (`msg.payload = true`) outputs wire to `-> <PREFIX> Online Parser`.
+- **Status node `<PREFIX> connection status`**, scoped to the TCP node, covering socket loss only (filter non-green/disconnect -> `msg.payload = false`) and wired to `-> <PREFIX> Online Parser`. Recovery (`true`) comes from the watchdog's `Back online`, not from the TCP status node.
 
 Steps 5 to 7 are not optional. WyreStorm devices prefix replies with a `>` or `>>` Telnet prompt, end lines with CRLF, and pack several lines into one TCP chunk. Without these three steps every parser rule fails silently.
 
@@ -310,7 +346,7 @@ Reply path, on the row below:
 | 6 | change | `Key reply (error, method or id)` | `msg.key` = the reply's `error`, else `method` (notifications), else `id` |
 | 7 | link out | `-> <PREFIX> Parser` | To the reply parser |
 
-Below those: raw replies debug (off), the status node to `-> <PREFIX> Online Parser`, and a catch node `Catch errors on this tab` to a debug `<PREFIX> node errors`.
+Below those: raw replies debug, `<PREFIX> Watchdog` (`components/watchdog.json`, fed after `Key reply (error, method or id)`) wired to `-> <PREFIX> Online Parser`, the status node covering socket loss only to `-> <PREFIX> Online Parser`, and a catch node `Catch errors on this tab` to a debug `<PREFIX> node errors`. All debug nodes ship disabled (`active: false`) but stay in place.
 
 Rules for JSON-RPC devices:
 
@@ -318,10 +354,17 @@ Rules for JSON-RPC devices:
 - **Commands are whole JSON-RPC objects**, one per change node, with no CR/LF: `{"jsonrpc":"2.0","method":"Input.Select","id":1}`.
 - **Commands use `id` 1; polls use string ids named for the poll** (`poll_players`, `poll_app`), so the parser can tell a poll reply from a command acknowledgement.
 
+### Device health (watchdog)
+
+- **One `Watchdog` component per device tab (`components/watchdog.json`):** placed in the Device connection group and fed from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket). Every device reply resets it.
+- **Outputs and status:** after `TIMEOUT_MS` (`60000` ms, 2 poll cycles at 30 s polling) of silence, output 1 (`Offline`) emits `msg.payload = false` once; on the first reply after deploy or after offline, output 2 (`Back online`) emits `msg.payload = true`. The component sets its own status: `waiting` / `online` / `"offline – no reply <s> s"`.
+- **`Store <prefix>.online` and recovery:** watchdog `Offline` / `Back online` and `<PREFIX> connection status` (socket loss -> `false`) both feed `Store <prefix>.online` (via `-> <PREFIX> Online Parser`), which writes `global.<prefix>.online` and `msg.topic = "<prefix>.online"` into the normal `Only real changes` → `-> <PREFIX> State Changed` path so deploy recompute and switches see it. Recovery (`true`) comes from the watchdog's `Back online` (a reply arrived), not from the TCP/WebSocket status node; the status node still covers immediate socket loss.
+- **No per-command Telnet retries:** commands set absolute states; the next poll (or an `Expect → confirm` timeout re-poll) corrects any missed command.
+
 ### Pacing
 
 - **Default 2 msg/s.** Every queue still drops nothing.
-- **A device that needs settle time gets 1 msg/s** (APO-VX20-UCv2, camera mode changes). Name the delay with its real rate.
+- **A device that needs settle time gets ≥1 s between messages** (for example 1 msg/s on the APO-VX20-UCv2 or for camera mode changes). Name the delay with its real rate.
 - **Never raise a pace without a test on the real device.** At 2 msg/s the APO accepted commands in the simulator but stopped changing volume on the real bar.
 - **Fast APIs can go higher.** Kodi's JSON-RPC runs at 10 msg/s.
 
@@ -335,7 +378,7 @@ State is written only from device replies, never from commands sent, and lives i
 - **Store values, not flags.** Write `routes.out1 = "in2"` and `apo.cameraMode = "PRESENTER_TRACKING"`, never `in2ToOut1 = true` or `speakerTracking = true`. Mutually exclusive states then can't contradict each other. Booleans are only for true two-state values: `online`, `mute.zone1`, `avMute.out1`, `kodi.muted`.
 - **Maps for numbered things.** Outputs, zones and windows live under one key, for example `routes: {out1: "in1", out2: "in3"}`.
 - **Document the shape** in the tab info, for example `global.kodi = { online, player, playback, volume, muted }`.
-- **Flow context is only for button timing** (tap/hold flags). It never holds device state.
+- **Flow context is only for legacy button timing** (tap/hold flags). It never holds device state and never holds pending or held panel feedback (pending expectations live inside `Expect → confirm`).
 
 ### Parser group
 
@@ -344,11 +387,11 @@ State is written only from device replies, never from commands sent, and lives i
 3. Add one regex rule per reply keyword, anchored and case-insensitive: `^AVMUTE\s`, `^(STANDBY|WAKE)!`, `^poll_app$`, `^Player\.On(Play|Resume|Pause|Stop)$`.
 4. Replies that are acknowledgements with no state (`CEC_PWR`, JSON-RPC `id` 1) get their own rule with the output unwired, plus a comment saying so. They must not land in the error debug.
 5. Chatty notifications the flow doesn't track get one **ignore rule** (unwired, with a comment) just above `otherwise`, so the error debug stays readable.
-6. **The last rule is always `otherwise`**, wired to the debug `<PREFIX> unparsed / errors` and left **on**. Anything that shows up there is either a device error or a missing rule.
+6. **The last rule is always `otherwise`**, wired to the debug `<PREFIX> unparsed / errors`. Anything that shows up there is either a device error or a missing rule. All debug nodes ship disabled (`active: false`) and stay in place — turn this one on while testing or troubleshooting.
 
 ### Store nodes
 
-Use one change node per keyword, named `Store <path>`. A map-style store uses four rules in this order:
+Use one change node per keyword, named `Store <path>`. Keep JSONata expressions short and readable at a glance (one idea per change rule); split long expressions into named steps. A map-style store uses four rules in this order:
 
 | Rule | Sets | Example (AVMUTE) |
 | --- | --- | --- |
@@ -357,13 +400,13 @@ Use one change node per keyword, named `Store <path>`. A map-style store uses fo
 | 3 | `msg.topic` | `"mx.avMute." & key` → `mx.avMute.out1` |
 | 4 | `global.<path>` | `$merge([$globalContext("mx.avMute"), {key: payload}])` |
 
-A single-value store (power, online) skips rule 1 and sets the global path directly from `msg.payload`.
+A single-value store (power, online) skips rule 1 and sets `msg.topic` and the global path directly from `msg.payload`. In particular, `Store <prefix>.online` receives `false` / `true` from both the watchdog (`Offline` / `Back online`) and `<PREFIX> connection status` (socket loss -> `false`), writes `global.<prefix>.online` and `msg.topic = "<prefix>.online"`, and feeds `Only real changes` -> `-> <PREFIX> State Changed`.
 
 Normalize values that devices spell inconsistently inside rule 2: lowercase or uppercase them, and strip prefixes like `hdmi` from `hdmiin2`.
 
 ### Re-query pattern
 
-When one reply changes many things or its format is uncertain, don't parse it. Re-ask with a GET whose reply format is known, and let the normal store nodes handle that reply:
+When one reply changes many things or its format is uncertain, don't parse it. Re-ask with a GET whose reply format is known, and let the normal store nodes handle that reply (never add per-command Telnet retries; absolute commands plus polling or re-query correct missed replies):
 
 - `SW` reply → `GET MP all` (handles `SET SW in1 all`).
 - `PRESET` reply → link to `<PREFIX> Poll Now` (full re-sync).
@@ -385,10 +428,10 @@ Every tracked state has a GET in the Polling group, which runs 3 seconds after d
 - **One GET per change node**, chained top to bottom in one column. Each GET wires to the group's output first, then to the next GET.
 - **Prefer `all` queries** (`GET MP all`, `GET VIDIN_SIG ALL`) over one query per output, so fewer commands go through the pacing queue.
 - **Add the GET in the same change that adds the state.** A tracked state with no GET goes stale. If the device has no query for it, say so in the control group's comment.
-- **Keep button presses ahead of the poll.**
-  - On a device paced at 2 msg/s or faster, GETs wire straight to `-> <PREFIX> Telnet`. Keep the whole poll under about 10 s of queue time.
-  - On a device paced at 1 msg/s (APO), every GET wires to a delay `Poll pace 3s` (rate 1 msg per 3 s, queue) and then to `-> <PREFIX> Telnet`. A button press then waits behind at most one GET instead of the whole burst; on the APO, mid-poll latency dropped from up to 9 s to under 1 s.
-  - Keep GETs × 3 s under the 30 s poll interval (the APO has 9 GETs, 27 s).
+- **Keep button presses ahead of the poll and finish before the next poll.**
+  - **General poll pacing rule:** keep **GETs × poll pace < poll interval**, so every poll finishes before the next cycle starts (for example, on APO: 10 GETs × 2.5 s = 25 s < 30 s).
+  - On a device paced at 2 msg/s or faster, GETs wire straight to `-> <PREFIX> Telnet`. Keep total poll queue time well under the poll interval (about 10 s or less).
+  - On a device that needs settle time (≥1 s between messages), every GET wires to a delay `Poll pace <interval>` (queue mode) and then to `-> <PREFIX> Telnet`. A button press then waits behind at most one GET instead of the whole burst.
 
 ## Layout grid
 
@@ -400,7 +443,7 @@ The tab reads like a page: control groups across the top in rows, infrastructure
 - **Control groups first**, top to bottom by how often they're used: routing, then power and presets, then audio and displays, then special features.
 - **Infrastructure last**, in this order: Polling (left) beside Connection (right), then Parser (left) beside State Changes (right).
 - **About 30 px between group rows.**
-- **Room tab:** the Touch Panel Buttons group runs across the top. Mode groups go below it, with each mode's device groups side by side (NHD left, APO right), in the order Wake, Presentation, Collaboration, Sleep, then single-device actions.
+- **Room tab:** `Touch Panel Buttons` groups sit at the top, with `Touch Panel Feedback: <page>` groups beside or right below them. Mode groups go below, with each mode's device groups side by side (NHD left, APO right), in the order Wake, Presentation, Collaboration, Sleep, then single-device actions.
 
 ### Inside a control group
 
@@ -413,36 +456,43 @@ Positions are relative to the group's left edge (x) and top (y):
 | ui command | inject + 20 | inject + 40 |
 | Change (command) | inject + 270 | same row |
 | Next chained change | + 290 each | same row |
-| Button timing (triggers, `Released: stop`) | between the button and its link out | one per 40 px, in the button's rows |
+| Component / legacy timing | between the button and its link out | `Hold-press` (or legacy timing nodes, one per 40 px) in the button's rows |
 | Link out | right edge, about +670 | first row only, each at its own position |
 
 There is one link out per destination per group, on the first row, and every change node in the group wires to it. A Touch Panel Buttons group has one room link out per button, beside that button's row.
 
 ### Inside infrastructure groups
 
-- **Connection:** the whole command path on one row. The reply path continues on the same row for Telnet and goes on the row below for WebSocket. Debug, status and catch nodes go on the rows below that.
+- **Connection:** the whole command path on one row. The reply path continues on the same row for Telnet and goes on the row below for WebSocket. Debug, status, watchdog and catch nodes go on the rows below that.
 - **Parser:** link in and switch on the left, store nodes in one column at 50 px spacing in the switch's output order, and the filter with its link out to the right of the stores.
-- **Polling:** inject and `Poll Now` link in on the left, GET column in the middle, then `Poll pace 3s` (if used) and the link out at the right of the first row.
+- **Polling:** inject and `Poll Now` link in on the left, GET column in the middle, then `Poll pace <interval>` (if used) and the link out at the right of the first row.
 
 ## Configuration
 
-Each device's address lives in exactly one place: a tab environment variable.
+Device tabs are **reusable modules**; the room tab holds everything **site-specific**.
+
+### Env vars and site values
+
+Each device's address lives in one place: a device-tab environment variable.
 
 - **Telnet devices:** `<PREFIX>_IP`, for example `APO_IP = x.x.x.x`. The TCP node's server field is `${APO_IP}`.
 - **URL devices:** `<PREFIX>_URL`, for example `KODI_URL = ws://x.x.x.x:9090/jsonrpc`. Node-RED only substitutes `${VAR}` when it fills the **whole** field, so `ws://${KODI_IP}:9090/jsonrpc` stays literal. Env vars that reference other env vars don't work either.
+- **Site values live in env vars, never inside commands or JSONata.** Store site-specific values such as endpoint aliases and media paths in room-tab env vars (read with `$env("VAR")` in change rules or `${VAR}` when filling a whole node field), never hardcoded inside command strings or JSONata expressions.
 
-The connection group's title shows the variable, so readers know where the address comes from. Changing an address is one edit; never type an IP into a node.
+The connection group's title shows the variable, so readers know where the address comes from. Changing an address or site alias is one edit; never type an IP into a node.
+
+### Tab info and link contract
 
 **Tab info** (double-click the tab) holds three things, in this order:
 
-1. What the tab controls: model and purpose. For a system with endpoints (NHD), include a table of alias, device and role.
-2. Where the IP or URL is set.
-3. The data path in one line each (control and feedback) and the shape of the device's global state object. A room tab lists its touch panel buttons and the link ins it uses on each device tab.
+1. What the tab controls: model and purpose. For a room tab with endpoints, list the env-var alias mapping (alias, device, role).
+2. Where the IP, URL or site env vars are set.
+3. The data path and **link-in / link-out contract**: every link in the device tab exposes (`<PREFIX> Telnet` or `<PREFIX> WebSocket`, `<PREFIX> Poll Now`), every link out it emits (`-> <PREFIX> State Changed` with `msg.topic` keys and value shapes), and the shape of `global.<prefix>`. A room tab lists its touch panel buttons, feedback pages, and the device link ins it calls (`<PREFIX> Telnet` or `<PREFIX> WebSocket`, and `<PREFIX> Poll Now`).
 
 **Tabs:**
 
-- One tab per device, named `<Model> Control`, holding that device's controls and its four infrastructure groups. A software endpoint uses its product name (`Kodi Control`).
-- A room tab (`AV Room Control`) holds only touch panel buttons and modes, and links into each device tab's link in. It never opens its own connections.
+- One tab per device, named `<Model> Control`, holding that device's controls and its four infrastructure groups (including the reply watchdog). A software endpoint uses its product name (`Kodi Control`).
+- A room tab (`AV Room Control`) holds everything site-specific (touch panel buttons, `Touch Panel Feedback: <page>` groups, modes, and site env vars), and links into each device tab's `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) and `<PREFIX> Poll Now` link ins. It never opens its own connections.
 
 ## Checklists
 
@@ -450,37 +500,38 @@ The connection group's title shows the variable, so readers know where the addre
 
 - [ ] Find the control group it belongs in, or make a new one (name by function, color by role on a device tab or by device on a room tab, comment node on top).
 - [ ] Copy an existing row: inject, change, wire to the group's link out.
-- [ ] Rename the inject (button words) and the change node (`<PREFIX>: <Action>`); set the command and topic.
+- [ ] Rename the inject (button words) and the change node (`<PREFIX>: <Action>`); set the command (reading any site values from env vars) and topic.
 - [ ] Order-sensitive? Chain it left to right, link out first.
 - [ ] Does the command change state? If so, complete "Track a new state" too.
 
 ### Add a touch panel button
 
 - [ ] Add a `ui command` under the matching inject: `tpId` as a string (`"1"`), exact `path` from the panel design, `buttonType` (`"Button"` or `"Slider"`), and `push_release` with 2 outputs if Release is needed. Name it `<inject name> TP`.
-- [ ] Plain button: wire output 1 to the same node as the inject. Hold-to-repeat or tap/hold: build that pattern in the row. (Use the volume slider function-node pattern only for a slider.)
+- [ ] Plain button: wire output 1 to the command or room link out. Tap/hold or hold-to-repeat: insert a `Hold-press` component (`components/hold-press.json`), configure `HOLD_MS` (`600` for tap/hold, `0` for repeat-only volume ±) / `REPEAT_MS` / `MAX_MS`, and name the instance for what the button does (e.g. `Select: tap Select, hold 600 ms Context`). Sliders: wait for / use a slider component in `components/` (no bare `function` nodes on tabs).
 - [ ] Room action? Use a room link out (`Mode:`, `Camera:`, `Volume:`) and one `<Mode> (<PREFIX>)` group per device it touches.
-- [ ] Wire `ui feedback` (same `tpId` + `path`) on the room tab from `<PREFIX> State Changed` through a switch on `msg.topic` -> change node building the full feedback object (all fields the button shows, with a `status` ID from that button's statuses in the panel design), plus the 3 s deploy recompute inject.
-- [ ] Update the panel manifest (`sites/<site>/panels/<panel>.json`) with the button's type and status IDs from the panel design (and copy/reload it in `runtime/data/panels/` when testing locally).
+- [ ] Optimistic feedback: wire into that page's `Touch Panel Feedback: <page>` group and its `Expect → confirm` instance (`components/expect-confirm.json`). Send `expect` `{key, value, timeoutMs}` on press, and wire `<PREFIX> State Changed` (plus the 3 s deploy recompute) through `To expect/confirm state` (`{key: msg.topic, value: msg.payload}`, `msg.topic = "state"`) and offline fan-out (`<prefix>.online = false` -> `value: "offline"` for that device's keys). Wire output 1 (`Show`) through a `switch` on `msg.payload.key` -> full-object builder change node (every field, valid `status`, offline drops to inactive/off `status` on frozen paths) -> `ui feedback`, and output 2 (`Timed out`) -> `<PREFIX> Poll Now` (or through a `switch` on `msg.payload.key` prefix to each device's `-> <PREFIX> Poll Now` on multi-device pages).
+- [ ] Update the panel manifest (`sites/<site>/panels/<panel>.json`) with the button's type and status IDs from the panel design (and reload via `runtime/nr panels sites/<site>` when testing locally).
 - [ ] Add the button path and its tap/hold behavior to the group comment and the tab info.
 - [ ] Check every new link out is linked and sits at its own position.
 
 ### Track a new state
 
 - [ ] Add a switch rule (`^KEYWORD\s`, ignore case) above the ignore rule and `otherwise`.
-- [ ] Add one `Store <path>` change node following the four-rule pattern, wired to `Only real changes`.
-- [ ] Add the GET to the Polling chain (through `Poll pace 3s` if the device has it), or note in the comment that the device has no query for it.
-- [ ] Update the state shape in the tab info.
-- [ ] Test: raw replies on, press the control, and confirm the reply stays out of `unparsed / errors` and appears under `Show global.<prefix>`.
+- [ ] Add one `Store <path>` change node (short, one-idea-per-rule JSONata steps), wired to `Only real changes`.
+- [ ] Add the GET to the Polling chain (keeping `GETs × poll pace < poll interval`, through `Poll pace <interval>` if paced at ≥1 s), or note in the comment that the device has no query for it.
+- [ ] Update the state shape and link-out contract in the tab info.
+- [ ] Test: turn `<PREFIX> raw replies` and `<PREFIX> unparsed / errors` on temporarily, press the control, confirm the reply stays out of `unparsed / errors` and appears under `Show global.<prefix>`, then turn the debug nodes back off.
 
 ### Add a new device
 
 - [ ] New tab `<Model> Control`, with `<PREFIX>_IP` (or `<PREFIX>_URL`) in its environment variables.
-- [ ] Build the four infrastructure groups as described above (or copy them from an existing device tab of the same transport, if you have one), then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
+- [ ] Build the four infrastructure groups plus `<PREFIX> Watchdog` (`components/watchdog.json`) in the Connection group (fed from the reply path after `Clean line` / `Key reply`), wiring `Offline`/`Back online` and socket-loss status through `Store <prefix>.online` into `Only real changes` -> `-> <PREFIX> State Changed`; then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
+- [ ] Leave all debug nodes wired in place and disabled (`active: false`).
 - [ ] Check the API for the reply format, prompt characters and line endings before writing parser rules.
-- [ ] Set the pace from a test on the real device, and add `Poll pace 3s` if it needs 1 msg/s.
-- [ ] Build control groups per the layout grid.
+- [ ] Set the pace from a test on the real device (≥1 s between messages if settle time is needed), and keep `GETs × poll pace < poll interval` (add `Poll pace <interval>` when paced at ≥1 s).
+- [ ] Build control groups per the layout grid (no `function` nodes on tabs; no site-specific aliases/paths on device tabs).
 - [ ] Confirm the device allows the session (Telnet auth on the CAM-420-PTZ and APO, remote control enabled in Kodi).
-- [ ] Write the tab info.
+- [ ] Document the link-in/link-out contract and state shape in the tab info.
 
 ## Known device quirks
 
@@ -503,7 +554,7 @@ These were found while building WyreStorm's internal reference flows. Each one b
 | SW-640L-TX-W | API v2.0 doesn't say which of `IN1`-`IN4` is which port; `USBNIC` only takes IN1/IN2 (USB-C) | A conference room build assumes IN1/IN2 = USB-C, IN3/IN4 = HDMI; untested |
 | SW-640L-TX-W | No Telnet login setting in API v2.0; `TELNETS` (Telnet over TLS) must stay OFF for a plain TCP node | Noted in the connection comment |
 | SW-640L-TX-W | Returns `STANDBY ON` after `SET SW INx` when the input has no signal (firmware behavior) | Report the state as returned; do not mask with a counter-command |
-| NHD-CTL-PROv2 | Endpoints are addressed by alias; aliases change in the field | Aliases kept in change nodes only |
+| NHD-CTL-PROv2 | Endpoints are addressed by alias; aliases change in the field | Aliases stored in room-tab env vars (never inside commands or JSONata) |
 | NHD-CTL-PROv2 | Query results (`matrix video get`, `matrix usb get`) come as a header line plus bare `<TX> <RX>` lines with no keyword | Header ack rule; route-line rule `^\S+\s+\S+$` kept last, after `unknown command` |
 | NHD-CTL-PROv2 | Sends a `Welcome to NetworkHD` banner on connect (not in the API; inferred) | Ack rule |
 | NHD-CTL-PROv2 | Route mirrors (`matrix ... set`) and `notify video/endpoint` don't give full state | Re-query via `NHD Poll Now` |
@@ -520,7 +571,7 @@ These were found while building WyreStorm's internal reference flows. Each one b
 | APO-VX20-UCv2 | Output routing isn't in API v1.1: `SET SW GUIDE OUT1`, `SET SW IN1 OUT1` and `GET SW OUT1` work (reply `SW <source> OUT1`, the integrator, Oct 13). `SET SW IN2 OUT1` (USB-C IN, assumed) and `SET SW BYOD1 OUT1` (cast) follow the same pattern but are untested. The bar also auto-switches (last in, first out) | Comment in the Route to OUT1 group; poll `GET SW OUT1` |
 | APO-VX20-UCv2 | Supports multiview on one screen, but API v1.1 has no multiview, layout or dual-view command (Nov 2026) | A room build relies on the bar's auto-switching for dual view; no multiview command is sent |
 | Kodi (JSON-RPC over WebSocket :9090) | Node-RED only substitutes an env var that fills the whole field, so `ws://${KODI_IP}:9090/jsonrpc` stays literal | Tab env `KODI_URL` holds the full URL; websocket-client config scoped to the tab, path `${KODI_URL}`; requests use string ids (`poll_*`) so poll replies differ from command acks (id 1) |
-| Touch panel `ui command` | Output 1 fires on push, output 2 on release (`push_release`) | Plain buttons wire output 1 only; hold patterns use both |
+| Touch panel `ui command` | Output 1 fires on push, output 2 on release (`push_release`) | Plain buttons wire output 1 only; tap/hold and repeat buttons use `Hold-press` |
 | Kodi (JSON-RPC over WebSocket :9090) | Sends notifications from every namespace (`Player.OnAVChange`, `GUI.*`, `Input.*`) the flow doesn't track | Ignore rule above `otherwise` |
 | SW-620-TX-W | API v2.1 doesn't say which video input is `IN1`; its `USBNIC` command calls IN1 the USB-C IN and IN2 the USB HOST (HDMI IN side) (Nov 2026) | A conference room build assumes IN1 = USB-C, IN2 = HDMI; untested |
 | SW-620-TX-W | `SET SW GUIDE` replies `SW GUIDE` with no output | Parser re-asks with `GET SW ALL` |
@@ -539,12 +590,12 @@ An AI agent can't see the live Node-RED editor, so every change starts from the 
 
 1. **Start from the latest export.** If the user edited in the local editor, run `runtime/nr export` first (or export from the SYN-CTL) so edits to `sites/<site>/flows/<name>.json` start from the newest export, never from the agent's own older copy.
 2. **Make incremental edits that keep existing node IDs.** New nodes get a fresh ID prefix, and nothing unasked moves.
-3. **Validate before deploying:** run `python3 tools/validate_flow.py` (Windows: `py -3 tools\validate_flow.py`) as `python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<site>/panels/<panel>.json [--base <previous export>]` and confirm it exits 0 (it checks panel manifests/statuses and flags function nodes, failing any with an empty Description). Also confirm every wire and link points at a real node, every link out has a matching link in, no groups overlap, and no two link outs share a position.
+3. **Validate before deploying:** run `python3 tools/validate_flow.py` (Windows: `py -3 tools\validate_flow.py`) as `python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<site>/panels/<panel>.json [--base <previous export>]` and confirm it exits 0 (it checks panel manifests/statuses, rejects bare `function` nodes on tabs, and reports drift on embedded component subflows against `components/`). Also confirm every wire and link points at a real node, every link out has a matching link in, no groups overlap, and no two link outs share a position.
 4. **Deploy to the local container:** if panel manifests changed, run `runtime/nr panels sites/<site>`; then run `runtime/nr deploy sites/<site>/flows/<name>.json`.
 5. **Test against the stand-in:** press buttons on `http://127.0.0.1:1880/panel-standin/` (or run `runtime/nr press <tpId> <path>`) and inspect results with `runtime/nr state` and the Node-RED debug sidebar. Without hardware, start an in-container simulator (`runtime/nr sim start <profile>`), set `<PREFIX>_IP` to the printed `127.0.0.x` address (real port unchanged), deploy, and inspect state/traffic with `runtime/nr sim show <name>` (use `runtime/nr sim send <name> <line>` for unsolicited replies).
 6. **Check cross-tab links from the link out side.** Exports can drop a device tab's link-in references to the room tab. Node-RED runs from the link outs, so those are what must be linked.
-7. **Before delivering:** list every device command the flow sends with its API source (document + section), and list anything noticed but not changed (label mismatches, orphaned nodes, API inconsistencies) so the user decides.
-8. **Deliver for `Import > Replace` on the SYN-CTL** (or WyreStorm's plugin deploy), then deploy and test with `<PREFIX> raw replies` on.
+7. **Before delivering:** list every device command the flow sends with its API source (document + section), confirm all debug nodes are disabled (`active: false`), and list anything noticed but not changed (label mismatches, orphaned nodes, API inconsistencies) so the user decides.
+8. **Deliver for `Import > Replace` on the SYN-CTL** (or WyreStorm's plugin deploy), then deploy and test with `<PREFIX> raw replies` and `<PREFIX> unparsed / errors` enabled temporarily (turning them back off afterward).
 9. **Pacing and timing changes get a hardware test** before they count as done; the simulator accepts rates the real device doesn't.
 
 ### Open questions
