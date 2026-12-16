@@ -1248,7 +1248,7 @@ d = json.load(open(sys.argv[1]))
 ts = [e["t"] for e in d.get("log", []) if e.get("dir") == "in" and e.get("text") == "config get devicelist"]
 if not ts:
     print(99); sys.exit(0)
-t0 = datetime.datetime.fromisoformat(ts[-1].replace("Z", "+00:00"))
+t0 = datetime.datetime.fromisoformat(ts[-1].replace("Z", "+00:00"))  # portable: Python inside python3 -c
 now = datetime.datetime.now(datetime.timezone.utc)
 print(int((now - t0).total_seconds()))
 ' "$WORK_DIR/nhd-ts.json")"
