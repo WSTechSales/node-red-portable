@@ -66,6 +66,7 @@ WORK_DIR="$(mktemp -d "${TMP_ROOT}/nr-verify-work.XXXXXX")"
 NR_DATA="$(mktemp -d "${TMP_ROOT}/nr-verify-data.XXXXXX")"
 export NR_DATA
 EVIDENCE_DIR=""
+EVIDENCE_ARCHIVE=""
 STARTED_RUNTIME=0
 CLEANUP_DONE=0
 OVERALL_OK=0
@@ -214,9 +215,15 @@ on_exit() {
 
   if [[ "$OVERALL_OK" -eq 1 && "$rc" -eq 0 && "$cleanup_rc" -eq 0 && "$STEP_FAILED" -eq 0 ]]; then
     echo "VERIFY PASS"
+    if [[ -n "$EVIDENCE_ARCHIVE" ]]; then
+      echo "Send this file back: $EVIDENCE_ARCHIVE"
+    fi
     exit 0
   else
     echo "VERIFY FAIL"
+    if [[ -n "$EVIDENCE_ARCHIVE" ]]; then
+      echo "Send this file back: $EVIDENCE_ARCHIVE"
+    fi
     exit 1
   fi
 }
@@ -603,6 +610,39 @@ step_evidence() {
   local nhd_host nhd_port apo_host apo_port
   read -r nhd_host nhd_port apo_host apo_port <"$WORK_DIR/sim-addrs.txt"
 
+  local os_desc arch_desc shell_desc engine_ver nr_ver date_utc
+  os_desc="$(uname -s) $(uname -r)"
+  if command -v sw_vers >/dev/null 2>&1; then
+    os_desc="${os_desc} ($(sw_vers -productName 2>/dev/null || true) $(sw_vers -productVersion 2>/dev/null || true))"
+  elif [[ -r /etc/os-release ]]; then
+    local pretty_name
+    pretty_name="$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release | head -n 1 | tr -d '"')"
+    if [[ -n "$pretty_name" ]]; then
+      os_desc="${os_desc} (${pretty_name})"
+    fi
+  fi
+  arch_desc="$(uname -m)"
+  shell_desc="bash ${BASH_VERSION:-unknown}"
+  engine_ver="$("$ENGINE" --version 2>/dev/null | head -n 1 || true)"
+  if [[ -z "$engine_ver" ]]; then
+    engine_ver="unknown"
+  fi
+  nr_ver="unknown"
+  if command -v git >/dev/null 2>&1 && [[ -d "$REPO_ROOT/.git" ]]; then
+    nr_ver="$(cd "$REPO_ROOT" && git describe --tags --always --dirty 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo "unknown")"
+  fi
+  date_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+  cat >"$EVIDENCE_DIR/platform.txt" <<EOF
+OS:         $os_desc
+Arch:       $arch_desc
+Shell:      $shell_desc
+Engine:     $ENGINE ($engine_ver)
+nr version: $nr_ver
+NR_PORT:    $NR_PORT
+Date (UTC): $date_utc
+EOF
+
   cat >"$EVIDENCE_DIR/summary.txt" <<EOF
 node-red-portable end-to-end verification
 Timestamp (UTC): $stamp
@@ -627,11 +667,49 @@ Files:
   apo-vx20-before.json
   apo-vx20-after.json
   deployed-flow.json
+  platform.txt
   summary.txt
 EOF
 
-  local rel_dir="tests/evidence/$(basename -- "$EVIDENCE_DIR")"
-  pass_step "Evidence" "wrote $rel_dir"
+  local ev_base os_tag eng_tag archive_name archive_path
+  ev_base="$(basename -- "$EVIDENCE_DIR")"
+  case "$(uname -s)" in
+    Linux*)  os_tag="linux" ;;
+    Darwin*) os_tag="macos" ;;
+    MINGW*|MSYS*|CYGWIN*) os_tag="windows" ;;
+    *) os_tag="$(uname -s | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')" ;;
+  esac
+  if [[ -z "$os_tag" ]]; then
+    os_tag="unknown"
+  fi
+  eng_tag="$(basename -- "$ENGINE" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')"
+  if [[ -z "$eng_tag" ]]; then
+    eng_tag="unknown"
+  fi
+
+  if command -v zip >/dev/null 2>&1; then
+    archive_name="${ev_base}-${os_tag}-${eng_tag}.zip"
+    archive_path="${EVIDENCE_ROOT}/${archive_name}"
+    if ! (cd "$EVIDENCE_ROOT" && zip -qr "$archive_name" "$ev_base"); then
+      fail_step "Evidence" "failed to create evidence archive $archive_name"
+    fi
+  elif python3 -c 'import zipfile' >/dev/null 2>&1; then
+    archive_name="${ev_base}-${os_tag}-${eng_tag}.zip"
+    archive_path="${EVIDENCE_ROOT}/${archive_name}"
+    if ! (cd "$EVIDENCE_ROOT" && python3 -m zipfile -c "$archive_name" "$ev_base"); then
+      fail_step "Evidence" "failed to create evidence archive $archive_name"
+    fi
+  else
+    archive_name="${ev_base}-${os_tag}-${eng_tag}.tar.gz"
+    archive_path="${EVIDENCE_ROOT}/${archive_name}"
+    if ! (cd "$EVIDENCE_ROOT" && tar -czf "$archive_name" "$ev_base"); then
+      fail_step "Evidence" "failed to create evidence archive $archive_name"
+    fi
+  fi
+
+  EVIDENCE_ARCHIVE="tests/evidence/${archive_name}"
+  local rel_dir="tests/evidence/${ev_base}"
+  pass_step "Evidence" "wrote $rel_dir and packed $EVIDENCE_ARCHIVE"
 }
 
 main() {

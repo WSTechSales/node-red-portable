@@ -86,6 +86,7 @@ New-Item -ItemType Directory -Force -Path $NrData | Out-Null
 $env:NR_DATA = $NrData
 
 $script:EvidenceDir = ''
+$script:EvidenceArchive = ''
 $script:StartedRuntime = $false
 $script:CleanupDone = $false
 $script:OverallOk = $false
@@ -784,6 +785,69 @@ function Invoke-StepEvidence {
         Copy-Item -LiteralPath (Join-Path $WorkDir $f) -Destination (Join-Path $script:EvidenceDir $f) -Force
     }
 
+    $osDesc = [System.Environment]::OSVersion.VersionString
+    try {
+        $riType = [type]'System.Runtime.InteropServices.RuntimeInformation'
+        if ($null -ne $riType) {
+            $osDesc = "$($riType::OSDescription) ($([System.Environment]::OSVersion.VersionString))"
+        }
+    } catch {
+        $osDesc = [System.Environment]::OSVersion.VersionString
+    }
+
+    $archDesc = ''
+    try {
+        $riType = [type]'System.Runtime.InteropServices.RuntimeInformation'
+        if ($null -ne $riType) {
+            $archDesc = $riType::OSArchitecture.ToString()
+        }
+    } catch {
+        $archDesc = ''
+    }
+    if (-not $archDesc) {
+        $archDesc = if ($env:PROCESSOR_ARCHITECTURE) { $env:PROCESSOR_ARCHITECTURE } else { 'unknown' }
+    }
+
+    $psEditionProp = $PSVersionTable.PSObject.Properties['PSEdition']
+    $psEdition = if ($psEditionProp -and $psEditionProp.Value) { " ($($psEditionProp.Value))" } else { '' }
+    $shellDesc = "PowerShell $($PSVersionTable.PSVersion)$psEdition"
+
+    $engineVerRes = Invoke-EngineCapture -EngineArgs @('--version')
+    $engineVer = 'unknown'
+    if ($engineVerRes.ExitCode -eq 0 -and $engineVerRes.Output) {
+        $firstLine = ($engineVerRes.Output -split "[\r\n]+")[0].Trim()
+        if ($firstLine) {
+            $engineVer = $firstLine
+        }
+    }
+
+    $nrVer = 'unknown'
+    $gitCmd = Get-Command -Name 'git' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($gitCmd -and (Test-Path -LiteralPath (Join-Path $RepoRoot '.git'))) {
+        $gitDesc = Invoke-ProcessCapture -Executable $gitCmd.Source -Arguments @('-C', $RepoRoot, 'describe', '--tags', '--always', '--dirty')
+        if ($gitDesc.ExitCode -eq 0 -and $gitDesc.Output) {
+            $nrVer = $gitDesc.Output
+        } else {
+            $gitSha = Invoke-ProcessCapture -Executable $gitCmd.Source -Arguments @('-C', $RepoRoot, 'rev-parse', '--short', 'HEAD')
+            if ($gitSha.ExitCode -eq 0 -and $gitSha.Output) {
+                $nrVer = $gitSha.Output
+            }
+        }
+    }
+
+    $dateUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $platformText = @"
+OS:         $osDesc
+Arch:       $archDesc
+Shell:      $shellDesc
+Engine:     $($script:Engine) ($engineVer)
+nr version: $nrVer
+NR_PORT:    $NrPort
+Date (UTC): $dateUtc
+"@
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText((Join-Path $script:EvidenceDir 'platform.txt'), ($platformText.Replace("`r`n", "`n") + "`n"), $utf8NoBom)
+
     $keepNum = if ($Keep) { 1 } else { 0 }
     $forceNum = if ($Force) { 1 } else { 0 }
     $summary = @"
@@ -810,13 +874,37 @@ Files:
   apo-vx20-before.json
   apo-vx20-after.json
   deployed-flow.json
+  platform.txt
   summary.txt
 "@
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $script:EvidenceDir 'summary.txt'), ($summary.Replace("`r`n", "`n") + "`n"), $utf8NoBom)
 
-    $relDir = "tests/evidence/" + (Split-Path -Leaf $script:EvidenceDir)
-    Pass-Step 'Evidence' "wrote $relDir"
+    $evBase = Split-Path -Leaf $script:EvidenceDir
+    $osTag = 'unknown'
+    if ($script:OnWindows) {
+        $osTag = 'windows'
+    } elseif ([bool](Get-Variable -Name IsMacOS -ValueOnly -ErrorAction SilentlyContinue)) {
+        $osTag = 'macos'
+    } elseif ([bool](Get-Variable -Name IsLinux -ValueOnly -ErrorAction SilentlyContinue)) {
+        $osTag = 'linux'
+    }
+    $engBase = [System.IO.Path]::GetFileNameWithoutExtension($script:Engine)
+    $engTag = ($engBase.ToLowerInvariant() -replace '[^a-z0-9_-]', '')
+    if (-not $engTag) {
+        $engTag = 'unknown'
+    }
+
+    $archiveName = "{0}-{1}-{2}.zip" -f $evBase, $osTag, $engTag
+    $archivePath = Join-Path $EvidenceRoot $archiveName
+    try {
+        Compress-Archive -LiteralPath $script:EvidenceDir -DestinationPath $archivePath -Force
+    } catch {
+        Fail-Step 'Evidence' "failed to create evidence archive ${archiveName}: $($_.Exception.Message)"
+    }
+
+    $script:EvidenceArchive = "tests/evidence/$archiveName"
+    $relDir = "tests/evidence/$evBase"
+    Pass-Step 'Evidence' "wrote $relDir and packed $($script:EvidenceArchive)"
 }
 
 $exitCode = 1
@@ -853,6 +941,9 @@ try {
         } else {
             Write-Output 'VERIFY FAIL'
             $exitCode = 1
+        }
+        if ($script:EvidenceArchive) {
+            Write-Output "Send this file back: $($script:EvidenceArchive)"
         }
     }
 } finally {
