@@ -4,7 +4,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login).\n\n| Alias | Device | Role |\n| --- | --- | --- |\n| IN1-PRESENT | NHD-510-TX | Presenter laptop, single USB-C cable (video + USB) |\n| IN2-COLLAB | NHD-500-TXv2 | APO-VX20-UCv2 HDMI out (BYOD / dual-view) |\n| OUT1-MAIN | NHD-500-RXv2 | Main room display |\n| OUT2-COLLAB | NHD-500-RXv2 | Feeds the APO-VX20-UCv2 (IN1-PRESENT only, never IN2-COLLAB) |\n| CameraUSB | NHD-USB-TRX (RX mode) | APO-VX20-UCv2 USB (camera, mic, speaker) |\n\n**Use:** IN1-PRESENT -> OUT1-MAIN for low-latency fullscreen presenting from one USB-C cable. IN2-COLLAB -> OUT1-MAIN for BYOD with the APO's dual-view. IN2-COLLAB is never routed to OUT2-COLLAB.\n\n**IP:** tab environment variable `NHD_IP` (double-click the tab > Environment variables). Set to x.x.x.x.\n\n**Control:** button -> change node (one CTL command) -> `-> NHD Telnet` -> paced Telnet to the CTL.\n**Feedback:** CTL reply -> `NHD Parser` -> `Store` nodes -> global.nhd -> `Only real changes` -> `NHD State Changed`.\n\n**State:** `global.nhd = { online, endpointsOnline: [\"in1-present\", ...], routes: { \"out1-main\": \"in1-present\" | \"in2-collab\" | \"null\", \"out2-collab\": \"in1-present\" | \"null\", \"camerausb\": \"in1-present\" (always, \"null\" if lost) }, inputPort: { \"in1-present\": \"hdmi\" | \"usb-c\" } }`\n`routes.out1-main` and `routes.out2-collab` are video (from `matrix video get`); `routes.camerausb` is the camera's USB host (from `matrix usb get`). All values are lowercased aliases; `\"null\"` means nothing assigned.\n\n**Aliases** live only in change nodes. If an alias is renamed in NetworkHD Console, edit the change nodes in the control and polling groups; the parser needs no change.",
+        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login).\n\n| Alias | Device | Role |\n| --- | --- | --- |\n| IN1-PRESENT | NHD-510-TX | Presenter laptop, single USB-C cable (video + USB) |\n| IN2-COLLAB | NHD-500-TXv2 | APO-VX20-UCv2 HDMI out (BYOD / dual-view) |\n| OUT1-MAIN | NHD-500-RXv2 | Main room display |\n| OUT2-COLLAB | NHD-500-RXv2 | Feeds the APO-VX20-UCv2 (IN1-PRESENT only, never IN2-COLLAB) |\n| CameraUSB | NHD-USB-TRX (RX mode) | APO-VX20-UCv2 USB (camera, mic, speaker) |\n\n**IP / Env:** tab environment variable `NHD_IP` (double-click the tab > Environment variables), set to `x.x.x.x`. Default placeholder is `NHD-IP-NOT-SET`.\n\n**Data path:** commands link in to `NHD Telnet` -> `Append CR/LF` -> `Pace (2 msg/s)` -> `Telnet NHD-CTL-PROv2 :23`. Replies normalize CRLF, split into lines, strip `>` prompts, feed `NHD Watchdog` (60 s reply timeout), and link out `-> NHD Parser` -> `Store nhd.*` -> `Only real changes` -> `-> NHD State Changed`. Socket loss (`Disconnected?`) and watchdog `Offline`/`Back online` link to `NHD Online Parser` -> `Store nhd.online`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** expects `msg.payload` = string NetworkHD command without CR/LF.\n- **Link in `NHD Poll Now`:** accepts any message; collapses requests over 3 s and sends `matrix video get OUT1-MAIN OUT2-COLLAB`, `matrix usb get CameraUSB`, and `config get devicelist` (also called from `AV Room Control` Home `Expect → confirm` timeouts).\n- **Link in `NHD Parser` (internal):** expects `msg.payload` = single cleaned reply line.\n- **Link in `NHD Online Parser` (internal):** expects `msg.payload` = boolean (`false` on disconnect or 60 s watchdog silence, `true` on watchdog `Back online`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` for real state changes on `nhd.online` (boolean), `nhd.endpointsOnline` (string[]), `nhd.routes.<rx>` (string), `nhd.inputPort.<tx>` (\"hdmi\" | \"usb-c\"), and `nhd.displayPower.<rx>` (\"on\" | \"standby\", from acknowledged CEC commands).\n\n**State (`global.nhd`):** `{ online: boolean, endpointsOnline: [\"in1-present\", ...], routes: { \"out1-main\", \"out2-collab\", \"camerausb\" }, inputPort: { \"in1-present\" }, displayPower: { \"out1-main\" } }` (all aliases/values lowercased; `\"null\"` = unassigned).",
         "env": [
             {
                 "name": "NHD_IP",
@@ -18,7 +18,7 @@
         "type": "tab",
         "label": "APO-VX20-UCv2 Control",
         "disabled": false,
-        "info": "**What this tab controls:** the APO-VX20-UCv2 video bar (Telnet :23): camera mode and presets, speaker volume, audio output, microphone source, BYOD casting and the Guide screen OSD. Its HDMI output feeds IN2-COLLAB on the NetworkHD system, OUT2-COLLAB feeds one of its HDMI inputs, and its USB reaches the laptop through CameraUSB (see the NHD-CTL-PROv2 Control tab).\n\n**IP:** tab environment variable `APO_IP` (double-click the tab > Environment variables). Set to x.x.x.x. The APO ships on DHCP, so keep this address reserved or static.\n\n**Control:** button -> change node (one APO command) -> `-> APO Telnet` -> paced Telnet (1 msg/s, camera mode changes need settle time).\n**Feedback:** APO reply -> `APO Parser` -> `Store` nodes -> global.apo -> `Only real changes` -> `APO State Changed`.\n\n**State:** `global.apo = { online, power: \"ON\" | \"STANDBY\", autoStandby: \"ON\" | \"OFF\", output: { out1: \"GUIDE\" | \"IN1\" | ... }, preset: \"1\" | \"none\" (last recalled, reset when tracking starts), cameraMode: \"NORMAL\" | \"AUTO_FRAMING\" | \"SPEAKER_TRACKING\" | \"PRESENTER_TRACKING\" | \"INDIVIDUALS_GALLERY\", volume: 0-100, audioOutput: \"SPEAKER\" | \"HDMI_PRIORITY\" | \"ALL\", micSource: \"LOCAL\" | \"EXTEND\" | \"AUTO\", inputSignal: { in1, in2, byod1, byod2 }, outputConnected: { out1, out2 }, byodEnabled, osd: { guide } }`\n`inputSignal`, `outputConnected`, `byodEnabled` and `osd.guide` are booleans.\n\n**Not in the API (v1.1):** microphone mute, speaker mute, input switching on the bar, and setting an exact volume (marked not implemented). Add them here once found by testing with `APO raw replies` on.\n\n**Telnet login:** the APO can require Telnet authentication (`TELNET_AUTH_FN`). This flow assumes it is OFF (the default).\n\n**Standby:** read only. `GET STANDBY` is polled into `apo.power`, but nothing sends `SET STANDBY` or `SET AUTO_STANDBY_FN` (the Power buttons were removed on Oct 13 because setting standby made the bar unreliable).",
+        "info": "**What this tab controls:** the APO-VX20-UCv2 video bar (Telnet :23): camera mode and presets, speaker volume, audio output, microphone source, BYOD casting and the Guide screen OSD.\n\n**IP / Env:** tab environment variable `APO_IP` (double-click the tab > Environment variables), set to `x.x.x.x` (reserved or static IP; ships on DHCP). Default placeholder is `APO-IP-NOT-SET`.\n\n**Data path:** commands link in to `APO Telnet` -> `Append CR/LF` -> `Pace (1 msg/s)` -> `Telnet APO-VX20-UCv2 :23`. Replies normalize CRLF, split lines, strip `>` prompts, feed `APO Watchdog` (60 s reply timeout), and link out `-> APO Parser` -> `Store apo.*` -> `Only real changes` -> `-> APO State Changed`. Leaving `NORMAL` mode resets `apo.preset` to `\"none\"` through `Only real changes` so re-recalling the same preset passes. Socket loss (`Disconnected?`) and watchdog `Offline`/`Back online` link to `APO Online Parser`.\n\n**Link contract**\n- **Link in `APO Telnet`:** expects `msg.payload` = string APO command without CR/LF.\n- **Link in `APO Poll Now`:** accepts any message; runs all 10 GETs through `Poll pace 2.5s` (called by `AV Room Control` Camera `Expect → confirm` timeouts).\n- **Room-control link ins:** `Camera: Manual Framing (APO)`, `Camera: Auto Framing (APO)`, `Camera: Speaker Tracking (APO)`, `Camera: Presenter Tracking (APO)`, `Camera: Gallery (APO)`, `Camera: Preset 1 (APO)`, `Volume: Up (APO)`, `Volume: Down (APO)` (accept any trigger message from `AV Room Control`).\n- **Link in `APO Parser` / `APO Online Parser` (internal):** cleaned reply lines (`string`) and online status (`boolean`).\n- **Link out `-> APO State Changed`:** emits `{ topic, payload }` on `apo.online` (boolean), `apo.power` (\"ON\" | \"STANDBY\"), `apo.cameraMode`, `apo.preset` (\"1\"..\"4\" | \"none\"), `apo.volume` (0-100), `apo.audioOutput`, `apo.micSource`, `apo.inputSignal.<in>`, `apo.outputConnected.<out>`, `apo.byodEnabled` (boolean), `apo.osd.<elem>` (boolean), `apo.autoStandby`, `apo.output.<out>`.\n\n**State (`global.apo`):** `{ online, power, autoStandby, output, preset, cameraMode, volume, audioOutput, micSource, inputSignal, outputConnected, byodEnabled, osd }`.",
         "env": [
             {
                 "name": "APO_IP",
@@ -32,21 +32,416 @@
         "type": "tab",
         "label": "AV Room Control",
         "disabled": false,
-        "info": "**What this tab controls:** the room's modes for the touch panel: Wake, Sleep, Presentation Mode and Collaboration Mode. It holds no connections of its own; every command links into `NHD Telnet` (NHD-CTL-PROv2 Control tab) or `APO Telnet` (APO-VX20-UCv2 Control tab).\n\n**IP:** none here. Device IPs live on the device tabs (`NHD_IP`, `APO_IP`).\n\n**Control:** Touch Panel: Home (BTN1) / Touch Panel: Camera and Volume (BTN2) (UI buttons, plus injects for testing) -> `Mode: <name>` / `Camera: <mode>` / `Volume: <step>` link out -> one mode group per device -> chained change nodes -> `-> NHD Telnet` / `-> APO Telnet`.\n**Feedback:** Touch Panel Feedback groups set button statuses from device state (Home: BTN1-1, BTN1-2, BTN1-5, BTN1-6; Camera: BTN2-1 to BTN2-4, BTN2-7). None stored here. Read `global.nhd` and `global.apo` (written by the device tabs from real replies).\n\n| Mode | NHD | APO-VX20-UCv2 |\n| --- | --- | --- |\n| Wake | OUT1-MAIN display on (CEC), then Presentation Mode | Presentation Mode |\n| Presentation | IN1-PRESENT -> OUT1-MAIN; CameraUSB -> IN1-PRESENT if not already | Presenter Tracking, BYOD casting off |\n| Collaboration | IN2-COLLAB -> OUT1-MAIN, IN1-PRESENT -> OUT2-COLLAB; CameraUSB -> IN1-PRESENT if not already | IN1 to OUT1 (`SET SW IN1 OUT1`), Auto Framing, BYOD casting on |\n| APO (BTN1-6) | OUT1-MAIN display on (CEC); IN2-COLLAB -> OUT1-MAIN; clear OUT2-COLLAB | Guide screen to OUT1 (`SET SW GUIDE OUT1`); Guide OSD on; BYOD casting on |\n| APO (hold) | as APO | Reboot, wait 60s, then as APO |\n| Sleep | OUT1-MAIN display off, clear OUT1-MAIN and OUT2-COLLAB | nothing |\n\n**Routing rule:** IN2-COLLAB is never routed to OUT2-COLLAB. IN1-PRESENT picks HDMI or USB-C on its own, so no mode sends an input-port command.\n\n**Wake/Sleep toggle (BTN1-5):** Sleep if OUT1-MAIN has a route, otherwise Wake (Touch Panel: Home (BTN1), `Room awake?`).\n\n**Direct controls (BTN2):** BTN2-1 to BTN2-4 set the camera to Auto Framing, Presenter Tracking, Gallery or Speaker Tracking (Camera Mode (APO)); BTN2-5 / BTN2-6 step the speaker volume up or down (Speaker Volume (APO)).\n\n**Layout, top to bottom:**\n1. Touch panel pages: Home (BTN1) on the left, Camera and Volume (BTN2) on the right.\n2. Room modes, one row per mode (Wake, Presentation, Collaboration, APO, Sleep): the `(NHD)` group on the left, the `(APO)` group on the right (Sleep has none).\n3. Direct video bar controls: Camera Mode, Speaker Volume, Camera Preset.\n4. Touch panel feedback: Home on the left, Camera on the right.\n\n**Adding a touch panel button:** put its `ui command` and a test inject in the page group, wire both into a link out there, and add the device groups it links to in the right band.\n\n**No standby control:** nothing in this flow sets standby on the video bar (`SET STANDBY`, `SET AUTO_STANDBY_FN`); it was removed on Oct 13 because it made the bar unreliable. The bar's standby is still read (`apo.power`) but not used for room state.",
-        "env": []
+        "info": "**What this tab controls:** the room's touch panel (`tpId: \"1\"`, Home BTN1 and Camera/Volume BTN2), room modes (Wake, Sleep, Presentation Mode, Collaboration Mode, APO), and `Expect → confirm` panel feedback.\n\n**Env vars (tab environment variables):** site endpoint aliases live here, never hardcoded in commands, switches or JSONata:\n- `IN1_PRESENT` = `IN1-PRESENT` (NHD-510-TX presenter laptop)\n- `IN2_COLLAB` = `IN2-COLLAB` (NHD-500-TXv2 APO HDMI out)\n- `OUT1_MAIN` = `OUT1-MAIN` (NHD-500-RXv2 main room display)\n- `OUT2_COLLAB` = `OUT2-COLLAB` (NHD-500-RXv2 feeding APO HDMI in)\n- `CAMERA_USB` = `CameraUSB` (NHD-USB-TRX APO USB host)\n\nDevice IPs stay on the device tabs (`NHD_IP`, `APO_IP`).\n\n**Control & device links:** button `ui command` (using `Hold-press` for `BTN1-6`, `BTN2-5`, `BTN2-6`, `BTN2-7`) and test injects link out to `Mode: <name>`, `Camera: <mode>`, or `Volume: <step>` -> device groups -> `-> NHD Telnet`, `-> APO Telnet`, `Camera: * (APO)`, `Camera: Preset 1 (APO)`, `Volume: * (APO)`.\n**Wake/Sleep toggle (BTN1-5):** `Room awake?` requires `global.nhd.displayPower[OUT1_MAIN] = \"on\"` (from acknowledged CEC commands; NHD has no power query) AND `global.nhd.routes[OUT1_MAIN]` routed (`!= \"null\"`).\n**Feedback:** `Touch Panel Feedback: Home` and `Touch Panel Feedback: Camera` each run one `Expect → confirm` (`DEFAULT_TIMEOUT_MS = 8000`; Wake `15000`; APO with Reboot `80000`) fed from `NHD State Changed` / `APO State Changed` via `To expect/confirm state` plus offline fan-out (`online = false` -> `\"offline\"`, dropping buttons to `\"1\"`). `Timed out` output routes `nhd.*` -> `-> NHD Poll Now` and `apo.*` -> `-> APO Poll Now`. No flow context used.",
+        "env": [
+            {
+                "name": "IN1_PRESENT",
+                "value": "IN1-PRESENT",
+                "type": "str"
+            },
+            {
+                "name": "IN2_COLLAB",
+                "value": "IN2-COLLAB",
+                "type": "str"
+            },
+            {
+                "name": "OUT1_MAIN",
+                "value": "OUT1-MAIN",
+                "type": "str"
+            },
+            {
+                "name": "OUT2_COLLAB",
+                "value": "OUT2-COLLAB",
+                "type": "str"
+            },
+            {
+                "name": "CAMERA_USB",
+                "value": "CameraUSB",
+                "type": "str"
+            }
+        ]
     },
     {
         "id": "2de7012e3389c672",
         "type": "tab",
         "label": "Kodi Control",
         "disabled": false,
-        "info": "**What this tab controls:** the Kodi media player (JSON-RPC over WebSocket, port 9090): remote-style navigation, menus, playing a specific media file, a test notification, and playback/volume feedback. Touch panel 1 buttons Up, Down, Left, Right, Select, Context, Back, OSD and PlayDemo live here.\n\n**IP:** tab environment variable `KODI_URL` (double-click the tab > Environment variables), set to `ws://x.x.x.x:9090/jsonrpc`. Change the IP inside that URL. The WebSocket client config node is scoped to this tab and its URL is `${KODI_URL}`. In Kodi, *Settings > Services > Control* must allow remote control from other systems.\n\n**Control:** button -> change node (one JSON-RPC request) -> `-> KODI WebSocket` -> paced WebSocket to Kodi.\n**Feedback:** Kodi reply or notification -> `Parse JSON` -> `Key reply` -> `KODI Parser` -> `Store` nodes -> global.kodi -> `Only real changes` -> `KODI State Changed`.\n\n**State:** `global.kodi = { online, player: \"video\" | \"audio\" | \"picture\" | \"none\", playback: \"playing\" | \"paused\" | \"stopped\", volume: 0-100, muted }`\n`player` comes from polling; `playback` only from Kodi's player notifications, so it is unknown until something plays, pauses or stops after a deploy.\n\n**Style guide exceptions (WebSocket device):** the link in is `KODI WebSocket` (not Telnet), commands are JSON strings with no CR/LF, and replies are JSON objects, so they are parsed and keyed instead of split into lines. the address lives in `KODI_URL` rather than `KODI_IP` because Node-RED only substitutes an environment variable that fills the whole field, and the WebSocket client needs a full URL; Select's long press uses flow context (`kodiSelectPress`) for button timing only; device state still comes only from replies.",
+        "info": "**What this tab controls:** the Kodi media player (JSON-RPC over WebSocket :9090): remote navigation (`Up`, `Down`, `Left`, `Right`), menus (`Context`, `Back`, `OSD`), tap/hold `Select` (`Select: tap Select, hold 600 ms Context` via `Hold-press`), direct media playback (`500`, `Control`), a test notification, and playback/volume state.\n\n**Env vars:**\n- `KODI_URL`: full WebSocket URL (`ws://x.x.x.x:9090/jsonrpc`; default placeholder `ws://DEVICE-IP-NOT-SET:9090/jsonrpc`) bound to the tab-scoped `websocket-client` config (`${KODI_URL}`). Node-RED requires the whole URL in one env var.\n- `MEDIA_500_PATH`: `/var/home/ryan/Videos/500.mp4` (read by `KODI: Play 500`).\n- `MEDIA_CONTROL_PATH`: `/var/home/ryan/Videos/Control.mp4` (read by `KODI: Play Control`).\n\nIn Kodi, *Settings > Services > Control* must allow remote control.\n\n**Data path:** commands link into `KODI WebSocket` -> `Clear WS session` (strips `msg._session` so notification-triggered polls broadcast) -> `Pace (10 msg/s)` -> `WebSocket Kodi :9090`. Incoming frames pass through `Parse JSON` -> `Key reply` -> `KODI Watchdog` (60 s reply timeout) and `-> KODI Parser` -> `Store kodi.*` -> `Only real changes` -> `-> KODI State Changed`.\n\n**Link contract**\n- **Link in `KODI WebSocket`:** expects `msg.payload` = JSON-RPC request string without CR/LF.\n- **Link in `KODI Poll Now`:** runs `Player.GetActivePlayers` (`id: \"poll_players\"`) then `Application.GetProperties` (`id: \"poll_app\"`); triggered by `Player.OnPlay|Resume|Pause|Stop`.\n- **Link in `KODI Parser` / `KODI Online Parser` (internal):** parsed keyed reply object and online boolean (`false` on disconnect / 60 s watchdog silence, `true` on watchdog `Back online`).\n- **Link out `-> KODI State Changed`:** emits `{ topic, payload }` on `kodi.online` (boolean), `kodi.player` (\"video\" | \"audio\" | \"picture\" | \"none\"), `kodi.playback` (\"playing\" | \"paused\" | \"stopped\"), `kodi.volume` (0-100), `kodi.muted` (boolean).\n\n**State (`global.kodi`):** `{ online, player, playback, volume, muted }`.",
         "env": [
             {
                 "name": "KODI_URL",
                 "value": "ws://DEVICE-IP-NOT-SET:9090/jsonrpc",
                 "type": "str"
+            },
+            {
+                "name": "MEDIA_500_PATH",
+                "value": "/var/home/ryan/Videos/500.mp4",
+                "type": "str"
+            },
+            {
+                "name": "MEDIA_CONTROL_PATH",
+                "value": "/var/home/ryan/Videos/Control.mp4",
+                "type": "str"
             }
+        ]
+    },
+    {
+        "id": "avcomp_hold_press",
+        "type": "subflow",
+        "name": "hold-press",
+        "info": "Momentary button tap, hold, repeat, and safety-stop timer for Touch Panel `ui command` push/release events.\n\n**Interface**\n- **Input (1):** `ui command` push and release events (`eventType: \"push_release\"`, both outputs wired into this input). Accepts `msg.payload.event` / `msg.websocket.originalData.event` (`\"Push\"` or `\"Release\"`).\n- **Output 1 (Tap):** Released before `HOLD_MS` (never fires when `HOLD_MS = 0`).\n- **Output 2 (Hold):** Fires once at `HOLD_MS` (or immediately on Push when `HOLD_MS = 0`), then every `REPEAT_MS` while held (`REPEAT_MS = 0` disables repeat).\n- **Output 3 (Released after hold):** Fires when released after hold, or when `MAX_MS` safety stop expires.\n- **Status:** `\"idle\"` (grey ring) or `\"held\"` (green dot).\n\n**Properties**\n- `HOLD_MS` (default `600`): Hold threshold in ms (`0` = repeat-only mode: emit Hold immediately on Push, repeat every `REPEAT_MS`, no Tap output, emit Released after hold on Release).\n- `REPEAT_MS` (default `0`): Repeat interval in ms while held (`0` = no repeat).\n- `MAX_MS` (default `10000`): Safety stop in ms (`0` = disabled).\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_hp_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 60,
+                "wires": [
+                    {
+                        "id": "avcomp_hp_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_hp_fn",
+                        "port": 1
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 140,
+                "wires": [
+                    {
+                        "id": "avcomp_hp_fn",
+                        "port": 2
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "600",
+                "ui": {
+                    "label": {
+                        "en-US": "Hold threshold (ms, 0 = immediate/repeat-only)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "REPEAT_MS",
+                "type": "num",
+                "value": "0",
+                "ui": {
+                    "label": {
+                        "en-US": "Repeat interval (ms, 0 = none)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "MAX_MS",
+                "type": "num",
+                "value": "10000",
+                "ui": {
+                    "label": {
+                        "en-US": "Safety stop (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-hold-press",
+            "type": "hold-press",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Momentary button tap, hold, repeat (including HOLD_MS=0 repeat-only mode), and safety-stop timer for ui command push/release events. Inputs: 1 (Push/Release). Outputs: Tap, Hold, Released after hold. Changelog: 1.0.0 initial release."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Push / Release"
+        ],
+        "outputLabels": [
+            "Tap",
+            "Hold",
+            "Released after hold"
+        ],
+        "icon": "font-awesome/fa-hand-pointer-o",
+        "status": {
+            "x": 460,
+            "y": 200,
+            "wires": [
+                {
+                    "id": "avcomp_hp_fn",
+                    "port": 3
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_hp_fn",
+        "type": "function",
+        "z": "avcomp_hold_press",
+        "name": "Hold-press state machine",
+        "info": "Manages push/hold/repeat/safety-stop timers in node context because core trigger nodes cannot support tap-on-release, configurable repeat cadence, and safety-stop release in one reusable block.",
+        "func": "function readMs(name, fallback) {\n    const raw = env.get(name);\n    if (raw === undefined || raw === null || raw === \"\") return fallback;\n    const n = Number(raw);\n    return Number.isFinite(n) && n >= 0 ? n : fallback;\n}\n\nfunction setStatus(fill, shape, text) {\n    const statusObj = { fill, shape, text };\n    node.status(statusObj);\n    return { payload: statusObj };\n}\n\nfunction clearTimers() {\n    const holdTimer = context.get(\"holdTimer\");\n    if (holdTimer) {\n        clearTimeout(holdTimer);\n        context.set(\"holdTimer\", null);\n    }\n    const repeatTimer = context.get(\"repeatTimer\");\n    if (repeatTimer) {\n        clearInterval(repeatTimer);\n        context.set(\"repeatTimer\", null);\n    }\n    const maxTimer = context.get(\"maxTimer\");\n    if (maxTimer) {\n        clearTimeout(maxTimer);\n        context.set(\"maxTimer\", null);\n    }\n}\n\nfunction extractEvent(m) {\n    if (!m) return \"\";\n    if (m.payload && typeof m.payload === \"object\" && m.payload.event !== undefined) {\n        return String(m.payload.event).trim().toLowerCase();\n    }\n    if (m.websocket && m.websocket.originalData && m.websocket.originalData.event !== undefined) {\n        return String(m.websocket.originalData.event).trim().toLowerCase();\n    }\n    if (typeof m.payload === \"string\") {\n        return m.payload.trim().toLowerCase();\n    }\n    return \"\";\n}\n\nfunction makeReleaseMsg(pushMsg) {\n    const rel = RED.util.cloneMessage(pushMsg);\n    if (rel.payload && typeof rel.payload === \"object\") {\n        rel.payload.event = \"Release\";\n    } else {\n        rel.payload = { event: \"Release\" };\n    }\n    if (rel.websocket && rel.websocket.originalData && typeof rel.websocket.originalData === \"object\") {\n        rel.websocket.originalData.event = \"Release\";\n    }\n    return rel;\n}\n\nfunction enterHold() {\n    context.set(\"holdTimer\", null);\n    if (context.get(\"state\") !== \"pressed\") return;\n    context.set(\"state\", \"held\");\n    const statusMsg = setStatus(\"green\", \"dot\", \"held\");\n    const pushMsg = context.get(\"lastPushMsg\");\n    node.send([null, RED.util.cloneMessage(pushMsg), null, statusMsg]);\n\n    const repeatMs = readMs(\"REPEAT_MS\", 0);\n    if (repeatMs > 0) {\n        const repeatTimer = setInterval(() => {\n            if (context.get(\"state\") !== \"held\") return;\n            const heldMsg = context.get(\"lastPushMsg\");\n            node.send([null, RED.util.cloneMessage(heldMsg), null, null]);\n        }, repeatMs);\n        context.set(\"repeatTimer\", repeatTimer);\n    }\n}\n\nfunction handleRelease(releaseMsg) {\n    const prevState = context.get(\"state\") || \"idle\";\n    clearTimers();\n    if (prevState === \"idle\") return;\n    context.set(\"state\", \"idle\");\n    context.set(\"lastPushMsg\", null);\n    const statusMsg = setStatus(\"grey\", \"ring\", \"idle\");\n    if (prevState === \"pressed\") {\n        node.send([releaseMsg, null, null, statusMsg]);\n    } else if (prevState === \"held\") {\n        node.send([null, null, releaseMsg, statusMsg]);\n    }\n}\n\nconst ev = extractEvent(msg);\nif (ev === \"push\") {\n    const prevState = context.get(\"state\") || \"idle\";\n    clearTimers();\n    const holdMs = readMs(\"HOLD_MS\", 600);\n    const maxMs = readMs(\"MAX_MS\", 10000);\n    context.set(\"lastPushMsg\", RED.util.cloneMessage(msg));\n    context.set(\"state\", \"pressed\");\n    if (prevState === \"held\" && holdMs > 0) {\n        const statusMsg = setStatus(\"grey\", \"ring\", \"idle\");\n        node.send([null, null, null, statusMsg]);\n    }\n\n    if (maxMs > 0) {\n        const maxTimer = setTimeout(() => {\n            context.set(\"maxTimer\", null);\n            const pushMsg = context.get(\"lastPushMsg\");\n            if (pushMsg) {\n                handleRelease(makeReleaseMsg(pushMsg));\n            }\n        }, maxMs);\n        context.set(\"maxTimer\", maxTimer);\n    }\n\n    if (holdMs === 0) {\n        enterHold();\n    } else {\n        const holdTimer = setTimeout(enterHold, holdMs);\n        context.set(\"holdTimer\", holdTimer);\n    }\n} else if (ev === \"release\") {\n    handleRelease(msg);\n}\nreturn null;",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", \"idle\");\ncontext.set(\"lastPushMsg\", null);\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"idle\" });\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    if (context.get(\"state\") === \"idle\") {\n        node.send([null, null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"idle\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "finalize": "for (const key of [\"initStatusTimer\", \"holdTimer\", \"maxTimer\"]) {\n    const t = context.get(key);\n    if (t) {\n        clearTimeout(t);\n        context.set(key, null);\n    }\n}\nconst repeatTimer = context.get(\"repeatTimer\");\nif (repeatTimer) {\n    clearInterval(repeatTimer);\n    context.set(\"repeatTimer\", null);\n}\ncontext.set(\"state\", \"idle\");\ncontext.set(\"lastPushMsg\", null);",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "avcomp_expect_confirm",
+        "type": "subflow",
+        "name": "expect-confirm",
+        "info": "Optimistic UI feedback controller with per-key pending expectations, early confirmation, and timeout fallback.\n\n**Interface**\n- **Input (1):**\n  - `msg.topic === \"expect\"`: `msg.payload = { key, value, timeoutMs? }`. Sets or replaces the pending expectation for `key` and emits `{ key, value, pending: true }` on Output 1.\n  - `msg.topic === \"state\"`: `msg.payload = { key, value }`. Stores the real device-reported value (including `\"offline\"`). If no expectation is pending for `key`, passes `{ key, value, pending: false }` through to Output 1. If pending and `value` matches the expected value, clears the expectation early and emits `{ key, value, pending: false }`. Differing values are held until confirmation or timeout.\n- **Output 1 (Show):** `{ key, value, pending: true | false }`.\n- **Output 2 (Timed out):** `{ key, expected, actual }` on timeout, followed by Output 1 emitting `{ key, value: actual, pending: false }` (if no prior `state` was received for `key`, `actual` is `undefined`).\n- **Status:** `\"<n> pending\"`.\n\n**Properties**\n- `DEFAULT_TIMEOUT_MS` (default `8000`): Fallback timeout in ms when `msg.payload.timeoutMs` is omitted.\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_ec_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 80,
+                "wires": [
+                    {
+                        "id": "avcomp_ec_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 130,
+                "wires": [
+                    {
+                        "id": "avcomp_ec_fn",
+                        "port": 1
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "DEFAULT_TIMEOUT_MS",
+                "type": "num",
+                "value": "8000",
+                "ui": {
+                    "label": {
+                        "en-US": "Default timeout (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-expect-confirm",
+            "type": "expect-confirm",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Optimistic UI feedback with per-key pending expectations, early confirmation, and timeout fallback (actual is undefined if no prior state was received). Input: topic expect/state. Outputs: Show, Timed out. Changelog: 1.0.0 initial release."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "expect / state"
+        ],
+        "outputLabels": [
+            "Show",
+            "Timed out"
+        ],
+        "icon": "font-awesome/fa-check-circle-o",
+        "status": {
+            "x": 460,
+            "y": 180,
+            "wires": [
+                {
+                    "id": "avcomp_ec_fn",
+                    "port": 2
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_ec_fn",
+        "type": "function",
+        "z": "avcomp_expect_confirm",
+        "name": "Expect-confirm state machine",
+        "info": "Manages per-key pending expectation timers and last real device state in node context because core nodes cannot maintain dynamic per-key timers and suppress mismatched updates while pending.",
+        "func": "function readDefaultTimeoutMs() {\n    const raw = env.get(\"DEFAULT_TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 8000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n >= 0 ? n : 8000;\n}\n\nfunction resolveTimeoutMs(val) {\n    if (val === undefined || val === null || val === \"\") return readDefaultTimeoutMs();\n    const n = Number(val);\n    return Number.isFinite(n) && n >= 0 ? n : readDefaultTimeoutMs();\n}\n\nfunction valuesEqual(a, b) {\n    if (a === b) return true;\n    if (a === null || b === null || typeof a !== \"object\" || typeof b !== \"object\") return false;\n    if (Array.isArray(a) !== Array.isArray(b)) return false;\n    if (Array.isArray(a)) {\n        if (a.length !== b.length) return false;\n        for (let i = 0; i < a.length; i += 1) {\n            if (!valuesEqual(a[i], b[i])) return false;\n        }\n        return true;\n    }\n    const keysA = Object.keys(a);\n    const keysB = Object.keys(b);\n    if (keysA.length !== keysB.length) return false;\n    for (const k of keysA) {\n        if (!Object.prototype.hasOwnProperty.call(b, k) || !valuesEqual(a[k], b[k])) return false;\n    }\n    return true;\n}\n\nfunction makeStatus(pending) {\n    const count = Object.keys(pending).length;\n    const statusObj = {\n        fill: count > 0 ? \"yellow\" : \"grey\",\n        shape: count > 0 ? \"dot\" : \"ring\",\n        text: `${count} pending`\n    };\n    node.status(statusObj);\n    return { payload: statusObj };\n}\n\nconst pending = context.get(\"pending\") || {};\nconst real = context.get(\"real\") || {};\ncontext.set(\"pending\", pending);\ncontext.set(\"real\", real);\n\nif (!msg || !msg.payload || typeof msg.payload !== \"object\" || msg.payload.key === undefined || msg.payload.key === null) {\n    return null;\n}\n\nconst key = String(msg.payload.key);\nconst topic = String(msg.topic || \"\").trim().toLowerCase();\n\nif (topic === \"expect\") {\n    const expected = msg.payload.value;\n    const timeoutMs = resolveTimeoutMs(msg.payload.timeoutMs);\n    if (Object.prototype.hasOwnProperty.call(pending, key)) {\n        clearTimeout(pending[key].timer);\n    }\n    const baseMsg = RED.util.cloneMessage(msg);\n    const entry = { value: expected, timer: null };\n    entry.timer = setTimeout(() => {\n        const curPending = context.get(\"pending\") || {};\n        if (curPending[key] !== entry) return;\n        delete curPending[key];\n        const curReal = context.get(\"real\") || {};\n        const hasReal = Object.prototype.hasOwnProperty.call(curReal, key);\n        const actual = hasReal ? curReal[key] : undefined;\n        const statusMsg = makeStatus(curPending);\n        const timeoutMsg = RED.util.cloneMessage(baseMsg);\n        timeoutMsg.payload = { key, expected, actual };\n        const showMsg = RED.util.cloneMessage(baseMsg);\n        showMsg.payload = { key, value: actual, pending: false };\n        node.send([null, timeoutMsg, statusMsg]);\n        node.send([showMsg, null, null]);\n    }, timeoutMs);\n    pending[key] = entry;\n    const statusMsg = makeStatus(pending);\n    const showMsg = RED.util.cloneMessage(msg);\n    showMsg.payload = { key, value: expected, pending: true };\n    node.send([showMsg, null, statusMsg]);\n    return null;\n}\n\nif (topic === \"state\") {\n    const reported = msg.payload.value;\n    real[key] = reported;\n    if (!Object.prototype.hasOwnProperty.call(pending, key)) {\n        const passMsg = RED.util.cloneMessage(msg);\n        passMsg.payload = { key, value: reported, pending: false };\n        return [passMsg, null, null];\n    }\n    const exp = pending[key];\n    if (valuesEqual(reported, exp.value)) {\n        clearTimeout(exp.timer);\n        delete pending[key];\n        const statusMsg = makeStatus(pending);\n        const confirmMsg = RED.util.cloneMessage(msg);\n        confirmMsg.payload = { key, value: reported, pending: false };\n        return [confirmMsg, null, statusMsg];\n    }\n    return null;\n}\n\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"pending\", {});\ncontext.set(\"real\", {});\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"0 pending\" });\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    const cur = context.get(\"pending\") || {};\n    if (Object.keys(cur).length === 0) {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"0 pending\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "finalize": "const initTimer = context.get(\"initStatusTimer\");\nif (initTimer) {\n    clearTimeout(initTimer);\n    context.set(\"initStatusTimer\", null);\n}\nconst pending = context.get(\"pending\") || {};\nfor (const entry of Object.values(pending)) {\n    if (entry && entry.timer) {\n        clearTimeout(entry.timer);\n    }\n}\ncontext.set(\"pending\", {});\ncontext.set(\"real\", {});",
+        "libs": [],
+        "x": 250,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "avcomp_watchdog",
+        "type": "subflow",
+        "name": "watchdog",
+        "info": "Monitors device replies and detects when a device stops responding within `TIMEOUT_MS`.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when `TIMEOUT_MS` passes with no input.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the very first input after deploy, and on the first input after going offline.\n- **Status:** `\"waiting\"` (grey ring) before first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, or `\"offline – no reply <TIMEOUT_MS/1000> s\"` (red ring) after timeout.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 80,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 130,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 1
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000",
+                "ui": {
+                    "label": {
+                        "en-US": "Timeout (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-watchdog",
+            "type": "watchdog",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Device reply watchdog emitting Offline (false) on silence timeout and Back online (true) on first/recovered reply (TIMEOUT_MS <= 0 or invalid falls back to 60000). Input: 1 (device reply). Outputs: Offline, Back online. Changelog: 1.0.0 initial release."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Device reply"
+        ],
+        "outputLabels": [
+            "Offline",
+            "Back online"
+        ],
+        "icon": "font-awesome/fa-heartbeat",
+        "status": {
+            "x": 460,
+            "y": 180,
+            "wires": [
+                {
+                    "id": "avcomp_wd_fn",
+                    "port": 2
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_wd_fn",
+        "type": "function",
+        "z": "avcomp_watchdog",
+        "name": "Watchdog timer",
+        "info": "Tracks device reply silence in node context because core rbe is not in @node-red/nodes, inject onceDelay enforces >=100 ms, and core nodes cannot cleanly start a deploy-time timeout with waiting/online/offline status formatting.",
+        "func": "function readTimeoutMs() {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n}\n\nfunction setStatus(fill, shape, text) {\n    const statusObj = { fill, shape, text };\n    node.status(statusObj);\n    return { payload: statusObj };\n}\n\nfunction offlineText(timeoutMs) {\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    return `offline \\u2013 no reply ${secs} s`;\n}\n\nfunction armTimer() {\n    const prev = context.get(\"timer\");\n    if (prev) {\n        clearTimeout(prev);\n        context.set(\"timer\", null);\n    }\n    const timeoutMs = readTimeoutMs();\n    const timer = setTimeout(() => {\n        if (context.get(\"timer\") !== timer) return;\n        context.set(\"timer\", null);\n        if (context.get(\"state\") === \"offline\") return;\n        context.set(\"state\", \"offline\");\n        const statusMsg = setStatus(\"red\", \"ring\", offlineText(timeoutMs));\n        node.send([{ payload: false }, null, statusMsg]);\n    }, timeoutMs);\n    context.set(\"timer\", timer);\n}\n\nconst prevState = context.get(\"state\") || \"waiting\";\narmTimer();\nif (prevState !== \"online\") {\n    context.set(\"state\", \"online\");\n    const statusMsg = setStatus(\"green\", \"dot\", \"online\");\n    const onlineMsg = msg && typeof msg === \"object\" ? RED.util.cloneMessage(msg) : {};\n    onlineMsg.payload = true;\n    node.send([null, onlineMsg, statusMsg]);\n}\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", \"waiting\");\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"waiting\" });\nconst timeoutMs = (() => {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n})();\nconst timer = setTimeout(() => {\n    if (context.get(\"timer\") !== timer) return;\n    context.set(\"timer\", null);\n    if (context.get(\"state\") === \"offline\") return;\n    context.set(\"state\", \"offline\");\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const statusObj = { fill: \"red\", shape: \"ring\", text: `offline \\u2013 no reply ${secs} s` };\n    node.status(statusObj);\n    node.send([{ payload: false }, null, { payload: statusObj }]);\n}, timeoutMs);\ncontext.set(\"timer\", timer);\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    if (context.get(\"state\") === \"waiting\") {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"waiting\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "finalize": "for (const key of [\"initStatusTimer\", \"timer\"]) {\n    const t = context.get(key);\n    if (t) {\n        clearTimeout(t);\n        context.set(key, null);\n    }\n}\ncontext.set(\"state\", \"waiting\");",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            []
         ]
     },
     {
@@ -72,7 +467,10 @@
             "4e48d5b7fa3de929",
             "4e48017f5b8ffd2e",
             "4e48b9bcbc7fa97a",
-            "4e481b0a1a5dcf91"
+            "4e481b0a1a5dcf91",
+            "e4r_nhd_wd",
+            "e4r_nhd_stat_sw",
+            "e4r_nhd_stat_off"
         ],
         "x": 779,
         "y": 509,
@@ -244,6 +642,7 @@
             "4e482c0923fa8fe7",
             "4e485b9f22e716e6",
             "4e48572aea9335bf",
+            "e4r_nhd_store_cec",
             "4e4883f60a3c0647",
             "4e483d19812e865d",
             "4e48d6bbb17535cf",
@@ -253,7 +652,7 @@
         "x": 59,
         "y": 769,
         "w": 1002,
-        "h": 382
+        "h": 432
     },
     {
         "id": "4e486edda32bd342",
@@ -301,7 +700,10 @@
             "e721b0ba95077391",
             "66f32466a8ecece4",
             "d08a2e60371767bd",
-            "8c7a146c73b8b505"
+            "8c7a146c73b8b505",
+            "e4r_apo_wd",
+            "e4r_apo_stat_sw",
+            "e4r_apo_stat_off"
         ],
         "x": 779,
         "y": 969,
@@ -554,6 +956,8 @@
             "858d116c18566606",
             "027c947bae4cf43c",
             "1af007c227911db7",
+            "e4r_apo_not_norm_sw",
+            "e4r_apo_reset_preset",
             "7c18fbb02fedf613",
             "451b42b025c8c5d1",
             "080f339f01c7eb78",
@@ -570,7 +974,7 @@
         ],
         "x": 59,
         "y": 1529,
-        "w": 1002,
+        "w": 1160,
         "h": 781
     },
     {
@@ -627,12 +1031,9 @@
             "54486ed8d9a37c98",
             "5449e94365e8f6ce",
             "8d1aa72584738ca4",
-            "5449372a24ce8aa5",
-            "54495dc9200811a1",
+            "e4r_hp_apo",
             "5449657e64860957",
             "54490ffbe4ee068e",
-            "544987cfad05776e",
-            "54497c82932af7c4",
             "54490092c705e686",
             "5449bdee67a3d1d7"
         ],
@@ -668,25 +1069,17 @@
             "4072d6dc9b994ae0",
             "2c577fe063c019c5",
             "81b07e9128e34baf",
+            "e4r_hp_vol_up",
             "796214a97b479a0a",
             "47b24fb24bcd5b4b",
             "22ec9e587283baf1",
+            "e4r_hp_vol_dn",
             "d345730c99377ce8",
-            "b5ad1b2623557d10",
-            "03bd4f66e615534a",
-            "552c51097e1258b1",
-            "31730a86c6e85750",
-            "5f92bbb11af0b6e6",
-            "7cb81b563a611c7f",
             "b1a71ee0c61c9a6b",
             "989f71ec2334b134",
+            "e4r_hp_manual",
             "2b981f88dfd11061",
-            "544370e0935ff0d8",
-            "5443dcbf3c719c03",
-            "5443d2df7fa200ac",
             "54433b666b03780c",
-            "5443d9e00cda6982",
-            "5443994f3e6185c9",
             "5443f0c172910afd",
             "544b13e20f4321c9",
             "544b55d5e796c3e4"
@@ -983,20 +1376,16 @@
             "b26c66289d0605b6",
             "22922d76bfafac8d",
             "5afd8e0d3793aa02",
-            "552420e86d4a1d04",
-            "1fa461e18f5d0015",
-            "7f5e5f952f2d2b80",
+            "e4r_hp_kodi_sel",
             "78349bc8aa09da3c",
-            "18b127b2cc8a5c7a",
-            "69cc612a5abbdc90",
             "5aef858907a5ab22",
             "193c654090b85e36",
             "5e410bdb704f221d"
         ],
         "x": 40,
         "y": 479,
-        "w": 1441,
-        "h": 282
+        "w": 1040,
+        "h": 270
     },
     {
         "id": "7b4702e75d056eac",
@@ -1012,21 +1401,25 @@
         "nodes": [
             "f07513e5daa5f362",
             "6c64955b55447bb8",
+            "e4r_kodi_clear_sess",
             "7d8a52c43c2e2d9d",
             "30a69d741a72455a",
             "3a0e4ae8066a3b31",
             "05df0e91dcca436a",
             "21d36a748b4ec42c",
             "4f767bf3e615a4da",
+            "e4r_kodi_wd",
             "87b634df40dc1aea",
             "7ecd5e55d0626817",
+            "e4r_kodi_stat_sw",
+            "e4r_kodi_stat_off",
             "0b32c18a75ec69cf",
             "e2c639b36d881562",
             "b28e0368899c5bfb"
         ],
         "x": 770,
         "y": 789,
-        "w": 771,
+        "w": 800,
         "h": 332
     },
     {
@@ -1124,7 +1517,7 @@
         "z": "4e48940c06ffb978",
         "g": "4e48615c615745a2",
         "name": "One paced Telnet session to the NHD-CTL-PROv2; every command for it enters here",
-        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the NHD-CTL-PROv2, from any tab, links into **NHD Telnet**.\n\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (2 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${NHD_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- Turn on **NHD raw replies** first when troubleshooting.",
+        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the NHD-CTL-PROv2, from any tab, links into **NHD Telnet**.\n\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (2 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${NHD_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `NHD Watchdog` marks `nhd.online = false` after 60 s of silence and `true` on recovery; `Disconnected?` reports immediate non-green socket loss (`false`).\n- Turn on **NHD raw replies** first when troubleshooting.",
         "x": 1110,
         "y": 550,
         "wires": []
@@ -1302,7 +1695,8 @@
         "y": 600,
         "wires": [
             [
-                "4e48d5b7fa3de929"
+                "4e48d5b7fa3de929",
+                "e4r_nhd_wd"
             ]
         ]
     },
@@ -1319,6 +1713,30 @@
         "x": 2200,
         "y": 600,
         "wires": []
+    },
+    {
+        "id": "e4r_nhd_wd",
+        "type": "subflow:avcomp_watchdog",
+        "z": "4e48940c06ffb978",
+        "g": "4e48615c615745a2",
+        "name": "NHD Watchdog",
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000"
+            }
+        ],
+        "x": 2030,
+        "y": 650,
+        "wires": [
+            [
+                "4e481b0a1a5dcf91"
+            ],
+            [
+                "4e481b0a1a5dcf91"
+            ]
+        ]
     },
     {
         "id": "4e48017f5b8ffd2e",
@@ -1351,6 +1769,60 @@
         "y": 700,
         "wires": [
             [
+                "e4r_nhd_stat_sw"
+            ]
+        ]
+    },
+    {
+        "id": "e4r_nhd_stat_sw",
+        "type": "switch",
+        "z": "4e48940c06ffb978",
+        "g": "4e48615c615745a2",
+        "name": "Disconnected?",
+        "property": "status.fill",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "neq",
+                "v": "green",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 700,
+        "wires": [
+            [
+                "e4r_nhd_stat_off"
+            ]
+        ]
+    },
+    {
+        "id": "e4r_nhd_stat_off",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "4e48615c615745a2",
+        "name": "Mark offline",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "false",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1840,
+        "y": 700,
+        "wires": [
+            [
                 "4e481b0a1a5dcf91"
             ]
         ]
@@ -1365,8 +1837,8 @@
         "links": [
             "4e485a51950d3639"
         ],
-        "x": 1610,
-        "y": 700,
+        "x": 2200,
+        "y": 650,
         "wires": []
     },
     {
@@ -2148,7 +2620,8 @@
         "g": "4e4833dcdad079dd",
         "name": "NHD Poll Now",
         "links": [
-            "4e48572aea9335bf"
+            "4e48572aea9335bf",
+            "e4r_home_poll_nhd"
         ],
         "x": 156,
         "y": 650,
@@ -2285,7 +2758,7 @@
         "z": "4e48940c06ffb978",
         "g": "4e48d950f04fa810",
         "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
-        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store feeds `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec` mirror: ack only, display power can't be read back.\n8. `video_source_switch=` mirror: stored as `nhd.inputPort` (no query exists).\n9. `devicelist is ...`: online endpoints, stored as an array.\n10. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.<rx>`. Keep this rule last: it has no keyword.\n\nValues are lowercased because the CTL may echo aliases in a different case than they were typed.",
+        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store feeds `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.<rx>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array.\n11. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.<rx>`. Keep this rule last: it has no keyword.\n\nValues are lowercased because the CTL may echo aliases in a different case than they were typed.",
         "x": 320,
         "y": 810,
         "wires": []
@@ -2354,6 +2827,12 @@
             },
             {
                 "t": "regex",
+                "v": "^config set device cec (onetouchplay|standby)\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
                 "v": "^config set device cec\\s",
                 "vt": "str",
                 "case": true
@@ -2382,7 +2861,7 @@
         ],
         "checkall": "false",
         "repair": false,
-        "outputs": 11,
+        "outputs": 12,
         "x": 230,
         "y": 920,
         "wires": [
@@ -2397,6 +2876,9 @@
             ],
             [
                 "4e48572aea9335bf"
+            ],
+            [
+                "e4r_nhd_store_cec"
             ],
             [],
             [
@@ -2455,7 +2937,7 @@
         "z": "4e48940c06ffb978",
         "g": "4e48d950f04fa810",
         "name": "NHD unparsed / errors",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -2480,6 +2962,55 @@
         "x": 560,
         "y": 910,
         "wires": []
+    },
+    {
+        "id": "e4r_nhd_store_cec",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "4e48d950f04fa810",
+        "name": "Store nhd.displayPower",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lowercase($split($trim($$.payload), /\\s+/)[5])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$lowercase($split($trim($$.payload), /\\s+/)[4]) = \"onetouchplay\" ? \"on\" : \"standby\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"nhd.displayPower.\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.displayPower",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"nhd.displayPower\"), {key: payload}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 960,
+        "wires": [
+            [
+                "4e48945b5995cbc8"
+            ]
+        ]
     },
     {
         "id": "4e4883f60a3c0647",
@@ -2523,7 +3054,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 960,
+        "y": 1010,
         "wires": [
             [
                 "4e48945b5995cbc8"
@@ -2565,7 +3096,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1010,
+        "y": 1060,
         "wires": [
             [
                 "4e48945b5995cbc8"
@@ -2614,7 +3145,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1060,
+        "y": 1110,
         "wires": [
             [
                 "4e48945b5995cbc8"
@@ -2631,7 +3162,7 @@
             "4e481b0a1a5dcf91"
         ],
         "x": 100,
-        "y": 1110,
+        "y": 1160,
         "wires": [
             [
                 "4e487ee028a58a47"
@@ -2649,7 +3180,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "$$.status.fill = \"green\"",
+                "to": "$boolean(payload)",
                 "tot": "jsonata"
             },
             {
@@ -2673,7 +3204,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1110,
+        "y": 1160,
         "wires": [
             [
                 "4e48945b5995cbc8"
@@ -2714,7 +3245,7 @@
         "z": "4e48940c06ffb978",
         "g": "4e486edda32bd342",
         "name": "NHD state changes",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -2758,7 +3289,7 @@
         "z": "4e48940c06ffb978",
         "g": "4e486edda32bd342",
         "name": "NHD global state",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -2776,7 +3307,7 @@
         "z": "a2f4e5b58f433c67",
         "g": "5058f7380b945763",
         "name": "One paced Telnet session to the APO-VX20-UCv2; every command for it enters here",
-        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the APO-VX20-UCv2, from any tab, links into **APO Telnet**.\n\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (1 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${APO_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- Turn on **APO raw replies** first when troubleshooting.",
+        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the APO-VX20-UCv2, from any tab, links into **APO Telnet**.\n\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (1 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${APO_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `APO Watchdog` marks `apo.online = false` after 60 s of silence and `true` on recovery; `Disconnected?` reports immediate non-green socket loss (`false`).\n- Turn on **APO raw replies** first when troubleshooting.",
         "x": 1110,
         "y": 1010,
         "wires": []
@@ -2958,7 +3489,8 @@
         "y": 1060,
         "wires": [
             [
-                "e721b0ba95077391"
+                "e721b0ba95077391",
+                "e4r_apo_wd"
             ]
         ]
     },
@@ -2975,6 +3507,30 @@
         "x": 2200,
         "y": 1060,
         "wires": []
+    },
+    {
+        "id": "e4r_apo_wd",
+        "type": "subflow:avcomp_watchdog",
+        "z": "a2f4e5b58f433c67",
+        "g": "5058f7380b945763",
+        "name": "APO Watchdog",
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000"
+            }
+        ],
+        "x": 2030,
+        "y": 1110,
+        "wires": [
+            [
+                "8c7a146c73b8b505"
+            ],
+            [
+                "8c7a146c73b8b505"
+            ]
+        ]
     },
     {
         "id": "66f32466a8ecece4",
@@ -3007,6 +3563,60 @@
         "y": 1160,
         "wires": [
             [
+                "e4r_apo_stat_sw"
+            ]
+        ]
+    },
+    {
+        "id": "e4r_apo_stat_sw",
+        "type": "switch",
+        "z": "a2f4e5b58f433c67",
+        "g": "5058f7380b945763",
+        "name": "Disconnected?",
+        "property": "status.fill",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "neq",
+                "v": "green",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 1160,
+        "wires": [
+            [
+                "e4r_apo_stat_off"
+            ]
+        ]
+    },
+    {
+        "id": "e4r_apo_stat_off",
+        "type": "change",
+        "z": "a2f4e5b58f433c67",
+        "g": "5058f7380b945763",
+        "name": "Mark offline",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "false",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1840,
+        "y": 1160,
+        "wires": [
+            [
                 "8c7a146c73b8b505"
             ]
         ]
@@ -3021,8 +3631,8 @@
         "links": [
             "88d48212e2fc7743"
         ],
-        "x": 1610,
-        "y": 1160,
+        "x": 2200,
+        "y": 1110,
         "wires": []
     },
     {
@@ -4668,7 +5278,9 @@
         "z": "a2f4e5b58f433c67",
         "g": "0298557484310b4b",
         "name": "APO Poll Now",
-        "links": [],
+        "links": [
+            "e4r_cam_poll_apo"
+        ],
         "x": 156,
         "y": 1110,
         "wires": [
@@ -5021,7 +5633,7 @@
         "z": "a2f4e5b58f433c67",
         "g": "42fd0efb8726df60",
         "name": "Turn each APO-VX20-UCv2 reply line into state in global.apo",
-        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **APO unparsed / errors** is a device error or a missing rule.\n\nEvery store feeds `Only real changes` (per topic), so `-> APO State Changed` only fires when a value really changes.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `STANDBY ON|OFF`: `apo.power` (`STANDBY OFF` = awake, stored `ON`; `STANDBY ON` = standby, stored `STANDBY`; opposite of API v1.1, matches the real bar).\n3. `CAMERA_MODE`: `apo.cameraMode`.\n4. `CAMERA_PRESET_LOAD <n>`: `apo.preset` (the last preset recalled, as a string). The bar can't report its position, so this means \"the camera was last sent to preset n\". `Store apo.cameraMode` resets it to `\"none\"` whenever the camera leaves NORMAL mode (a tracking mode moves the camera). There is no GET for it, so it is unknown after a restart until a preset is recalled.\n5. `AUDOUT_VOLUME <0-100>`: `apo.volume`.\n6. `AUDOUT_TYPE`: `apo.audioOutput`.\n7. `MIC_SRC`: `apo.micSource`.\n8. `VIDIN_SIG <port> NO|VALID`: `apo.inputSignal.<port>`.\n9. `VIDOUT_CONNECT <port> CONNECTED|DISCONNECTED`: `apo.outputConnected.<port>`.\n10. `BYOD_EN ON|OFF`: `apo.byodEnabled`.\n11. `SHOWOSD <GUIDE|IP_ADDRESS> ON|OFF`: `apo.osd.<element>`.\n12. `REBOOT`: ack only (the bar then drops the connection while it restarts).\n13. `AUTO_STANDBY_FN ON|OFF`: `apo.autoStandby`. Not polled (the 3s-paced poll is already 27s of its 30s); it updates when Wake sets it.\n14. `SW <source> <output>` (e.g. `SW GUIDE OUT1`, `SW IN1 OUT1`): `apo.output.<output>` = source. Not in API v1.1; reply format assumed to mirror `SET SW`, so check it with **APO raw replies** on.\n\nErrors come back as `ERR_...` or bare codes like `CAMERA_MODE_NOT_NORMAL` and land in **APO unparsed / errors**.",
+        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **APO unparsed / errors** is a device error or a missing rule.\n\nEvery store feeds `Only real changes` (per topic), so `-> APO State Changed` only fires when a value really changes.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `STANDBY ON|OFF`: `apo.power` (`STANDBY OFF` = awake, stored `ON`; `STANDBY ON` = standby, stored `STANDBY`; opposite of API v1.1, matches the real bar).\n3. `CAMERA_MODE`: `apo.cameraMode`; when not `NORMAL`, `Left NORMAL?` -> `Reset apo.preset` sets `apo.preset = \"none\"` through `Only real changes` so re-recalling the same preset later passes the filter.\n4. `CAMERA_PRESET_LOAD <n>`: `apo.preset` (the last preset recalled, as a string). The bar can't report its position, so this means \"the camera was last sent to preset n\". There is no GET for it, so it is unknown after a restart until a preset is recalled.\n5. `AUDOUT_VOLUME <0-100>`: `apo.volume`.\n6. `AUDOUT_TYPE`: `apo.audioOutput`.\n7. `MIC_SRC`: `apo.micSource`.\n8. `VIDIN_SIG <port> NO|VALID`: `apo.inputSignal.<port>`.\n9. `VIDOUT_CONNECT <port> CONNECTED|DISCONNECTED`: `apo.outputConnected.<port>`.\n10. `BYOD_EN ON|OFF`: `apo.byodEnabled`.\n11. `SHOWOSD <GUIDE|IP_ADDRESS> ON|OFF`: `apo.osd.<element>`.\n12. `REBOOT`: ack only (the bar then drops the connection while it restarts).\n13. `AUTO_STANDBY_FN ON|OFF`: `apo.autoStandby`. Not polled (the 2.5s-paced poll is already 25s of its 30s); it updates if received.\n14. `SW <source> <output>` (e.g. `SW GUIDE OUT1`, `SW IN1 OUT1`): `apo.output.<output>` = source. Not in API v1.1; reply format assumed to mirror `SET SW`, so check it with **APO raw replies** on.\n\nErrors come back as `ERR_...` or bare codes like `CAMERA_MODE_NOT_NORMAL` and land in **APO unparsed / errors**.",
         "x": 320,
         "y": 1570,
         "wires": []
@@ -5202,7 +5814,7 @@
         "septopics": true,
         "property": "payload",
         "topi": "topic",
-        "x": 860,
+        "x": 1030,
         "y": 1620,
         "wires": [
             [
@@ -5221,7 +5833,7 @@
             "9a82af949d4e6579",
             "5447ff3bff94e698"
         ],
-        "x": 1020,
+        "x": 1170,
         "y": 1620,
         "wires": []
     },
@@ -5290,13 +5902,6 @@
             },
             {
                 "t": "set",
-                "p": "apo.preset",
-                "pt": "global",
-                "to": "payload = \"NORMAL\" ? $globalContext(\"apo.preset\") : \"none\"",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
                 "p": "apo.cameraMode",
                 "pt": "global",
                 "to": "payload",
@@ -5309,6 +5914,75 @@
         "to": "",
         "reg": false,
         "x": 560,
+        "y": 1670,
+        "wires": [
+            [
+                "1777fb5e89c8f750",
+                "e4r_apo_not_norm_sw"
+            ]
+        ]
+    },
+    {
+        "id": "e4r_apo_not_norm_sw",
+        "type": "switch",
+        "z": "a2f4e5b58f433c67",
+        "g": "42fd0efb8726df60",
+        "name": "Left NORMAL?",
+        "property": "payload",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "neq",
+                "v": "NORMAL",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 730,
+        "y": 1670,
+        "wires": [
+            [
+                "e4r_apo_reset_preset"
+            ]
+        ]
+    },
+    {
+        "id": "e4r_apo_reset_preset",
+        "type": "change",
+        "z": "a2f4e5b58f433c67",
+        "g": "42fd0efb8726df60",
+        "name": "Reset apo.preset",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "none",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.preset",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.preset",
+                "pt": "global",
+                "to": "none",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 890,
         "y": 1670,
         "wires": [
             [
@@ -5637,7 +6311,7 @@
         "z": "a2f4e5b58f433c67",
         "g": "42fd0efb8726df60",
         "name": "APO unparsed / errors",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -5677,7 +6351,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "$$.status.fill = \"green\"",
+                "to": "$boolean(payload)",
                 "tot": "jsonata"
             },
             {
@@ -5742,7 +6416,7 @@
         "z": "a2f4e5b58f433c67",
         "g": "91331f074c73f4f6",
         "name": "APO state changes",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -5786,7 +6460,7 @@
         "z": "a2f4e5b58f433c67",
         "g": "91331f074c73f4f6",
         "name": "APO global state",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -5830,7 +6504,7 @@
         "z": "36b325cbeb3db091",
         "g": "1f25624e668e1185",
         "name": "Home page (BTN1): room modes, Wake/Sleep toggle and APO",
-        "info": "Each UI button (`ui command`, push output) and its test inject fire the same `Mode: <name>` link out. The room mode groups below do the work, one row per mode.\n\n| Button | Does | Goes to |\n| --- | --- | --- |\n| BTN1-1 | Presentation Mode | `Mode: Presentation Mode` |\n| BTN1-2 | Collaboration Mode | `Mode: Collaboration Mode` |\n| BTN1-3 | Wake | `Mode: Wake` |\n| BTN1-4 | Sleep | `Mode: Sleep` |\n| BTN1-5 | Wake/Sleep toggle | `Mode: Sleep` or `Mode: Wake` |\n| BTN1-6 | APO (tap), APO with Reboot (hold) | `Mode: APO` / `Mode: APO with Reboot` |\n\nThe release output of each UI button is left unwired, except BTN1-6 (see the APO comment).\n\n**Wake/Sleep toggle (BTN1-5):** `Room awake?` reads `global.nhd.routes.out1-main` and links directly to `Mode: Sleep` when OUT1-MAIN has a route (not `\"null\"`), otherwise `Mode: Wake`. Display power cannot be read back over CEC, so the display is not part of the check.\n\n**APO (BTN1-6):** `Mode: APO`, a casting-only mode for the APO-DG2: the bar Guide screen on the main display with wireless casting on.",
+        "info": "Each UI button (`ui command`, push output) and its test inject fire the same `Mode: <name>` link out. The room mode groups below do the work, one row per mode.\n\n| Button | Does | Goes to |\n| --- | --- | --- |\n| BTN1-1 | Presentation Mode | `Mode: Presentation Mode` |\n| BTN1-2 | Collaboration Mode | `Mode: Collaboration Mode` |\n| BTN1-3 | Wake | `Mode: Wake` |\n| BTN1-4 | Sleep | `Mode: Sleep` |\n| BTN1-5 | Wake/Sleep toggle | `Mode: Sleep` or `Mode: Wake` |\n| BTN1-6 | APO (tap), APO with Reboot (hold) | `Mode: APO` / `Mode: APO with Reboot` |\n\nThe release output of each UI button is left unwired, except BTN1-6 (uses `Hold-press`).\n\n**Wake/Sleep toggle (BTN1-5):** `Room awake?` checks both `global.nhd.displayPower[OUT1_MAIN] = \"on\"` (from acknowledged CEC commands, since NHD has no power query) AND `global.nhd.routes[OUT1_MAIN]` routed (`!= \"null\"`). If both hold -> `Mode: Sleep`; otherwise -> `Mode: Wake`.\n\n**APO (BTN1-6):** `Mode: APO`, a casting-only mode for the APO-DG2: the bar Guide screen on the main display with wireless casting on.",
         "x": 290,
         "y": 80,
         "wires": []
@@ -6041,8 +6715,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "config set device cec onetouchplay OUT1-MAIN",
-                "tot": "str"
+                "to": "\"config set device cec onetouchplay \" & $env(\"OUT1_MAIN\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -6162,8 +6836,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix set IN1-PRESENT OUT1-MAIN",
-                "tot": "str"
+                "to": "\"matrix set \" & $env(\"IN1_PRESENT\") & \" \" & $env(\"OUT1_MAIN\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -6193,13 +6867,11 @@
         "z": "36b325cbeb3db091",
         "g": "aeac7da1abbef7e4",
         "name": "CameraUSB not on IN1-PRESENT?",
-        "property": "nhd.routes.camerausb",
-        "propertyType": "global",
+        "property": "$not($lookup($globalContext(\"nhd.routes\"), $lowercase($env(\"CAMERA_USB\"))) = $lowercase($env(\"IN1_PRESENT\")))",
+        "propertyType": "jsonata",
         "rules": [
             {
-                "t": "neq",
-                "v": "in1-present",
-                "vt": "str"
+                "t": "true"
             }
         ],
         "checkall": "true",
@@ -6224,8 +6896,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix usb set IN1-PRESENT CameraUSB",
-                "tot": "str"
+                "to": "\"matrix usb set \" & $env(\"IN1_PRESENT\") & \" \" & $env(\"CAMERA_USB\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -6415,8 +7087,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix set IN2-COLLAB OUT1-MAIN",
-                "tot": "str"
+                "to": "\"matrix set \" & $env(\"IN2_COLLAB\") & \" \" & $env(\"OUT1_MAIN\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -6451,8 +7123,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix set IN1-PRESENT OUT2-COLLAB",
-                "tot": "str"
+                "to": "\"matrix set \" & $env(\"IN1_PRESENT\") & \" \" & $env(\"OUT2_COLLAB\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -6482,13 +7154,11 @@
         "z": "36b325cbeb3db091",
         "g": "f7a3acbcdcc615c1",
         "name": "CameraUSB not on IN1-PRESENT?",
-        "property": "nhd.routes.camerausb",
-        "propertyType": "global",
+        "property": "$not($lookup($globalContext(\"nhd.routes\"), $lowercase($env(\"CAMERA_USB\"))) = $lowercase($env(\"IN1_PRESENT\")))",
+        "propertyType": "jsonata",
         "rules": [
             {
-                "t": "neq",
-                "v": "in1-present",
-                "vt": "str"
+                "t": "true"
             }
         ],
         "checkall": "true",
@@ -6513,8 +7183,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix usb set IN1-PRESENT CameraUSB",
-                "tot": "str"
+                "to": "\"matrix usb set \" & $env(\"IN1_PRESENT\") & \" \" & $env(\"CAMERA_USB\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -6703,8 +7373,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "config set device cec standby OUT1-MAIN",
-                "tot": "str"
+                "to": "\"config set device cec standby \" & $env(\"OUT1_MAIN\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -6739,8 +7409,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix set null OUT1-MAIN",
-                "tot": "str"
+                "to": "\"matrix set null \" & $env(\"OUT1_MAIN\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -6775,8 +7445,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix set null OUT2-COLLAB",
-                "tot": "str"
+                "to": "\"matrix set null \" & $env(\"OUT2_COLLAB\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -7157,7 +7827,7 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 1940,
+        "x": 1820,
         "y": 850,
         "wires": [
             [
@@ -7182,12 +7852,44 @@
         "y": 890,
         "wires": [
             [
-                "b5ad1b2623557d10",
-                "03bd4f66e615534a"
+                "e4r_hp_vol_up"
             ],
             [
-                "552c51097e1258b1"
+                "e4r_hp_vol_up"
             ]
+        ]
+    },
+    {
+        "id": "e4r_hp_vol_up",
+        "type": "subflow:avcomp_hold_press",
+        "z": "36b325cbeb3db091",
+        "g": "544be78bd250fa6f",
+        "name": "Volume Up: repeat 1s while held",
+        "env": [
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "0"
+            },
+            {
+                "name": "REPEAT_MS",
+                "type": "num",
+                "value": "1000"
+            },
+            {
+                "name": "MAX_MS",
+                "type": "num",
+                "value": "10000"
+            }
+        ],
+        "x": 1560,
+        "y": 890,
+        "wires": [
+            [],
+            [
+                "796214a97b479a0a"
+            ],
+            []
         ]
     },
     {
@@ -7200,7 +7902,7 @@
         "links": [
             "e4_vol_up_in"
         ],
-        "x": 2110,
+        "x": 2050,
         "y": 890,
         "wires": []
     },
@@ -7222,7 +7924,7 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 1940,
+        "x": 1820,
         "y": 1010,
         "wires": [
             [
@@ -7247,12 +7949,44 @@
         "y": 1050,
         "wires": [
             [
-                "31730a86c6e85750",
-                "5f92bbb11af0b6e6"
+                "e4r_hp_vol_dn"
             ],
             [
-                "7cb81b563a611c7f"
+                "e4r_hp_vol_dn"
             ]
+        ]
+    },
+    {
+        "id": "e4r_hp_vol_dn",
+        "type": "subflow:avcomp_hold_press",
+        "z": "36b325cbeb3db091",
+        "g": "544be78bd250fa6f",
+        "name": "Volume Down: repeat 1s while held",
+        "env": [
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "0"
+            },
+            {
+                "name": "REPEAT_MS",
+                "type": "num",
+                "value": "1000"
+            },
+            {
+                "name": "MAX_MS",
+                "type": "num",
+                "value": "10000"
+            }
+        ],
+        "x": 1560,
+        "y": 1050,
+        "wires": [
+            [],
+            [
+                "d345730c99377ce8"
+            ],
+            []
         ]
     },
     {
@@ -7265,171 +7999,9 @@
         "links": [
             "e4_vol_dn_in"
         ],
-        "x": 2110,
+        "x": 2050,
         "y": 1050,
         "wires": []
-    },
-    {
-        "id": "b5ad1b2623557d10",
-        "type": "trigger",
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f",
-        "name": "Repeat 1s while held",
-        "op1": "",
-        "op2": "",
-        "op1type": "pay",
-        "op2type": "nul",
-        "duration": "-1",
-        "extend": false,
-        "overrideDelay": false,
-        "units": "s",
-        "reset": "stop",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 1940,
-        "y": 890,
-        "wires": [
-            [
-                "796214a97b479a0a"
-            ]
-        ]
-    },
-    {
-        "id": "03bd4f66e615534a",
-        "type": "trigger",
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f",
-        "name": "Stop after 10s",
-        "op1": "",
-        "op2": "stop",
-        "op1type": "nul",
-        "op2type": "str",
-        "duration": "10",
-        "extend": true,
-        "overrideDelay": false,
-        "units": "s",
-        "reset": "stop",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 1720,
-        "y": 930,
-        "wires": [
-            [
-                "b5ad1b2623557d10"
-            ]
-        ]
-    },
-    {
-        "id": "552c51097e1258b1",
-        "type": "change",
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f",
-        "name": "Released: stop",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "stop",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1500,
-        "y": 970,
-        "wires": [
-            [
-                "b5ad1b2623557d10",
-                "03bd4f66e615534a"
-            ]
-        ]
-    },
-    {
-        "id": "31730a86c6e85750",
-        "type": "trigger",
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f",
-        "name": "Repeat 1s while held",
-        "op1": "",
-        "op2": "",
-        "op1type": "pay",
-        "op2type": "nul",
-        "duration": "-1",
-        "extend": false,
-        "overrideDelay": false,
-        "units": "s",
-        "reset": "stop",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 1940,
-        "y": 1050,
-        "wires": [
-            [
-                "d345730c99377ce8"
-            ]
-        ]
-    },
-    {
-        "id": "5f92bbb11af0b6e6",
-        "type": "trigger",
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f",
-        "name": "Stop after 10s",
-        "op1": "",
-        "op2": "stop",
-        "op1type": "nul",
-        "op2type": "str",
-        "duration": "10",
-        "extend": true,
-        "overrideDelay": false,
-        "units": "s",
-        "reset": "stop",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 1720,
-        "y": 1090,
-        "wires": [
-            [
-                "31730a86c6e85750"
-            ]
-        ]
-    },
-    {
-        "id": "7cb81b563a611c7f",
-        "type": "change",
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f",
-        "name": "Released: stop",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "stop",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1500,
-        "y": 1130,
-        "wires": [
-            [
-                "31730a86c6e85750",
-                "5f92bbb11af0b6e6"
-            ]
-        ]
     },
     {
         "id": "b1a71ee0c61c9a6b",
@@ -7449,8 +8021,8 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 1900,
-        "y": 740,
+        "x": 1820,
+        "y": 690,
         "wires": [
             [
                 "2b981f88dfd11061"
@@ -7474,11 +8046,46 @@
         "y": 640,
         "wires": [
             [
-                "544370e0935ff0d8"
+                "e4r_hp_manual"
             ],
             [
-                "5443d9e00cda6982"
+                "e4r_hp_manual"
             ]
+        ]
+    },
+    {
+        "id": "e4r_hp_manual",
+        "type": "subflow:avcomp_hold_press",
+        "z": "36b325cbeb3db091",
+        "g": "544be78bd250fa6f",
+        "name": "Manual: tap Manual, hold 600 ms Preset 1",
+        "env": [
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "600"
+            },
+            {
+                "name": "REPEAT_MS",
+                "type": "num",
+                "value": "0"
+            },
+            {
+                "name": "MAX_MS",
+                "type": "num",
+                "value": "10000"
+            }
+        ],
+        "x": 1560,
+        "y": 640,
+        "wires": [
+            [
+                "2b981f88dfd11061"
+            ],
+            [
+                "54433b666b03780c"
+            ],
+            []
         ]
     },
     {
@@ -7492,7 +8099,7 @@
             "54471f451ded2102",
             "e4_cam_man_in"
         ],
-        "x": 2070,
+        "x": 2050,
         "y": 690,
         "wires": []
     },
@@ -8219,7 +8826,7 @@
         "z": "2de7012e3389c672",
         "g": "006cccd4d0d647ba",
         "name": "Start a specific media file on Kodi",
-        "info": "`Player.Open` with `item.file` set to the file's path, as Kodi sees it. Works with local paths (`/storage/videos/demo.mp4`), network shares (`smb://server/share/file.mp4`, `nfs://...`) and http(s) URLs. Kodi replies `\"result\":\"OK\"`; the `Player.OnPlay` notification then sets `kodi.playback` and `kodi.player`.\n\n**Set the path** in `KODI: Play Demo Video` (the path below is a placeholder). For another file, copy the row and change the path; the touch panel button's `path` must match its button ID in the panel project.",
+        "info": "`Player.Open` with `item.file` read from tab env vars `MEDIA_500_PATH` and `MEDIA_CONTROL_PATH`, as Kodi sees it (local path, `smb://`, `nfs://`, or http URL). Kodi replies `\"result\":\"OK\"`; the `Player.OnPlay` notification then sets `kodi.playback` and `kodi.player`.\n\n**Change media paths** in the tab environment variables (`MEDIA_500_PATH`, `MEDIA_CONTROL_PATH`).",
         "x": 1710,
         "y": 240,
         "wires": []
@@ -8297,14 +8904,14 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Player.Open\",\"params\":{\"item\":{\"file\":\"/var/home/ryan/Videos/500.mp4\"}},\"id\":1}",
-                "tot": "str"
+                "to": "$string({\"jsonrpc\":\"2.0\",\"method\":\"Player.Open\",\"params\":{\"item\":{\"file\":$env(\"MEDIA_500_PATH\")}},\"id\":1})",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "KODI: Play Demo Video",
+                "to": "KODI: Play 500",
                 "tot": "str"
             }
         ],
@@ -8327,7 +8934,7 @@
         "z": "2de7012e3389c672",
         "g": "5b5257456b203fff",
         "name": "Tap Select to choose, hold it for the context menu",
-        "info": "**Tap** (released before 600ms): `Input.Select`. **Hold** (600ms): `Input.ContextMenu`, sent while the button is still held; the release then sends nothing.\n\n1. Push: `Select pressed` sets `flow.kodiSelectPress = \"short\"` and starts `Wait 600ms for a hold`.\n2. If the timer runs out: `Mark as hold` sets it to `\"long\"` and sends Context.\n3. Release: `Select released` resets the timer and `Was it a tap?` sends Select only if the flag is still `\"short\"`.\n\nChange the hold time in the trigger node. The injects test each path without the panel.",
+        "info": "**Tap** (released before 600ms): `Input.Select`. **Hold** (600ms): `Input.ContextMenu`, sent while the button is still held; the release then sends nothing.\n\n`Select: tap Select, hold 600 ms Context` (`Hold-press`, `HOLD_MS = 600`, `REPEAT_MS = 0`, `MAX_MS = 10000`) routes Tap (Output 1) to `KODI: Select` and Hold (Output 2) to `KODI: Context (hold Select)`. The injects test each path without the panel.",
         "x": 280,
         "y": 520,
         "wires": []
@@ -8342,7 +8949,7 @@
         "links": [
             "6c64955b55447bb8"
         ],
-        "x": 1440,
+        "x": 990,
         "y": 570,
         "wires": []
     },
@@ -8363,92 +8970,80 @@
         "y": 570,
         "wires": [
             [
-                "552420e86d4a1d04"
+                "e4r_hp_kodi_sel"
             ],
             [
-                "18b127b2cc8a5c7a"
+                "e4r_hp_kodi_sel"
             ]
         ]
     },
     {
-        "id": "552420e86d4a1d04",
-        "type": "change",
+        "id": "e4r_hp_kodi_sel",
+        "type": "subflow:avcomp_hold_press",
         "z": "2de7012e3389c672",
         "g": "5b5257456b203fff",
-        "name": "Select pressed",
-        "rules": [
+        "name": "Select: tap Select, hold 600 ms Context",
+        "env": [
             {
-                "t": "set",
-                "p": "kodiSelectPress",
-                "pt": "flow",
-                "to": "short",
-                "tot": "str"
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "600"
+            },
+            {
+                "name": "REPEAT_MS",
+                "type": "num",
+                "value": "0"
+            },
+            {
+                "name": "MAX_MS",
+                "type": "num",
+                "value": "10000"
             }
         ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 420,
+        "x": 440,
         "y": 570,
         "wires": [
             [
-                "1fa461e18f5d0015"
-            ]
-        ]
-    },
-    {
-        "id": "1fa461e18f5d0015",
-        "type": "trigger",
-        "z": "2de7012e3389c672",
-        "g": "5b5257456b203fff",
-        "name": "Wait 600ms for a hold",
-        "op1": "",
-        "op2": "hold",
-        "op1type": "nul",
-        "op2type": "str",
-        "duration": "600",
-        "extend": false,
-        "overrideDelay": false,
-        "units": "ms",
-        "reset": "release",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 680,
-        "y": 570,
-        "wires": [
-            [
-                "7f5e5f952f2d2b80"
-            ]
-        ]
-    },
-    {
-        "id": "7f5e5f952f2d2b80",
-        "type": "change",
-        "z": "2de7012e3389c672",
-        "g": "5b5257456b203fff",
-        "name": "Mark as hold",
-        "rules": [
-            {
-                "t": "set",
-                "p": "kodiSelectPress",
-                "pt": "flow",
-                "to": "long",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 940,
-        "y": 570,
-        "wires": [
+                "5aef858907a5ab22"
+            ],
             [
                 "78349bc8aa09da3c"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "5aef858907a5ab22",
+        "type": "change",
+        "z": "2de7012e3389c672",
+        "g": "5b5257456b203fff",
+        "name": "KODI: Select",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.Select\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Select",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 760,
+        "y": 570,
+        "wires": [
+            [
+                "22922d76bfafac8d"
             ]
         ]
     },
@@ -8479,97 +9074,7 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 1200,
-        "y": 570,
-        "wires": [
-            [
-                "22922d76bfafac8d"
-            ]
-        ]
-    },
-    {
-        "id": "18b127b2cc8a5c7a",
-        "type": "change",
-        "z": "2de7012e3389c672",
-        "g": "5b5257456b203fff",
-        "name": "Select released",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "release",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 420,
-        "y": 620,
-        "wires": [
-            [
-                "1fa461e18f5d0015",
-                "69cc612a5abbdc90"
-            ]
-        ]
-    },
-    {
-        "id": "69cc612a5abbdc90",
-        "type": "switch",
-        "z": "2de7012e3389c672",
-        "g": "5b5257456b203fff",
-        "name": "Was it a tap?",
-        "property": "kodiSelectPress",
-        "propertyType": "flow",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "short",
-                "vt": "str"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 1,
-        "x": 680,
-        "y": 620,
-        "wires": [
-            [
-                "5aef858907a5ab22"
-            ]
-        ]
-    },
-    {
-        "id": "5aef858907a5ab22",
-        "type": "change",
-        "z": "2de7012e3389c672",
-        "g": "5b5257456b203fff",
-        "name": "KODI: Select",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.Select\",\"id\":1}",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "KODI: Select",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1200,
+        "x": 760,
         "y": 620,
         "wires": [
             [
@@ -8596,7 +9101,7 @@
         "payload": "",
         "payloadType": "date",
         "x": 156,
-        "y": 670,
+        "y": 650,
         "wires": [
             [
                 "5aef858907a5ab22"
@@ -8622,7 +9127,7 @@
         "payload": "",
         "payloadType": "date",
         "x": 156,
-        "y": 720,
+        "y": 700,
         "wires": [
             [
                 "78349bc8aa09da3c"
@@ -8635,7 +9140,7 @@
         "z": "2de7012e3389c672",
         "g": "7b4702e75d056eac",
         "name": "One paced WebSocket to Kodi; every request for it enters here",
-        "info": "The only connection to Kodi in the whole workspace (one `websocket-client` config node, scoped to this tab). Anything that needs to talk to Kodi, from any tab, links into **KODI WebSocket**.\n\n- `Pace (10 msg/s)` queues, never drops. Kodi handles navigation quickly, so this only smooths bursts.\n- Requests are JSON strings with no line ending (WebSocket frames, not Telnet lines).\n- Replies and Kodi's own notifications arrive on `Kodi replies`, are parsed from JSON, and get a `msg.key`: `error`, the notification `method`, or the request `id`.\n- Turn on **KODI raw replies** first when troubleshooting. `Catch errors on this tab` shows node errors (for example a refused connection).",
+        "info": "The only connection to Kodi in the whole workspace (one `websocket-client` config node, scoped to this tab). Anything that needs to talk to Kodi, from any tab, links into **KODI WebSocket**.\n\n- `Clear WS session` deletes `msg._session` so requests triggered by incoming WebSocket notifications (such as `KODI Poll Now`) broadcast instead of failing `reply()`.\n- `Pace (10 msg/s)` queues, never drops. Kodi handles navigation quickly, so this only smooths bursts.\n- Requests are JSON strings with no line ending (WebSocket frames, not Telnet lines).\n- Replies and Kodi's own notifications arrive on `Kodi replies`, are parsed from JSON, get `msg.key`, feed `KODI Watchdog` (60 s reply timeout), and link to `-> KODI Parser`.\n- `Disconnected?` reports non-green socket loss (`false`) to `-> KODI Online Parser`; recovery (`true`) comes from `KODI Watchdog`.\n- Turn on **KODI raw replies** first when troubleshooting. `Catch errors on this tab` shows node errors (for example a refused connection).",
         "x": 1060,
         "y": 830,
         "wires": []
@@ -8655,6 +9160,32 @@
             "c6d4838a1fbbf783"
         ],
         "x": 840,
+        "y": 880,
+        "wires": [
+            [
+                "e4r_kodi_clear_sess"
+            ]
+        ]
+    },
+    {
+        "id": "e4r_kodi_clear_sess",
+        "type": "change",
+        "z": "2de7012e3389c672",
+        "g": "7b4702e75d056eac",
+        "name": "Clear WS session",
+        "rules": [
+            {
+                "t": "delete",
+                "p": "_session",
+                "pt": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1010,
         "y": 880,
         "wires": [
             [
@@ -8680,7 +9211,7 @@
         "drop": false,
         "allowrate": false,
         "outputs": 1,
-        "x": 1000,
+        "x": 1190,
         "y": 880,
         "wires": [
             [
@@ -8696,7 +9227,7 @@
         "name": "WebSocket Kodi :9090",
         "server": "",
         "client": "75410ce8884b930a",
-        "x": 1220,
+        "x": 1400,
         "y": 880,
         "wires": []
     },
@@ -8758,7 +9289,8 @@
         "y": 930,
         "wires": [
             [
-                "4f767bf3e615a4da"
+                "4f767bf3e615a4da",
+                "e4r_kodi_wd"
             ]
         ]
     },
@@ -8775,6 +9307,30 @@
         "x": 1500,
         "y": 930,
         "wires": []
+    },
+    {
+        "id": "e4r_kodi_wd",
+        "type": "subflow:avcomp_watchdog",
+        "z": "2de7012e3389c672",
+        "g": "7b4702e75d056eac",
+        "name": "KODI Watchdog",
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000"
+            }
+        ],
+        "x": 1300,
+        "y": 980,
+        "wires": [
+            [
+                "0b32c18a75ec69cf"
+            ],
+            [
+                "0b32c18a75ec69cf"
+            ]
+        ]
     },
     {
         "id": "87b634df40dc1aea",
@@ -8807,6 +9363,60 @@
         "y": 1030,
         "wires": [
             [
+                "e4r_kodi_stat_sw"
+            ]
+        ]
+    },
+    {
+        "id": "e4r_kodi_stat_sw",
+        "type": "switch",
+        "z": "2de7012e3389c672",
+        "g": "7b4702e75d056eac",
+        "name": "Disconnected?",
+        "property": "status.fill",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "neq",
+                "v": "green",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1100,
+        "y": 1030,
+        "wires": [
+            [
+                "e4r_kodi_stat_off"
+            ]
+        ]
+    },
+    {
+        "id": "e4r_kodi_stat_off",
+        "type": "change",
+        "z": "2de7012e3389c672",
+        "g": "7b4702e75d056eac",
+        "name": "Mark offline",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "false",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1300,
+        "y": 1030,
+        "wires": [
+            [
                 "0b32c18a75ec69cf"
             ]
         ]
@@ -8821,8 +9431,8 @@
         "links": [
             "bb0eeda6b38a18f8"
         ],
-        "x": 1110,
-        "y": 1030,
+        "x": 1500,
+        "y": 980,
         "wires": []
     },
     {
@@ -8847,7 +9457,7 @@
         "z": "2de7012e3389c672",
         "g": "7b4702e75d056eac",
         "name": "KODI node errors",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -9160,7 +9770,7 @@
         "z": "2de7012e3389c672",
         "g": "1df2c1f0818fb339",
         "name": "KODI unparsed / errors",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -9382,7 +9992,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "$$.status.fill = \"green\"",
+                "to": "$boolean(payload)",
                 "tot": "jsonata"
             },
             {
@@ -9447,7 +10057,7 @@
         "z": "2de7012e3389c672",
         "g": "1690b79389698a29",
         "name": "KODI state changes",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -9491,7 +10101,7 @@
         "z": "2de7012e3389c672",
         "g": "1690b79389698a29",
         "name": "KODI global state",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -9562,14 +10172,14 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Player.Open\",\"params\":{\"item\":{\"file\":\"/var/home/ryan/Videos/Control.mp4\"}},\"id\":1}",
-                "tot": "str"
+                "to": "$string({\"jsonrpc\":\"2.0\",\"method\":\"Player.Open\",\"params\":{\"item\":{\"file\":$env(\"MEDIA_CONTROL_PATH\")}},\"id\":1})",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "KODI: Play Demo Video",
+                "to": "KODI: Play Control",
                 "tot": "str"
             }
         ],
@@ -9587,88 +10197,6 @@
         ]
     },
     {
-        "id": "544370e0935ff0d8",
-        "type": "change",
-        "name": "Manual pressed",
-        "rules": [
-            {
-                "t": "set",
-                "p": "apoManualPress",
-                "pt": "flow",
-                "to": "short",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1470,
-        "y": 640,
-        "wires": [
-            [
-                "5443dcbf3c719c03"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f"
-    },
-    {
-        "id": "5443dcbf3c719c03",
-        "type": "trigger",
-        "name": "Wait 600ms for a hold",
-        "op1": "",
-        "op2": "hold",
-        "op1type": "nul",
-        "op2type": "str",
-        "duration": "600",
-        "extend": false,
-        "overrideDelay": false,
-        "units": "ms",
-        "reset": "release",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 1680,
-        "y": 640,
-        "wires": [
-            [
-                "5443d2df7fa200ac"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f"
-    },
-    {
-        "id": "5443d2df7fa200ac",
-        "type": "change",
-        "name": "Mark as hold",
-        "rules": [
-            {
-                "t": "set",
-                "p": "apoManualPress",
-                "pt": "flow",
-                "to": "long",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1900,
-        "y": 640,
-        "wires": [
-            [
-                "54433b666b03780c"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f"
-    },
-    {
         "id": "54433b666b03780c",
         "type": "link out",
         "name": "Camera: Preset 1",
@@ -9677,64 +10205,9 @@
             "544786e15b9434c7",
             "e4_cam_pre1_in"
         ],
-        "x": 2070,
-        "y": 640,
+        "x": 2050,
+        "y": 590,
         "wires": [],
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f"
-    },
-    {
-        "id": "5443d9e00cda6982",
-        "type": "change",
-        "name": "Manual released",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "release",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1470,
-        "y": 690,
-        "wires": [
-            [
-                "5443dcbf3c719c03",
-                "5443994f3e6185c9"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "544be78bd250fa6f"
-    },
-    {
-        "id": "5443994f3e6185c9",
-        "type": "switch",
-        "name": "Was it a tap?",
-        "property": "apoManualPress",
-        "propertyType": "flow",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "short",
-                "vt": "str"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 1,
-        "x": 1680,
-        "y": 690,
-        "wires": [
-            [
-                "2b981f88dfd11061"
-            ]
-        ],
         "z": "36b325cbeb3db091",
         "g": "544be78bd250fa6f"
     },
@@ -9754,7 +10227,7 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 1900,
+        "x": 1820,
         "y": 590,
         "wires": [
             [
@@ -9768,7 +10241,7 @@
         "id": "54442c5ad56381c0",
         "type": "switch",
         "name": "Room awake?",
-        "property": "($out1 := $lookup($globalContext(\"nhd.routes\"), \"out1-main\");\n $exists($out1) and $out1 != \"null\")",
+        "property": "($out1 := $lowercase($env(\"OUT1_MAIN\")); $route := $lookup($globalContext(\"nhd.routes\"), $out1); $pwr := $lookup($globalContext(\"nhd.displayPower\"), $out1); $pwr = \"on\" and $exists($route) and $route != \"null\")",
         "propertyType": "jsonata",
         "rules": [
             {
@@ -9858,15 +10331,22 @@
             "5445652ae652a52c",
             "54456e979c28df00",
             "5445c5173064cdfd",
+            "e4r_home_off_sw",
+            "e4r_home_mark_off",
+            "e4r_home_read_state",
+            "e4r_home_derive_mode",
+            "e4r_home_to_state",
+            "e4r_ec_home",
+            "e4r_home_to_poll_sw",
+            "e4r_home_poll_nhd",
+            "e4r_home_key_sw",
             "5445aaeb3b14422b",
             "54456f6db8629c70",
+            "e4r_home_awake_chk",
             "54455e84bf12a5e1",
             "5445c077a732e62a",
             "544506de3d6d6928",
             "5445be207c0f4f7d",
-            "54464d3b1d42f3c7",
-            "544694a8c5ec8e72",
-            "54467937902dad7f",
             "54460d4909ded83b",
             "54468b81d00dcfab",
             "54463a9c25e7fcc0",
@@ -9882,15 +10362,15 @@
         ],
         "x": 40,
         "y": 2470,
-        "w": 1580,
-        "h": 575
+        "w": 2020,
+        "h": 600
     },
     {
         "id": "544589fc214fe5b5",
         "type": "comment",
         "name": "Light the Home page buttons from what the devices report",
-        "info": "Sets the status of the Home page buttons whenever NHD routing changes, so the panel stays in sync even when the room is changed outside this flow. Statuses are defined per button in the panel design.\n\n| Button | Status 1 | Status 2 | Status 2 when |\n| --- | --- | --- | --- |\n| BTN1-1 Presentation Mode | Normal | Active | `global.nhd.routes.out1-main` = `in1-present` |\n| BTN1-2 Collaboration Mode | Normal | Active | OUT1-MAIN = `in2-collab` and OUT2-COLLAB = `in1-present` |\n| BTN1-6 APO | Normal | Active | OUT1-MAIN = `in2-collab` and OUT2-COLLAB not `in1-present` |\n| BTN1-5 Power | Off | On | Room awake: OUT1-MAIN has a route (`!= \"null\"`); Off (status 1) when unset or `\"null\"` |\n\nTriggered by `NHD State Changed`, filtered to `nhd.routes.out1-main` and `nhd.routes.out2-collab`. Every update recomputes all four buttons from global state so they cannot disagree. `Refresh Home feedback` fires 3 s after deploy to initialize the panel.\n\n**Instant feedback:** a mode press shows the expected statuses at once (`Expect <mode>` sets `msg.expect`). `flow.homeFeedbackHeld` holds device-state updates back for 8 s (15 s for Wake, 80 s for APO with Reboot via `msg.delay`), then `Release hold` recomputes from `global.nhd`.",
-        "x": 300,
+        "info": "Sets the Home page buttons from `global.nhd.routes` (using tab env vars `OUT1_MAIN`, `OUT2_COLLAB`, `IN1_PRESENT`, `IN2_COLLAB`) and `global.nhd.online` through `Home Expect → confirm` (`key: \"nhd.home\"`).\n\n| Button | Status 1 | Status 2 | Derived `nhd.home` for Status 2 |\n| --- | --- | --- | --- |\n| BTN1-1 Presentation Mode | Normal | Active | `presentation` (`OUT1_MAIN` = `IN1_PRESENT`) |\n| BTN1-2 Collaboration Mode | Normal | Active | `collaboration` (`OUT1_MAIN` = `IN2_COLLAB` and `OUT2_COLLAB` = `IN1_PRESENT`) |\n| BTN1-6 APO | Normal | Active | `apo` (`OUT1_MAIN` = `IN2_COLLAB` and `OUT2_COLLAB` != `IN1_PRESENT`) |\n| BTN1-5 Power | Off | On | `presentation`, `collaboration`, or `apo` (drops to Off on `sleep` or `offline`) |\n\n`NHD State Changed` updates `To expect/confirm state` (offline becomes `\"offline\"`; otherwise `Home: Read NHD state` -> `Home: Derive room mode`). `Refresh Home feedback` fires 3 s after deploy. Mode presses send `topic: \"expect\"` (`8000` ms default, Wake `15000` ms, APO with Reboot `80000` ms via `msg.delay`). Matching replies clear early; pending holds mismatched/`\"offline\"` states until timeout -> `-> NHD Poll Now`.",
+        "x": 340,
         "y": 2510,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -9903,8 +10383,8 @@
         "links": [
             "4e482c0923fa8fe7"
         ],
-        "x": 190,
-        "y": 2560,
+        "x": 160,
+        "y": 2570,
         "wires": [
             [
                 "5445c5173064cdfd"
@@ -9929,14 +10409,11 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 190,
-        "y": 2660,
+        "x": 160,
+        "y": 2630,
         "wires": [
             [
-                "5445aaeb3b14422b",
-                "54456f6db8629c70",
-                "54455e84bf12a5e1",
-                "54487b122870de83"
+                "e4r_home_read_state"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -9945,13 +10422,259 @@
     {
         "id": "5445c5173064cdfd",
         "type": "switch",
-        "name": "Mode or power changed?",
-        "property": "topic",
+        "name": "Mode, online or OUT1/OUT2?",
+        "property": "topic in [\"nhd.online\", \"nhd.routes.\" & $lowercase($env(\"OUT1_MAIN\")), \"nhd.routes.\" & $lowercase($env(\"OUT2_COLLAB\"))]",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 400,
+        "y": 2570,
+        "wires": [
+            [
+                "e4r_home_off_sw"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_home_off_sw",
+        "type": "switch",
+        "name": "NHD offline?",
+        "property": "topic = \"nhd.online\" and payload = false",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 620,
+        "y": 2570,
+        "wires": [
+            [
+                "e4r_home_mark_off"
+            ],
+            [
+                "e4r_home_read_state"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_home_mark_off",
+        "type": "change",
+        "name": "Mark nhd.home offline",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "offline",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.home",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 860,
+        "y": 2550,
+        "wires": [
+            [
+                "e4r_home_to_state"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_home_read_state",
+        "type": "change",
+        "name": "Home: Read NHD state",
+        "rules": [
+            {
+                "t": "set",
+                "p": "out1",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.routes\"), $lowercase($env(\"OUT1_MAIN\")))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "out2",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.routes\"), $lowercase($env(\"OUT2_COLLAB\")))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "online",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.online\")",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 400,
+        "y": 2630,
+        "wires": [
+            [
+                "e4r_home_derive_mode"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_home_derive_mode",
+        "type": "change",
+        "name": "Home: Derive room mode",
+        "rules": [
+            {
+                "t": "set",
+                "p": "inP",
+                "pt": "msg",
+                "to": "$lowercase($env(\"IN1_PRESENT\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inC",
+                "pt": "msg",
+                "to": "$lowercase($env(\"IN2_COLLAB\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "barMode",
+                "pt": "msg",
+                "to": "out2 = inP ? \"collaboration\" : \"apo\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "online = false ? \"offline\" : out1 = inP ? \"presentation\" : out1 = inC ? barMode : \"sleep\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.home",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 640,
+        "y": 2630,
+        "wires": [
+            [
+                "e4r_home_to_state"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_home_to_state",
+        "type": "change",
+        "name": "To expect/confirm state",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"key\": topic, \"value\": payload}",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "state",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 890,
+        "y": 2610,
+        "wires": [
+            [
+                "e4r_ec_home"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_ec_home",
+        "type": "subflow:avcomp_expect_confirm",
+        "name": "Home Expect → confirm",
+        "env": [
+            {
+                "name": "DEFAULT_TIMEOUT_MS",
+                "type": "num",
+                "value": "8000"
+            }
+        ],
+        "x": 1120,
+        "y": 2740,
+        "wires": [
+            [
+                "e4r_home_key_sw"
+            ],
+            [
+                "e4r_home_to_poll_sw"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_home_to_poll_sw",
+        "type": "switch",
+        "name": "Home: Timeout device?",
+        "property": "payload.key",
         "propertyType": "msg",
         "rules": [
             {
                 "t": "regex",
-                "v": "^nhd\\.routes\\.(out1-main|out2-collab)$",
+                "v": "^nhd\\.",
                 "vt": "str",
                 "case": false
             }
@@ -9959,11 +10682,54 @@
         "checkall": "true",
         "repair": false,
         "outputs": 1,
-        "x": 470,
-        "y": 2585,
+        "x": 1380,
+        "y": 2860,
         "wires": [
             [
-                "54464d3b1d42f3c7"
+                "e4r_home_poll_nhd"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_home_poll_nhd",
+        "type": "link out",
+        "name": "-> NHD Poll Now",
+        "mode": "link",
+        "links": [
+            "4e48b03c9b8f70bf"
+        ],
+        "x": 1640,
+        "y": 2860,
+        "wires": [],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_home_key_sw",
+        "type": "switch",
+        "name": "Home: Key?",
+        "property": "payload.key",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "nhd.home",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1320,
+        "y": 2630,
+        "wires": [
+            [
+                "5445aaeb3b14422b",
+                "54456f6db8629c70",
+                "e4r_home_awake_chk",
+                "54487b122870de83"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -9978,7 +10744,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"status\": ($exists(expect) ? expect = \"presentation\" : $lookup($globalContext(\"nhd.routes\"), \"out1-main\") = \"in1-present\") ? \"2\" : \"1\"}",
+                "to": "{\"status\": payload.value = \"presentation\" ? \"2\" : \"1\"}",
                 "tot": "jsonata"
             },
             {
@@ -9994,7 +10760,7 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 1140,
+        "x": 1600,
         "y": 2560,
         "wires": [
             [
@@ -10013,7 +10779,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"status\": ($exists(expect) ? expect = \"collaboration\" : ($lookup($globalContext(\"nhd.routes\"), \"out1-main\") = \"in2-collab\" and $lookup($globalContext(\"nhd.routes\"), \"out2-collab\") = \"in1-present\")) ? \"2\" : \"1\"}",
+                "to": "{\"status\": payload.value = \"collaboration\" ? \"2\" : \"1\"}",
                 "tot": "jsonata"
             },
             {
@@ -10029,11 +10795,39 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 1140,
+        "x": 1600,
         "y": 2610,
         "wires": [
             [
                 "544506de3d6d6928"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5445ac4cbf822638"
+    },
+    {
+        "id": "e4r_home_awake_chk",
+        "type": "change",
+        "name": "Home: Check room awake",
+        "rules": [
+            {
+                "t": "set",
+                "p": "awake",
+                "pt": "msg",
+                "to": "payload.value in [\"presentation\", \"collaboration\", \"apo\"]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1520,
+        "y": 2660,
+        "wires": [
+            [
+                "54455e84bf12a5e1"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -10048,7 +10842,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"status\": ($exists(expect) ? expect != \"sleep\" : ($exists($lookup($globalContext(\"nhd.routes\"), \"out1-main\")) and $lookup($globalContext(\"nhd.routes\"), \"out1-main\") != \"null\")) ? \"2\" : \"1\"}",
+                "to": "{\"status\": awake ? \"2\" : \"1\"}",
                 "tot": "jsonata"
             },
             {
@@ -10064,7 +10858,7 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 1140,
+        "x": 1730,
         "y": 2660,
         "wires": [
             [
@@ -10080,7 +10874,7 @@
         "name": "Presentation Mode TP status",
         "tpId": "1",
         "path": "BTN1-1",
-        "x": 1460,
+        "x": 1920,
         "y": 2560,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -10092,7 +10886,7 @@
         "name": "Collaboration Mode TP status",
         "tpId": "1",
         "path": "BTN1-2",
-        "x": 1460,
+        "x": 1920,
         "y": 2610,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -10104,93 +10898,9 @@
         "name": "Wake/Sleep Toggle TP status",
         "tpId": "1",
         "path": "BTN1-5",
-        "x": 1460,
+        "x": 1950,
         "y": 2660,
         "wires": [],
-        "z": "36b325cbeb3db091",
-        "g": "5445ac4cbf822638"
-    },
-    {
-        "id": "54464d3b1d42f3c7",
-        "type": "switch",
-        "name": "Not held by a press?",
-        "property": "$flowContext(\"homeFeedbackHeld\") = true",
-        "propertyType": "jsonata",
-        "rules": [
-            {
-                "t": "false"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 1,
-        "x": 820,
-        "y": 2585,
-        "wires": [
-            [
-                "5445aaeb3b14422b",
-                "54456f6db8629c70",
-                "54455e84bf12a5e1",
-                "54487b122870de83"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "5445ac4cbf822638"
-    },
-    {
-        "id": "544694a8c5ec8e72",
-        "type": "trigger",
-        "name": "Release hold after 8s (Wake: longer)",
-        "op1": "",
-        "op2": "release",
-        "op1type": "nul",
-        "op2type": "str",
-        "duration": "8",
-        "extend": true,
-        "overrideDelay": true,
-        "units": "s",
-        "reset": "",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 820,
-        "y": 2860,
-        "wires": [
-            [
-                "54467937902dad7f"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "5445ac4cbf822638"
-    },
-    {
-        "id": "54467937902dad7f",
-        "type": "change",
-        "name": "Release hold",
-        "rules": [
-            {
-                "t": "set",
-                "p": "homeFeedbackHeld",
-                "pt": "flow",
-                "to": "false",
-                "tot": "bool"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 820,
-        "y": 2910,
-        "wires": [
-            [
-                "5445aaeb3b14422b",
-                "54456f6db8629c70",
-                "54455e84bf12a5e1",
-                "54487b122870de83"
-            ]
-        ],
         "z": "36b325cbeb3db091",
         "g": "5445ac4cbf822638"
     },
@@ -10201,7 +10911,7 @@
         "links": [
             "b277de4bec994887"
         ],
-        "x": 190,
+        "x": 160,
         "y": 2810,
         "wires": [
             [
@@ -10218,17 +10928,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expect",
+                "p": "payload",
                 "pt": "msg",
-                "to": "presentation",
-                "tot": "str"
+                "to": "{\"key\":\"nhd.home\",\"value\":\"presentation\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "homeFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -10236,15 +10946,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 470,
+        "x": 420,
         "y": 2810,
         "wires": [
             [
-                "5445aaeb3b14422b",
-                "54456f6db8629c70",
-                "54455e84bf12a5e1",
-                "54487b122870de83",
-                "544694a8c5ec8e72"
+                "e4r_ec_home"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -10257,7 +10963,7 @@
         "links": [
             "ea82d76b94cf8cd6"
         ],
-        "x": 190,
+        "x": 160,
         "y": 2860,
         "wires": [
             [
@@ -10274,17 +10980,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expect",
+                "p": "payload",
                 "pt": "msg",
-                "to": "collaboration",
-                "tot": "str"
+                "to": "{\"key\":\"nhd.home\",\"value\":\"collaboration\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "homeFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -10292,15 +10998,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 470,
+        "x": 420,
         "y": 2860,
         "wires": [
             [
-                "5445aaeb3b14422b",
-                "54456f6db8629c70",
-                "54455e84bf12a5e1",
-                "54487b122870de83",
-                "544694a8c5ec8e72"
+                "e4r_ec_home"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -10313,7 +11015,7 @@
         "links": [
             "54490092c705e686"
         ],
-        "x": 190,
+        "x": 160,
         "y": 2910,
         "wires": [
             [
@@ -10330,24 +11032,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expect",
+                "p": "payload",
                 "pt": "msg",
-                "to": "presentation",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "homeFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
-            },
-            {
-                "t": "set",
-                "p": "delay",
-                "pt": "msg",
-                "to": "$exists(delay) ? delay : 15000",
+                "to": "$exists(delay) ? {\"key\": \"nhd.home\", \"value\": \"presentation\", \"timeoutMs\": delay} : {\"key\": \"nhd.home\", \"value\": \"presentation\", \"timeoutMs\": 15000}",
                 "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -10355,15 +11050,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 470,
+        "x": 420,
         "y": 2910,
         "wires": [
             [
-                "5445aaeb3b14422b",
-                "54456f6db8629c70",
-                "54455e84bf12a5e1",
-                "54487b122870de83",
-                "544694a8c5ec8e72"
+                "e4r_ec_home"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -10376,7 +11067,7 @@
         "links": [
             "3b352eeb2ad6a140"
         ],
-        "x": 190,
+        "x": 160,
         "y": 2960,
         "wires": [
             [
@@ -10393,17 +11084,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expect",
+                "p": "payload",
                 "pt": "msg",
-                "to": "sleep",
-                "tot": "str"
+                "to": "{\"key\":\"nhd.home\",\"value\":\"sleep\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "homeFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -10411,15 +11102,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 470,
+        "x": 420,
         "y": 2960,
         "wires": [
             [
-                "5445aaeb3b14422b",
-                "54456f6db8629c70",
-                "54455e84bf12a5e1",
-                "54487b122870de83",
-                "544694a8c5ec8e72"
+                "e4r_ec_home"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -10506,22 +11193,29 @@
         },
         "nodes": [
             "5447044d331bc609",
-            "54478cc4280dafc2",
-            "5447b1858e888fe0",
-            "544700d65c5f0a58",
-            "544734223ec564bd",
-            "54473cb70ab0c6b0",
-            "5447f6cdde60e5b1",
-            "54472bb50ada1907",
-            "544751e480a40ce6",
-            "5447795ff7d4081a",
-            "54472a76e2a9da56",
             "5447ff3bff94e698",
             "5447ec96a6c74e94",
-            "5447f383c256801a",
+            "e4r_cam_off_sw",
+            "e4r_cam_mark_off",
             "5447ccede74ff971",
-            "544773408f965f30",
-            "5447fc4a6e88260c",
+            "e4r_cam_read_state",
+            "e4r_cam_derive_view",
+            "e4r_cam_to_state",
+            "e4r_ec_camera",
+            "e4r_cam_to_poll_sw",
+            "e4r_cam_poll_apo",
+            "e4r_cam_key_sw",
+            "5447b1858e888fe0",
+            "54478cc4280dafc2",
+            "544734223ec564bd",
+            "544700d65c5f0a58",
+            "5447f6cdde60e5b1",
+            "54473cb70ab0c6b0",
+            "544751e480a40ce6",
+            "54472bb50ada1907",
+            "e4r_cam_pick_manual",
+            "54472a76e2a9da56",
+            "5447795ff7d4081a",
             "54472a4be50a232e",
             "54477a3200aac109",
             "54478a076a05c1b0",
@@ -10541,17 +11235,17 @@
             "54470efa6ddef38c",
             "544734e204ca97cc"
         ],
-        "x": 1660,
+        "x": 2100,
         "y": 2470,
-        "w": 1580,
-        "h": 825
+        "w": 2020,
+        "h": 800
     },
     {
         "id": "5447044d331bc609",
         "type": "comment",
         "name": "Light the camera buttons from the camera mode the bar reports",
-        "info": "Sets the camera buttons' status from `global.apo.cameraMode` and `global.apo.preset`.\n\n| Button | Status 2 when | Status 3 when |\n| --- | --- | --- |\n| BTN2-1 Auto Framing | `AUTO_FRAMING` | |\n| BTN2-2 Presenter Tracking | `PRESENTER_TRACKING` | |\n| BTN2-3 Gallery | `INDIVIDUALS_GALLERY` | |\n| BTN2-4 Speaker Tracking | `SPEAKER_TRACKING` | |\n| BTN2-7 Manual | `NORMAL` | `NORMAL` and Preset 1 was the last preset recalled |\n\nStatus 1 (normal) otherwise.\n\n**Instant feedback**, same as the Home group: every camera press (`Camera:` link outs) and every room mode that sets the camera (Presentation and Wake -> Presenter Tracking, Collaboration -> Auto Framing) shows the expected status at once via `msg.expectCamera`, then `flow.cameraFeedbackHeld` holds device updates back for 8s after the last press and `Release hold` recomputes from global state.\n\nManual can't tell if someone moved the camera after a preset recall (the bar doesn't report position), so status 3 stays until the camera leaves NORMAL mode or another preset is recalled.",
-        "x": 1930,
+        "info": "Sets the camera buttons' status from `global.apo.cameraMode`, `global.apo.preset`, and `global.apo.online` through `Camera Expect → confirm` (`key: \"apo.camera\"`).\n\n| Button | Status 2 when | Status 3 when |\n| --- | --- | --- |\n| BTN2-1 Auto Framing | `AUTO_FRAMING` | |\n| BTN2-2 Presenter Tracking | `PRESENTER_TRACKING` | |\n| BTN2-3 Gallery | `INDIVIDUALS_GALLERY` | |\n| BTN2-4 Speaker Tracking | `SPEAKER_TRACKING` | |\n| BTN2-7 Manual | `NORMAL` | `PRESET1` (`NORMAL` and `apo.preset = \"1\"`) |\n\nStatus 1 (normal) otherwise (including `\"offline\"`). `APO State Changed` feeds `To expect/confirm state` (`apo.online = false` -> `\"offline\"`; otherwise `Camera: Read APO state` -> `Camera: Derive camera view`). Camera presses and room modes that set the camera send `topic: \"expect\"` (`8000` ms default, Wake `15000` ms). Matching replies clear early (including skipping transient `NORMAL` before `PRESET1`); mismatches wait until timeout -> `-> APO Poll Now`.",
+        "x": 2400,
         "y": 2510,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -10563,7 +11257,7 @@
         "name": "Auto Framing TP status",
         "tpId": "1",
         "path": "BTN2-1",
-        "x": 3080,
+        "x": 3980,
         "y": 2560,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -10578,7 +11272,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"status\": ($exists(expectCamera) ? expectCamera : $globalContext(\"apo.cameraMode\")) = \"AUTO_FRAMING\" ? \"2\" : \"1\"}",
+                "to": "{\"status\": payload.value = \"AUTO_FRAMING\" ? \"2\" : \"1\"}",
                 "tot": "jsonata"
             },
             {
@@ -10594,7 +11288,7 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2760,
+        "x": 3660,
         "y": 2560,
         "wires": [
             [
@@ -10610,7 +11304,7 @@
         "name": "Presenter Tracking TP status",
         "tpId": "1",
         "path": "BTN2-2",
-        "x": 3080,
+        "x": 3980,
         "y": 2610,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -10625,7 +11319,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"status\": ($exists(expectCamera) ? expectCamera : $globalContext(\"apo.cameraMode\")) = \"PRESENTER_TRACKING\" ? \"2\" : \"1\"}",
+                "to": "{\"status\": payload.value = \"PRESENTER_TRACKING\" ? \"2\" : \"1\"}",
                 "tot": "jsonata"
             },
             {
@@ -10641,7 +11335,7 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2760,
+        "x": 3660,
         "y": 2610,
         "wires": [
             [
@@ -10657,7 +11351,7 @@
         "name": "Gallery TP status",
         "tpId": "1",
         "path": "BTN2-3",
-        "x": 3080,
+        "x": 3980,
         "y": 2660,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -10672,7 +11366,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"status\": ($exists(expectCamera) ? expectCamera : $globalContext(\"apo.cameraMode\")) = \"INDIVIDUALS_GALLERY\" ? \"2\" : \"1\"}",
+                "to": "{\"status\": payload.value = \"INDIVIDUALS_GALLERY\" ? \"2\" : \"1\"}",
                 "tot": "jsonata"
             },
             {
@@ -10688,7 +11382,7 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2760,
+        "x": 3660,
         "y": 2660,
         "wires": [
             [
@@ -10704,7 +11398,7 @@
         "name": "Speaker Tracking TP status",
         "tpId": "1",
         "path": "BTN2-4",
-        "x": 3080,
+        "x": 3980,
         "y": 2710,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -10719,7 +11413,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"status\": ($exists(expectCamera) ? expectCamera : $globalContext(\"apo.cameraMode\")) = \"SPEAKER_TRACKING\" ? \"2\" : \"1\"}",
+                "to": "{\"status\": payload.value = \"SPEAKER_TRACKING\" ? \"2\" : \"1\"}",
                 "tot": "jsonata"
             },
             {
@@ -10735,7 +11429,7 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2760,
+        "x": 3660,
         "y": 2710,
         "wires": [
             [
@@ -10751,9 +11445,44 @@
         "name": "Manual TP status",
         "tpId": "1",
         "path": "BTN2-7",
-        "x": 3080,
+        "x": 4010,
         "y": 2760,
         "wires": [],
+        "z": "36b325cbeb3db091",
+        "g": "5447ac0db30ef7c3"
+    },
+    {
+        "id": "e4r_cam_pick_manual",
+        "type": "change",
+        "name": "Camera: Pick Manual status",
+        "rules": [
+            {
+                "t": "set",
+                "p": "manualPreset",
+                "pt": "msg",
+                "to": "payload.value = \"PRESET1\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "manualActive",
+                "pt": "msg",
+                "to": "payload.value = \"NORMAL\"",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 3580,
+        "y": 2760,
+        "wires": [
+            [
+                "54472a76e2a9da56"
+            ]
+        ],
         "z": "36b325cbeb3db091",
         "g": "5447ac0db30ef7c3"
     },
@@ -10766,7 +11495,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "($m := ($exists(expectCamera) ? expectCamera : ($globalContext(\"apo.cameraMode\") = \"NORMAL\" and $globalContext(\"apo.preset\") = \"1\" ? \"PRESET1\" : $globalContext(\"apo.cameraMode\"))); {\"status\": $m = \"PRESET1\" ? \"3\" : ($m = \"NORMAL\" ? \"2\" : \"1\")})",
+                "to": "{\"status\": manualPreset ? \"3\" : (manualActive ? \"2\" : \"1\")}",
                 "tot": "jsonata"
             },
             {
@@ -10782,7 +11511,7 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2760,
+        "x": 3800,
         "y": 2760,
         "wires": [
             [
@@ -10799,8 +11528,8 @@
         "links": [
             "858d116c18566606"
         ],
-        "x": 1810,
-        "y": 2560,
+        "x": 2220,
+        "y": 2570,
         "wires": [
             [
                 "5447ec96a6c74e94"
@@ -10812,13 +11541,13 @@
     {
         "id": "5447ec96a6c74e94",
         "type": "switch",
-        "name": "Camera mode or preset changed?",
+        "name": "Camera mode, preset or online?",
         "property": "topic",
         "propertyType": "msg",
         "rules": [
             {
                 "t": "regex",
-                "v": "^apo\\.(cameraMode|preset)$",
+                "v": "^apo\\.(cameraMode|preset|online)$",
                 "vt": "str",
                 "case": false
             }
@@ -10826,39 +11555,76 @@
         "checkall": "true",
         "repair": false,
         "outputs": 1,
-        "x": 2090,
-        "y": 2560,
+        "x": 2460,
+        "y": 2570,
         "wires": [
             [
-                "5447f383c256801a"
+                "e4r_cam_off_sw"
             ]
         ],
         "z": "36b325cbeb3db091",
         "g": "5447ac0db30ef7c3"
     },
     {
-        "id": "5447f383c256801a",
+        "id": "e4r_cam_off_sw",
         "type": "switch",
-        "name": "Not held by a press?",
-        "property": "$flowContext(\"cameraFeedbackHeld\") = true",
+        "name": "APO offline?",
+        "property": "topic = \"apo.online\" and payload = false",
         "propertyType": "jsonata",
         "rules": [
             {
-                "t": "false"
+                "t": "true"
+            },
+            {
+                "t": "else"
             }
         ],
-        "checkall": "true",
+        "checkall": "false",
         "repair": false,
-        "outputs": 1,
-        "x": 2440,
-        "y": 2560,
+        "outputs": 2,
+        "x": 2680,
+        "y": 2570,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56"
+                "e4r_cam_mark_off"
+            ],
+            [
+                "e4r_cam_read_state"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5447ac0db30ef7c3"
+    },
+    {
+        "id": "e4r_cam_mark_off",
+        "type": "change",
+        "name": "Mark apo.camera offline",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "offline",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.camera",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 2920,
+        "y": 2550,
+        "wires": [
+            [
+                "e4r_cam_to_state"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -10880,57 +11646,41 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 1810,
-        "y": 2610,
+        "x": 2220,
+        "y": 2630,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56"
+                "e4r_cam_read_state"
             ]
         ],
         "z": "36b325cbeb3db091",
         "g": "5447ac0db30ef7c3"
     },
     {
-        "id": "544773408f965f30",
-        "type": "trigger",
-        "name": "Release hold after 8s (Wake: longer)",
-        "op1": "",
-        "op2": "release",
-        "op1type": "nul",
-        "op2type": "str",
-        "duration": "8",
-        "extend": true,
-        "overrideDelay": true,
-        "units": "s",
-        "reset": "",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 2440,
-        "y": 2910,
-        "wires": [
-            [
-                "5447fc4a6e88260c"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "5447ac0db30ef7c3"
-    },
-    {
-        "id": "5447fc4a6e88260c",
+        "id": "e4r_cam_read_state",
         "type": "change",
-        "name": "Release hold",
+        "name": "Camera: Read APO state",
         "rules": [
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "false",
-                "tot": "bool"
+                "p": "online",
+                "pt": "msg",
+                "to": "$globalContext(\"apo.online\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "cameraMode",
+                "pt": "msg",
+                "to": "$globalContext(\"apo.cameraMode\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "preset",
+                "pt": "msg",
+                "to": "$globalContext(\"apo.preset\")",
+                "tot": "jsonata"
             }
         ],
         "action": "",
@@ -10938,15 +11688,183 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2440,
-        "y": 2960,
+        "x": 2460,
+        "y": 2630,
+        "wires": [
+            [
+                "e4r_cam_derive_view"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5447ac0db30ef7c3"
+    },
+    {
+        "id": "e4r_cam_derive_view",
+        "type": "change",
+        "name": "Camera: Derive camera view",
+        "rules": [
+            {
+                "t": "set",
+                "p": "isPreset1",
+                "pt": "msg",
+                "to": "cameraMode = \"NORMAL\" and preset = \"1\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "online = false ? \"offline\" : (isPreset1 ? \"PRESET1\" : cameraMode)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.camera",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 2700,
+        "y": 2630,
+        "wires": [
+            [
+                "e4r_cam_to_state"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5447ac0db30ef7c3"
+    },
+    {
+        "id": "e4r_cam_to_state",
+        "type": "change",
+        "name": "To expect/confirm state",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"key\": topic, \"value\": payload}",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "state",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 2950,
+        "y": 2610,
+        "wires": [
+            [
+                "e4r_ec_camera"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5447ac0db30ef7c3"
+    },
+    {
+        "id": "e4r_ec_camera",
+        "type": "subflow:avcomp_expect_confirm",
+        "name": "Camera Expect → confirm",
+        "env": [
+            {
+                "name": "DEFAULT_TIMEOUT_MS",
+                "type": "num",
+                "value": "8000"
+            }
+        ],
+        "x": 3180,
+        "y": 2740,
+        "wires": [
+            [
+                "e4r_cam_key_sw"
+            ],
+            [
+                "e4r_cam_to_poll_sw"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5447ac0db30ef7c3"
+    },
+    {
+        "id": "e4r_cam_to_poll_sw",
+        "type": "switch",
+        "name": "Camera: Timeout device?",
+        "property": "payload.key",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "regex",
+                "v": "^apo\\.",
+                "vt": "str",
+                "case": false
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 3440,
+        "y": 2910,
+        "wires": [
+            [
+                "e4r_cam_poll_apo"
+            ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "5447ac0db30ef7c3"
+    },
+    {
+        "id": "e4r_cam_poll_apo",
+        "type": "link out",
+        "name": "-> APO Poll Now",
+        "mode": "link",
+        "links": [
+            "6f747091a51e3b1e"
+        ],
+        "x": 3700,
+        "y": 2910,
+        "wires": [],
+        "z": "36b325cbeb3db091",
+        "g": "5447ac0db30ef7c3"
+    },
+    {
+        "id": "e4r_cam_key_sw",
+        "type": "switch",
+        "name": "Camera: Key?",
+        "property": "payload.key",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "apo.camera",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 3390,
+        "y": 2660,
         "wires": [
             [
                 "5447b1858e888fe0",
                 "544734223ec564bd",
                 "5447f6cdde60e5b1",
                 "544751e480a40ce6",
-                "54472a76e2a9da56"
+                "e4r_cam_pick_manual"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -10959,8 +11877,8 @@
         "links": [
             "853d1f0870502989"
         ],
-        "x": 1810,
-        "y": 2860,
+        "x": 2220,
+        "y": 2810,
         "wires": [
             [
                 "54477a3200aac109"
@@ -10976,17 +11894,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expectCamera",
+                "p": "payload",
                 "pt": "msg",
-                "to": "\"AUTO_FRAMING\"",
-                "tot": "jsonata"
+                "to": "{\"key\":\"apo.camera\",\"value\":\"AUTO_FRAMING\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -10994,16 +11912,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2090,
-        "y": 2860,
+        "x": 2500,
+        "y": 2810,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56",
-                "544773408f965f30"
+                "e4r_ec_camera"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -11016,8 +11929,8 @@
         "links": [
             "c960ecd3f795c756"
         ],
-        "x": 1810,
-        "y": 2910,
+        "x": 2220,
+        "y": 2860,
         "wires": [
             [
                 "5447417702da1808"
@@ -11033,17 +11946,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expectCamera",
+                "p": "payload",
                 "pt": "msg",
-                "to": "\"PRESENTER_TRACKING\"",
-                "tot": "jsonata"
+                "to": "{\"key\":\"apo.camera\",\"value\":\"PRESENTER_TRACKING\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -11051,16 +11964,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2090,
-        "y": 2910,
+        "x": 2500,
+        "y": 2860,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56",
-                "544773408f965f30"
+                "e4r_ec_camera"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -11073,8 +11981,8 @@
         "links": [
             "60e7afd216902c08"
         ],
-        "x": 1810,
-        "y": 2960,
+        "x": 2220,
+        "y": 2910,
         "wires": [
             [
                 "5447f3522740dc78"
@@ -11090,17 +11998,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expectCamera",
+                "p": "payload",
                 "pt": "msg",
-                "to": "\"INDIVIDUALS_GALLERY\"",
-                "tot": "jsonata"
+                "to": "{\"key\":\"apo.camera\",\"value\":\"INDIVIDUALS_GALLERY\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -11108,16 +12016,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2090,
-        "y": 2960,
+        "x": 2500,
+        "y": 2910,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56",
-                "544773408f965f30"
+                "e4r_ec_camera"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -11130,8 +12033,8 @@
         "links": [
             "4072d6dc9b994ae0"
         ],
-        "x": 1810,
-        "y": 3010,
+        "x": 2220,
+        "y": 2960,
         "wires": [
             [
                 "5447e0e45be89cb6"
@@ -11147,17 +12050,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expectCamera",
+                "p": "payload",
                 "pt": "msg",
-                "to": "\"SPEAKER_TRACKING\"",
-                "tot": "jsonata"
+                "to": "{\"key\":\"apo.camera\",\"value\":\"SPEAKER_TRACKING\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -11165,16 +12068,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2090,
-        "y": 3010,
+        "x": 2500,
+        "y": 2960,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56",
-                "544773408f965f30"
+                "e4r_ec_camera"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -11187,8 +12085,8 @@
         "links": [
             "2b981f88dfd11061"
         ],
-        "x": 1810,
-        "y": 3060,
+        "x": 2220,
+        "y": 3010,
         "wires": [
             [
                 "5447489d4749f7f1"
@@ -11204,17 +12102,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expectCamera",
+                "p": "payload",
                 "pt": "msg",
-                "to": "$globalContext(\"apo.cameraMode\") = \"NORMAL\" and $globalContext(\"apo.preset\") = \"1\" ? \"PRESET1\" : \"NORMAL\"",
+                "to": "{\"key\": \"apo.camera\", \"value\": $globalContext(\"apo.cameraMode\") = \"NORMAL\" and $globalContext(\"apo.preset\") = \"1\" ? \"PRESET1\" : \"NORMAL\"}",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -11222,16 +12120,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2090,
-        "y": 3060,
+        "x": 2500,
+        "y": 3010,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56",
-                "544773408f965f30"
+                "e4r_ec_camera"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -11244,8 +12137,8 @@
         "links": [
             "54433b666b03780c"
         ],
-        "x": 1810,
-        "y": 3110,
+        "x": 2220,
+        "y": 3060,
         "wires": [
             [
                 "5447702dc2ea98ad"
@@ -11261,17 +12154,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expectCamera",
+                "p": "payload",
                 "pt": "msg",
-                "to": "\"PRESET1\"",
-                "tot": "jsonata"
+                "to": "{\"key\":\"apo.camera\",\"value\":\"PRESET1\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -11279,16 +12172,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2090,
-        "y": 3110,
+        "x": 2500,
+        "y": 3060,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56",
-                "544773408f965f30"
+                "e4r_ec_camera"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -11301,8 +12189,8 @@
         "links": [
             "b277de4bec994887"
         ],
-        "x": 1810,
-        "y": 3160,
+        "x": 2220,
+        "y": 3110,
         "wires": [
             [
                 "54476c72dd764d6d"
@@ -11318,17 +12206,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expectCamera",
+                "p": "payload",
                 "pt": "msg",
-                "to": "\"PRESENTER_TRACKING\"",
-                "tot": "jsonata"
+                "to": "{\"key\":\"apo.camera\",\"value\":\"PRESENTER_TRACKING\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -11336,16 +12224,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2090,
-        "y": 3160,
+        "x": 2500,
+        "y": 3110,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56",
-                "544773408f965f30"
+                "e4r_ec_camera"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -11358,8 +12241,8 @@
         "links": [
             "54490092c705e686"
         ],
-        "x": 1810,
-        "y": 3210,
+        "x": 2220,
+        "y": 3160,
         "wires": [
             [
                 "544777fce8eb4b75"
@@ -11375,24 +12258,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expectCamera",
+                "p": "payload",
                 "pt": "msg",
-                "to": "\"PRESENTER_TRACKING\"",
+                "to": "$exists(delay) ? {\"key\": \"apo.camera\", \"value\": \"PRESENTER_TRACKING\", \"timeoutMs\": delay} : {\"key\": \"apo.camera\", \"value\": \"PRESENTER_TRACKING\", \"timeoutMs\": 15000}",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
-            },
-            {
-                "t": "set",
-                "p": "delay",
+                "p": "topic",
                 "pt": "msg",
-                "to": "$exists(delay) ? delay : 15000",
-                "tot": "jsonata"
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -11400,16 +12276,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2090,
-        "y": 3210,
+        "x": 2500,
+        "y": 3160,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56",
-                "544773408f965f30"
+                "e4r_ec_camera"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -11422,8 +12293,8 @@
         "links": [
             "ea82d76b94cf8cd6"
         ],
-        "x": 1810,
-        "y": 3260,
+        "x": 2220,
+        "y": 3210,
         "wires": [
             [
                 "544734e204ca97cc"
@@ -11439,17 +12310,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expectCamera",
+                "p": "payload",
                 "pt": "msg",
-                "to": "\"AUTO_FRAMING\"",
-                "tot": "jsonata"
+                "to": "{\"key\":\"apo.camera\",\"value\":\"AUTO_FRAMING\"}",
+                "tot": "json"
             },
             {
                 "t": "set",
-                "p": "cameraFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -11457,16 +12328,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2090,
-        "y": 3260,
+        "x": 2500,
+        "y": 3210,
         "wires": [
             [
-                "5447b1858e888fe0",
-                "544734223ec564bd",
-                "5447f6cdde60e5b1",
-                "544751e480a40ce6",
-                "54472a76e2a9da56",
-                "544773408f965f30"
+                "e4r_ec_camera"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -11586,7 +12452,7 @@
             "544808e62203ddbd",
             "5448f817a57eef89"
         ],
-        "x": 1000,
+        "x": 960,
         "y": 790,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -11608,8 +12474,8 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 830,
-        "y": 840,
+        "x": 720,
+        "y": 790,
         "wires": [
             [
                 "5448c94512691d1e"
@@ -11633,11 +12499,46 @@
         "y": 740,
         "wires": [
             [
-                "5449372a24ce8aa5"
+                "e4r_hp_apo"
             ],
             [
-                "544987cfad05776e"
+                "e4r_hp_apo"
             ]
+        ],
+        "z": "36b325cbeb3db091",
+        "g": "1f25624e668e1185"
+    },
+    {
+        "id": "e4r_hp_apo",
+        "type": "subflow:avcomp_hold_press",
+        "name": "APO: tap APO, hold 600 ms Reboot",
+        "env": [
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "600"
+            },
+            {
+                "name": "REPEAT_MS",
+                "type": "num",
+                "value": "0"
+            },
+            {
+                "name": "MAX_MS",
+                "type": "num",
+                "value": "10000"
+            }
+        ],
+        "x": 450,
+        "y": 740,
+        "wires": [
+            [
+                "5448c94512691d1e"
+            ],
+            [
+                "5449657e64860957"
+            ],
+            []
         ],
         "z": "36b325cbeb3db091",
         "g": "1f25624e668e1185"
@@ -11718,8 +12619,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "config set device cec onetouchplay OUT1-MAIN",
-                "tot": "str"
+                "to": "\"config set device cec onetouchplay \" & $env(\"OUT1_MAIN\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -11754,8 +12655,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix set IN2-COLLAB OUT1-MAIN",
-                "tot": "str"
+                "to": "\"matrix set \" & $env(\"IN2_COLLAB\") & \" \" & $env(\"OUT1_MAIN\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -11790,8 +12691,8 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix set null OUT2-COLLAB",
-                "tot": "str"
+                "to": "\"matrix set null \" & $env(\"OUT2_COLLAB\")",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
@@ -11962,7 +12863,7 @@
         "name": "APO TP status",
         "tpId": "1",
         "path": "BTN1-6",
-        "x": 1460,
+        "x": 1920,
         "y": 2710,
         "wires": [],
         "z": "36b325cbeb3db091",
@@ -11977,7 +12878,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "{\"status\": ($exists(expect) ? expect = \"apo\" : ($lookup($globalContext(\"nhd.routes\"), \"out1-main\") = \"in2-collab\" and $lookup($globalContext(\"nhd.routes\"), \"out2-collab\") != \"in1-present\")) ? \"2\" : \"1\"}",
+                "to": "{\"status\": payload.value = \"apo\" ? \"2\" : \"1\"}",
                 "tot": "jsonata"
             },
             {
@@ -11993,7 +12894,7 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 1140,
+        "x": 1600,
         "y": 2710,
         "wires": [
             [
@@ -12011,7 +12912,7 @@
             "5448c94512691d1e",
             "54490ffbe4ee068e"
         ],
-        "x": 190,
+        "x": 160,
         "y": 3010,
         "wires": [
             [
@@ -12028,17 +12929,17 @@
         "rules": [
             {
                 "t": "set",
-                "p": "expect",
+                "p": "payload",
                 "pt": "msg",
-                "to": "apo",
-                "tot": "str"
+                "to": "$exists(delay) ? {\"key\": \"nhd.home\", \"value\": \"apo\", \"timeoutMs\": delay} : {\"key\": \"nhd.home\", \"value\": \"apo\"}",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
-                "p": "homeFeedbackHeld",
-                "pt": "flow",
-                "to": "true",
-                "tot": "bool"
+                "p": "topic",
+                "pt": "msg",
+                "to": "expect",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -12046,15 +12947,11 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 470,
+        "x": 420,
         "y": 3010,
         "wires": [
             [
-                "5445aaeb3b14422b",
-                "54456f6db8629c70",
-                "54455e84bf12a5e1",
-                "54487b122870de83",
-                "544694a8c5ec8e72"
+                "e4r_ec_home"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -12064,7 +12961,7 @@
         "id": "5449e94365e8f6ce",
         "type": "comment",
         "name": "Tap APO for APO mode; hold it to reboot the video bar first",
-        "info": "BTN1-6 **APO**: a tap (released before 600ms) sends `Mode: APO` on release. Holding 600ms sends `Mode: APO with Reboot` while still held: the same mode, but the bar is rebooted first (`APO with Reboot (APO)`), which takes about a minute. The release then sends nothing.\n\n`APO pressed` sets `flow.apoModePress` to `short`, `Mark as hold` sets it to `long` (and `msg.delay` so the Home feedback holds until the reboot is done), and `Was it a tap?` checks it on release.\n\nTest injects: `APO with Reboot (hold APO)` acts as a hold, `APO` as a tap.\n\nMoved from Wake (BTN1-3) on Oct 13; Wake is now a plain button.",
+        "info": "BTN1-6 **APO**: `APO: tap APO, hold 600 ms Reboot` (`Hold-press`) sends `Mode: APO` on a tap (<600 ms) or triggers `APO hold delay 80s` (`msg.delay = 80000`) -> `Mode: APO with Reboot` at 600 ms hold.\n\nTest injects: `APO with Reboot (hold APO)` acts as a hold, `APO` as a tap.",
         "x": 310,
         "y": 640,
         "wires": [],
@@ -12072,71 +12969,10 @@
         "g": "1f25624e668e1185"
     },
     {
-        "id": "5449372a24ce8aa5",
-        "type": "change",
-        "name": "APO pressed",
-        "rules": [
-            {
-                "t": "set",
-                "p": "apoModePress",
-                "pt": "flow",
-                "to": "short",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 400,
-        "y": 740,
-        "wires": [
-            [
-                "54495dc9200811a1"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "1f25624e668e1185"
-    },
-    {
-        "id": "54495dc9200811a1",
-        "type": "trigger",
-        "name": "Wait 600ms for a hold",
-        "op1": "",
-        "op2": "hold",
-        "op1type": "nul",
-        "op2type": "str",
-        "duration": "600",
-        "extend": false,
-        "overrideDelay": false,
-        "units": "ms",
-        "reset": "release",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 610,
-        "y": 740,
-        "wires": [
-            [
-                "5449657e64860957"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "1f25624e668e1185"
-    },
-    {
         "id": "5449657e64860957",
         "type": "change",
-        "name": "Mark as hold",
+        "name": "APO hold delay 80s",
         "rules": [
-            {
-                "t": "set",
-                "p": "apoModePress",
-                "pt": "flow",
-                "to": "long",
-                "tot": "str"
-            },
             {
                 "t": "set",
                 "p": "delay",
@@ -12150,8 +12986,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 830,
-        "y": 740,
+        "x": 720,
+        "y": 690,
         "wires": [
             [
                 "54490ffbe4ee068e"
@@ -12170,64 +13006,9 @@
             "5448f817a57eef89",
             "544978ab9bf310f6"
         ],
-        "x": 1000,
-        "y": 740,
+        "x": 960,
+        "y": 690,
         "wires": [],
-        "z": "36b325cbeb3db091",
-        "g": "1f25624e668e1185"
-    },
-    {
-        "id": "544987cfad05776e",
-        "type": "change",
-        "name": "APO released",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "release",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 400,
-        "y": 790,
-        "wires": [
-            [
-                "54495dc9200811a1",
-                "54497c82932af7c4"
-            ]
-        ],
-        "z": "36b325cbeb3db091",
-        "g": "1f25624e668e1185"
-    },
-    {
-        "id": "54497c82932af7c4",
-        "type": "switch",
-        "name": "Was it a tap?",
-        "property": "apoModePress",
-        "propertyType": "flow",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "short",
-                "vt": "str"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 1,
-        "x": 610,
-        "y": 790,
-        "wires": [
-            [
-                "5448c94512691d1e"
-            ]
-        ],
         "z": "36b325cbeb3db091",
         "g": "1f25624e668e1185"
     },
@@ -12264,7 +13045,7 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 560,
+        "x": 420,
         "y": 690,
         "wires": [
             [
@@ -12453,7 +13234,7 @@
         "z": "36b325cbeb3db091",
         "g": "544be78bd250fa6f",
         "name": "Camera page (BTN2): camera framing, Preset 1 and speaker volume",
-        "info": "Each UI button (`ui command`, push output) and its test inject fire the same link out into `APO-VX20-UCv2 Control` (`Camera Mode`, `Camera Presets`, `Speaker Volume`) and the local camera feedback group.\n\n| Button | Does | Goes to |\n| --- | --- | --- |\n| BTN2-1 | Camera Auto Framing | `Camera: Auto Framing` |\n| BTN2-2 | Camera Presenter Tracking | `Camera: Presenter Tracking` |\n| BTN2-3 | Camera Gallery | `Camera: Gallery` |\n| BTN2-4 | Camera Speaker Tracking | `Camera: Speaker Tracking` |\n| BTN2-5 | Volume up, repeats while held | `Volume: Up` |\n| BTN2-6 | Volume down, repeats while held | `Volume: Down` |\n| BTN2-7 | Manual Framing (tap), Preset 1 (hold) | `Camera: Manual Framing` / `Camera: Preset 1` |\n\nThe release output of each UI button is left unwired, except BTN2-5 to BTN2-7 (see the section comments).",
+        "info": "Each UI button (`ui command`, push output) and its test inject fire the same link out into `APO-VX20-UCv2 Control` (`Camera Mode`, `Camera Presets`, `Speaker Volume`) and the local camera feedback group.\n\n| Button | Does | Goes to |\n| --- | --- | --- |\n| BTN2-1 | Camera Auto Framing | `Camera: Auto Framing` |\n| BTN2-2 | Camera Presenter Tracking | `Camera: Presenter Tracking` |\n| BTN2-3 | Camera Gallery | `Camera: Gallery` |\n| BTN2-4 | Camera Speaker Tracking | `Camera: Speaker Tracking` |\n| BTN2-5 | Volume up, repeats while held | `Volume: Up` |\n| BTN2-6 | Volume down, repeats while held | `Volume: Down` |\n| BTN2-7 | Manual Framing (tap), Preset 1 (hold) | `Camera: Manual Framing` / `Camera: Preset 1` |\n\nThe release output of each UI button is left unwired, except BTN2-5 to BTN2-7 (which use `Hold-press`).",
         "x": 1380,
         "y": 80,
         "wires": []
@@ -12464,7 +13245,7 @@
         "z": "36b325cbeb3db091",
         "g": "544be78bd250fa6f",
         "name": "Manual (BTN2-7): tap for Manual Framing, hold for Preset 1",
-        "info": "A tap (released before 600ms) sends `Camera: Manual Framing` on release. Holding 600ms sends `Camera: Preset 1` (NORMAL, then recall Preset 1) while still held; the release then sends nothing. `Manual pressed` sets `flow.apoManualPress` to `short`, `Mark as hold` sets it to `long`, and `Was it a tap?` checks it on release.\n\nTest injects: `Preset 1 (hold Manual)` acts as a hold, `Manual` as a tap.",
+        "info": "`Manual: tap Manual, hold 600 ms Preset 1` (`Hold-press`, `HOLD_MS = 600`, `REPEAT_MS = 0`, `MAX_MS = 10000`) routes Tap (Output 1) to `Camera: Manual Framing` and Hold (Output 2) to `Camera: Preset 1`.\n\nTest injects: `Preset 1 (hold Manual)` acts as a hold, `Manual` as a tap.",
         "x": 1360,
         "y": 540,
         "wires": []
@@ -12475,7 +13256,7 @@
         "z": "36b325cbeb3db091",
         "g": "544be78bd250fa6f",
         "name": "Volume (BTN2-5 / BTN2-6): repeats every 1s while held, stops after 10s",
-        "info": "Push starts `Repeat 1s while held` (a trigger set to resend every 1s), which sends one step at once and another every interval. Release sends `stop` through `Released: stop`, which resets it. `Stop after 10s` also sends `stop` if a release never arrives, so a lost release can't ramp the volume to the end. The test injects send a single step.\n\nThe APO tab paces commands at 1 msg/s, so repeating faster than that would queue steps that keep playing after release.",
+        "info": "`Volume Up` and `Volume Down` (`Hold-press`, `HOLD_MS = 0`, `REPEAT_MS = 1000`, `MAX_MS = 10000`) fire Hold (Output 2) immediately on Push and repeat every 1 s until Release or 10 s safety stop.\n\nThe APO tab paces commands at 1 msg/s, so repeating faster than that would queue steps that keep playing after release.",
         "x": 1410,
         "y": 800,
         "wires": []
