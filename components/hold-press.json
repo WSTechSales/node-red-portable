@@ -3,7 +3,7 @@
         "id": "avcomp_hold_press",
         "type": "subflow",
         "name": "hold-press",
-        "info": "Momentary button tap, hold, repeat, and safety-stop timer for Touch Panel `ui command` push/release events.\n\n**Interface**\n- **Input (1):** `ui command` push and release events (`eventType: \"push_release\"`, both outputs wired into this input). Accepts `msg.payload.event` / `msg.websocket.originalData.event` (`\"Push\"` or `\"Release\"`).\n- **Output 1 (Tap):** Released before `HOLD_MS`.\n- **Output 2 (Hold):** Fires once at `HOLD_MS`, then every `REPEAT_MS` while held (`REPEAT_MS = 0` disables repeat).\n- **Output 3 (Released after hold):** Fires when released after hold, or when `MAX_MS` safety stop expires.\n- **Status:** `\"idle\"` (grey ring) or `\"held\"` (green dot).\n\n**Properties**\n- `HOLD_MS` (default `600`): Hold threshold in ms.\n- `REPEAT_MS` (default `0`): Repeat interval in ms while held (`0` = no repeat).\n- `MAX_MS` (default `10000`): Safety stop in ms (`0` = disabled).\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "info": "Momentary button tap, hold, repeat, and safety-stop timer for Touch Panel `ui command` push/release events.\n\n**Interface**\n- **Input (1):** `ui command` push and release events (`eventType: \"push_release\"`, both outputs wired into this input). Accepts `msg.payload.event` / `msg.websocket.originalData.event` (`\"Push\"` or `\"Release\"`).\n- **Output 1 (Tap):** Released before `HOLD_MS` (never fires when `HOLD_MS = 0`).\n- **Output 2 (Hold):** Fires once at `HOLD_MS` (or immediately on Push when `HOLD_MS = 0`), then every `REPEAT_MS` while held (`REPEAT_MS = 0` disables repeat).\n- **Output 3 (Released after hold):** Fires when released after hold, or when `MAX_MS` safety stop expires.\n- **Status:** `\"idle\"` (grey ring) or `\"held\"` (green dot).\n\n**Properties**\n- `HOLD_MS` (default `600`): Hold threshold in ms (`0` = repeat-only mode: emit Hold immediately on Push, repeat every `REPEAT_MS`, no Tap output, emit Released after hold on Release).\n- `REPEAT_MS` (default `0`): Repeat interval in ms while held (`0` = no repeat).\n- `MAX_MS` (default `10000`): Safety stop in ms (`0` = disabled).\n\n**Changelog**\n- `1.0.0`: Initial release.",
         "category": "AV components",
         "in": [
             {
@@ -55,7 +55,7 @@
                 "value": "600",
                 "ui": {
                     "label": {
-                        "en-US": "Hold threshold (ms)"
+                        "en-US": "Hold threshold (ms, 0 = immediate/repeat-only)"
                     },
                     "type": "input",
                     "opts": {
@@ -103,7 +103,7 @@
             "type": "hold-press",
             "version": "1.0.0",
             "author": "WyreStorm AV Control",
-            "desc": "Momentary button tap, hold, repeat, and safety-stop timer for ui command push/release events. Inputs: 1 (Push/Release). Outputs: Tap, Hold, Released after hold. Changelog: 1.0.0 initial release."
+            "desc": "Momentary button tap, hold, repeat (including HOLD_MS=0 repeat-only mode), and safety-stop timer for ui command push/release events. Inputs: 1 (Push/Release). Outputs: Tap, Hold, Released after hold. Changelog: 1.0.0 initial release."
         },
         "color": "#d1c4e9",
         "inputLabels": [

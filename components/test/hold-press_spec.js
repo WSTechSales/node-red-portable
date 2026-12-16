@@ -222,4 +222,51 @@ describe("hold-press component subflow", function () {
     assert.strictEqual(hold.length, 0);
     assert.strictEqual(released.length, 0);
   });
+
+  it("emits Hold immediately on Push, repeats every REPEAT_MS, and emits Released after hold when HOLD_MS=0", async function () {
+    const { inNode, tap, hold, released, statuses } = await loadHoldPress({
+      HOLD_MS: 0,
+      REPEAT_MS: 40,
+      MAX_MS: 500,
+    });
+    await waitMs(15);
+
+    inNode.send(uiButtonMsg("Push"));
+    await waitMs(15);
+    assert.strictEqual(hold.length, 1);
+    assert.strictEqual(hold[0].path, "BTN1-6");
+    assert.strictEqual(tap.length, 0);
+    assert.strictEqual(statuses[statuses.length - 1], "held");
+
+    await waitMs(125);
+    inNode.send(uiButtonMsg("Release"));
+    await waitMs(20);
+    const countAfterRelease = hold.length;
+    await waitMs(90);
+
+    assert.strictEqual(tap.length, 0);
+    assert.ok(countAfterRelease >= 3 && countAfterRelease <= 5, `expected 3-5 holds, got ${countAfterRelease}`);
+    assert.strictEqual(hold.length, countAfterRelease);
+    assert.strictEqual(released.length, 1);
+    assert.strictEqual(statuses[statuses.length - 1], "idle");
+  });
+
+  it("emits Hold on quick tap without Tap output when HOLD_MS=0", async function () {
+    const { inNode, tap, hold, released, statuses } = await loadHoldPress({
+      HOLD_MS: 0,
+      REPEAT_MS: 100,
+      MAX_MS: 500,
+    });
+    await waitMs(15);
+
+    inNode.send(uiButtonMsg("Push"));
+    await waitMs(15);
+    inNode.send(uiButtonMsg("Release"));
+    await waitMs(30);
+
+    assert.strictEqual(tap.length, 0);
+    assert.strictEqual(hold.length, 1);
+    assert.strictEqual(released.length, 1);
+    assert.strictEqual(statuses[statuses.length - 1], "idle");
+  });
 });
