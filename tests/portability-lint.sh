@@ -66,7 +66,7 @@ check_mktemp() {
 
     printf '%s:%s: %s: %s\n' "$file" "$line_no" "mktemp without XXX template" "$line_text"
     hits=$((hits + 1))
-  done < <(grep -En '(^|[^A-Za-z0-9_.-])mktemp([[:space:]]|$)' "$file" || true)
+  done < <(grep -En '(^|[^A-Za-z0-9_.-])mktemp([^A-Za-z0-9_.-]|$)' "$file" || true)
 }
 
 check_empty_array() {
@@ -108,16 +108,16 @@ for target in "${targets[@]+"${targets[@]}"}"; do
   check_empty_array "$target"
   check_pattern "bash4.3+ printf -v with array" '(^|[^A-Za-z0-9_])printf[[:space:]]+-v[[:space:]]+['\''"]?[A-Za-z_][A-Za-z0-9_]*\[' "$target"
   check_pattern "bash4.3+ wait -n" '(^|[^A-Za-z0-9_])wait[[:space:]]+-n([^A-Za-z0-9_]|$)' "$target"
-  check_pattern "GNU sed -i without suffix arg" '(^|[^A-Za-z0-9_.-])sed[[:space:]]+([^#]*[[:space:]])?-i([[:space:]]+([^'\''"[:space:]]|'\''[^'\'']|"[^"]|$)|$)' "$target"
-  check_pattern "GNU date -d" '(^|[^A-Za-z0-9_.-])date[[:space:]]+[^#]*[[:space:]]-d([^A-Za-z0-9_-]|$)' "$target"
-  check_pattern "GNU stat -c" '(^|[^A-Za-z0-9_.-])stat[[:space:]]+[^#]*[[:space:]]-c([^A-Za-z0-9_-]|$)' "$target"
-  check_pattern "GNU grep -P" '(^|[^A-Za-z0-9_.-])grep[[:space:]]+[^#]*[[:space:]]-[A-Za-z]*P([^A-Za-z0-9_-]|$)' "$target"
-  check_pattern "GNU readlink -f" '(^|[^A-Za-z0-9_.-])readlink[[:space:]]+[^#]*[[:space:]]-f([^A-Za-z0-9_-]|$)' "$target"
-  check_pattern "GNU/non-stock realpath" '(^|[^A-Za-z0-9_./-])realpath([[:space:]]|$)' "$target"
+  check_pattern "GNU sed -i without suffix arg" '(^|[^A-Za-z0-9_.-])sed[[:space:]]+([^#]*[[:space:]])?-[A-Za-z]*i([[:space:]]+([^'\''"[:space:]]|'\''[^'\'']|"[^"]|$)|[^A-Za-z0-9_.'\''"[:space:]-]|$)' "$target"
+  check_pattern "GNU date -d" '(^|[^A-Za-z0-9_.-])date[[:space:]]+([^#]*[[:space:]])?-[A-Za-z]*d([^A-Za-z_-]|$)' "$target"
+  check_pattern "GNU stat -c" '(^|[^A-Za-z0-9_.-])stat[[:space:]]+([^#]*[[:space:]])?-[A-Za-z]*c([^A-Za-z_-]|$)' "$target"
+  check_pattern "GNU grep -P" '(^|[^A-Za-z0-9_.-])grep[[:space:]]+([^#]*[[:space:]])?-[A-Za-z]*P[A-Za-z]*([^A-Za-z0-9_-]|$)' "$target"
+  check_pattern "GNU readlink -f" '(^|[^A-Za-z0-9_.-])readlink[[:space:]]+([^#]*[[:space:]])?-[A-Za-z]*f[A-Za-z]*([^A-Za-z0-9_-]|$)' "$target"
+  check_pattern "GNU/non-stock realpath" '(^|[^A-Za-z0-9_./-])realpath([^A-Za-z0-9_.-]|$)' "$target"
   check_pattern "GNU timeout" '(^|[[:space:];|&()])timeout[[:space:]]+[0-9]' "$target"
-  check_pattern "GNU find -printf" '(^|[^A-Za-z0-9_.-])find[[:space:]]+[^#]*[[:space:]]-printf([^A-Za-z0-9_-]|$)' "$target"
-  check_pattern "GNU sort -V" '(^|[^A-Za-z0-9_.-])sort[[:space:]]+[^#]*[[:space:]]-[A-Za-z]*V([^A-Za-z0-9_-]|$)' "$target"
-  check_pattern "GNU base64 -w" '(^|[^A-Za-z0-9_.-])base64[[:space:]]+[^#]*[[:space:]]-[A-Za-z]*w([^A-Za-z0-9_-]|$)' "$target"
+  check_pattern "GNU find -printf" '(^|[^A-Za-z0-9_.-])find[[:space:]]+([^#]*[[:space:]])?-printf([^A-Za-z0-9_-]|$)' "$target"
+  check_pattern "GNU sort -V" '(^|[^A-Za-z0-9_.-])sort[[:space:]]+([^#]*[[:space:]])?-[A-Za-z]*V[A-Za-z]*([^A-Za-z0-9_-]|$)' "$target"
+  check_pattern "GNU base64 -w" '(^|[^A-Za-z0-9_.-])base64[[:space:]]+([^#]*[[:space:]])?-[A-Za-z]*w([0-9]+|[^A-Za-z_-]|$)' "$target"
   check_mktemp "$target"
 done
 
