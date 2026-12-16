@@ -37,10 +37,13 @@ api/                               official WyreStorm device API PDFs
 runtime/                           local Node-RED container scripts and data/
 palette/                           stand-in touch panel nodes, test page, and in-container device simulators
 tools/                             flow validator (validate_flow.py)
+tests/                             end-to-end verification and platform testing guide
 sites/                             your site folders (copy sites/_template/)
 vendor/                            optional WyreStorm tools and plugins
 scripts/                           release packaging script (package.sh)
 ~~~
+
+See [tests/PLATFORM-TESTING.md](tests/PLATFORM-TESTING.md) for cross-platform verification instructions (Windows, macOS, and Linux).
 
 ## Optional WyreStorm tools in `vendor/`
 The two zips are included in the shared zip of this workspace, not in its git repository.

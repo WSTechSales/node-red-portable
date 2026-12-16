@@ -6,3 +6,5 @@ runtime/exports export-ignore
 runtime/exports/** export-ignore
 dist export-ignore
 dist/** export-ignore
+tests/evidence export-ignore
+tests/evidence/** export-ignore

@@ -191,6 +191,14 @@ Run the rerunnable end-to-end verification script from the repository root:
 tests/verify.sh
 ~~~
 
+On Windows PowerShell:
+
+~~~powershell
+.\tests\verify.cmd
+~~~
+
+See [tests/PLATFORM-TESTING.md](../tests/PLATFORM-TESTING.md) for non-developer testing steps across Windows, macOS, and Linux.
+
 `verify.sh` uses a separate container name (`node-red-portable-verify`) and a fresh temporary `NR_DATA` directory (`mktemp -d`), so your `node-red-portable` container and `runtime/data/` are never touched.
 
 Options and environment variables:

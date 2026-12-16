@@ -57,7 +57,7 @@ done < <(
 
 if [[ ${#offending[@]} -gt 0 ]]; then
   echo "Error: staged tree contains forbidden paths:" >&2
-  printf '  %s\n' "${offending[@]}" >&2
+  printf '  %s\n' "${offending[@]+"${offending[@]}"}" >&2
   case "$STAGE_DIR" in
     "$DIST_DIR/"?*)
       rm -rf "$STAGE_DIR"
@@ -72,14 +72,14 @@ vendor_pdfs=("$REPO_ROOT/vendor"/*.pdf)
 shopt -u nullglob
 if [[ ${#vendor_zips[@]} -gt 0 ]]; then
   mkdir -p "$STAGE_DIR/vendor"
-  cp -f "${vendor_zips[@]}" "$STAGE_DIR/vendor/"
+  cp -f "${vendor_zips[@]+"${vendor_zips[@]}"}" "$STAGE_DIR/vendor/"
 else
   echo "Warning: no vendor/*.zip files found in working tree" >&2
 fi
 
 if [[ ${#vendor_pdfs[@]} -gt 0 ]]; then
   mkdir -p "$STAGE_DIR/vendor"
-  cp -f "${vendor_pdfs[@]}" "$STAGE_DIR/vendor/"
+  cp -f "${vendor_pdfs[@]+"${vendor_pdfs[@]}"}" "$STAGE_DIR/vendor/"
 else
   echo "Warning: no vendor/*.pdf files found in working tree" >&2
 fi
@@ -90,7 +90,7 @@ if [[ -d "$STAGE_DIR/skills" ]]; then
   shopt -u nullglob
   if [[ ${#skill_dirs[@]} -gt 0 ]]; then
     mkdir -p "$STAGE_DIR/.claude/skills" "$STAGE_DIR/.agents/skills"
-    for skill_dir in "${skill_dirs[@]}"; do
+    for skill_dir in "${skill_dirs[@]+"${skill_dirs[@]}"}"; do
       skill_name="$(basename "${skill_dir%/}")"
       rm -rf "$STAGE_DIR/.claude/skills/$skill_name" "$STAGE_DIR/.agents/skills/$skill_name"
       cp -R "${skill_dir%/}" "$STAGE_DIR/.claude/skills/$skill_name"
@@ -107,7 +107,7 @@ shopt -s nullglob
 stage_scripts=("$STAGE_DIR/scripts"/*.sh)
 shopt -u nullglob
 if [[ ${#stage_scripts[@]} -gt 0 ]]; then
-  chmod +x "${stage_scripts[@]}"
+  chmod +x "${stage_scripts[@]+"${stage_scripts[@]}"}"
 fi
 
 rm -f "$ZIP_PATH"
