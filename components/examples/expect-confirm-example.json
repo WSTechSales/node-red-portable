@@ -10,7 +10,7 @@
         "id": "avcomp_expect_confirm",
         "type": "subflow",
         "name": "expect-confirm",
-        "info": "Optimistic UI feedback controller with per-key pending expectations, early confirmation, and timeout fallback.\n\n**Interface**\n- **Input (1):**\n  - `msg.topic === \"expect\"`: `msg.payload = { key, value, timeoutMs? }`. Sets or replaces the pending expectation for `key` and emits `{ key, value, pending: true }` on Output 1.\n  - `msg.topic === \"state\"`: `msg.payload = { key, value }`. Stores the real device-reported value (including `\"offline\"`). If no expectation is pending for `key`, passes `{ key, value, pending: false }` through to Output 1. If pending and `value` matches the expected value, clears the expectation early and emits `{ key, value, pending: false }`. Differing values are held until confirmation or timeout.\n- **Output 1 (Show):** `{ key, value, pending: true | false }`.\n- **Output 2 (Timed out):** `{ key, expected, actual }` on timeout, followed by Output 1 emitting `{ key, value: actual, pending: false }`.\n- **Status:** `\"<n> pending\"`.\n\n**Properties**\n- `DEFAULT_TIMEOUT_MS` (default `8000`): Fallback timeout in ms when `msg.payload.timeoutMs` is omitted.\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "info": "Optimistic UI feedback controller with per-key pending expectations, early confirmation, and timeout fallback.\n\n**Interface**\n- **Input (1):**\n  - `msg.topic === \"expect\"`: `msg.payload = { key, value, timeoutMs? }`. Sets or replaces the pending expectation for `key` and emits `{ key, value, pending: true }` on Output 1.\n  - `msg.topic === \"state\"`: `msg.payload = { key, value }`. Stores the real device-reported value (including `\"offline\"`). If no expectation is pending for `key`, passes `{ key, value, pending: false }` through to Output 1. If pending and `value` matches the expected value, clears the expectation early and emits `{ key, value, pending: false }`. Differing values are held until confirmation or timeout.\n- **Output 1 (Show):** `{ key, value, pending: true | false }`.\n- **Output 2 (Timed out):** `{ key, expected, actual }` on timeout, followed by Output 1 emitting `{ key, value: actual, pending: false }` (if no prior `state` was received for `key`, `actual` is `undefined`).\n- **Status:** `\"<n> pending\"`.\n\n**Properties**\n- `DEFAULT_TIMEOUT_MS` (default `8000`): Fallback timeout in ms when `msg.payload.timeoutMs` is omitted.\n\n**Changelog**\n- `1.0.0`: Initial release.",
         "category": "AV components",
         "in": [
             {
@@ -68,7 +68,7 @@
             "type": "expect-confirm",
             "version": "1.0.0",
             "author": "WyreStorm AV Control",
-            "desc": "Optimistic UI feedback with per-key pending expectations, early confirmation, and timeout fallback. Input: topic expect/state. Outputs: Show, Timed out. Changelog: 1.0.0 initial release."
+            "desc": "Optimistic UI feedback with per-key pending expectations, early confirmation, and timeout fallback (actual is undefined if no prior state was received). Input: topic expect/state. Outputs: Show, Timed out. Changelog: 1.0.0 initial release."
         },
         "color": "#d1c4e9",
         "inputLabels": [

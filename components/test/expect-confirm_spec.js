@@ -321,4 +321,87 @@ describe("expect-confirm component subflow", function () {
     await waitMs(15);
     assert.strictEqual(statuses[statuses.length - 1], "0 pending");
   });
+
+  it("emits actual undefined on output 2 and value undefined pending false on output 1 when timing out with no prior state", async function () {
+    const { inNode, shown, timedOut, events, statuses } = await loadExpectConfirm({
+      DEFAULT_TIMEOUT_MS: 60,
+    });
+    await waitMs(15);
+
+    inNode.send({
+      topic: "expect",
+      payload: { key: "room.power", value: "on", timeoutMs: 50 },
+    });
+    await waitMs(80);
+
+    assert.deepStrictEqual(timedOut, [
+      { key: "room.power", expected: "on", actual: undefined },
+    ]);
+    assert.deepStrictEqual(shown, [
+      { key: "room.power", value: "on", pending: true },
+      { key: "room.power", value: undefined, pending: false },
+    ]);
+    assert.deepStrictEqual(events.slice(-2), [
+      {
+        port: "timeout",
+        payload: { key: "room.power", expected: "on", actual: undefined },
+      },
+      {
+        port: "show",
+        payload: { key: "room.power", value: undefined, pending: false },
+      },
+    ]);
+    assert.strictEqual(statuses[statuses.length - 1], "0 pending");
+  });
+
+  it("confirms object-valued expectations regardless of key order and holds unequal objects", async function () {
+    const { inNode, shown, timedOut, statuses } = await loadExpectConfirm({
+      DEFAULT_TIMEOUT_MS: 80,
+    });
+    await waitMs(15);
+
+    inNode.send({
+      topic: "expect",
+      payload: {
+        key: "btn.state",
+        value: { status: 1, text: "ON", tags: ["a", "b"] },
+        timeoutMs: 90,
+      },
+    });
+    await waitMs(15);
+
+    inNode.send({
+      topic: "state",
+      payload: {
+        key: "btn.state",
+        value: { status: 2, text: "OFF", tags: ["a", "b"] },
+      },
+    });
+    await waitMs(15);
+    assert.strictEqual(shown.length, 1);
+
+    inNode.send({
+      topic: "state",
+      payload: {
+        key: "btn.state",
+        value: { tags: ["a", "b"], text: "ON", status: 1 },
+      },
+    });
+    await waitMs(95);
+
+    assert.deepStrictEqual(shown, [
+      {
+        key: "btn.state",
+        value: { status: 1, text: "ON", tags: ["a", "b"] },
+        pending: true,
+      },
+      {
+        key: "btn.state",
+        value: { tags: ["a", "b"], text: "ON", status: 1 },
+        pending: false,
+      },
+    ]);
+    assert.strictEqual(timedOut.length, 0);
+    assert.strictEqual(statuses[statuses.length - 1], "0 pending");
+  });
 });

@@ -175,5 +175,13 @@ describe("watchdog component subflow", function () {
     await waitMs(20);
     assert.deepStrictEqual(online, [true, true]);
     assert.strictEqual(statuses[statuses.length - 1].text, "online");
+
+    await waitMs(85);
+    assert.deepStrictEqual(offline, [false, false]);
+    assert.deepStrictEqual(statuses[statuses.length - 1], {
+      fill: "red",
+      shape: "ring",
+      text: "offline \u2013 no reply 0.07 s",
+    });
   });
 });

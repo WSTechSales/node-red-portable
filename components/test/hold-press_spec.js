@@ -269,4 +269,54 @@ describe("hold-press component subflow", function () {
     assert.strictEqual(released.length, 1);
     assert.strictEqual(statuses[statuses.length - 1], "idle");
   });
+
+  it("emits a release-shaped message on output 3 with push path and topic when MAX_MS fires", async function () {
+    const { inNode, hold, released, statuses } = await loadHoldPress({
+      HOLD_MS: 40,
+      REPEAT_MS: 0,
+      MAX_MS: 110,
+    });
+    await waitMs(15);
+
+    const pushMsg = uiButtonMsg("Push", "BTN2-3");
+    pushMsg.topic = "2";
+    inNode.send(pushMsg);
+    await waitMs(140);
+
+    assert.strictEqual(hold.length, 1);
+    assert.strictEqual(released.length, 1);
+    assert.strictEqual(released[0].payload.event, "Release");
+    assert.strictEqual(released[0].websocket.originalData.event, "Release");
+    assert.strictEqual(released[0].path, "BTN2-3");
+    assert.strictEqual(released[0].topic, "2");
+    assert.strictEqual(statuses[statuses.length - 1], "idle");
+  });
+
+  it("resets node status to idle when a new Push arrives while held (missed Release)", async function () {
+    const { inNode, tap, hold, released, statuses } = await loadHoldPress({
+      HOLD_MS: 60,
+      REPEAT_MS: 0,
+      MAX_MS: 500,
+    });
+    await waitMs(15);
+
+    inNode.send(uiButtonMsg("Push"));
+    await waitMs(80);
+    assert.strictEqual(hold.length, 1);
+    assert.strictEqual(statuses[statuses.length - 1], "held");
+
+    inNode.send(uiButtonMsg("Push"));
+    await waitMs(20);
+    assert.strictEqual(statuses[statuses.length - 1], "idle");
+
+    await waitMs(65);
+    assert.strictEqual(hold.length, 2);
+    assert.strictEqual(statuses[statuses.length - 1], "held");
+
+    inNode.send(uiButtonMsg("Release"));
+    await waitMs(20);
+    assert.strictEqual(tap.length, 0);
+    assert.strictEqual(released.length, 1);
+    assert.strictEqual(statuses[statuses.length - 1], "idle");
+  });
 });
