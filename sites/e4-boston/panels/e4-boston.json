@@ -1,0 +1,28 @@
+{
+  "tpId": "1",
+  "buttons": {
+    "BTN1-1": { "type": "Button", "statuses": [1, 2] },
+    "BTN1-2": { "type": "Button", "statuses": [1, 2] },
+    "BTN1-3": { "type": "Button", "statuses": [1, 2] },
+    "BTN1-4": { "type": "Button", "statuses": [1, 2] },
+    "BTN1-5": { "type": "Button", "statuses": [1, 2] },
+    "BTN1-6": { "type": "Button", "statuses": [1, 2] },
+    "BTN2-1": { "type": "Button", "statuses": [1, 2] },
+    "BTN2-2": { "type": "Button", "statuses": [1, 2] },
+    "BTN2-3": { "type": "Button", "statuses": [1, 2] },
+    "BTN2-4": { "type": "Button", "statuses": [1, 2] },
+    "BTN2-5": { "type": "Button", "statuses": [1, 2] },
+    "BTN2-6": { "type": "Button", "statuses": [1, 2] },
+    "BTN2-7": { "type": "Button", "statuses": [1, 2, 3] },
+    "Up": { "type": "Button", "statuses": [1, 2] },
+    "Down": { "type": "Button", "statuses": [1, 2] },
+    "Left": { "type": "Button", "statuses": [1, 2] },
+    "Right": { "type": "Button", "statuses": [1, 2] },
+    "Select": { "type": "Button", "statuses": [1, 2] },
+    "Context": { "type": "Button", "statuses": [1, 2] },
+    "Back": { "type": "Button", "statuses": [1, 2] },
+    "OSD": { "type": "Button", "statuses": [1, 2] },
+    "500": { "type": "Button", "statuses": [1, 2] },
+    "Control": { "type": "Button", "statuses": [1, 2] }
+  }
+}
