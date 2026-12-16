@@ -13750,7 +13750,7 @@
                 "t": "set",
                 "p": "items",
                 "pt": "msg",
-                "to": "[$each($globalContext(\"nhd.discovered\"), function($alias, $host) {(\n  $m := $match($alias, /^(in|out|usb)(\\d+)(?:-|$)/i);\n  $k := $match($host, /-(TRXF?|TX|RX)-/i);\n  $role := $lowercase($m[0].groups[0]);\n  $kind := $uppercase($k[0].groups[0]);\n  {\n    \"host\": $host,\n    \"alias\": $alias,\n    \"role\": $role,\n    \"n\": $number($m[0].groups[1]),\n    \"kind\": $kind,\n    \"ok\": $role = \"usb\" or ($role = \"in\" and $kind in [\"TX\", \"TRX\", \"TRXF\"]) or ($role = \"out\" and $kind in [\"RX\", \"TRX\", \"TRXF\"])\n  }\n)})]",
+                "to": "[$each($globalContext(\"nhd.discovered\"), function($alias, $host) {(\n  $m := $match($alias, /^(in|out|usb)(\\d+)(?:-|$)/i);\n  $k := $match($host, /-(TRXF?|TX|RX)(?:v\\d+)?-/i);\n  $role := $lowercase($m[0].groups[0]);\n  $kind := $uppercase($k[0].groups[0]);\n  {\n    \"host\": $host,\n    \"alias\": $alias,\n    \"role\": $role,\n    \"n\": $number($m[0].groups[1]),\n    \"kind\": $kind,\n    \"ok\": $role = \"usb\" or ($role = \"in\" and $kind in [\"TX\", \"TRX\", \"TRXF\"]) or ($role = \"out\" and $kind in [\"RX\", \"TRX\", \"TRXF\"])\n  }\n)})]",
                 "tot": "jsonata"
             }
         ],
@@ -13897,7 +13897,7 @@
                 "t": "set",
                 "p": "pCount",
                 "pt": "msg",
-                "to": "[\n  (\n    $found := $count($distinct(items[ok and role = \"in\"].n));\n    $want := $number($env(\"NHD_INPUTS\"));\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" input(s) (IN<n>), NHD_INPUTS is \" & $want) : \"NHD_INPUTS is not set\"\n  ),\n  (\n    $found := $count($distinct(items[ok and role = \"out\"].n));\n    $want := $number($env(\"NHD_OUTPUTS\"));\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" output(s) (OUT<n>), NHD_OUTPUTS is \" & $want) : \"NHD_OUTPUTS is not set\"\n  )\n]",
+                "to": "[\n  (\n    $found := $count($distinct(items[ok and role = \"in\"].n));\n    $raw := $trim($string($env(\"NHD_INPUTS\")));\n    $want := $contains($raw, /^\\d+$/) ? $number($raw);\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" input(s) (IN<n>), NHD_INPUTS is \" & $want) : \"NHD_INPUTS is not set\"\n  ),\n  (\n    $found := $count($distinct(items[ok and role = \"out\"].n));\n    $raw := $trim($string($env(\"NHD_OUTPUTS\")));\n    $want := $contains($raw, /^\\d+$/) ? $number($raw);\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" output(s) (OUT<n>), NHD_OUTPUTS is \" & $want) : \"NHD_OUTPUTS is not set\"\n  )\n]",
                 "tot": "jsonata"
             }
         ],
