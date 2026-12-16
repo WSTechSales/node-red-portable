@@ -26,6 +26,22 @@ function waitMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// HOLD: Node-RED function nodes execute in a Node.js vm realm, so their objects/arrays
+// have vm-realm prototypes that fail assert.deepStrictEqual against main-realm literals.
+function toMainRealm(value) {
+  if (Array.isArray(value)) {
+    return value.map(toMainRealm);
+  }
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = toMainRealm(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 function makeTestFlow(envOverrides = {}) {
   const env = Object.entries(envOverrides).map(([name, value]) => ({
     name,
@@ -35,35 +51,40 @@ function makeTestFlow(envOverrides = {}) {
   return [
     { id: "tab1", type: "tab", label: "Test" },
     ...subflowDefs,
-    { id: "in1", type: "helper", z: "tab1", wires: [["ec1"]] },
+    { id: "in1", type: "helper", z: "tab1", x: 100, y: 100, wires: [["ec1"]] },
     {
       id: "ec1",
       type: `subflow:${subflowTemplate.id}`,
       z: "tab1",
+      x: 260,
+      y: 100,
       env,
       wires: [["outShow"], ["outTimeout"]],
     },
-    { id: "outShow", type: "helper", z: "tab1" },
-    { id: "outTimeout", type: "helper", z: "tab1" },
-    { id: "stWatch", type: "status", z: "tab1", scope: ["ec1"], wires: [["outStatus"]] },
-    { id: "outStatus", type: "helper", z: "tab1" },
+    { id: "outShow", type: "helper", z: "tab1", x: 440, y: 80, wires: [] },
+    { id: "outTimeout", type: "helper", z: "tab1", x: 440, y: 130, wires: [] },
+    { id: "stWatch", type: "status", z: "tab1", x: 260, y: 200, scope: ["ec1"], wires: [["outStatus"]] },
+    { id: "outStatus", type: "helper", z: "tab1", x: 440, y: 200, wires: [] },
   ];
 }
 
 function loadExpectConfirm(envOverrides = {}) {
-  return new Promise((resolve) => {
-    helper.load([functionNode, statusNode], makeTestFlow(envOverrides), () => {
+  return new Promise((resolve, reject) => {
+    helper.load([functionNode, statusNode], makeTestFlow(envOverrides), (err) => {
+      if (err) return reject(err);
       const shown = [];
       const timedOut = [];
       const events = [];
       const statuses = [];
       helper.getNode("outShow").on("input", (msg) => {
-        shown.push(msg.payload);
-        events.push({ port: "show", payload: msg.payload });
+        const payload = toMainRealm(msg.payload);
+        shown.push(payload);
+        events.push({ port: "show", payload });
       });
       helper.getNode("outTimeout").on("input", (msg) => {
-        timedOut.push(msg.payload);
-        events.push({ port: "timeout", payload: msg.payload });
+        const payload = toMainRealm(msg.payload);
+        timedOut.push(payload);
+        events.push({ port: "timeout", payload });
       });
       helper.getNode("outStatus").on("input", (msg) => {
         if (msg.status && msg.status.text !== undefined) {
@@ -145,7 +166,7 @@ describe("expect-confirm component subflow", function () {
 
   it("holds mismatched state while pending, then emits output 2 and real value on timeout", async function () {
     const { inNode, shown, timedOut, events, statuses } = await loadExpectConfirm({
-      DEFAULT_TIMEOUT_MS: 60,
+      DEFAULT_TIMEOUT_MS: 80,
     });
     await waitMs(15);
 
@@ -153,11 +174,11 @@ describe("expect-confirm component subflow", function () {
       topic: "state",
       payload: { key: "room.mode", value: "sleep" },
     });
-    await waitMs(10);
+    await waitMs(15);
 
     inNode.send({
       topic: "expect",
-      payload: { key: "room.mode", value: "presentation", timeoutMs: 60 },
+      payload: { key: "room.mode", value: "presentation", timeoutMs: 80 },
     });
     await waitMs(15);
 
@@ -175,7 +196,7 @@ describe("expect-confirm component subflow", function () {
     });
     assert.strictEqual(timedOut.length, 0);
 
-    await waitMs(60);
+    await waitMs(80);
 
     assert.deepStrictEqual(timedOut, [
       { key: "room.mode", expected: "presentation", actual: "collaboration" },
@@ -200,7 +221,7 @@ describe("expect-confirm component subflow", function () {
 
   it("replaces an older expectation and timer for the same key", async function () {
     const { inNode, shown, timedOut, statuses } = await loadExpectConfirm({
-      DEFAULT_TIMEOUT_MS: 80,
+      DEFAULT_TIMEOUT_MS: 100,
     });
     await waitMs(15);
 
@@ -208,25 +229,25 @@ describe("expect-confirm component subflow", function () {
       topic: "state",
       payload: { key: "room.mode", value: "sleep" },
     });
-    await waitMs(10);
+    await waitMs(15);
 
     inNode.send({
       topic: "expect",
-      payload: { key: "room.mode", value: "presentation", timeoutMs: 45 },
+      payload: { key: "room.mode", value: "presentation", timeoutMs: 50 },
     });
     await waitMs(20);
 
     inNode.send({
       topic: "expect",
-      payload: { key: "room.mode", value: "collaboration", timeoutMs: 70 },
+      payload: { key: "room.mode", value: "collaboration", timeoutMs: 100 },
     });
-    await waitMs(35);
+    await waitMs(50);
 
-    // Original 45ms timer would have fired by now (20 + 35 = 55ms)
+    // Original 50ms timer would have fired by now (20 + 50 = 70ms)
     assert.strictEqual(timedOut.length, 0);
     assert.strictEqual(statuses[statuses.length - 1], "1 pending");
 
-    await waitMs(60);
+    await waitMs(80);
 
     assert.deepStrictEqual(timedOut, [
       { key: "room.mode", expected: "collaboration", actual: "sleep" },
@@ -240,7 +261,7 @@ describe("expect-confirm component subflow", function () {
 
   it("holds offline state while pending and falls back to offline on timeout", async function () {
     const { inNode, shown, timedOut, statuses } = await loadExpectConfirm({
-      DEFAULT_TIMEOUT_MS: 50,
+      DEFAULT_TIMEOUT_MS: 70,
     });
     await waitMs(15);
 
@@ -254,7 +275,7 @@ describe("expect-confirm component subflow", function () {
       topic: "state",
       payload: { key: "apo.cameraMode", value: "offline" },
     });
-    await waitMs(10);
+    await waitMs(15);
 
     // Pending wins over offline
     assert.deepStrictEqual(shown, [
@@ -262,7 +283,7 @@ describe("expect-confirm component subflow", function () {
     ]);
     assert.strictEqual(timedOut.length, 0);
 
-    await waitMs(50);
+    await waitMs(75);
 
     assert.deepStrictEqual(timedOut, [
       { key: "apo.cameraMode", expected: "AUTO_FRAMING", actual: "offline" },
