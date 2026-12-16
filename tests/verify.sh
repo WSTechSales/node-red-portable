@@ -144,12 +144,6 @@ if not isinstance(data, list) or len(data) != 0:
     fi
   fi
 
-  local stop_err
-  if ! stop_err="$("$NR" stop 2>&1)"; then
-    fail_step "Doctor (after) + Cleanup" "runtime/nr stop failed: $stop_err"
-    return 1
-  fi
-
   if [[ "$CONTAINER_NAME" != "node-red-portable-verify" ]]; then
     fail_step "Doctor (after) + Cleanup" "refusing to remove unexpected container '$CONTAINER_NAME'"
     return 1
@@ -160,10 +154,18 @@ if not isinstance(data, list) or len(data) != 0:
     return 1
   fi
 
-  local rm_err
-  if ! rm_err="$("$ENGINE" rm -f "$CONTAINER_NAME" 2>&1)"; then
-    fail_step "Doctor (after) + Cleanup" "failed to remove container '$CONTAINER_NAME': $rm_err"
-    return 1
+  if "$ENGINE" inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    local stop_err
+    if ! stop_err="$("$NR" stop 2>&1)"; then
+      fail_step "Doctor (after) + Cleanup" "runtime/nr stop failed: $stop_err"
+      return 1
+    fi
+
+    local rm_err
+    if ! rm_err="$("$ENGINE" rm -f "$CONTAINER_NAME" 2>&1)"; then
+      fail_step "Doctor (after) + Cleanup" "failed to remove container '$CONTAINER_NAME': $rm_err"
+      return 1
+    fi
   fi
 
   local post_status
@@ -299,11 +301,11 @@ step_launch() {
     fi
   fi
 
+  STARTED_RUNTIME=1
   local start_out
   if ! start_out="$("$NR" start 2>&1)"; then
     fail_step "Launch" "runtime/nr start failed: $start_out"
   fi
-  STARTED_RUNTIME=1
 
   pass_step "Launch" "started '$CONTAINER_NAME' on 127.0.0.1:${NR_PORT}"
 }

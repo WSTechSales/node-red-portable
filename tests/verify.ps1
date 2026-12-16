@@ -356,13 +356,6 @@ function Invoke-Cleanup {
         }
     }
 
-    $stopRes = Invoke-Nr -NrArgs @('stop')
-    if ($stopRes.ExitCode -ne 0) {
-        $script:StepFailed = $true
-        Write-Output ("FAIL Doctor (after) + Cleanup: {0}" -f (Format-SingleLine "runtime/nr.ps1 stop failed: $($stopRes.Output)"))
-        return $false
-    }
-
     if ($ContainerName -ne 'node-red-portable-verify') {
         $script:StepFailed = $true
         Write-Output ("FAIL Doctor (after) + Cleanup: {0}" -f (Format-SingleLine "refusing to remove unexpected container '$ContainerName'"))
@@ -375,11 +368,20 @@ function Invoke-Cleanup {
         return $false
     }
 
-    $rmRes = Invoke-EngineCapture -EngineArgs @('rm', '-f', $ContainerName)
-    if ($rmRes.ExitCode -ne 0) {
-        $script:StepFailed = $true
-        Write-Output ("FAIL Doctor (after) + Cleanup: {0}" -f (Format-SingleLine "failed to remove container '$ContainerName': $($rmRes.Output)"))
-        return $false
+    if (Get-ContainerStatus) {
+        $stopRes = Invoke-Nr -NrArgs @('stop')
+        if ($stopRes.ExitCode -ne 0) {
+            $script:StepFailed = $true
+            Write-Output ("FAIL Doctor (after) + Cleanup: {0}" -f (Format-SingleLine "runtime/nr.ps1 stop failed: $($stopRes.Output)"))
+            return $false
+        }
+
+        $rmRes = Invoke-EngineCapture -EngineArgs @('rm', '-f', $ContainerName)
+        if ($rmRes.ExitCode -ne 0) {
+            $script:StepFailed = $true
+            Write-Output ("FAIL Doctor (after) + Cleanup: {0}" -f (Format-SingleLine "failed to remove container '$ContainerName': $($rmRes.Output)"))
+            return $false
+        }
     }
 
     $postStatus = Invoke-Nr -NrArgs @('status')
@@ -488,11 +490,11 @@ function Invoke-StepLaunch {
         }
     }
 
+    $script:StartedRuntime = $true
     $startRes = Invoke-Nr -NrArgs @('start')
     if ($startRes.ExitCode -ne 0) {
         Fail-Step 'Launch' "runtime/nr.ps1 start failed: $($startRes.Output)"
     }
-    $script:StartedRuntime = $true
 
     Pass-Step 'Launch' "started '$ContainerName' on 127.0.0.1:${NrPort}"
 }
