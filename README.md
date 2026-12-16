@@ -40,7 +40,8 @@ tools/                             flow validator (validate_flow.py)
 tests/                             end-to-end verification and platform testing guide
 sites/                             your site folders (copy sites/_template/)
 vendor/                            optional WyreStorm tools and plugins
-scripts/                           release packaging script (package.sh)
+scripts/                           release and skill packaging scripts (package.sh, package-skill.sh)
+skill-package/                     claude.ai skill source (wyrestorm-node-red-flows)
 ~~~
 
 See [tests/PLATFORM-TESTING.md](tests/PLATFORM-TESTING.md) for cross-platform verification instructions (Windows, macOS, and Linux).
@@ -50,6 +51,12 @@ The two zips are included in the shared zip of this workspace, not in its git re
 - `vendor/wyrestorm-syn-ctl-1.9.3.zip` -> WyreStorm's official plugin for Synergy `.wtp` touch panel design, SYN-CTL REST deploy/projects, and Synergy Designer end-to-end tests. Do not install it globally here; unzip it and load it per session with `claude --plugin-dir <unzipped>/wyrestorm-syn-ctl` only when working on panel design or SYN-CTL deploy.
 - `vendor/touch-ctl-cli-0.5.1-all-platforms.zip` -> WyreStorm's cross-platform touch panel CLI (`touch-ctl-cli`). Unzip the archive to use the CLI for panel tasks.
 - `vendor/plugin_install_guide.pdf` -> WyreStorm's plugin installation guide (written in Chinese).
+
+## claude.ai skill package
+To build a self-contained `wyrestorm-node-red-flows` skill package for claude.ai:
+1. Run `bash scripts/package-skill.sh` from the repository root to write `dist/wyrestorm-node-red-flows-skill-<short-sha>.zip` (bundles `SKILL.md`, `docs/style-guide.md` as `reference/style-guide.md`, `components/`, and `tools/validate_flow.py`).
+2. In claude.ai, open **Settings -> Capabilities -> Skills**, upload the generated zip, and replace the previous `wyrestorm-node-red-flows` upload.
+3. Replace or remove the old Style Guide v2 file from your claude.ai project (the skill package now bundles Style Guide v4).
 
 ## Limits
 - The `/panel-standin/` page is a local stand-in, not a real SYN-TP10-B panel. Always confirm final panel layout and behavior on hardware.
