@@ -1,0 +1,151 @@
+[
+    {
+        "id": "avcomp_hold_press",
+        "type": "subflow",
+        "name": "hold-press",
+        "info": "Momentary button tap, hold, repeat, and safety-stop timer for Touch Panel `ui command` push/release events.\n\n**Interface**\n- **Input (1):** `ui command` push and release events (`eventType: \"push_release\"`, both outputs wired into this input). Accepts `msg.payload.event` / `msg.websocket.originalData.event` (`\"Push\"` or `\"Release\"`).\n- **Output 1 (Tap):** Released before `HOLD_MS` (never fires when `HOLD_MS = 0`).\n- **Output 2 (Hold):** Fires once at `HOLD_MS` (or immediately on Push when `HOLD_MS = 0`), then every `REPEAT_MS` while held (`REPEAT_MS = 0` disables repeat).\n- **Output 3 (Released after hold):** Fires when released after hold, or when `MAX_MS` safety stop expires.\n- **Status:** `\"idle\"` (grey ring) or `\"held\"` (green dot).\n\n**Properties**\n- `HOLD_MS` (default `600`): Hold threshold in ms (`0` = repeat-only mode: emit Hold immediately on Push, repeat every `REPEAT_MS`, no Tap output, emit Released after hold on Release).\n- `REPEAT_MS` (default `0`): Repeat interval in ms while held (`0` = no repeat).\n- `MAX_MS` (default `10000`): Safety stop in ms (`0` = disabled).\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_hp_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 60,
+                "wires": [
+                    {
+                        "id": "avcomp_hp_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_hp_fn",
+                        "port": 1
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 140,
+                "wires": [
+                    {
+                        "id": "avcomp_hp_fn",
+                        "port": 2
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "600",
+                "ui": {
+                    "label": {
+                        "en-US": "Hold threshold (ms, 0 = immediate/repeat-only)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "REPEAT_MS",
+                "type": "num",
+                "value": "0",
+                "ui": {
+                    "label": {
+                        "en-US": "Repeat interval (ms, 0 = none)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "MAX_MS",
+                "type": "num",
+                "value": "10000",
+                "ui": {
+                    "label": {
+                        "en-US": "Safety stop (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-hold-press",
+            "type": "hold-press",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Momentary button tap, hold, repeat (including HOLD_MS=0 repeat-only mode), and safety-stop timer for ui command push/release events. Inputs: 1 (Push/Release). Outputs: Tap, Hold, Released after hold. Changelog: 1.0.0 initial release."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Push / Release"
+        ],
+        "outputLabels": [
+            "Tap",
+            "Hold",
+            "Released after hold"
+        ],
+        "icon": "font-awesome/fa-hand-pointer-o",
+        "status": {
+            "x": 460,
+            "y": 200,
+            "wires": [
+                {
+                    "id": "avcomp_hp_fn",
+                    "port": 3
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_hp_fn",
+        "type": "function",
+        "z": "avcomp_hold_press",
+        "name": "Hold-press state machine",
+        "info": "Manages push/hold/repeat/safety-stop timers in node context because core trigger nodes cannot support tap-on-release, configurable repeat cadence, and safety-stop release in one reusable block.",
+        "func": "function readMs(name, fallback) {\n    const raw = env.get(name);\n    if (raw === undefined || raw === null || raw === \"\") return fallback;\n    const n = Number(raw);\n    return Number.isFinite(n) && n >= 0 ? n : fallback;\n}\n\nfunction setStatus(fill, shape, text) {\n    const statusObj = { fill, shape, text };\n    node.status(statusObj);\n    return { payload: statusObj };\n}\n\nfunction clearTimers() {\n    const holdTimer = context.get(\"holdTimer\");\n    if (holdTimer) {\n        clearTimeout(holdTimer);\n        context.set(\"holdTimer\", null);\n    }\n    const repeatTimer = context.get(\"repeatTimer\");\n    if (repeatTimer) {\n        clearInterval(repeatTimer);\n        context.set(\"repeatTimer\", null);\n    }\n    const maxTimer = context.get(\"maxTimer\");\n    if (maxTimer) {\n        clearTimeout(maxTimer);\n        context.set(\"maxTimer\", null);\n    }\n}\n\nfunction extractEvent(m) {\n    if (!m) return \"\";\n    if (m.payload && typeof m.payload === \"object\" && m.payload.event !== undefined) {\n        return String(m.payload.event).trim().toLowerCase();\n    }\n    if (m.websocket && m.websocket.originalData && m.websocket.originalData.event !== undefined) {\n        return String(m.websocket.originalData.event).trim().toLowerCase();\n    }\n    if (typeof m.payload === \"string\") {\n        return m.payload.trim().toLowerCase();\n    }\n    return \"\";\n}\n\nfunction makeReleaseMsg(pushMsg) {\n    const rel = RED.util.cloneMessage(pushMsg);\n    if (rel.payload && typeof rel.payload === \"object\") {\n        rel.payload.event = \"Release\";\n    } else {\n        rel.payload = { event: \"Release\" };\n    }\n    if (rel.websocket && rel.websocket.originalData && typeof rel.websocket.originalData === \"object\") {\n        rel.websocket.originalData.event = \"Release\";\n    }\n    return rel;\n}\n\nfunction enterHold() {\n    context.set(\"holdTimer\", null);\n    if (context.get(\"state\") !== \"pressed\") return;\n    context.set(\"state\", \"held\");\n    const statusMsg = setStatus(\"green\", \"dot\", \"held\");\n    const pushMsg = context.get(\"lastPushMsg\");\n    node.send([null, RED.util.cloneMessage(pushMsg), null, statusMsg]);\n\n    const repeatMs = readMs(\"REPEAT_MS\", 0);\n    if (repeatMs > 0) {\n        const repeatTimer = setInterval(() => {\n            if (context.get(\"state\") !== \"held\") return;\n            const heldMsg = context.get(\"lastPushMsg\");\n            node.send([null, RED.util.cloneMessage(heldMsg), null, null]);\n        }, repeatMs);\n        context.set(\"repeatTimer\", repeatTimer);\n    }\n}\n\nfunction handleRelease(releaseMsg) {\n    const prevState = context.get(\"state\") || \"idle\";\n    clearTimers();\n    if (prevState === \"idle\") return;\n    context.set(\"state\", \"idle\");\n    context.set(\"lastPushMsg\", null);\n    const statusMsg = setStatus(\"grey\", \"ring\", \"idle\");\n    if (prevState === \"pressed\") {\n        node.send([releaseMsg, null, null, statusMsg]);\n    } else if (prevState === \"held\") {\n        node.send([null, null, releaseMsg, statusMsg]);\n    }\n}\n\nconst ev = extractEvent(msg);\nif (ev === \"push\") {\n    const prevState = context.get(\"state\") || \"idle\";\n    clearTimers();\n    const holdMs = readMs(\"HOLD_MS\", 600);\n    const maxMs = readMs(\"MAX_MS\", 10000);\n    context.set(\"lastPushMsg\", RED.util.cloneMessage(msg));\n    context.set(\"state\", \"pressed\");\n    if (prevState === \"held\" && holdMs > 0) {\n        const statusMsg = setStatus(\"grey\", \"ring\", \"idle\");\n        node.send([null, null, null, statusMsg]);\n    }\n\n    if (maxMs > 0) {\n        const maxTimer = setTimeout(() => {\n            context.set(\"maxTimer\", null);\n            const pushMsg = context.get(\"lastPushMsg\");\n            if (pushMsg) {\n                handleRelease(makeReleaseMsg(pushMsg));\n            }\n        }, maxMs);\n        context.set(\"maxTimer\", maxTimer);\n    }\n\n    if (holdMs === 0) {\n        enterHold();\n    } else {\n        const holdTimer = setTimeout(enterHold, holdMs);\n        context.set(\"holdTimer\", holdTimer);\n    }\n} else if (ev === \"release\") {\n    handleRelease(msg);\n}\nreturn null;",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", \"idle\");\ncontext.set(\"lastPushMsg\", null);\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"idle\" });\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    if (context.get(\"state\") === \"idle\") {\n        node.send([null, null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"idle\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "finalize": "for (const key of [\"initStatusTimer\", \"holdTimer\", \"maxTimer\"]) {\n    const t = context.get(key);\n    if (t) {\n        clearTimeout(t);\n        context.set(key, null);\n    }\n}\nconst repeatTimer = context.get(\"repeatTimer\");\nif (repeatTimer) {\n    clearInterval(repeatTimer);\n    context.set(\"repeatTimer\", null);\n}\ncontext.set(\"state\", \"idle\");\ncontext.set(\"lastPushMsg\", null);",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            [],
+            []
+        ]
+    }
+]

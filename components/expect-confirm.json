@@ -1,0 +1,107 @@
+[
+    {
+        "id": "avcomp_expect_confirm",
+        "type": "subflow",
+        "name": "expect-confirm",
+        "info": "Optimistic UI feedback controller with per-key pending expectations, early confirmation, and timeout fallback.\n\n**Interface**\n- **Input (1):**\n  - `msg.topic === \"expect\"`: `msg.payload = { key, value, timeoutMs? }`. Sets or replaces the pending expectation for `key` and emits `{ key, value, pending: true }` on Output 1.\n  - `msg.topic === \"state\"`: `msg.payload = { key, value }`. Stores the real device-reported value (including `\"offline\"`). If no expectation is pending for `key`, passes `{ key, value, pending: false }` through to Output 1. If pending and `value` matches the expected value, clears the expectation early and emits `{ key, value, pending: false }`. Differing values are held until confirmation or timeout.\n- **Output 1 (Show):** `{ key, value, pending: true | false }`.\n- **Output 2 (Timed out):** `{ key, expected, actual }` on timeout, followed by Output 1 emitting `{ key, value: actual, pending: false }` (if no prior `state` was received for `key`, `actual` is `undefined`).\n- **Status:** `\"<n> pending\"`.\n\n**Properties**\n- `DEFAULT_TIMEOUT_MS` (default `8000`): Fallback timeout in ms when `msg.payload.timeoutMs` is omitted.\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_ec_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 80,
+                "wires": [
+                    {
+                        "id": "avcomp_ec_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 130,
+                "wires": [
+                    {
+                        "id": "avcomp_ec_fn",
+                        "port": 1
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "DEFAULT_TIMEOUT_MS",
+                "type": "num",
+                "value": "8000",
+                "ui": {
+                    "label": {
+                        "en-US": "Default timeout (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-expect-confirm",
+            "type": "expect-confirm",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Optimistic UI feedback with per-key pending expectations, early confirmation, and timeout fallback (actual is undefined if no prior state was received). Input: topic expect/state. Outputs: Show, Timed out. Changelog: 1.0.0 initial release."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "expect / state"
+        ],
+        "outputLabels": [
+            "Show",
+            "Timed out"
+        ],
+        "icon": "font-awesome/fa-check-circle-o",
+        "status": {
+            "x": 460,
+            "y": 180,
+            "wires": [
+                {
+                    "id": "avcomp_ec_fn",
+                    "port": 2
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_ec_fn",
+        "type": "function",
+        "z": "avcomp_expect_confirm",
+        "name": "Expect-confirm state machine",
+        "info": "Manages per-key pending expectation timers and last real device state in node context because core nodes cannot maintain dynamic per-key timers and suppress mismatched updates while pending.",
+        "func": "function readDefaultTimeoutMs() {\n    const raw = env.get(\"DEFAULT_TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 8000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n >= 0 ? n : 8000;\n}\n\nfunction resolveTimeoutMs(val) {\n    if (val === undefined || val === null || val === \"\") return readDefaultTimeoutMs();\n    const n = Number(val);\n    return Number.isFinite(n) && n >= 0 ? n : readDefaultTimeoutMs();\n}\n\nfunction valuesEqual(a, b) {\n    if (a === b) return true;\n    if (a === null || b === null || typeof a !== \"object\" || typeof b !== \"object\") return false;\n    if (Array.isArray(a) !== Array.isArray(b)) return false;\n    if (Array.isArray(a)) {\n        if (a.length !== b.length) return false;\n        for (let i = 0; i < a.length; i += 1) {\n            if (!valuesEqual(a[i], b[i])) return false;\n        }\n        return true;\n    }\n    const keysA = Object.keys(a);\n    const keysB = Object.keys(b);\n    if (keysA.length !== keysB.length) return false;\n    for (const k of keysA) {\n        if (!Object.prototype.hasOwnProperty.call(b, k) || !valuesEqual(a[k], b[k])) return false;\n    }\n    return true;\n}\n\nfunction makeStatus(pending) {\n    const count = Object.keys(pending).length;\n    const statusObj = {\n        fill: count > 0 ? \"yellow\" : \"grey\",\n        shape: count > 0 ? \"dot\" : \"ring\",\n        text: `${count} pending`\n    };\n    node.status(statusObj);\n    return { payload: statusObj };\n}\n\nconst pending = context.get(\"pending\") || {};\nconst real = context.get(\"real\") || {};\ncontext.set(\"pending\", pending);\ncontext.set(\"real\", real);\n\nif (!msg || !msg.payload || typeof msg.payload !== \"object\" || msg.payload.key === undefined || msg.payload.key === null) {\n    return null;\n}\n\nconst key = String(msg.payload.key);\nconst topic = String(msg.topic || \"\").trim().toLowerCase();\n\nif (topic === \"expect\") {\n    const expected = msg.payload.value;\n    const timeoutMs = resolveTimeoutMs(msg.payload.timeoutMs);\n    if (Object.prototype.hasOwnProperty.call(pending, key)) {\n        clearTimeout(pending[key].timer);\n    }\n    const baseMsg = RED.util.cloneMessage(msg);\n    const entry = { value: expected, timer: null };\n    entry.timer = setTimeout(() => {\n        const curPending = context.get(\"pending\") || {};\n        if (curPending[key] !== entry) return;\n        delete curPending[key];\n        const curReal = context.get(\"real\") || {};\n        const hasReal = Object.prototype.hasOwnProperty.call(curReal, key);\n        const actual = hasReal ? curReal[key] : undefined;\n        const statusMsg = makeStatus(curPending);\n        const timeoutMsg = RED.util.cloneMessage(baseMsg);\n        timeoutMsg.payload = { key, expected, actual };\n        const showMsg = RED.util.cloneMessage(baseMsg);\n        showMsg.payload = { key, value: actual, pending: false };\n        node.send([null, timeoutMsg, statusMsg]);\n        node.send([showMsg, null, null]);\n    }, timeoutMs);\n    pending[key] = entry;\n    const statusMsg = makeStatus(pending);\n    const showMsg = RED.util.cloneMessage(msg);\n    showMsg.payload = { key, value: expected, pending: true };\n    node.send([showMsg, null, statusMsg]);\n    return null;\n}\n\nif (topic === \"state\") {\n    const reported = msg.payload.value;\n    real[key] = reported;\n    if (!Object.prototype.hasOwnProperty.call(pending, key)) {\n        const passMsg = RED.util.cloneMessage(msg);\n        passMsg.payload = { key, value: reported, pending: false };\n        return [passMsg, null, null];\n    }\n    const exp = pending[key];\n    if (valuesEqual(reported, exp.value)) {\n        clearTimeout(exp.timer);\n        delete pending[key];\n        const statusMsg = makeStatus(pending);\n        const confirmMsg = RED.util.cloneMessage(msg);\n        confirmMsg.payload = { key, value: reported, pending: false };\n        return [confirmMsg, null, statusMsg];\n    }\n    return null;\n}\n\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"pending\", {});\ncontext.set(\"real\", {});\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"0 pending\" });\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    const cur = context.get(\"pending\") || {};\n    if (Object.keys(cur).length === 0) {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"0 pending\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "finalize": "const initTimer = context.get(\"initStatusTimer\");\nif (initTimer) {\n    clearTimeout(initTimer);\n    context.set(\"initStatusTimer\", null);\n}\nconst pending = context.get(\"pending\") || {};\nfor (const entry of Object.values(pending)) {\n    if (entry && entry.timer) {\n        clearTimeout(entry.timer);\n    }\n}\ncontext.set(\"pending\", {});\ncontext.set(\"real\", {});",
+        "libs": [],
+        "x": 250,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            []
+        ]
+    }
+]

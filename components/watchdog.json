@@ -1,0 +1,107 @@
+[
+    {
+        "id": "avcomp_watchdog",
+        "type": "subflow",
+        "name": "watchdog",
+        "info": "Monitors device replies and detects when a device stops responding within `TIMEOUT_MS`.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when `TIMEOUT_MS` passes with no input.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the very first input after deploy, and on the first input after going offline.\n- **Status:** `\"waiting\"` (grey ring) before first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, or `\"offline – no reply <TIMEOUT_MS/1000> s\"` (red ring) after timeout.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 80,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 130,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 1
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000",
+                "ui": {
+                    "label": {
+                        "en-US": "Timeout (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-watchdog",
+            "type": "watchdog",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Device reply watchdog emitting Offline (false) on silence timeout and Back online (true) on first/recovered reply (TIMEOUT_MS <= 0 or invalid falls back to 60000). Input: 1 (device reply). Outputs: Offline, Back online. Changelog: 1.0.0 initial release."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Device reply"
+        ],
+        "outputLabels": [
+            "Offline",
+            "Back online"
+        ],
+        "icon": "font-awesome/fa-heartbeat",
+        "status": {
+            "x": 460,
+            "y": 180,
+            "wires": [
+                {
+                    "id": "avcomp_wd_fn",
+                    "port": 2
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_wd_fn",
+        "type": "function",
+        "z": "avcomp_watchdog",
+        "name": "Watchdog timer",
+        "info": "Tracks device reply silence in node context because core rbe is not in @node-red/nodes, inject onceDelay enforces >=100 ms, and core nodes cannot cleanly start a deploy-time timeout with waiting/online/offline status formatting.",
+        "func": "function readTimeoutMs() {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n}\n\nfunction setStatus(fill, shape, text) {\n    const statusObj = { fill, shape, text };\n    node.status(statusObj);\n    return { payload: statusObj };\n}\n\nfunction offlineText(timeoutMs) {\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    return `offline \\u2013 no reply ${secs} s`;\n}\n\nfunction armTimer() {\n    const prev = context.get(\"timer\");\n    if (prev) {\n        clearTimeout(prev);\n        context.set(\"timer\", null);\n    }\n    const timeoutMs = readTimeoutMs();\n    const timer = setTimeout(() => {\n        if (context.get(\"timer\") !== timer) return;\n        context.set(\"timer\", null);\n        if (context.get(\"state\") === \"offline\") return;\n        context.set(\"state\", \"offline\");\n        const statusMsg = setStatus(\"red\", \"ring\", offlineText(timeoutMs));\n        node.send([{ payload: false }, null, statusMsg]);\n    }, timeoutMs);\n    context.set(\"timer\", timer);\n}\n\nconst prevState = context.get(\"state\") || \"waiting\";\narmTimer();\nif (prevState !== \"online\") {\n    context.set(\"state\", \"online\");\n    const statusMsg = setStatus(\"green\", \"dot\", \"online\");\n    const onlineMsg = msg && typeof msg === \"object\" ? RED.util.cloneMessage(msg) : {};\n    onlineMsg.payload = true;\n    node.send([null, onlineMsg, statusMsg]);\n}\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", \"waiting\");\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"waiting\" });\nconst timeoutMs = (() => {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n})();\nconst timer = setTimeout(() => {\n    if (context.get(\"timer\") !== timer) return;\n    context.set(\"timer\", null);\n    if (context.get(\"state\") === \"offline\") return;\n    context.set(\"state\", \"offline\");\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const statusObj = { fill: \"red\", shape: \"ring\", text: `offline \\u2013 no reply ${secs} s` };\n    node.status(statusObj);\n    node.send([{ payload: false }, null, { payload: statusObj }]);\n}, timeoutMs);\ncontext.set(\"timer\", timer);\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    if (context.get(\"state\") === \"waiting\") {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"waiting\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "finalize": "for (const key of [\"initStatusTimer\", \"timer\"]) {\n    const t = context.get(key);\n    if (t) {\n        clearTimeout(t);\n        context.set(key, null);\n    }\n}\ncontext.set(\"state\", \"waiting\");",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            []
+        ]
+    }
+]

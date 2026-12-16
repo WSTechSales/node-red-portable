@@ -17,6 +17,7 @@ ENV_VAR_RE = re.compile(r"^\$\{[A-Za-z0-9_.-]+\}$")
 JSONATA_STATUS_RE = re.compile(r'"status"\s*:\s*"?(\d+)')
 FUNC_STATUS_RE = re.compile(r'["\']?status["\']?\s*:\s*["\']?(\d+)')
 EXCLUDED_IPS = {"0.0.0.0", "127.0.0.1"}
+DEFAULT_COMPONENTS_DIR = Path(__file__).resolve().parent.parent / "components"
 
 
 class InputError(Exception):
@@ -238,13 +239,16 @@ def check_stacked_link_out(flow: List[Dict[str, Any]], tabs: Dict[str, str]) -> 
     return findings
 
 
-def check_function_nodes(flow: List[Dict[str, Any]], tabs: Dict[str, str]) -> List[Finding]:
+def check_function_nodes(
+    flow: List[Dict[str, Any]], component_subflow_ids: Set[str], tabs: Dict[str, str]
+) -> List[Finding]:
     findings: List[Finding] = []
-    msg = "function nodes are allowed only for specific justified tasks (e.g. volume slider handling); explain why in the node's Description"
+    msg = "function nodes are allowed only inside component subflows (or for specific justified tasks); explain why in the node's Description"
     for node in flow:
         if node.get("type") != "function":
             continue
-        findings.append(_finding("WARN", "function-node", node, tabs, msg))
+        if node.get("z") not in component_subflow_ids:
+            findings.append(_finding("WARN", "function-node", node, tabs, msg))
         if not str(node.get("info") or "").strip():
             findings.append(_finding("ERROR", "function-no-reason", node, tabs, "function node Description (info) is empty"))
     return findings
@@ -474,14 +478,210 @@ def check_base_diff(
     return findings
 
 
+def _node_intrinsic_sig(node: Dict[str, Any]) -> Dict[str, Any]:
+    ignored = {"id", "z", "x", "y", "g", "wires"}
+    sig = {k: v for k, v in node.items() if k not in ignored}
+    if node.get("type") == "function":
+        sig["libs"] = node.get("libs") or []
+        sig["outputs"] = 1 if node.get("outputs") is None else node.get("outputs")
+        sig["initialize"] = node.get("initialize") or ""
+        sig["finalize"] = node.get("finalize") or ""
+        sig["noerr"] = node.get("noerr") or 0
+        sig["timeout"] = node.get("timeout") or 0
+    return sig
+
+
+def _canonical_subflow_content(sf: Dict[str, Any], nodes: List[Dict[str, Any]]) -> str:
+    sf_id = str(sf.get("id") or "")
+    by_id = {n["id"]: n for n in nodes if isinstance(n.get("id"), str)}
+    in_sources: Dict[str, List[int]] = defaultdict(list)
+    for idx, port in enumerate(sf.get("in") or []):
+        if not isinstance(port, dict):
+            continue
+        for wire in port.get("wires") or []:
+            if isinstance(wire, dict) and isinstance(wire.get("id"), str):
+                in_sources[wire["id"]].append(idx)
+
+    out_sinks: Dict[str, List[Tuple[int, int]]] = defaultdict(list)
+    for idx, port in enumerate(sf.get("out") or []):
+        if not isinstance(port, dict):
+            continue
+        for wire in port.get("wires") or []:
+            if isinstance(wire, dict) and isinstance(wire.get("id"), str):
+                out_sinks[wire["id"]].append((idx, int(wire.get("port") or 0)))
+
+    status_sinks: Dict[str, List[int]] = defaultdict(list)
+    status_obj = sf.get("status")
+    if isinstance(status_obj, dict):
+        for wire in status_obj.get("wires") or []:
+            if isinstance(wire, dict) and isinstance(wire.get("id"), str):
+                status_sinks[wire["id"]].append(int(wire.get("port") or 0))
+
+    labels: Dict[str, str] = {}
+    preds: Dict[str, List[Tuple[str, int]]] = defaultdict(list)
+    for nid, node in by_id.items():
+        labels[nid] = json.dumps(
+            {
+                "sig": _node_intrinsic_sig(node),
+                "in": sorted(in_sources[nid]),
+                "out": sorted(out_sinks[nid]),
+                "status": sorted(status_sinks[nid]),
+            },
+            sort_keys=True,
+        )
+        wires = node.get("wires")
+        if isinstance(wires, list):
+            for port_idx, port_targets in enumerate(wires):
+                if isinstance(port_targets, list):
+                    for target_id in port_targets:
+                        if isinstance(target_id, str):
+                            preds[target_id].append((nid, port_idx))
+
+    for _ in range(len(by_id)):
+        new_labels: Dict[str, str] = {}
+        for nid, node in by_id.items():
+            wires = node.get("wires") if isinstance(node.get("wires"), list) else []
+            fwd = [
+                sorted(labels.get(tid, str(tid)) for tid in port)
+                for port in wires
+                if isinstance(port, list)
+            ]
+            rev = sorted((p_idx, labels[pid]) for pid, p_idx in preds[nid] if pid in labels)
+            new_labels[nid] = json.dumps([labels[nid], fwd, rev], sort_keys=True)
+        if new_labels == labels:
+            break
+        labels = new_labels
+
+    ordered_ids = sorted(by_id, key=lambda nid: (labels[nid], nid))
+    id_map: Dict[str, str] = {nid: f"n{idx}" for idx, nid in enumerate(ordered_ids)}
+    if sf_id:
+        id_map[sf_id] = "SUBFLOW"
+
+    canon_env = [
+        {"name": e.get("name"), "type": e.get("type", ""), "value": e.get("value", "")}
+        for e in (sf.get("env") or [])
+        if isinstance(e, dict)
+    ]
+    canon_in = [
+        sorted(
+            id_map.get(w["id"], w["id"])
+            for w in (port.get("wires") or [])
+            if isinstance(w, dict) and isinstance(w.get("id"), str)
+        )
+        for port in (sf.get("in") or [])
+        if isinstance(port, dict)
+    ]
+    canon_out = [
+        sorted(
+            [id_map.get(w["id"], w["id"]), int(w.get("port") or 0)]
+            for w in (port.get("wires") or [])
+            if isinstance(w, dict) and isinstance(w.get("id"), str)
+        )
+        for port in (sf.get("out") or [])
+        if isinstance(port, dict)
+    ]
+    canon_status = (
+        sorted(
+            [id_map.get(w["id"], w["id"]), int(w.get("port") or 0)]
+            for w in (status_obj.get("wires") or [])
+            if isinstance(w, dict) and isinstance(w.get("id"), str)
+        )
+        if isinstance(status_obj, dict)
+        else []
+    )
+    canon_nodes = []
+    for nid in ordered_ids:
+        node = by_id[nid]
+        wires = node.get("wires") if isinstance(node.get("wires"), list) else []
+        canon_wires = [
+            sorted(id_map.get(tid, str(tid)) for tid in port)
+            for port in wires
+            if isinstance(port, list)
+        ]
+        canon_nodes.append({"id": id_map[nid], "sig": _node_intrinsic_sig(node), "wires": canon_wires})
+
+    return json.dumps(
+        {
+            "env": canon_env,
+            "in": canon_in,
+            "out": canon_out,
+            "status": canon_status,
+            "nodes": canon_nodes,
+        },
+        sort_keys=True,
+    )
+
+
+def check_component_subflows(
+    flow: List[Dict[str, Any]],
+    components: Dict[str, Tuple[Dict[str, Any], List[Dict[str, Any]]]],
+    tabs: Dict[str, str],
+) -> List[Finding]:
+    if not components:
+        return []
+    findings: List[Finding] = []
+    nodes_by_z: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for node in flow:
+        z = node.get("z")
+        if isinstance(z, str) and z:
+            nodes_by_z[z].append(node)
+
+    for node in flow:
+        if node.get("type") != "subflow":
+            continue
+        name = node.get("name")
+        if not isinstance(name, str) or name not in components:
+            continue
+        lib_sf, lib_nodes = components[name]
+        site_ver = str((node.get("meta") or {}).get("version") or "")
+        lib_ver = str((lib_sf.get("meta") or {}).get("version") or "")
+        if site_ver != lib_ver:
+            findings.append(
+                _finding(
+                    "WARN",
+                    "component-version-drift",
+                    node,
+                    tabs,
+                    f"site uses {name} {site_ver or 'unknown'}, library has {lib_ver or 'unknown'}",
+                )
+            )
+            continue
+        site_id = str(node.get("id") or "")
+        site_canon = _canonical_subflow_content(node, nodes_by_z.get(site_id, []))
+        lib_canon = _canonical_subflow_content(lib_sf, lib_nodes)
+        if site_canon != lib_canon:
+            findings.append(
+                _finding(
+                    "ERROR",
+                    "component-content-drift",
+                    node,
+                    tabs,
+                    f"subflow '{name}' ({site_ver or 'unversioned'}) differs in functional content from library",
+                )
+            )
+    return findings
+
+
 def validate_flow(
     flow: List[Dict[str, Any]],
     panels: Optional[Dict[str, Dict[str, Any]]] = None,
     base_flow: Optional[List[Dict[str, Any]]] = None,
+    components: Optional[Dict[str, Tuple[Dict[str, Any], List[Dict[str, Any]]]]] = None,
 ) -> List[Finding]:
+    if components is None and DEFAULT_COMPONENTS_DIR.is_dir():
+        components = _load_components(DEFAULT_COMPONENTS_DIR)
     tabs = _tab_map(flow)
     by_id = _index_nodes(flow)
     subflow_ids = {str(n["id"]) for n in flow if n.get("type") == "subflow" and isinstance(n.get("id"), str)}
+    component_names = set(components) if components else set()
+    component_subflow_ids = {
+        str(n["id"])
+        for n in flow
+        if n.get("type") == "subflow"
+        and isinstance(n.get("id"), str)
+        and isinstance(n.get("name"), str)
+        and n["name"] in component_names
+    }
     findings: List[Finding] = []
     findings.extend(check_duplicate_ids(flow, tabs))
     findings.extend(check_dangling_wires(flow, by_id, tabs))
@@ -490,10 +690,12 @@ def validate_flow(
     findings.extend(check_group_overlap(flow, tabs))
     findings.extend(check_group_comments(flow, tabs))
     findings.extend(check_stacked_link_out(flow, tabs))
-    findings.extend(check_function_nodes(flow, tabs))
+    findings.extend(check_function_nodes(flow, component_subflow_ids, tabs))
     findings.extend(check_ip_literals(flow, tabs))
     findings.extend(check_tcp_nodes(flow, tabs))
     findings.extend(check_ui_nodes(flow, tabs))
+    if components:
+        findings.extend(check_component_subflows(flow, components, tabs))
     if panels:
         findings.extend(check_panels(flow, panels, tabs))
     if base_flow is not None:
@@ -531,6 +733,27 @@ def _load_panels(paths: Sequence[str]) -> Dict[str, Dict[str, Any]]:
     return panels
 
 
+def _load_components(dir_path: Path) -> Dict[str, Tuple[Dict[str, Any], List[Dict[str, Any]]]]:
+    components: Dict[str, Tuple[Dict[str, Any], List[Dict[str, Any]]]] = {}
+    for path in sorted(dir_path.glob("*.json")):
+        if path.name in {"package.json", "package-lock.json"}:
+            continue
+        data = _load_flow(str(path))
+        subflows = [n for n in data if n.get("type") == "subflow"]
+        if len(subflows) != 1:
+            raise InputError(f"'{path}' must contain exactly one subflow definition")
+        sf = subflows[0]
+        sf_id = sf.get("id")
+        sf_name = sf.get("name")
+        if not isinstance(sf_id, str) or not sf_id or not isinstance(sf_name, str) or not sf_name:
+            raise InputError(f"'{path}' subflow must have non-empty string 'id' and 'name'")
+        if sf_name in components:
+            raise InputError(f"duplicate component subflow name '{sf_name}' in '{path}'")
+        internal = [n for n in data if n.get("z") == sf_id]
+        components[sf_name] = (sf, internal)
+    return components
+
+
 def format_human(findings: List[Finding]) -> str:
     lines = [f"{f.level} [{f.tab}] {f.name} ({f.id}): {f.message}" for f in findings]
     errors = sum(1 for f in findings if f.level == "ERROR")
@@ -565,6 +788,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="Touch panel manifest JSON file (repeat for several panels)",
     )
     parser.add_argument("--base", metavar="OLD_EXPORT.json", help="Previous flow export for ID stability check")
+    parser.add_argument(
+        "--components",
+        metavar="DIR",
+        default=None,
+        help="Component subflow library directory (default: components/ relative to repo root)",
+    )
     parser.add_argument("--json", action="store_true", help="Output findings as JSON")
     args = parser.parse_args(argv)
 
@@ -572,11 +801,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         flow = _load_flow(args.flow)
         panels = _load_panels(args.panel) if args.panel else None
         base_flow = _load_flow(args.base) if args.base else None
+        if args.components is not None:
+            comp_dir = Path(args.components)
+            if not comp_dir.is_dir():
+                raise InputError(f"components directory '{args.components}' does not exist")
+            components = _load_components(comp_dir)
+        else:
+            components = _load_components(DEFAULT_COMPONENTS_DIR) if DEFAULT_COMPONENTS_DIR.is_dir() else {}
     except InputError as exc:
         print(f"Input error: {exc}", file=sys.stderr)
         return 2
 
-    findings = validate_flow(flow, panels=panels, base_flow=base_flow)
+    findings = validate_flow(flow, panels=panels, base_flow=base_flow, components=components)
     print(format_json(findings) if args.json else format_human(findings))
     return 1 if any(f.level == "ERROR" for f in findings) else 0
 
