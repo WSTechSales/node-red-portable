@@ -59,6 +59,18 @@ cleanup() {
   if [ "$KEEP" -eq 0 ] && [ "$STARTED" -eq 1 ]; then
     "$NR" sim stop all >/dev/null 2>&1 || true
     "$NR" stop >/dev/null 2>&1 || true
+    # nr stop leaves the stopped container behind; remove only the one this run started.
+    ENGINE=""
+    if [ -n "${CONTAINER_ENGINE:-}" ]; then
+      ENGINE="$CONTAINER_ENGINE"
+    elif command -v podman >/dev/null 2>&1; then
+      ENGINE="podman"
+    elif command -v docker >/dev/null 2>&1; then
+      ENGINE="docker"
+    fi
+    if [ -n "$ENGINE" ]; then
+      "$ENGINE" rm -f "$NR_CONTAINER" >/dev/null 2>&1 || true
+    fi
   fi
   if [ "$KEEP" -eq 0 ]; then
     rm -rf "$WORK_DIR"
