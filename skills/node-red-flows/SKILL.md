@@ -18,12 +18,12 @@ Use this whenever you create, edit, or review a Node-RED flow for a WyreStorm sy
 - Core nodes only on tabs; no `function` nodes on tabs. `function` nodes are allowed only inside reusable component subflows in `components/` (see `components/README.md`), each small, single-purpose, named for what it does, and with a Description. Touch panel `ui command` / `ui feedback` are the panel exception.
 - Keep JSONata readable at a glance (one idea per change rule; split long expressions into named steps).
 - One command per change node: payload = exact API string, topic = node name, no CR/LF. No per-command Telnet retries (absolute commands + polling / re-query correct missed replies).
-- One `tcp request` per device in the whole workspace; address only in tab env var `<PREFIX>_IP` (or `<PREFIX>_URL`), never an IP in a node. Keep site values (endpoint aliases, media paths) in env vars, never inside commands or JSONata.
+- One `tcp request` per device in the whole workspace; address only in tab env var `<PREFIX>_IP` (or `<PREFIX>_URL`), never an IP in a node. Keep site values (media paths) in env vars, never inside commands or JSONata. NetworkHD endpoint aliases are not env vars: the NHD tab discovers them (`config get name`) using the naming convention `IN<n>...` (input, TX hostname), `OUT<n>...` (output, RX hostname), `USB<n>...` (USB endpoint; TRX fits either), and the room tab refers to endpoints by number only (`msg.input`, `msg.output`, `msg.usb`). The NHD tab env vars `NHD_INPUTS` / `NHD_OUTPUTS` declare the system size; an endpoint number with no discovered alias sends nothing and raises a problem.
 - State only from device replies, into one `global.<prefix>` object per device. Flow context is for legacy button timing only (never device state or pending/held feedback).
 - Every node in a group; every group starts with a comment node; colors per `docs/style-guide.md`.
 - Device tabs are reusable modules (documented link-in/link-out contract in tab info) carrying Polling, Connection, Reply Parser, State Changes, and one `Watchdog` component (`components/watchdog.json`) in Connection fed from the reply path after `Clean line` (or `Key reply` on WebSocket; `TIMEOUT_MS` `60000`, status `waiting` / `online` / `"offline – no reply <s> s"`). Watchdog `Offline` / `Back online` and socket-loss status (`<PREFIX> connection status`) both feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed` (recovery comes from watchdog `Back online`, not TCP status). Keep `GETs × poll pace < poll interval` (≥1 s between messages for devices needing settle time).
 - Room tabs hold everything site-specific (`Touch Panel Buttons`, `Touch Panel Feedback: <page>`, modes, site env vars) and link into `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) and `<PREFIX> Poll Now` link ins.
-- All debug nodes stay wired in place and ship disabled (`active: false`).
+- All debug nodes stay wired in place and ship disabled (`active: false`), except the NHD tab's **NHD problems** debug node, which is always active (discovery problems and unknown endpoint numbers, with a red node status).
 - No secrets in files.
 
 ## Touch panel and component rules (see docs/style-guide.md and components/README.md)
@@ -57,6 +57,6 @@ python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<sit
 
 ## Delivering
 
-- Provide the validated flow file for Import > Replace (or plugin deploy), named so versions are distinguishable, with all debug nodes disabled (`active: false`).
+- Provide the validated flow file for Import > Replace (or plugin deploy), named so versions are distinguishable, with all debug nodes disabled (`active: false`) except **NHD problems** where an NHD tab is present.
 - List every device command the flow sends with its source (API document + section), summarize what changed and the new ID prefix, state assumptions to confirm on hardware, and list anything noticed but not changed.
 - Pacing or timing changes are not done until tested on the real device.

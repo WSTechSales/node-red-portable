@@ -4,12 +4,12 @@ Node-RED AV control flow and touch panel contract for E4 Boston, rebuilt from `s
 
 ## Contents
 
-- `flows/e4-boston.json` — v4-refactored 514-entry Node-RED flow (zero validator errors or warnings, deployable to SYN-CTL via Import > Replace).
+- `flows/e4-boston.json` — v4-refactored 545-entry Node-RED flow (zero validator errors or warnings, deployable to SYN-CTL via Import > Replace).
 - `panels/e4-boston.json` — touch panel manifest (`tpId: "1"`, 23 buttons across Home, Camera/Volume, and Kodi).
-- `features.md` — full F1–F85 feature contract matching the v4-refactored flow.
+- `features.md` — full F1–F90 feature contract matching the v4-refactored flow.
 - `notes.md` — device/panel inventory, API command reference, v4 refactoring notes, and Hardware checklist for Ryan.
 - `check_features.py` — automated parity checker comparing `source/E4 Boston v14.json` against `flows/e4-boston.json`.
-- `test.sh` — end-to-end simulator test harness exercising F1–F85 against `nhd-ctl`, `apo-vx20`, and `kodi`.
+- `test.sh` — end-to-end simulator test harness exercising F1–F90 against `nhd-ctl` (seeded with E4's aliases through `runtime/nr sim set`), `apo-vx20`, and `kodi`; set `NR_CONTAINER` / `NR_PORT` to avoid clashing with a running container.
 - `source/E4 Boston v14.json` — read-only original v14 reference export.
 
 ## Local Validation & Simulation
@@ -20,4 +20,8 @@ python3 sites/e4-boston/check_features.py
 bash sites/e4-boston/test.sh
 ```
 
-Before deploying to the production SYN-CTL controller, set each tab's IP/URL environment variable in the tab properties (`NHD_IP`, `APO_IP`, `KODI_URL`) instead of leaving the `*-NOT-SET` placeholders.
+Before deploying to the production SYN-CTL controller, set each tab's IP/URL environment variable in the tab properties (`NHD_IP`, `APO_IP`, `KODI_URL`) instead of leaving the `*-NOT-SET` placeholders, and check that `NHD_INPUTS` / `NHD_OUTPUTS` (`2` / `2`) match the system.
+
+## NHD endpoint naming
+
+The NHD tab discovers endpoint aliases from the controller (`config get name`); no alias is stored in the flow. Name the endpoints in NetworkHD Console as `IN<n>...` (input, TX hostname), `OUT<n>...` (output, RX hostname) and `USB<n>...` (USB endpoint; TX, RX or TRX), for example `IN1-PRESENT`, `IN2-COLLAB`, `OUT1-MAIN`, `OUT2-COLLAB`, `USB1-Camera`. The room tab refers to them by number. `NHD problems` (the one active debug node) lists anything that does not fit.
