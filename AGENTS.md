@@ -37,6 +37,7 @@ scripts/package.sh                builds dist/node-red-portable-<version>.zip
 - Edits: edit incrementally from the latest export. Keep existing node IDs, give new nodes a fresh ID prefix, and move nothing unasked.
 - Touch panel: `tpId` must be a string (e.g., `"1"`). `buttonType` must be `"Button"` or `"Slider"`. Feedback `msg.payload` must be an object carrying every field the button shows (replace semantics). `status` must be one of that button's status IDs. `ui command` and `ui feedback` for a button share `tpId` + `path`, matching the panel file exactly.
 - Validation: `tools/validate_flow.py` must exit 0 before delivering.
+- Checks: run `tests/check.sh` before delivering; it must print `CHECK PASS`. The pre-commit hook runs `tests/check.sh --staged`; enable it once with `git config core.hooksPath .githooks`.
 - Secrets: no secrets in files. Put device IPs in tab env vars only.
 
 ## Precedence
