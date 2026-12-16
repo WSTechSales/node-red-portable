@@ -599,5 +599,31 @@ describe('engine', function () {
       assert.deepStrictEqual(allJson.devices[0], { aliasname: 'SOURCE1', video_source_switch: 'hdmi' });
       assert.deepStrictEqual(allJson.devices[1], { aliasname: 'SOURCE2', video_source_switch: 'usb-c' });
     });
+
+    it('nhd-ctl answers filtered matrix video get and matrix usb get per API v6.7 sec 13.3', async function () {
+      const sim = await startSim(profiles.get('nhd-ctl'));
+      sim.setState('video', { 'OUT1-MAIN': 'IN2-COLLAB', 'OUT2-COLLAB': 'IN1-PRESENT', 'OUT3-UNUSED': 'NULL' });
+      sim.setState('usb', { 'USB1-Camera': 'IN1-PRESENT', 'USB2-Spare': 'NULL' });
+      const client = await openClient(sim.port);
+      await client.waitFor((s) => s.includes('Welcome to NetworkHD\r\n'));
+      client.clear();
+
+      client.send('matrix video get OUT1-MAIN OUT2-COLLAB\r\n');
+      const videoReply = await client.waitFor((s) => s.includes('OUT2-COLLAB\r\n') || s.includes('unknown command\r\n'));
+      assert.strictEqual(
+        videoReply,
+        '>matrix video information:\r\n>IN2-COLLAB OUT1-MAIN\r\n>IN1-PRESENT OUT2-COLLAB\r\n'
+      );
+      assert.ok(!videoReply.includes('OUT3-UNUSED'));
+      client.clear();
+
+      client.send('matrix usb get USB1-Camera\r\n');
+      const usbReply = await client.waitFor((s) => s.includes('USB1-Camera\r\n') || s.includes('unknown command\r\n'));
+      assert.strictEqual(
+        usbReply,
+        '>matrix usb information:\r\n>IN1-PRESENT USB1-Camera\r\n'
+      );
+      assert.ok(!usbReply.includes('USB2-Spare'));
+    });
   });
 });
