@@ -716,6 +716,211 @@ class ValidateFlowTests(unittest.TestCase):
                 code = validate_flow.main([str(bad_path)])
         self.assertEqual(code, 2)
 
+    def test_function_node_inside_subflow_allowed_but_requires_info(self) -> None:
+        sf = {
+            "id": "sf1",
+            "type": "subflow",
+            "name": "custom-helper",
+            "in": [{"x": 40, "y": 80, "wires": [{"id": "fn1"}]}],
+            "out": [{"x": 300, "y": 80, "wires": [{"id": "fn1", "port": 0}]}],
+            "env": [],
+            "meta": {"version": "1.0.0"},
+        }
+        fn_ok = {
+            "id": "fn1",
+            "type": "function",
+            "z": "sf1",
+            "name": "Pass through",
+            "info": "Forwards message inside subflow",
+            "func": "return msg;",
+            "outputs": 1,
+            "libs": [],
+            "x": 160,
+            "y": 80,
+            "wires": [[]],
+        }
+        inst = _node("inst1", "subflow:sf1", x=200, y=80, wires=[[]])
+        flow_ok = [sf, fn_ok, *_wrap_group(inst)]
+        self.assertEqual(validate_flow.validate_flow(flow_ok, components={}), [])
+
+        fn_no_info = {**fn_ok, "info": "  "}
+        flow_bad = [sf, fn_no_info, *_wrap_group(inst)]
+        codes = _codes(validate_flow.validate_flow(flow_bad, components={}))
+        self.assertNotIn("function-node", codes)
+        self.assertIn("function-no-reason", codes)
+
+    def test_component_subflow_matches_ignoring_ids_xy_and_order(self) -> None:
+        lib_sf = {
+            "id": "lib_sf",
+            "type": "subflow",
+            "name": "hold-press",
+            "info": "Library docs",
+            "in": [{"x": 40, "y": 80, "wires": [{"id": "lib_fn"}]}],
+            "out": [{"x": 400, "y": 80, "wires": [{"id": "lib_chg", "port": 0}]}],
+            "status": {"x": 400, "y": 140, "wires": [{"id": "lib_fn", "port": 1}]},
+            "env": [{"name": "HOLD_MS", "type": "num", "value": "600"}],
+            "meta": {"version": "1.0.0", "desc": "Library description"},
+        }
+        lib_fn = {
+            "id": "lib_fn",
+            "type": "function",
+            "z": "lib_sf",
+            "name": "State",
+            "info": "Tracks press",
+            "func": "return [msg, null];",
+            "outputs": 2,
+            "libs": [],
+            "x": 160,
+            "y": 80,
+            "wires": [["lib_chg"], []],
+        }
+        lib_chg = {
+            "id": "lib_chg",
+            "type": "change",
+            "z": "lib_sf",
+            "name": "Tag",
+            "rules": [{"t": "set", "p": "topic", "pt": "msg", "to": "tap", "tot": "str"}],
+            "x": 280,
+            "y": 80,
+            "wires": [[]],
+        }
+        components = {"hold-press": (lib_sf, [lib_fn, lib_chg])}
+
+        site_sf = {
+            "id": "site_sf_99",
+            "type": "subflow",
+            "name": "hold-press",
+            "info": "Site copy",
+            "in": [{"x": 10, "y": 20, "wires": [{"id": "site_fn"}]}],
+            "out": [{"x": 900, "y": 20, "wires": [{"id": "site_chg", "port": 0}]}],
+            "status": {"x": 900, "y": 200, "wires": [{"id": "site_fn", "port": 1}]},
+            "env": [{"name": "HOLD_MS", "type": "num", "value": "600"}],
+            "meta": {"version": "1.0.0"},
+        }
+        site_chg = {
+            "id": "site_chg",
+            "type": "change",
+            "z": "site_sf_99",
+            "name": "Tag",
+            "rules": [{"t": "set", "p": "topic", "pt": "msg", "to": "tap", "tot": "str"}],
+            "x": 500,
+            "y": 200,
+            "wires": [[]],
+        }
+        site_fn = {
+            "id": "site_fn",
+            "type": "function",
+            "z": "site_sf_99",
+            "name": "State",
+            "info": "Tracks press",
+            "func": "return [msg, null];",
+            "outputs": 2,
+            "x": 120,
+            "y": 200,
+            "wires": [["site_chg"], []],
+        }
+        inst = _node("hp1", "subflow:site_sf_99", x=200, y=80, wires=[[]])
+        flow = [site_sf, site_chg, site_fn, *_wrap_group(inst)]
+        self.assertEqual(validate_flow.validate_flow(flow, components=components), [])
+
+    def test_component_version_drift_warns_and_content_drift_errors(self) -> None:
+        lib_sf = {
+            "id": "lib_sf",
+            "type": "subflow",
+            "name": "hold-press",
+            "in": [{"x": 40, "y": 80, "wires": [{"id": "lib_fn"}]}],
+            "out": [{"x": 300, "y": 80, "wires": [{"id": "lib_fn", "port": 0}]}],
+            "env": [{"name": "HOLD_MS", "type": "num", "value": "600"}],
+            "meta": {"version": "1.1.0"},
+        }
+        lib_fn = {
+            "id": "lib_fn",
+            "type": "function",
+            "z": "lib_sf",
+            "name": "State",
+            "info": "Tracks press",
+            "func": "return msg;",
+            "outputs": 1,
+            "libs": [],
+            "x": 160,
+            "y": 80,
+            "wires": [[]],
+        }
+        components = {"hold-press": (lib_sf, [lib_fn])}
+
+        # Different version -> WARN with exact message, no content error
+        older_sf = {**lib_sf, "id": "s1", "meta": {"version": "1.0.0"}}
+        older_fn = {**lib_fn, "id": "f1", "z": "s1", "func": "return null;"}
+        findings_ver = validate_flow.validate_flow(
+            [older_sf, older_fn, *_wrap_group(_node("hp1", "subflow:s1", x=200, y=80, wires=[[]]))],
+            components=components,
+        )
+        self.assertEqual([f.level for f in findings_ver], ["WARN"])
+        self.assertEqual(findings_ver[0].code, "component-version-drift")
+        self.assertEqual(findings_ver[0].message, "site uses hold-press 1.0.0, library has 1.1.0")
+
+        # Same version, different func / env / outputs / wires -> ERROR
+        for label, sf_patch, fn_patch in (
+            ("func", {}, {"func": "return null;"}),
+            ("outputs", {}, {"outputs": 2, "wires": [[], []]}),
+            ("libs", {}, {"libs": [{"var": "fs", "module": "fs"}]}),
+            ("env", {"env": [{"name": "HOLD_MS", "type": "num", "value": "800"}]}, {}),
+            ("wires", {"out": [{"x": 300, "y": 80, "wires": []}]}, {}),
+        ):
+            with self.subTest(case=label):
+                mod_sf = {**lib_sf, "id": "s2", **sf_patch}
+                mod_fn = {**lib_fn, "id": "f2", "z": "s2", **fn_patch}
+                findings_mod = validate_flow.validate_flow(
+                    [mod_sf, mod_fn, *_wrap_group(_node("hp2", "subflow:s2", x=200, y=80, wires=[[]]))],
+                    components=components,
+                )
+                self.assertEqual([f.code for f in findings_mod], ["component-content-drift"])
+                self.assertEqual(findings_mod[0].level, "ERROR")
+
+    def test_cli_components_dir_skips_package_json_and_missing_dir_exits_2(self) -> None:
+        lib_sf = {
+            "id": "lib_sf",
+            "type": "subflow",
+            "name": "hold-press",
+            "in": [{"x": 40, "y": 80, "wires": [{"id": "lib_fn"}]}],
+            "out": [{"x": 300, "y": 80, "wires": [{"id": "lib_fn", "port": 0}]}],
+            "env": [{"name": "HOLD_MS", "type": "num", "value": "600"}],
+            "meta": {"version": "1.0.0"},
+        }
+        lib_fn = {
+            "id": "lib_fn",
+            "type": "function",
+            "z": "lib_sf",
+            "name": "State",
+            "info": "Tracks press",
+            "func": "return msg;",
+            "outputs": 1,
+            "libs": [],
+            "x": 160,
+            "y": 80,
+            "wires": [[]],
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            comp_dir = Path(tmpdir) / "components"
+            comp_dir.mkdir()
+            (comp_dir / "package.json").write_text('{"name": "components", "private": true}', encoding="utf-8")
+            (comp_dir / "hold-press.json").write_text(json.dumps([lib_sf, lib_fn]), encoding="utf-8")
+            flow_path = Path(tmpdir) / "flow.json"
+            flow_path.write_text(
+                json.dumps([lib_sf, lib_fn, *_wrap_group(_node("hp1", "subflow:lib_sf", x=200, y=80, wires=[[]]))]),
+                encoding="utf-8",
+            )
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = validate_flow.main(["--components", str(comp_dir), str(flow_path)])
+            self.assertEqual(code, 0)
+            self.assertIn("Summary: 0 error(s), 0 warning(s)", stdout.getvalue())
+
+            stdout2, stderr2 = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout2), contextlib.redirect_stderr(stderr2):
+                code2 = validate_flow.main(["--components", str(Path(tmpdir) / "missing"), str(flow_path)])
+            self.assertEqual(code2, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
