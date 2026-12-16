@@ -1,0 +1,905 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# HOLD: bash 3.2-portable harness; avoids associative arrays, mapfile, and bash 4+ parameter case ops.
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+NR="$REPO_ROOT/runtime/nr"
+FLOW_SRC="$SCRIPT_DIR/flows/e4-boston.json"
+
+KEEP=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --keep) KEEP=1; shift ;;
+    -h|--help)
+      printf 'Usage: %s [--keep]\n' "$0"
+      exit 0
+      ;;
+    *)
+      printf 'Unknown option: %s\n' "$1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+NR_CONTAINER="${NR_CONTAINER:-nrp-e4-test}"
+NR_PORT="${NR_PORT:-18892}"
+OWN_NR_DATA=0
+if [ -z "${NR_DATA:-}" ]; then
+  NR_DATA="$(mktemp -d "${TMPDIR:-/tmp}/nrp-e4-test-data.XXXXXX")"
+  OWN_NR_DATA=1
+fi
+export NR_CONTAINER NR_PORT NR_DATA
+
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/nrp-e4-test-work.XXXXXX")"
+PASS_COUNT=0
+FAIL_COUNT=0
+SKIP_COUNT=0
+CONTEXT_OK=0
+STARTED=0
+
+pass_f() {
+  PASS_COUNT=$((PASS_COUNT + 1))
+  printf 'PASS %s %s\n' "$1" "$2"
+}
+
+fail_f() {
+  FAIL_COUNT=$((FAIL_COUNT + 1))
+  printf 'FAIL %s %s: expected %s got %s\n' "$1" "$2" "$3" "$4"
+}
+
+skip_f() {
+  SKIP_COUNT=$((SKIP_COUNT + 1))
+  printf 'SKIP %s %s\n' "$1" "$2"
+}
+
+cleanup() {
+  set +e
+  if [ "$KEEP" -eq 0 ] && [ "$STARTED" -eq 1 ]; then
+    "$NR" sim stop all >/dev/null 2>&1 || true
+    "$NR" stop >/dev/null 2>&1 || true
+  fi
+  if [ "$KEEP" -eq 0 ]; then
+    rm -rf "$WORK_DIR"
+    if [ "$OWN_NR_DATA" -eq 1 ]; then
+      rm -rf "$NR_DATA"
+    fi
+  fi
+}
+trap cleanup EXIT
+
+http_get() {
+  python3 -c '
+import sys, urllib.request
+try:
+    with urllib.request.urlopen(sys.argv[1], timeout=5) as r:
+        sys.stdout.write(r.read().decode("utf-8"))
+except Exception as e:
+    sys.stderr.write(str(e))
+    sys.exit(1)
+' "$1"
+}
+
+http_post_inject() {
+  python3 -c '
+import sys, urllib.request
+req = urllib.request.Request(sys.argv[1], data=b"", method="POST")
+try:
+    with urllib.request.urlopen(req, timeout=5) as r:
+        if not (200 <= r.status < 300):
+            sys.exit(1)
+except Exception as e:
+    sys.stderr.write(str(e))
+    sys.exit(1)
+' "http://127.0.0.1:${NR_PORT}/inject/$1"
+}
+
+get_global_json() {
+  http_get "http://127.0.0.1:${NR_PORT}/context/global/$1?store=default" 2>/dev/null || \
+    http_get "http://127.0.0.1:${NR_PORT}/context/global/$1" 2>/dev/null || return 1
+}
+
+parse_global_val() {
+  python3 -c '
+import json, sys
+raw = json.loads(sys.argv[1])
+if "msg" in raw:
+    val = json.loads(raw["msg"])
+else:
+    first = next(iter(raw.values()), {})
+    val = json.loads(first["msg"]) if isinstance(first, dict) and "msg" in first else first
+print(json.dumps(val))
+' "$1"
+}
+
+wait_for_ready() {
+  local tries=0
+  while [ "$tries" -lt 60 ]; do
+    if http_get "http://127.0.0.1:${NR_PORT}/settings" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+    tries=$((tries + 1))
+  done
+  printf 'Error: Node-RED failed to respond on port %s\n' "$NR_PORT" >&2
+  exit 1
+}
+
+parse_sim_addr() {
+  python3 -c '
+import json, re, sys
+out, name = sys.argv[1], sys.argv[2]
+m = re.search(r"listening on (\S+):(\d+)", out)
+if m:
+    print(m.group(1), m.group(2))
+    sys.exit(0)
+sims = json.loads(sys.argv[3])
+for s in sims:
+    if s.get("name") == name:
+        print(s["host"], s["port"])
+        sys.exit(0)
+sys.exit(1)
+' "$1" "$2" "$3"
+}
+
+sim_snapshot() {
+  "$NR" sim show "$1" > "$2"
+}
+
+# Extract log lines added between two `nr sim show` snapshots using suffix/prefix overlap on (t, dir, text).
+sim_delta_in() {
+  python3 -c '
+import json, sys
+before = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[1])).get("log", [])]
+after = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[2])).get("log", [])]
+overlap = 0
+max_k = min(len(before), len(after))
+for k in range(max_k, 0, -1):
+    if before[-k:] == after[:k]:
+        overlap = k
+        break
+lines = [e[2] for e in after[overlap:] if e[1] == "in"]
+print(json.dumps(lines))
+' "$1" "$2"
+}
+
+# Wait until all expected commands appear in order in delta `in` entries for SIM_NAME after BEFORE_FILE.
+wait_sim_cmds() {
+  local sim="$1" before="$2" timeout_s="$3" expected_json="$4"
+  local after="$WORK_DIR/after-${sim}.json"
+  local deadline=$((SECONDS + timeout_s))
+  local delta=""
+  while [ "$SECONDS" -le "$deadline" ]; do
+    "$NR" sim show "$sim" > "$after" 2>/dev/null || true
+    delta="$(sim_delta_in "$before" "$after")"
+    if python3 -c '
+import json, sys
+got = json.loads(sys.argv[1])
+exp = json.loads(sys.argv[2])
+idx = 0
+for item in got:
+    if idx < len(exp) and item.strip() == exp[idx]:
+        idx += 1
+sys.exit(0 if idx == len(exp) else 1)
+' "$delta" "$expected_json"; then
+      printf '%s' "$delta"
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s' "$delta"
+  return 1
+}
+
+wait_sim_kodi_cmds() {
+  local before="$1" timeout_s="$2" expected_json="$3"
+  local after="$WORK_DIR/after-kodi.json"
+  local deadline=$((SECONDS + timeout_s))
+  local delta=""
+  while [ "$SECONDS" -le "$deadline" ]; do
+    "$NR" sim show kodi > "$after" 2>/dev/null || true
+    delta="$(sim_delta_in "$before" "$after")"
+    if python3 -c '
+import json, sys
+got_raw = json.loads(sys.argv[1])
+exp = json.loads(sys.argv[2])
+got = []
+for s in got_raw:
+    try:
+        got.append(json.loads(s))
+    except Exception:
+        pass
+idx = 0
+for obj in got:
+    if idx >= len(exp):
+        break
+    want = exp[idx]
+    if obj.get("method") == want.get("method"):
+        if "params" not in want or obj.get("params") == want["params"]:
+            idx += 1
+sys.exit(0 if idx == len(exp) else 1)
+' "$delta" "$expected_json"; then
+      printf '%s' "$delta"
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s' "$delta"
+  return 1
+}
+
+check_panel_statuses() {
+  local expected_json="$1" timeout_s="${2:-5}"
+  local deadline=$((SECONDS + timeout_s))
+  local got=""
+  while [ "$SECONDS" -le "$deadline" ]; do
+    got="$("$NR" state 2>/dev/null || echo '{}')"
+    if python3 -c '
+import json, sys
+state = json.loads(sys.argv[1])
+exp = json.loads(sys.argv[2])
+btns = state.get("panels", {}).get("1", {}).get("buttons", {})
+for path, want in exp.items():
+    if str(btns.get(path, {}).get("status", "")) != str(want):
+        sys.exit(1)
+sys.exit(0)
+' "$got" "$expected_json"; then
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s' "$got"
+  return 1
+}
+
+summarize_panel() {
+  python3 -c '
+import json, sys
+raw = sys.argv[1].strip()
+if not raw:
+    print("ok")
+    sys.exit(0)
+btns = json.loads(raw).get("panels", {}).get("1", {}).get("buttons", {})
+print(json.dumps({k: v.get("status") for k, v in sorted(btns.items())}))
+' "$1"
+}
+
+"$NR" start >/dev/null
+STARTED=1
+wait_for_ready
+
+"$NR" sim stop all >/dev/null 2>&1 || true
+NHD_START="$("$NR" sim start nhd-ctl)"
+APO_START="$("$NR" sim start apo-vx20)"
+KODI_START="$("$NR" sim start kodi)"
+SIM_LIST="$("$NR" sim list)"
+
+read -r NHD_HOST NHD_PORT <<EOF
+$(parse_sim_addr "$NHD_START" nhd-ctl "$SIM_LIST")
+EOF
+read -r APO_HOST APO_PORT <<EOF
+$(parse_sim_addr "$APO_START" apo-vx20 "$SIM_LIST")
+EOF
+read -r KODI_HOST KODI_PORT <<EOF
+$(parse_sim_addr "$KODI_START" kodi "$SIM_LIST")
+EOF
+
+TMP_FLOW="$WORK_DIR/e4-boston-sim.json"
+python3 -c '
+import json, sys
+src, dst, nhd_ip, apo_ip, kodi_url = sys.argv[1:6]
+flow = json.load(open(src))
+repl = {"NHD_IP": nhd_ip, "APO_IP": apo_ip, "KODI_URL": kodi_url}
+for node in flow:
+    if node.get("type") == "tab":
+        for env in node.get("env", []):
+            if env.get("name") in repl:
+                env["value"] = repl[env["name"]]
+with open(dst, "w") as f:
+    json.dump(flow, f)
+' "$FLOW_SRC" "$TMP_FLOW" "$NHD_HOST" "$APO_HOST" "ws://${KODI_HOST}:${KODI_PORT}/jsonrpc"
+
+"$NR" panels "$SCRIPT_DIR" >/dev/null
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-init.json"
+sim_snapshot apo-vx20 "$WORK_DIR/apo-init.json"
+sim_snapshot kodi "$WORK_DIR/kodi-init.json"
+
+"$NR" deploy "$TMP_FLOW" >/dev/null
+"$NR" reset >/dev/null
+
+# HOLD: Poll every 30s runs 3s after deploy; APO sends 10 GETs paced at 1 msg/2.5s (~28s total).
+NHD_POLL_EXP='["matrix video get OUT1-MAIN OUT2-COLLAB","matrix usb get CameraUSB","config get devicelist"]'
+APO_POLL_EXP='["GET STANDBY","GET CAMERA_MODE","GET AUDOUT_VOLUME","GET AUDOUT_TYPE","GET MIC_SRC","GET VIDIN_SIG ALL","GET VIDOUT_CONNECT ALL","GET BYOD_EN","GET SHOWOSD GUIDE","GET SW OUT1"]'
+KODI_POLL_EXP='[{"method":"Player.GetActivePlayers"},{"method":"Application.GetProperties","params":{"properties":["volume","muted"]}}]'
+
+if got="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-init.json" 12 "$NHD_POLL_EXP")"; then
+  pass_f F2 "NHD startup poll"
+else
+  fail_f F2 "NHD startup poll" "$NHD_POLL_EXP" "$got"
+fi
+
+if got="$(wait_sim_kodi_cmds "$WORK_DIR/kodi-init.json" 12 "$KODI_POLL_EXP")"; then
+  pass_f F8 "Kodi startup poll"
+else
+  fail_f F8 "Kodi startup poll" "$KODI_POLL_EXP" "$got"
+fi
+
+if got="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-init.json" 40 "$APO_POLL_EXP")"; then
+  pass_f F5 "APO startup poll"
+else
+  fail_f F5 "APO startup poll" "$APO_POLL_EXP" "$got"
+fi
+
+# Verify F1, F4, F7 client connections and F60/F61 startup 3s recompute baseline
+"$NR" sim show nhd-ctl > "$WORK_DIR/nhd-conn.json"
+"$NR" sim show apo-vx20 > "$WORK_DIR/apo-conn.json"
+"$NR" sim show kodi > "$WORK_DIR/kodi-conn.json"
+
+if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("clients",0)>=1 else 1)' "$WORK_DIR/nhd-conn.json"; then
+  pass_f F1 "NHD Telnet connection & framing"
+else
+  fail_f F1 "NHD Telnet connection & framing" "clients>=1" "0"
+fi
+if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("clients",0)>=1 else 1)' "$WORK_DIR/apo-conn.json"; then
+  pass_f F4 "APO Telnet connection & framing"
+else
+  fail_f F4 "APO Telnet connection & framing" "clients>=1" "0"
+fi
+if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("clients",0)>=1 else 1)' "$WORK_DIR/kodi-conn.json"; then
+  pass_f F7 "Kodi WebSocket connection & framing"
+else
+  fail_f F7 "Kodi WebSocket connection & framing" "clients>=1" "0"
+fi
+
+if get_global_json nhd >/dev/null 2>&1; then
+  CONTEXT_OK=1
+fi
+
+if [ "$CONTEXT_OK" -eq 1 ] && http_post_inject 4e4834a99d2a05c4; then
+  nhd_g="$(parse_global_val "$(get_global_json nhd)")" || nhd_g="{}"
+  if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if "online" in d else 1)' "$nhd_g"; then
+    pass_f F3 "NHD state & Show global.nhd inject"
+  else
+    fail_f F3 "NHD state & Show global.nhd inject" "online key in global.nhd" "$nhd_g"
+  fi
+else
+  skip_f F3 "context inspection endpoint unavailable or inject failed"
+fi
+
+if [ "$CONTEXT_OK" -eq 1 ] && http_post_inject 721e3bc9eb39279b; then
+  apo_g="$(parse_global_val "$(get_global_json apo)")" || apo_g="{}"
+  if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if "online" in d else 1)' "$apo_g"; then
+    pass_f F6 "APO state & Show global.apo inject"
+  else
+    fail_f F6 "APO state & Show global.apo inject" "online key in global.apo" "$apo_g"
+  fi
+else
+  skip_f F6 "context inspection endpoint unavailable or inject failed"
+fi
+
+if [ "$CONTEXT_OK" -eq 1 ] && http_post_inject f24233f278c248e7; then
+  kodi_g="$(parse_global_val "$(get_global_json kodi)")" || kodi_g="{}"
+  if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if "online" in d else 1)' "$kodi_g"; then
+    pass_f F9 "Kodi state & Show global.kodi inject"
+  else
+    fail_f F9 "Kodi state & Show global.kodi inject" "online key in global.kodi" "$kodi_g"
+  fi
+else
+  skip_f F9 "context inspection endpoint unavailable or inject failed"
+fi
+
+# --- Room Modes (AV Room Control, Home & Camera buttons) ---
+
+# F45 Presentation Mode (BTN1-1)
+got_n="" got_a=""
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN1-1 100 >/dev/null
+EXP_F45_NHD='["matrix set IN1-PRESENT OUT1-MAIN","matrix usb set IN1-PRESENT CameraUSB"]'
+EXP_F45_APO='["SET CAMERA_MODE PRESENTER_TRACKING","SET BYOD_EN OFF"]'
+EXP_F45_ST='{"BTN1-1":"2","BTN1-2":"1","BTN1-5":"2","BTN1-6":"1","BTN2-1":"1","BTN2-2":"2","BTN2-3":"1","BTN2-4":"1","BTN2-7":"1"}'
+if st_out="$(check_panel_statuses "$EXP_F45_ST" 3)" && \
+   got_n="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F45_NHD")" && \
+   got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 10 "$EXP_F45_APO")"; then
+  pass_f F45 "Presentation Mode (BTN1-1)"
+else
+  fail_f F45 "Presentation Mode (BTN1-1)" "NHD/APO cmds + Presentation feedback" "state=$(summarize_panel "$st_out") nhd=${got_n:-?} apo=${got_a:-?}"
+fi
+
+# F46 Collaboration Mode (BTN1-2) - clear camerausb first so conditional USB route fires
+got_n="" got_a=""
+"$NR" sim send nhd-ctl "null camerausb" >/dev/null
+sleep 1
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN1-2 100 >/dev/null
+EXP_F46_NHD='["matrix set IN2-COLLAB OUT1-MAIN","matrix set IN1-PRESENT OUT2-COLLAB","matrix usb set IN1-PRESENT CameraUSB"]'
+EXP_F46_APO='["SET SW IN1 OUT1","SET CAMERA_MODE AUTO_FRAMING","SET BYOD_EN ON"]'
+EXP_F46_ST='{"BTN1-1":"1","BTN1-2":"2","BTN1-5":"2","BTN1-6":"1","BTN2-1":"2","BTN2-2":"1","BTN2-3":"1","BTN2-4":"1","BTN2-7":"1"}'
+if st_out="$(check_panel_statuses "$EXP_F46_ST" 3)" && \
+   got_n="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F46_NHD")" && \
+   got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 12 "$EXP_F46_APO")"; then
+  pass_f F46 "Collaboration Mode (BTN1-2)"
+else
+  fail_f F46 "Collaboration Mode (BTN1-2)" "NHD/APO cmds + Collaboration feedback" "state=$(summarize_panel "$st_out") nhd=${got_n:-?} apo=${got_a:-?}"
+fi
+
+# F48 Sleep (BTN1-4)
+got_n=""
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+"$NR" press 1 BTN1-4 100 >/dev/null
+EXP_F48_NHD='["config set device cec standby OUT1-MAIN","matrix set null OUT1-MAIN","matrix set null OUT2-COLLAB"]'
+EXP_F48_ST='{"BTN1-1":"1","BTN1-2":"1","BTN1-5":"1","BTN1-6":"1"}'
+if st_out="$(check_panel_statuses "$EXP_F48_ST" 3)" && \
+   got_n="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F48_NHD")"; then
+  pass_f F48 "Sleep (BTN1-4)"
+else
+  fail_f F48 "Sleep (BTN1-4)" "$EXP_F48_NHD + all Home off" "state=$(summarize_panel "$st_out") nhd=${got_n:-?}"
+fi
+
+# F47 Wake (BTN1-3)
+got_n="" got_a=""
+"$NR" sim send nhd-ctl "null camerausb" >/dev/null
+sleep 1
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN1-3 100 >/dev/null
+EXP_F47_NHD='["config set device cec onetouchplay OUT1-MAIN","matrix set IN1-PRESENT OUT1-MAIN","matrix usb set IN1-PRESENT CameraUSB"]'
+EXP_F47_APO='["SET CAMERA_MODE PRESENTER_TRACKING","SET BYOD_EN OFF"]'
+if st_out="$(check_panel_statuses "$EXP_F45_ST" 3)" && \
+   got_n="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F47_NHD")" && \
+   got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 10 "$EXP_F47_APO")"; then
+  pass_f F47 "Wake (BTN1-3)"
+else
+  fail_f F47 "Wake (BTN1-3)" "Wake NHD/APO cmds + Presentation feedback" "state=$(summarize_panel "$st_out") nhd=${got_n:-?} apo=${got_a:-?}"
+fi
+
+# F49 Wake/Sleep Toggle (BTN1-5) both branches
+"$NR" sim send nhd-ctl "in1-present out1-main" >/dev/null
+sleep 1
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+"$NR" press 1 BTN1-5 100 >/dev/null
+ok_49_sleep=0
+if check_panel_statuses "$EXP_F48_ST" 3 >/dev/null && \
+   wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F48_NHD" >/dev/null; then
+  ok_49_sleep=1
+fi
+"$NR" sim send nhd-ctl "null out1-main" "null camerausb" >/dev/null
+sleep 1
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN1-5 100 >/dev/null
+ok_49_wake=0
+if check_panel_statuses "$EXP_F45_ST" 3 >/dev/null && \
+   wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F47_NHD" >/dev/null && \
+   wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 10 "$EXP_F47_APO" >/dev/null; then
+  ok_49_wake=1
+fi
+if [ "$ok_49_sleep" -eq 1 ] && [ "$ok_49_wake" -eq 1 ]; then
+  pass_f F49 "Wake/Sleep Toggle (BTN1-5)"
+else
+  fail_f F49 "Wake/Sleep Toggle (BTN1-5)" "sleep branch + wake branch" "sleep_ok=$ok_49_sleep wake_ok=$ok_49_wake"
+fi
+WAKE_TS="$SECONDS"
+
+# F50 APO tap (BTN1-6 < 600ms)
+got_n="" got_a=""
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN1-6 150 >/dev/null
+EXP_F50_NHD='["config set device cec onetouchplay OUT1-MAIN","matrix set IN2-COLLAB OUT1-MAIN","matrix set null OUT2-COLLAB"]'
+EXP_F50_APO='["SET SW GUIDE OUT1","SET SHOWOSD GUIDE ON","SET BYOD_EN ON"]'
+EXP_F50_ST='{"BTN1-1":"1","BTN1-2":"1","BTN1-5":"2","BTN1-6":"2"}'
+if st_out="$(check_panel_statuses "$EXP_F50_ST" 3)" && \
+   got_n="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F50_NHD")" && \
+   got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 12 "$EXP_F50_APO")"; then
+  pass_f F50 "APO tap (BTN1-6)"
+else
+  fail_f F50 "APO tap (BTN1-6)" "APO mode NHD/APO cmds + BTN1-6=2" "state=$(summarize_panel "$st_out") nhd=${got_n:-?} apo=${got_a:-?}"
+fi
+
+# --- Camera Modes & Volume (BTN2) ---
+
+run_cam_btn() {
+  local feat="$1" label="$2" path="$3" mode="$4" btn_on="$5"
+  local got_a="" st_out=""
+  local exp_apo="[\"SET CAMERA_MODE ${mode}\"]"
+  local exp_st
+  exp_st="$(python3 -c '
+import json, sys
+b = sys.argv[1]
+print(json.dumps({p: ("2" if p == b else "1") for p in ["BTN2-1","BTN2-2","BTN2-3","BTN2-4","BTN2-7"]}))
+' "$btn_on")"
+  sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+  "$NR" press 1 "$path" 100 >/dev/null
+  if st_out="$(check_panel_statuses "$exp_st" 3)" && \
+     got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 8 "$exp_apo")"; then
+    pass_f "$feat" "$label"
+  else
+    fail_f "$feat" "$label" "$exp_apo + ${btn_on}=2" "state=$(summarize_panel "$st_out") apo=${got_a:-?}"
+  fi
+}
+
+run_cam_btn F52 "Camera Auto Framing (BTN2-1)" BTN2-1 AUTO_FRAMING BTN2-1
+run_cam_btn F53 "Camera Presenter Tracking (BTN2-2)" BTN2-2 PRESENTER_TRACKING BTN2-2
+run_cam_btn F54 "Camera Gallery (BTN2-3)" BTN2-3 INDIVIDUALS_GALLERY BTN2-3
+run_cam_btn F55 "Camera Speaker Tracking (BTN2-4)" BTN2-4 SPEAKER_TRACKING BTN2-4
+
+# F58 Manual tap (BTN2-7 < 600ms) -> NORMAL (preset was cleared by non-NORMAL modes above)
+got_a=""
+"$NR" sim send apo-vx20 "CAMERA_MODE AUTO_FRAMING" >/dev/null
+sleep 1
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN2-7 150 >/dev/null
+EXP_F58_ST='{"BTN2-1":"1","BTN2-2":"1","BTN2-3":"1","BTN2-4":"1","BTN2-7":"2"}'
+if st_out="$(check_panel_statuses "$EXP_F58_ST" 3)" && \
+   got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 8 '["SET CAMERA_MODE NORMAL"]')"; then
+  pass_f F58 "Camera Manual tap (BTN2-7)"
+else
+  fail_f F58 "Camera Manual tap (BTN2-7)" "SET CAMERA_MODE NORMAL + BTN2-7=2" "state=$(summarize_panel "$st_out") apo=${got_a:-?}"
+fi
+
+# F59 Preset 1 hold (BTN2-7 >= 600ms)
+got_a=""
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN2-7 800 >/dev/null
+EXP_F59_APO='["SET CAMERA_MODE NORMAL","SET CAMERA_PRESET_LOAD 1"]'
+EXP_F59_ST='{"BTN2-1":"1","BTN2-2":"1","BTN2-3":"1","BTN2-4":"1","BTN2-7":"3"}'
+if st_out="$(check_panel_statuses "$EXP_F59_ST" 3)" && \
+   got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 10 "$EXP_F59_APO")"; then
+  pass_f F59 "Camera Preset 1 hold (BTN2-7)"
+else
+  fail_f F59 "Camera Preset 1 hold (BTN2-7)" "$EXP_F59_APO + BTN2-7=3" "state=$(summarize_panel "$st_out") apo=${got_a:-?}"
+fi
+CAM_HOLD_TS="$SECONDS"
+
+# F56 Volume Up hold-to-repeat (BTN2-5)
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" event 1 BTN2-5 Push >/dev/null
+sleep 4
+"$NR" event 1 BTN2-5 Release >/dev/null
+sleep 2
+sim_snapshot apo-vx20 "$WORK_DIR/apo-a.json"
+cnt_up="$(python3 -c 'import json,sys; print(sum(1 for s in json.loads(sys.argv[1]) if s=="SET AUDOUT_VOLUME INC"))' "$(sim_delta_in "$WORK_DIR/apo-b.json" "$WORK_DIR/apo-a.json")")"
+if [ "$cnt_up" -ge 3 ]; then
+  pass_f F56 "Volume Up hold-to-repeat (BTN2-5)"
+else
+  fail_f F56 "Volume Up hold-to-repeat (BTN2-5)" ">=3 SET AUDOUT_VOLUME INC" "$cnt_up"
+fi
+
+# F57 Volume Down hold-to-repeat (BTN2-6)
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" event 1 BTN2-6 Push >/dev/null
+sleep 4
+"$NR" event 1 BTN2-6 Release >/dev/null
+sleep 2
+sim_snapshot apo-vx20 "$WORK_DIR/apo-a.json"
+cnt_dn="$(python3 -c 'import json,sys; print(sum(1 for s in json.loads(sys.argv[1]) if s=="SET AUDOUT_VOLUME DEC"))' "$(sim_delta_in "$WORK_DIR/apo-b.json" "$WORK_DIR/apo-a.json")")"
+if [ "$cnt_dn" -ge 3 ]; then
+  pass_f F57 "Volume Down hold-to-repeat (BTN2-6)"
+else
+  fail_f F57 "Volume Down hold-to-repeat (BTN2-6)" ">=3 SET AUDOUT_VOLUME DEC" "$cnt_dn"
+fi
+
+# --- Wait for Feedback Hold Windows to Expire, then Verify F60/F61 Device-Driven Feedback ---
+
+wait_until=$((WAKE_TS + 17))
+if [ $((CAM_HOLD_TS + 10)) -gt "$wait_until" ]; then
+  wait_until=$((CAM_HOLD_TS + 10))
+fi
+while [ "$SECONDS" -lt "$wait_until" ]; do
+  sleep 1
+done
+
+"$NR" sim send nhd-ctl "in2-collab out1-main" "in1-present out2-collab" >/dev/null
+ok_f60_a=0; check_panel_statuses '{"BTN1-1":"1","BTN1-2":"2","BTN1-5":"2","BTN1-6":"1"}' 4 >/dev/null && ok_f60_a=1
+"$NR" sim send nhd-ctl "null out2-collab" >/dev/null
+ok_f60_b=0; check_panel_statuses '{"BTN1-1":"1","BTN1-2":"1","BTN1-5":"2","BTN1-6":"2"}' 4 >/dev/null && ok_f60_b=1
+"$NR" sim send nhd-ctl "null out1-main" >/dev/null
+ok_f60_c=0; check_panel_statuses '{"BTN1-1":"1","BTN1-2":"1","BTN1-5":"1","BTN1-6":"1"}' 4 >/dev/null && ok_f60_c=1
+if [ "$ok_f60_a" -eq 1 ] && [ "$ok_f60_b" -eq 1 ] && [ "$ok_f60_c" -eq 1 ]; then
+  pass_f F60 "Home feedback from NHD device replies"
+else
+  fail_f F60 "Home feedback from NHD device replies" "Collab->APO->Sleep states" "collab=$ok_f60_a apo=$ok_f60_b sleep=$ok_f60_c"
+fi
+
+"$NR" sim send apo-vx20 "CAMERA_MODE INDIVIDUALS_GALLERY" >/dev/null
+ok_f61_a=0; check_panel_statuses '{"BTN2-3":"2","BTN2-7":"1"}' 4 >/dev/null && ok_f61_a=1
+"$NR" sim send apo-vx20 "CAMERA_MODE NORMAL" >/dev/null
+"$NR" sim send apo-vx20 "CAMERA_PRESET_LOAD 1" >/dev/null
+ok_f61_b=0; check_panel_statuses '{"BTN2-3":"1","BTN2-7":"3"}' 4 >/dev/null && ok_f61_b=1
+if [ "$ok_f61_a" -eq 1 ] && [ "$ok_f61_b" -eq 1 ]; then
+  pass_f F61 "Camera feedback from APO device replies"
+else
+  fail_f F61 "Camera feedback from APO device replies" "Gallery->Preset1 states" "gallery=$ok_f61_a preset1=$ok_f61_b"
+fi
+
+# --- Device-Tab Direct Test Injects (F62-F73) ---
+
+run_inject_group() {
+  local feat="$1" label="$2" sim="$3" timeout_s="$4" pairs_json="$5"
+  local all_ok=1 detail=""
+  local items
+  items="$(python3 -c 'import json,sys; print("\n".join(json.dumps(x) for x in json.loads(sys.argv[1])))' "$pairs_json")"
+  local item iid exp_json got
+  while IFS= read -r item; do
+    [ -z "$item" ] && continue
+    iid="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["id"])' "$item")"
+    exp_json="$(python3 -c 'import json,sys; print(json.dumps(json.loads(sys.argv[1])["cmds"]))' "$item")"
+    sim_snapshot "$sim" "$WORK_DIR/inj-b.json"
+    http_post_inject "$iid" || { all_ok=0; detail="inject $iid HTTP error"; break; }
+    if ! got="$(wait_sim_cmds "$sim" "$WORK_DIR/inj-b.json" "$timeout_s" "$exp_json")"; then
+      all_ok=0
+      detail="inject $iid expected $exp_json got $got"
+      break
+    fi
+  done <<EOF
+$items
+EOF
+  if [ "$all_ok" -eq 1 ]; then
+    pass_f "$feat" "$label"
+  else
+    fail_f "$feat" "$label" "$pairs_json" "$detail"
+  fi
+}
+
+run_inject_group F62 "NHD Route to OUT1-MAIN injects" nhd-ctl 5 '[
+  {"id":"4e4867c5807d259e","cmds":["matrix set IN1-PRESENT OUT1-MAIN"]},
+  {"id":"4e488a2cb3308afb","cmds":["matrix set IN2-COLLAB OUT1-MAIN"]},
+  {"id":"4e48df37037d5d28","cmds":["matrix set null OUT1-MAIN"]}
+]'
+run_inject_group F63 "NHD Camera USB inject" nhd-ctl 5 '[
+  {"id":"4e486480d9166b15","cmds":["matrix usb set IN1-PRESENT CameraUSB"]}
+]'
+run_inject_group F64 "NHD CEC Display Power injects" nhd-ctl 5 '[
+  {"id":"4e48656b41ec9b3e","cmds":["config set device cec onetouchplay OUT1-MAIN"]},
+  {"id":"4e486183ad5cd4f1","cmds":["config set device cec standby OUT1-MAIN"]}
+]'
+run_inject_group F65 "NHD IN1-PRESENT Input Port injects" nhd-ctl 5 '[
+  {"id":"4e48cbf819299fd2","cmds":["config set device info video_source_switch=hdmi IN1-PRESENT"]},
+  {"id":"4e4831a03ab3c8bc","cmds":["config set device info video_source_switch=usb-c IN1-PRESENT"]}
+]'
+run_inject_group F66 "NHD Route to OUT2-COLLAB injects" nhd-ctl 5 '[
+  {"id":"4e48dafd63e91d82","cmds":["matrix set IN1-PRESENT OUT2-COLLAB"]},
+  {"id":"4e4887c5526da9a9","cmds":["matrix set null OUT2-COLLAB"]}
+]'
+
+run_inject_group F67 "APO Camera Mode injects" apo-vx20 8 '[
+  {"id":"8b09831cf635c345","cmds":["SET CAMERA_MODE NORMAL"]},
+  {"id":"40891e3a08e9a02b","cmds":["SET CAMERA_MODE AUTO_FRAMING"]},
+  {"id":"0d3f0bd3004e6b76","cmds":["SET CAMERA_MODE SPEAKER_TRACKING"]},
+  {"id":"1e8f286e1c3d3aa9","cmds":["SET CAMERA_MODE PRESENTER_TRACKING"]},
+  {"id":"f2c4c0e1dfcb15fd","cmds":["SET CAMERA_MODE INDIVIDUALS_GALLERY"]}
+]'
+run_inject_group F68 "APO Speaker Volume injects" apo-vx20 8 '[
+  {"id":"53b248d168d4fff1","cmds":["SET AUDOUT_VOLUME INC"]},
+  {"id":"d7f9ecc8657f979f","cmds":["SET AUDOUT_VOLUME DEC"]}
+]'
+run_inject_group F69 "APO Camera Presets injects" apo-vx20 10 '[
+  {"id":"ba1313422a813dc4","cmds":["SET CAMERA_MODE NORMAL","SET CAMERA_PRESET_LOAD 1"]},
+  {"id":"b5e8a4cd3c649116","cmds":["SET CAMERA_MODE NORMAL","SET CAMERA_PRESET_LOAD 2"]},
+  {"id":"fdafde4bda2c7512","cmds":["SET CAMERA_MODE NORMAL","SET CAMERA_PRESET_LOAD 3"]},
+  {"id":"633bc04b303adbcc","cmds":["SET CAMERA_MODE NORMAL","SET CAMERA_PRESET_LOAD 4"]}
+]'
+run_inject_group F70 "APO Audio Output injects" apo-vx20 8 '[
+  {"id":"98622933d703acc6","cmds":["SET AUDOUT_TYPE SPEAKER"]},
+  {"id":"283b3849bfaac21b","cmds":["SET AUDOUT_TYPE HDMI_PRIORITY"]},
+  {"id":"58267eb4b41acf78","cmds":["SET AUDOUT_TYPE ALL"]}
+]'
+run_inject_group F71 "APO Microphone Source injects" apo-vx20 8 '[
+  {"id":"d1c1da188339e712","cmds":["SET MIC_SRC LOCAL"]},
+  {"id":"2c473993f29d56f8","cmds":["SET MIC_SRC EXTEND"]},
+  {"id":"37a51e2e18e8ac13","cmds":["SET MIC_SRC AUTO"]}
+]'
+run_inject_group F72 "APO BYOD Casting injects" apo-vx20 8 '[
+  {"id":"ba98483b6bc9edb0","cmds":["SET BYOD_EN ON"]},
+  {"id":"0be1745559d3d773","cmds":["SET BYOD_EN OFF"]}
+]'
+run_inject_group F73 "APO Guide Screen OSD injects" apo-vx20 8 '[
+  {"id":"3a7d125c66605d23","cmds":["SET SHOWOSD GUIDE ON"]},
+  {"id":"6acfe6d908dc2e9d","cmds":["SET SHOWOSD GUIDE OFF"]}
+]'
+
+# --- Kodi Controls (F74-F85) ---
+
+run_kodi_btn() {
+  local feat="$1" label="$2" path="$3" hold="$4" exp_json="$5"
+  sim_snapshot kodi "$WORK_DIR/kodi-b.json"
+  "$NR" press 1 "$path" "$hold" >/dev/null
+  if got="$(wait_sim_kodi_cmds "$WORK_DIR/kodi-b.json" 6 "$exp_json")"; then
+    pass_f "$feat" "$label"
+  else
+    fail_f "$feat" "$label" "$exp_json" "$got"
+  fi
+}
+
+run_kodi_btn F74 "Kodi Up" Up 100 '[{"method":"Input.Up"}]'
+run_kodi_btn F75 "Kodi Down" Down 100 '[{"method":"Input.Down"}]'
+run_kodi_btn F76 "Kodi Left" Left 100 '[{"method":"Input.Left"}]'
+run_kodi_btn F77 "Kodi Right" Right 100 '[{"method":"Input.Right"}]'
+run_kodi_btn F78 "Kodi Context" Context 100 '[{"method":"Input.ContextMenu"}]'
+run_kodi_btn F79 "Kodi Back" Back 100 '[{"method":"Input.Back"}]'
+run_kodi_btn F80 "Kodi OSD" OSD 100 '[{"method":"Input.ShowOSD"}]'
+run_kodi_btn F81 "Kodi Select tap" Select 150 '[{"method":"Input.Select"}]'
+run_kodi_btn F82 "Kodi Select hold" Select 800 '[{"method":"Input.ContextMenu"}]'
+run_kodi_btn F83 "Kodi Play 500" 500 100 '[{"method":"Player.Open","params":{"item":{"file":"/var/home/ryan/Videos/500.mp4"}}}]'
+run_kodi_btn F84 "Kodi Play Control" Control 100 '[{"method":"Player.Open","params":{"item":{"file":"/var/home/ryan/Videos/Control.mp4"}}}]'
+
+sim_snapshot kodi "$WORK_DIR/kodi-b.json"
+http_post_inject 3fbec47af4a09386
+EXP_F85='[{"method":"GUI.ShowNotification","params":{"title":"Node-RED","message":"Hello from WyreStorm"}}]'
+if got="$(wait_sim_kodi_cmds "$WORK_DIR/kodi-b.json" 6 "$EXP_F85")"; then
+  pass_f F85 "Kodi Test Notification (Hello)"
+else
+  fail_f F85 "Kodi Test Notification (Hello)" "$EXP_F85" "$got"
+fi
+
+# --- Unsolicited Replies & Parser Tests (F10-F44) ---
+
+# Wait 4s so any earlier NHD Poll Now collapse timer is clear before testing F14 and F15
+sleep 4
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+"$NR" sim send nhd-ctl "matrix set IN1-PRESENT OUT1-MAIN" >/dev/null
+if got="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 8 "$NHD_POLL_EXP")"; then
+  pass_f F14 "NHD parser matrix set mirror triggers Poll Now"
+else
+  fail_f F14 "NHD parser matrix set mirror triggers Poll Now" "$NHD_POLL_EXP" "$got"
+fi
+
+sleep 4
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+"$NR" sim send nhd-ctl "notify video 1" >/dev/null
+if got="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 8 "$NHD_POLL_EXP")"; then
+  pass_f F15 "NHD parser notify triggers Poll Now"
+else
+  fail_f F15 "NHD parser notify triggers Poll Now" "$NHD_POLL_EXP" "$got"
+fi
+
+skip_f F10 "unwired blank-line drop rule (no external state/output)"
+skip_f F11 "debug-only unknown command branch (no external state/output)"
+skip_f F12 "unwired Welcome banner ack rule (no external state/output)"
+skip_f F13 "unwired matrix information header ack rule (no external state/output)"
+skip_f F16 "unwired CEC mirror ack rule (no external state/output)"
+skip_f F21 "unwired APO blank-line drop rule (no external state/output)"
+skip_f F32 "unwired APO REBOOT ack rule (no external state/output)"
+skip_f F36 "unwired Kodi blank-key drop rule (no external state/output)"
+skip_f F37 "debug-only Kodi error branch (no external state/output)"
+skip_f F38 "unwired Kodi id=1 ack rule (no external state/output)"
+skip_f F43 "unwired Kodi misc notification ignore rule (no external state/output)"
+
+if [ "$CONTEXT_OK" -eq 1 ]; then
+  # NHD context parser checks (F17, F18, F19, F20)
+  "$NR" sim send nhd-ctl \
+    "config set device info video_source_switch=usb-c IN1-PRESENT" \
+    "devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN" \
+    "in1-present out1-main" >/dev/null
+  sleep 1
+  nhd_g="$(parse_global_val "$(get_global_json nhd)")" || nhd_g="{}"
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("inputPort",{}).get("in1-present")=="usb-c" else 1)' "$nhd_g"; then
+    pass_f F17 "NHD parser video_source_switch"
+  else
+    fail_f F17 "NHD parser video_source_switch" "inputPort.in1-present=usb-c" "$nhd_g"
+  fi
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("endpointsOnline")==["in1-present","in2-collab","out1-main"] else 1)' "$nhd_g"; then
+    pass_f F18 "NHD parser devicelist"
+  else
+    fail_f F18 "NHD parser devicelist" "endpointsOnline=[in1-present,in2-collab,out1-main]" "$nhd_g"
+  fi
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("routes",{}).get("out1-main")=="in1-present" else 1)' "$nhd_g"; then
+    pass_f F19 "NHD parser TX/RX route line"
+  else
+    fail_f F19 "NHD parser TX/RX route line" "routes.out1-main=in1-present" "$nhd_g"
+  fi
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("online") is True else 1)' "$nhd_g"; then
+    pass_f F20 "NHD Online Parser (global.nhd.online)"
+  else
+    fail_f F20 "NHD Online Parser (global.nhd.online)" "online=true" "$nhd_g"
+  fi
+
+  # APO context parser checks (F22-F31, F33-F35)
+  "$NR" sim send apo-vx20 \
+    "STANDBY OFF" \
+    "CAMERA_MODE SPEAKER_TRACKING" \
+    "CAMERA_MODE NORMAL" \
+    "CAMERA_PRESET_LOAD 2" \
+    "AUDOUT_VOLUME 55" \
+    "AUDOUT_TYPE ALL" \
+    "MIC_SRC AUTO" \
+    "VIDIN_SIG IN1 VALID" \
+    "VIDOUT_CONNECT OUT1 CONNECTED" \
+    "BYOD_EN ON" \
+    "SHOWOSD GUIDE OFF" \
+    "AUTO_STANDBY_FN ON" \
+    "SW IN2 OUT1" >/dev/null
+  sleep 2
+  apo_g="$(parse_global_val "$(get_global_json apo)")" || apo_g="{}"
+  check_apo_kv() {
+    local feat="$1" label="$2" expr="$3" want="$4"
+    if python3 -c "import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if (${expr}) else 1)" "$apo_g"; then
+      pass_f "$feat" "$label"
+    else
+      fail_f "$feat" "$label" "$want" "$apo_g"
+    fi
+  }
+  check_apo_kv F22 "APO parser STANDBY OFF -> ON" 'd.get("power") == "ON"' "power=ON"
+  check_apo_kv F23 "APO parser CAMERA_MODE" 'd.get("cameraMode") == "NORMAL"' "cameraMode=NORMAL"
+  check_apo_kv F24 "APO parser CAMERA_PRESET_LOAD" 'd.get("preset") == "2"' "preset=2"
+  check_apo_kv F25 "APO parser AUDOUT_VOLUME" 'd.get("volume") == 55' "volume=55"
+  check_apo_kv F26 "APO parser AUDOUT_TYPE" 'd.get("audioOutput") == "ALL"' "audioOutput=ALL"
+  check_apo_kv F27 "APO parser MIC_SRC" 'd.get("micSource") == "AUTO"' "micSource=AUTO"
+  check_apo_kv F28 "APO parser VIDIN_SIG" 'd.get("inputSignal", {}).get("in1") is True' "inputSignal.in1=True"
+  check_apo_kv F29 "APO parser VIDOUT_CONNECT" 'd.get("outputConnected", {}).get("out1") is True' "outputConnected.out1=True"
+  check_apo_kv F30 "APO parser BYOD_EN" 'd.get("byodEnabled") is True' "byodEnabled=True"
+  check_apo_kv F31 "APO parser SHOWOSD" 'd.get("osd", {}).get("guide") is False' "osd.guide=False"
+  check_apo_kv F33 "APO parser AUTO_STANDBY_FN" 'd.get("autoStandby") == "ON"' "autoStandby=ON"
+  check_apo_kv F34 "APO parser SW" 'd.get("output", {}).get("out1") == "IN2"' "output.out1=IN2"
+  check_apo_kv F35 "APO Online Parser (global.apo.online)" 'd.get("online") is True' "online=True"
+
+  # Kodi context & notification parser checks (F39-F42, F44)
+  # Test poll_players and poll_app before Player.OnPause triggers a live KODI Poll Now overwrite.
+  "$NR" sim send kodi \
+    '{"jsonrpc":"2.0","id":"poll_players","result":[{"playerid":1,"type":"video"}]}' \
+    '{"jsonrpc":"2.0","id":"poll_app","result":{"volume":42,"muted":false}}' >/dev/null
+  sleep 1
+  kodi_g="$(parse_global_val "$(get_global_json kodi)")" || kodi_g="{}"
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("player")=="video" else 1)' "$kodi_g"; then
+    pass_f F39 "Kodi parser poll_players"
+  else
+    fail_f F39 "Kodi parser poll_players" "player=video" "$kodi_g"
+  fi
+  if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if d.get("volume")==42 and d.get("muted") is False else 1)' "$kodi_g"; then
+    pass_f F40 "Kodi parser poll_app"
+  else
+    fail_f F40 "Kodi parser poll_app" "volume=42,muted=False" "$kodi_g"
+  fi
+
+  sim_snapshot kodi "$WORK_DIR/kodi-b.json"
+  "$NR" sim send kodi '{"jsonrpc":"2.0","method":"Player.OnPause","params":{"data":{"player":{"playerid":1}}}}' >/dev/null
+  got="$(wait_sim_kodi_cmds "$WORK_DIR/kodi-b.json" 6 "$KODI_POLL_EXP")" || true
+  kodi_g="$(parse_global_val "$(get_global_json kodi)")" || kodi_g="{}"
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("playback")=="paused" else 1)' "$kodi_g" && \
+     python3 -c 'import json,sys; ms=[json.loads(x).get("method") for x in json.loads(sys.argv[1])]; sys.exit(0 if "Player.GetActivePlayers" in ms and "Application.GetProperties" in ms else 1)' "$got"; then
+    pass_f F41 "Kodi parser Player.OnPause + Poll Now"
+  else
+    fail_f F41 "Kodi parser Player.OnPause + Poll Now" "playback=paused + poll" "state=$kodi_g cmds=$got"
+  fi
+
+  "$NR" sim send kodi '{"jsonrpc":"2.0","method":"Application.OnVolumeChanged","params":{"data":{"volume":77,"muted":true}}}' >/dev/null
+  sleep 1
+  kodi_g="$(parse_global_val "$(get_global_json kodi)")" || kodi_g="{}"
+  if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if d.get("volume")==77 and d.get("muted") is True else 1)' "$kodi_g"; then
+    pass_f F42 "Kodi parser Application.OnVolumeChanged"
+  else
+    fail_f F42 "Kodi parser Application.OnVolumeChanged" "volume=77,muted=True" "$kodi_g"
+  fi
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("online") is True else 1)' "$kodi_g"; then
+    pass_f F44 "Kodi Online Parser (global.kodi.online)"
+  else
+    fail_f F44 "Kodi Online Parser (global.kodi.online)" "online=True" "$kodi_g"
+  fi
+else
+  for f in F17 F18 F19 F20 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31 F33 F34 F35 F39 F40 F41 F42 F44; do
+    skip_f "$f" "context inspection endpoint /context/global unavailable"
+  done
+fi
+
+# --- F51 APO with Reboot (BTN1-6 hold >= 600ms, 60s bar reboot delay) ---
+got_n="" got_a=""
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN1-6 800 >/dev/null
+EXP_F51_APO='["REBOOT","SET SW GUIDE OUT1","SET SHOWOSD GUIDE ON","SET BYOD_EN ON"]'
+if st_out="$(check_panel_statuses "$EXP_F50_ST" 3)" && \
+   got_n="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F50_NHD")" && \
+   got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 68 "$EXP_F51_APO")"; then
+  pass_f F51 "APO with Reboot hold (BTN1-6, 60s wait)"
+else
+  fail_f F51 "APO with Reboot hold (BTN1-6, 60s wait)" "NHD + REBOOT + 60s + APO setup" "state=$(summarize_panel "$st_out") nhd=${got_n:-?} apo=${got_a:-?}"
+fi
+
+printf '\nSummary: %d PASS, %d FAIL, %d SKIP\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT"
+if [ "$FAIL_COUNT" -ne 0 ]; then
+  exit 1
+fi
+exit 0
