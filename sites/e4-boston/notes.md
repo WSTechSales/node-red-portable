@@ -82,3 +82,8 @@ Streamlined rebuild of `sites/e4-boston/source/E4 Boston v14.json` following `do
 - Verify Wake feedback hold (`15000` ms) on real hardware and whether Ryan prefers reducing it to `8000` ms now that Wake no longer reboots the bar.
 - Confirm whether `Room awake?` (`BTN1-5`) and Home feedback should remain NHD-route-only (`global.nhd.routes.out1-main`) or re-introduce `global.apo.power`.
 - Confirm real Kodi instance hosts `/var/home/ryan/Videos/500.mp4` and `Control.mp4` and responds cleanly over `:9090/jsonrpc`.
+
+## Known v14 Defects Kept in the Rebuild (found by `test.sh`; decision for Ryan)
+
+- **Kodi `Poll Now` after a notification is silently dropped (F41).** `Player.On*` notifications reach `Route by keyword` with `msg._session` set by the `websocket in` node; the Poll Now commands inherit it, and `websocket out` then calls `reply()` instead of `broadcast()`, which only works for server-mode listeners. The periodic 30 s poll (no `_session`) works. Fix: delete `msg._session` before `KODI: Player.GetActivePlayers`. Not applied because v14 behaves the same.
+- **Same preset number is swallowed after leaving NORMAL (F61).** `Store apo.cameraMode` resets `global.apo.preset` to `"none"` outside the `Only real changes` filter, so after Gallery -> Normal the device reply `CAMERA_PRESET_LOAD 1` is filtered as unchanged and BTN2-7 shows Manual (2) instead of Preset 1 (3) until a different preset is reported. Same in v14.
