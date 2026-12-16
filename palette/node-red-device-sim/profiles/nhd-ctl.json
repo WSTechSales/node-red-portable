@@ -77,6 +77,12 @@
       "NHD-500-RX-000000000002": "DISPLAY2",
       "NHD-500-RX-000000000003": "DISPLAY3",
       "NHD-500-RX-000000000004": "DISPLAY4"
+    },
+    "videoSourceSwitch": {
+      "SOURCE1": "hdmi",
+      "SOURCE2": "hdmi",
+      "SOURCE3": "hdmi",
+      "SOURCE4": "hdmi"
     }
   },
   "rules": [
@@ -791,6 +797,55 @@
         "of": "aliases",
         "line": "{key}'s alias is {value}"
       }
+    },
+    {
+      "match": "^config set device info video_source_switch=\\s*(hdmi|usb-c) (\\S+)$",
+      "set": {
+        "videoSourceSwitch.$2": "$1"
+      },
+      "reply": [
+        "config set device info video_source_switch=$1 $2"
+      ]
+    },
+    {
+      "match": "^config get device info (\\S+)$",
+      "reply": [
+        "devices json info:",
+        "{",
+        "\t\"devices\" : [",
+        "\t\t{",
+        "\t\t\t\"aliasname\" : \"$1\",",
+        "\t\t\t\"video_source_switch\" : \"{videoSourceSwitch.$1}\"",
+        "\t\t}",
+        "\t]",
+        "}"
+      ]
+    },
+    {
+      "match": "^config get device info$",
+      "reply": [
+        "devices json info:",
+        "{",
+        "\t\"devices\" : [",
+        "\t\t{",
+        "\t\t\t\"aliasname\" : \"SOURCE1\",",
+        "\t\t\t\"video_source_switch\" : \"{videoSourceSwitch.SOURCE1}\"",
+        "\t\t},",
+        "\t\t{",
+        "\t\t\t\"aliasname\" : \"SOURCE2\",",
+        "\t\t\t\"video_source_switch\" : \"{videoSourceSwitch.SOURCE2}\"",
+        "\t\t},",
+        "\t\t{",
+        "\t\t\t\"aliasname\" : \"SOURCE3\",",
+        "\t\t\t\"video_source_switch\" : \"{videoSourceSwitch.SOURCE3}\"",
+        "\t\t},",
+        "\t\t{",
+        "\t\t\t\"aliasname\" : \"SOURCE4\",",
+        "\t\t\t\"video_source_switch\" : \"{videoSourceSwitch.SOURCE4}\"",
+        "\t\t}",
+        "\t]",
+        "}"
+      ]
     }
   ],
   "unknownReply": [
@@ -807,7 +862,8 @@
     "matrix [|video|audio|usb] get supports full-table queries only via replyEach (header line + bare '<TX> <RX>' lines per Section 13.3 and quirks.md); optional RX filter arguments are not modeled.",
     "matrix set and matrix video set broadcast 'notify video found <RX> <TX>' (and 'notify video lost <RX>' on null) per Section 3.6 and Section 12.2 (<RX> <TX> order per Section 12.2, correcting T6-sim.md's snippet); Section 12.2 has no audio/USB route notifications.",
     "config set device audio volume (Section 9.1) mirrors up|down|mute|unmute without series filtering or numeric level (none exists in Section 9.1).",
-    "config get version/ipsetting/ipsetting2/devicelist (Section 13.1) return static sample/seeded values; config get name (Section 13.2) uses ASCII apostrophe and omits single-endpoint argument; devicejsonstring/device info/device status (Sections 13.1-13.2) are omitted because Appendix A is absent from the excerpt.",
+    "config get version/ipsetting/ipsetting2/devicelist (Section 13.1) return static sample/seeded values; config get name (Section 13.2) uses ASCII apostrophe and omits single-endpoint argument; devicejsonstring/device status (Sections 13.1-13.2) remain omitted.",
+    "Section 7.1 & Section 13.2 / Appendix A (video_source_switch): config set device info video_source_switch=<hdmi|usb-c> <TX> mirrors the command and updates state.videoSourceSwitch.<TX> (initial \"hdmi\" for SOURCE1..SOURCE4); config get device info [<TX>] returns devices json info: followed by Appendix A tab-indented JSON with aliasname and video_source_switch.",
     "NHD-USB-TRX (quirks.md) uses the standard matrix usb set/get rules.",
     "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'."
   ]

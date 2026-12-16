@@ -68,7 +68,11 @@
     "vidoutRes": {
       "OUT1": "3840x2160P@60 AUTO",
       "OUT2": "DISCONNECTED AUTO"
-    }
+    },
+    "showOsd": {
+      "GUIDE": "OFF"
+    },
+    "micSrc": "AUTO"
   },
   "rules": [
     {
@@ -457,6 +461,69 @@
       "reply": [
         "VIDOUT_RES OUT2 {vidoutRes.OUT2}"
       ]
+    },
+    {
+      "match": "^REBOOT$",
+      "reply": [
+        "REBOOT"
+      ]
+    },
+    {
+      "match": "^SET SHOWOSD GUIDE ON$",
+      "set": {
+        "showOsd.GUIDE": "ON"
+      },
+      "reply": [
+        "SHOWOSD GUIDE ON"
+      ]
+    },
+    {
+      "match": "^SET SHOWOSD GUIDE OFF$",
+      "set": {
+        "showOsd.GUIDE": "OFF"
+      },
+      "reply": [
+        "SHOWOSD GUIDE OFF"
+      ]
+    },
+    {
+      "match": "^GET SHOWOSD GUIDE$",
+      "reply": [
+        "SHOWOSD GUIDE {showOsd.GUIDE}"
+      ]
+    },
+    {
+      "match": "^SET MIC_SRC AUTO$",
+      "set": {
+        "micSrc": "AUTO"
+      },
+      "reply": [
+        "MIC_SRC AUTO"
+      ]
+    },
+    {
+      "match": "^SET MIC_SRC EXTEND$",
+      "set": {
+        "micSrc": "EXTEND"
+      },
+      "reply": [
+        "MIC_SRC EXTEND"
+      ]
+    },
+    {
+      "match": "^SET MIC_SRC LOCAL$",
+      "set": {
+        "micSrc": "LOCAL"
+      },
+      "reply": [
+        "MIC_SRC LOCAL"
+      ]
+    },
+    {
+      "match": "^GET MIC_SRC$",
+      "reply": [
+        "MIC_SRC {micSrc}"
+      ]
     }
   ],
   "unknownReply": [],
@@ -474,6 +541,9 @@
     "Sections 6.1-6.3, 6.6, 6.9-6.11 & quirks table (camera/presets): The engine has no conditional rule matching, so the NORMAL-mode restriction for zoom (6.3), coordinates (6.6), saving presets (6.9), and recalling presets (6.11), plus CAMERA_NOT_OPENED / ERR_CAMERA_* errors, unset-preset checks on recall, and the 3600-multiple coordinate constraint (6.6) are not simulated.",
     "Sections 1.2, 1.3, 1.8, 2.2, 2.4, 2.5, 2.7, 3.2, 3.4, 5.4, 6.2, 6.4, 6.8, 6.10: Initial state values (alias \"MeetingRoom\", deviceModel \"APO-VX20-UC-V2\", ver.MAINSOC \"1.2.0\", vidoutRes.OUT1 \"3840x2160P@60 AUTO\", autoStandbyFn \"OFF\", autoStandbyD 100, audoutType \"SPEAKER\", camera defaults, presets \"FALSE\") match API examples where given or use plausible defaults (non-MAINSOC versions \"1.0.0\", OUT2 \"DISCONNECTED\").",
     "Sections 1.3, 2.5 & caseInsensitive: Section 2.5 response structure mentions BYOD3|BYOD4 in the single-port template while command structure and ALL response use IN1|IN2|BYOD1|BYOD2 (modeled here); Section 1.3 non-MAINSOC single-module queries are omitted for compactness; caseInsensitive: true preserves regex group casing in replies.",
-    "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'."
+    "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'.",
+    "Section 1.4 (REBOOT): REBOOT replies REBOOT with state unchanged.",
+    "Sections 1.10, 1.11 (SHOWOSD): SET SHOWOSD GUIDE ON|OFF and GET SHOWOSD GUIDE update and return state.showOsd.GUIDE (reply SHOWOSD GUIDE ON|OFF; initial \"OFF\" per API example); IP_ADDRESS is omitted.",
+    "Sections 5.1, 5.2 (MIC_SRC): SET MIC_SRC AUTO|EXTEND|LOCAL and GET MIC_SRC update and return state.micSrc (reply MIC_SRC AUTO|EXTEND|LOCAL; initial \"AUTO\" per API example)."
   ]
 }

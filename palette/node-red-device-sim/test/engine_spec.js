@@ -472,4 +472,105 @@ describe('engine', function () {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  describe('shipped profile additions', function () {
+    const { profiles } = loadProfiles([path.join(__dirname, '..', 'profiles')]);
+
+    it('apo-vx20 handles SHOWOSD GUIDE, MIC_SRC, and REBOOT per API v1.1', async function () {
+      const sim = await startSim(profiles.get('apo-vx20'));
+      const before = sim.getState();
+      assert.strictEqual(before.showOsd.GUIDE, 'OFF');
+      assert.strictEqual(before.micSrc, 'AUTO');
+
+      const c1 = await openClient(sim.port);
+      c1.send('SET SHOWOSD GUIDE ON\r\n');
+      assert.strictEqual(
+        await c1.waitFor((s) => s.includes('SHOWOSD GUIDE ON\r\n')),
+        '>SHOWOSD GUIDE ON\r\n'
+      );
+
+      const c2 = await openClient(sim.port);
+      c2.send('GET SHOWOSD GUIDE\r\n');
+      assert.strictEqual(
+        await c2.waitFor((s) => s.includes('SHOWOSD GUIDE ON\r\n')),
+        '>SHOWOSD GUIDE ON\r\n'
+      );
+
+      const c3 = await openClient(sim.port);
+      c3.send('SET SHOWOSD GUIDE OFF\r\n');
+      assert.strictEqual(
+        await c3.waitFor((s) => s.includes('SHOWOSD GUIDE OFF\r\n')),
+        '>SHOWOSD GUIDE OFF\r\n'
+      );
+
+      const c4 = await openClient(sim.port);
+      c4.send('SET MIC_SRC EXTEND\r\n');
+      assert.strictEqual(
+        await c4.waitFor((s) => s.includes('MIC_SRC EXTEND\r\n')),
+        '>MIC_SRC EXTEND\r\n'
+      );
+
+      const c5 = await openClient(sim.port);
+      c5.send('GET MIC_SRC\r\n');
+      assert.strictEqual(
+        await c5.waitFor((s) => s.includes('MIC_SRC EXTEND\r\n')),
+        '>MIC_SRC EXTEND\r\n'
+      );
+
+      const c6 = await openClient(sim.port);
+      c6.send('SET MIC_SRC LOCAL\r\n');
+      assert.strictEqual(
+        await c6.waitFor((s) => s.includes('MIC_SRC LOCAL\r\n')),
+        '>MIC_SRC LOCAL\r\n'
+      );
+
+      const stateBeforeReboot = sim.getState();
+      const c7 = await openClient(sim.port);
+      c7.send('REBOOT\r\n');
+      assert.strictEqual(
+        await c7.waitFor((s) => s.includes('REBOOT\r\n')),
+        '>REBOOT\r\n'
+      );
+      assert.deepStrictEqual(sim.getState(), stateBeforeReboot);
+    });
+
+    it('nhd-ctl handles video_source_switch set and config get device info query per API v6.7', async function () {
+      const sim = await startSim(profiles.get('nhd-ctl'));
+      const client = await openClient(sim.port);
+      await client.waitFor((s) => s.includes('Welcome to NetworkHD\r\n'));
+      client.clear();
+
+      client.send('config set device info video_source_switch=usb-c SOURCE2\r\n');
+      const setReply = await client.waitFor((s) => s.includes('video_source_switch=usb-c SOURCE2\r\n'));
+      assert.strictEqual(setReply, '>config set device info video_source_switch=usb-c SOURCE2\r\n');
+      assert.strictEqual(sim.getState().videoSourceSwitch.SOURCE2, 'usb-c');
+      assert.strictEqual(sim.getState().videoSourceSwitch.SOURCE1, 'hdmi');
+      client.clear();
+
+      client.send('config get device info SOURCE2\r\n');
+      const getOneReply = await client.waitFor((s) => s.includes('}\r\n'));
+      const oneJsonText = getOneReply
+        .split('\r\n')
+        .map((line) => line.replace(/^>/, ''))
+        .slice(1)
+        .join('\n');
+      const oneJson = JSON.parse(oneJsonText);
+      assert.deepStrictEqual(oneJson, {
+        devices: [{ aliasname: 'SOURCE2', video_source_switch: 'usb-c' }]
+      });
+      client.clear();
+
+      client.send('config get device info\r\n');
+      const getAllReply = await client.waitFor((s) => s.includes('\t]\r\n>}\r\n'));
+      const allJsonText = getAllReply
+        .split('\r\n')
+        .map((line) => line.replace(/^>/, ''))
+        .slice(1)
+        .join('\n');
+      const allJson = JSON.parse(allJsonText);
+      assert.strictEqual(allJson.devices.length, 4);
+      assert.deepStrictEqual(allJson.devices[0], { aliasname: 'SOURCE1', video_source_switch: 'hdmi' });
+      assert.deepStrictEqual(allJson.devices[1], { aliasname: 'SOURCE2', video_source_switch: 'usb-c' });
+    });
+  });
 });
