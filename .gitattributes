@@ -8,3 +8,7 @@ dist export-ignore
 dist/** export-ignore
 tests/evidence export-ignore
 tests/evidence/** export-ignore
+sites/* export-ignore
+sites/*/** export-ignore
+sites/_template -export-ignore
+sites/_template/** -export-ignore
