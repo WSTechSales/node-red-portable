@@ -1,0 +1,248 @@
+{
+  "id": "kodi",
+  "model": "Kodi (JSON-RPC over WebSocket)",
+  "api": "Kodi JSON-RPC API v12",
+  "port": 9090,
+  "transport": "websocket",
+  "path": "/jsonrpc",
+  "protocol": "jsonrpc",
+  "sender": "xbmc",
+  "minGapMs": 0,
+  "replyDelayMs": 0,
+  "state": {
+    "player": {
+      "active": false,
+      "type": "video",
+      "file": null,
+      "speed": 0
+    },
+    "volume": 50,
+    "muted": false,
+    "lastInput": null,
+    "lastNotification": null
+  },
+  "methods": {
+    "Input.Up": {
+      "set": { "lastInput": "{method}" },
+      "result": "OK"
+    },
+    "Input.Down": {
+      "set": { "lastInput": "{method}" },
+      "result": "OK"
+    },
+    "Input.Left": {
+      "set": { "lastInput": "{method}" },
+      "result": "OK"
+    },
+    "Input.Right": {
+      "set": { "lastInput": "{method}" },
+      "result": "OK"
+    },
+    "Input.Select": {
+      "set": { "lastInput": "{method}" },
+      "result": "OK"
+    },
+    "Input.Back": {
+      "set": { "lastInput": "{method}" },
+      "result": "OK"
+    },
+    "Input.ContextMenu": {
+      "set": { "lastInput": "{method}" },
+      "result": "OK"
+    },
+    "Input.ShowOSD": {
+      "set": { "lastInput": "{method}" },
+      "result": "OK"
+    },
+    "GUI.ShowNotification": {
+      "set": { "lastNotification": "{params}" },
+      "result": "OK"
+    },
+    "Player.Open": {
+      "set": {
+        "player": {
+          "active": true,
+          "type": "video",
+          "file": "{params.item.file|}",
+          "speed": 1
+        }
+      },
+      "result": "OK",
+      "notify": [
+        {
+          "method": "Player.OnPlay",
+          "data": {
+            "item": {
+              "type": "{state.player.type}",
+              "file": "{state.player.file}"
+            },
+            "player": {
+              "playerid": 1,
+              "speed": 1
+            }
+          }
+        }
+      ]
+    },
+    "Player.PlayPause": [
+      {
+        "when": { "state.player.speed": 1 },
+        "set": { "player.speed": 0 },
+        "result": { "speed": 0 },
+        "notify": [
+          {
+            "method": "Player.OnPause",
+            "data": {
+              "item": { "type": "{state.player.type}" },
+              "player": { "playerid": 1, "speed": 0 }
+            }
+          }
+        ]
+      },
+      {
+        "set": { "player.speed": 1 },
+        "result": { "speed": 1 },
+        "notify": [
+          {
+            "method": "Player.OnResume",
+            "data": {
+              "item": { "type": "{state.player.type}" },
+              "player": { "playerid": 1, "speed": 1 }
+            }
+          }
+        ]
+      }
+    ],
+    "Player.Stop": {
+      "set": {
+        "player.active": false,
+        "player.speed": 0,
+        "player.file": null
+      },
+      "result": "OK",
+      "notify": [
+        {
+          "method": "Player.OnStop",
+          "data": {
+            "end": false,
+            "item": { "type": "{state.player.type}" }
+          }
+        }
+      ]
+    },
+    "Player.GetActivePlayers": [
+      {
+        "when": { "state.player.active": true },
+        "result": [
+          { "playerid": 1, "type": "{state.player.type}" }
+        ]
+      },
+      {
+        "result": []
+      }
+    ],
+    "Application.GetProperties": {
+      "result": {
+        "volume": "{state.volume}",
+        "muted": "{state.muted}"
+      }
+    },
+    "Application.SetVolume": [
+      {
+        "when": { "params.volume": "increment" },
+        "add": { "volume": 5 },
+        "clamp": { "volume": [0, 100] },
+        "result": "{state.volume}",
+        "notify": [
+          {
+            "method": "Application.OnVolumeChanged",
+            "data": {
+              "volume": "{state.volume}",
+              "muted": "{state.muted}"
+            }
+          }
+        ]
+      },
+      {
+        "when": { "params.volume": "decrement" },
+        "add": { "volume": -5 },
+        "clamp": { "volume": [0, 100] },
+        "result": "{state.volume}",
+        "notify": [
+          {
+            "method": "Application.OnVolumeChanged",
+            "data": {
+              "volume": "{state.volume}",
+              "muted": "{state.muted}"
+            }
+          }
+        ]
+      },
+      {
+        "when": { "params.volume": { "$type": "number" } },
+        "set": { "volume": "{params.volume}" },
+        "clamp": { "volume": [0, 100] },
+        "result": "{state.volume}",
+        "notify": [
+          {
+            "method": "Application.OnVolumeChanged",
+            "data": {
+              "volume": "{state.volume}",
+              "muted": "{state.muted}"
+            }
+          }
+        ]
+      }
+    ],
+    "Application.SetMute": [
+      {
+        "when": { "params.mute": "toggle", "state.muted": true },
+        "set": { "muted": false },
+        "result": false,
+        "notify": [
+          {
+            "method": "Application.OnVolumeChanged",
+            "data": {
+              "volume": "{state.volume}",
+              "muted": "{state.muted}"
+            }
+          }
+        ]
+      },
+      {
+        "when": { "params.mute": "toggle" },
+        "set": { "muted": true },
+        "result": true,
+        "notify": [
+          {
+            "method": "Application.OnVolumeChanged",
+            "data": {
+              "volume": "{state.volume}",
+              "muted": "{state.muted}"
+            }
+          }
+        ]
+      },
+      {
+        "when": { "params.mute": { "$type": "boolean" } },
+        "set": { "muted": "{params.mute}" },
+        "result": "{state.muted}",
+        "notify": [
+          {
+            "method": "Application.OnVolumeChanged",
+            "data": {
+              "volume": "{state.volume}",
+              "muted": "{state.muted}"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "Kodi JSON-RPC over WebSocket on TCP port 9090, path /jsonrpc per docs/style-guide.md (Kodi Connection, KODI_URL = ws://x.x.x.x:9090/jsonrpc).",
+    "Player.Open sets state.player {active:true, type:\"video\", file, speed:1} and pushes Player.OnPlay; Player.PlayPause toggles speed 0/1 and pushes Player.OnPause or Player.OnResume; Player.Stop marks player inactive and pushes Player.OnStop.",
+    "Application.GetProperties returns {volume, muted} (initial 50/false); Application.SetVolume accepts numeric 0-100 or increment/decrement (+/-5); Application.SetMute accepts boolean or \"toggle\"; both push Application.OnVolumeChanged.",
+    "Notifications use Kodi's shape {\"jsonrpc\":\"2.0\",\"method\":\"...\",\"params\":{\"data\":{...},\"sender\":\"xbmc\"}} and are delivered to all connected WebSocket clients after the command reply."
+  ]
+}

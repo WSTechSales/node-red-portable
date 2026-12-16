@@ -3,11 +3,15 @@
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
+const http = require('http');
+const crypto = require('crypto');
 
 const ID_RE = /^[a-z0-9-]+$/;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const MAX_LINE_BYTES = 64 * 1024;
+const MAX_WS_FRAME_BYTES = 1024 * 1024;
 const MAX_LOG_TEXT = 2000;
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
 function clone(value) {
   if (value === null || typeof value !== 'object') {
@@ -89,8 +93,36 @@ function validateProfile(obj, sourceName) {
       error: `${prefix}invalid port "${obj.port}" (must be integer 1-65535)`
     };
   }
+  if (obj.transport !== undefined && obj.transport !== 'tcp' && obj.transport !== 'websocket') {
+    return {
+      ok: false,
+      error: `${prefix}invalid transport "${obj.transport}" (must be "tcp" or "websocket")`
+    };
+  }
+  if (obj.path !== undefined && (typeof obj.path !== 'string' || !obj.path.startsWith('/'))) {
+    return {
+      ok: false,
+      error: `${prefix}invalid path "${obj.path}" (must be string starting with "/")`
+    };
+  }
   if (obj.rules !== undefined && !Array.isArray(obj.rules)) {
     return { ok: false, error: `${prefix}rules must be an array` };
+  }
+  if (obj.methods !== undefined) {
+    if (!obj.methods || typeof obj.methods !== 'object' || Array.isArray(obj.methods)) {
+      return { ok: false, error: `${prefix}methods must be an object` };
+    }
+    for (const [mName, spec] of Object.entries(obj.methods)) {
+      const branches = Array.isArray(spec) ? spec : [spec];
+      if (branches.length === 0) {
+        return { ok: false, error: `${prefix}methods["${mName}"] must not be empty` };
+      }
+      for (const branch of branches) {
+        if (!branch || typeof branch !== 'object' || Array.isArray(branch)) {
+          return { ok: false, error: `${prefix}methods["${mName}"] entries must be objects` };
+        }
+      }
+    }
   }
   const flags = obj.caseInsensitive !== false ? 'i' : '';
   const rules = obj.rules || [];
@@ -151,10 +183,44 @@ function loadProfiles(dirs) {
   return { profiles, warnings };
 }
 
+function encodeWsFrame(opcode, data) {
+  const payload = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
+  const len = payload.length;
+  let header;
+  if (len < 126) {
+    header = Buffer.allocUnsafe(2);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = len;
+  } else if (len < 65536) {
+    header = Buffer.allocUnsafe(4);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    header = Buffer.allocUnsafe(10);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
+  }
+  return Buffer.concat([header, payload]);
+}
+
+function encodeWsClose(code) {
+  if (typeof code === 'number') {
+    const buf = Buffer.allocUnsafe(2);
+    buf.writeUInt16BE(code, 0);
+    return encodeWsFrame(0x8, buf);
+  }
+  return encodeWsFrame(0x8, Buffer.alloc(0));
+}
+
 function createSimulator({ profile, host = '127.0.0.1', port, log }) {
   const bindHost = host || '127.0.0.1';
   const bindPort = port !== undefined ? port : profile.port;
-  const lineEnding = profile.lineEnding !== undefined ? profile.lineEnding : '\r\n';
+  const transport = profile.transport === 'websocket' ? 'websocket' : 'tcp';
+  const wsPath = typeof profile.path === 'string' && profile.path.startsWith('/') ? profile.path : '/';
+  const lineEnding =
+    profile.lineEnding !== undefined ? profile.lineEnding : (transport === 'websocket' ? '' : '\r\n');
   const replyPrefix = profile.replyPrefix !== undefined ? profile.replyPrefix : '';
   const banner = Array.isArray(profile.banner) ? profile.banner : [];
   const login = profile.login && typeof profile.login === 'object' ? profile.login : null;
@@ -170,6 +236,11 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
   );
   let state = clone(initialState);
   const unknownReply = Array.isArray(profile.unknownReply) ? profile.unknownReply : [];
+  const jsonRpcMethods =
+    profile.methods && typeof profile.methods === 'object' && !Array.isArray(profile.methods)
+      ? profile.methods
+      : null;
+  const isJsonRpc = profile.protocol === 'jsonrpc' || jsonRpcMethods !== null;
   const compiledRules = (Array.isArray(profile.rules) ? profile.rules : []).map((rule) => ({
     ...rule,
     regex: new RegExp(rule.match, flags)
@@ -255,24 +326,79 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     return Number.isFinite(parsed) ? parsed : null;
   }
 
-  function writeToClient(client, text) {
-    if (!text || client.socket.destroyed || !client.socket.writable) return false;
-    client.socket.write(text);
-    emitLog('out', text);
+  function lookupCtx(ctx, rawExpr) {
+    const pipeIdx = rawExpr.indexOf('|');
+    const pathExpr = pipeIdx === -1 ? rawExpr : rawExpr.slice(0, pipeIdx);
+    const val = getPath(ctx, pathExpr);
+    if (val !== undefined) return val;
+    if (pipeIdx !== -1) {
+      const fallback = rawExpr.slice(pipeIdx + 1);
+      if (fallback === 'null') return null;
+      if (fallback === 'true') return true;
+      if (fallback === 'false') return false;
+      if (fallback === '{}') return {};
+      if (fallback === '[]') return [];
+      const num = Number(fallback);
+      if (fallback !== '' && Number.isFinite(num)) return num;
+      return fallback;
+    }
+    return undefined;
+  }
+
+  function renderJsonValue(tpl, ctx) {
+    if (tpl === null || typeof tpl !== 'object') {
+      if (typeof tpl === 'string') {
+        const single = /^\{([^}]+)\}$/.exec(tpl);
+        if (single) {
+          const resolved = lookupCtx(ctx, single[1]);
+          return resolved === undefined ? null : clone(resolved);
+        }
+        return tpl.replace(/\{([^}]+)\}/g, (_, expr) => {
+          const v = lookupCtx(ctx, expr);
+          return v !== undefined && v !== null ? String(v) : '';
+        });
+      }
+      return tpl;
+    }
+    if (Array.isArray(tpl)) {
+      return tpl.map((item) => renderJsonValue(item, ctx));
+    }
+    const out = {};
+    for (const [k, v] of Object.entries(tpl)) {
+      if (!FORBIDDEN_KEYS.has(k)) {
+        out[k] = renderJsonValue(v, ctx);
+      }
+    }
+    return out;
+  }
+
+  function matchesWhen(when, ctx) {
+    for (const [dotPath, cond] of Object.entries(when)) {
+      const actual = getPath(ctx, dotPath);
+      if (cond && typeof cond === 'object' && !Array.isArray(cond)) {
+        if (Object.prototype.hasOwnProperty.call(cond, '$type')) {
+          const t = cond.$type;
+          if (t === 'number') {
+            if (typeof actual !== 'number' || !Number.isFinite(actual)) return false;
+          } else if (t === 'array') {
+            if (!Array.isArray(actual)) return false;
+          } else if (typeof actual !== t) {
+            return false;
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(cond, '$exists')) {
+          if (Boolean(actual !== undefined) !== Boolean(cond.$exists)) return false;
+        }
+      } else if (actual !== cond) {
+        return false;
+      }
+    }
     return true;
   }
 
-  function applyMatchedRule(rule, match) {
-    if (rule.set && typeof rule.set === 'object') {
-      for (const [rawKey, rawVal] of Object.entries(rule.set)) {
-        const key = expandGroups(rawKey, match);
-        const val = evalValue(rawVal, match, false);
-        setPath(state, key, val);
-      }
-    }
-
-    if (rule.add && typeof rule.add === 'object') {
-      for (const [rawKey, rawDelta] of Object.entries(rule.add)) {
+  function applyAddAndClamp(spec, match) {
+    if (spec.add && typeof spec.add === 'object') {
+      for (const [rawKey, rawDelta] of Object.entries(spec.add)) {
         const delta = parseFiniteDelta(rawDelta, match);
         if (delta === null) continue;
         const key = expandGroups(rawKey, match);
@@ -285,8 +411,8 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       }
     }
 
-    if (rule.clamp && typeof rule.clamp === 'object') {
-      for (const [rawKey, bounds] of Object.entries(rule.clamp)) {
+    if (spec.clamp && typeof spec.clamp === 'object') {
+      for (const [rawKey, bounds] of Object.entries(spec.clamp)) {
         if (!Array.isArray(bounds) || bounds.length < 2) continue;
         const key = expandGroups(rawKey, match);
         const cur = getPath(state, key);
@@ -305,6 +431,34 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
         }
       }
     }
+  }
+
+  function writeRawToClient(client, text) {
+    if (!text || client.socket.destroyed || !client.socket.writable) return false;
+    if (transport === 'websocket') {
+      client.socket.write(encodeWsFrame(0x1, text));
+    } else {
+      client.socket.write(text);
+    }
+    return true;
+  }
+
+  function writeToClient(client, text) {
+    if (!writeRawToClient(client, text)) return false;
+    emitLog('out', text);
+    return true;
+  }
+
+  function applyMatchedRule(rule, match) {
+    if (rule.set && typeof rule.set === 'object') {
+      for (const [rawKey, rawVal] of Object.entries(rule.set)) {
+        const key = expandGroups(rawKey, match);
+        const val = evalValue(rawVal, match, false);
+        setPath(state, key, val);
+      }
+    }
+
+    applyAddAndClamp(rule, match);
 
     const replyLines = [];
     if (Array.isArray(rule.reply)) {
@@ -332,6 +486,133 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     }
 
     return { replyLines, broadcastLines };
+  }
+
+  function scheduleClientDelivery(client, fn) {
+    if (replyDelayMs > 0) {
+      const timer = setTimeout(() => {
+        client.timers.delete(timer);
+        fn();
+      }, replyDelayMs);
+      client.timers.add(timer);
+    } else {
+      fn();
+    }
+  }
+
+  function handleJsonRpc(client, rawText) {
+    let req;
+    try {
+      req = JSON.parse(rawText);
+    } catch (_err) {
+      const errText = JSON.stringify({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: 'Parse error' }
+      });
+      scheduleClientDelivery(client, () => writeToClient(client, errText));
+      return;
+    }
+
+    if (!req || typeof req !== 'object' || Array.isArray(req) || typeof req.method !== 'string' || req.method === '') {
+      const reqId = req && typeof req === 'object' && !Array.isArray(req) && req.id !== undefined ? req.id : null;
+      const errText = JSON.stringify({
+        jsonrpc: '2.0',
+        id: reqId,
+        error: { code: -32600, message: 'Invalid Request' }
+      });
+      scheduleClientDelivery(client, () => writeToClient(client, errText));
+      return;
+    }
+
+    const hasId = Object.prototype.hasOwnProperty.call(req, 'id') && req.id !== undefined;
+    const reqId = hasId ? req.id : null;
+    const methodsMap = jsonRpcMethods || {};
+    const spec = Object.prototype.hasOwnProperty.call(methodsMap, req.method) ? methodsMap[req.method] : null;
+    if (!spec) {
+      if (hasId) {
+        const errText = JSON.stringify({
+          jsonrpc: '2.0',
+          id: reqId,
+          error: { code: -32601, message: 'Method not found' }
+        });
+        scheduleClientDelivery(client, () => writeToClient(client, errText));
+      }
+      return;
+    }
+
+    const params = req.params !== undefined ? req.params : {};
+    const branches = Array.isArray(spec) ? spec : [spec];
+    const ctx = { state, params, method: req.method };
+    let chosen = null;
+    for (const branch of branches) {
+      if (!branch.when || matchesWhen(branch.when, ctx)) {
+        chosen = branch;
+        break;
+      }
+    }
+
+    if (!chosen) {
+      if (hasId) {
+        const errText = JSON.stringify({
+          jsonrpc: '2.0',
+          id: reqId,
+          error: { code: -32602, message: 'Invalid params' }
+        });
+        scheduleClientDelivery(client, () => writeToClient(client, errText));
+      }
+      return;
+    }
+
+    if (chosen.set && typeof chosen.set === 'object') {
+      for (const [key, rawVal] of Object.entries(chosen.set)) {
+        setPath(state, key, renderJsonValue(rawVal, ctx));
+      }
+    }
+
+    applyAddAndClamp(chosen, null);
+
+    const result = chosen.result !== undefined ? renderJsonValue(chosen.result, ctx) : 'OK';
+    const replyText = hasId ? JSON.stringify({ jsonrpc: '2.0', id: reqId, result }) : null;
+
+    const notifications = [];
+    if (Array.isArray(chosen.notify)) {
+      const defaultSender = profile.sender || 'xbmc';
+      for (const item of chosen.notify) {
+        if (!item || typeof item !== 'object') continue;
+        const notifParams =
+          item.params !== undefined
+            ? renderJsonValue(item.params, ctx)
+            : {
+                data: item.data !== undefined ? renderJsonValue(item.data, ctx) : {},
+                sender: item.sender !== undefined ? renderJsonValue(item.sender, ctx) : defaultSender
+              };
+        notifications.push(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            method: renderJsonValue(item.method, ctx),
+            params: notifParams
+          })
+        );
+      }
+    }
+
+    scheduleClientDelivery(client, () => {
+      if (replyText) {
+        writeToClient(client, replyText);
+      }
+      for (const notifText of notifications) {
+        let sentCount = 0;
+        for (const c of clients) {
+          if (c.authState === 'READY' && writeRawToClient(c, notifText)) {
+            sentCount++;
+          }
+        }
+        if (sentCount > 0) {
+          emitLog('out', notifText);
+        }
+      }
+    });
   }
 
   function handleLine(client, rawLine) {
@@ -377,6 +658,11 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       writeToClient(client, `${rawLine}${lineEnding}`);
     }
 
+    if (isJsonRpc) {
+      handleJsonRpc(client, line);
+      return;
+    }
+
     let matchedRule = null;
     let match = null;
     for (const rule of compiledRules) {
@@ -398,10 +684,16 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     }
 
     let replyPayload = formatLines(replyLines);
+    if (transport === 'websocket' && replyLines.length > 0 && lineEnding === '') {
+      replyPayload = replyLines.map((l) => `${replyPrefix}${l}`).join('\n');
+    }
     if (login && login.shellPrompt) {
       replyPayload += login.shellPrompt;
     }
-    const broadcastPayload = formatLines(broadcastLines);
+    const broadcastPayload =
+      transport === 'websocket' && broadcastLines.length > 0 && lineEnding === ''
+        ? broadcastLines.map((l) => `${replyPrefix}${l}`).join('\n')
+        : formatLines(broadcastLines);
 
     const deliver = () => {
       if (replyPayload.length > 0) {
@@ -410,13 +702,7 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       if (broadcastPayload.length > 0) {
         let sentCount = 0;
         for (const other of clients) {
-          if (
-            other !== client &&
-            other.authState === 'READY' &&
-            !other.socket.destroyed &&
-            other.socket.writable
-          ) {
-            other.socket.write(broadcastPayload);
+          if (other !== client && other.authState === 'READY' && writeRawToClient(other, broadcastPayload)) {
             sentCount++;
           }
         }
@@ -426,15 +712,7 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       }
     };
 
-    if (replyDelayMs > 0) {
-      const timer = setTimeout(() => {
-        client.timers.delete(timer);
-        deliver();
-      }, replyDelayMs);
-      client.timers.add(timer);
-    } else {
-      deliver();
-    }
+    scheduleClientDelivery(client, deliver);
   }
 
   function onConnection(socket) {
@@ -501,6 +779,220 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     });
   }
 
+  function closeWsClient(client, code, immediate) {
+    if (!client.closeSent && !client.socket.destroyed && client.socket.writable) {
+      client.closeSent = true;
+      client.socket.write(encodeWsClose(code));
+    }
+    if (immediate) {
+      client.socket.destroy();
+    } else {
+      client.socket.end();
+    }
+  }
+
+  function feedWsData(client, chunk) {
+    if (!chunk || chunk.length === 0 || client.socket.destroyed) return;
+    client.wsBuffer = client.wsBuffer.length > 0 ? Buffer.concat([client.wsBuffer, chunk]) : chunk;
+
+    while (client.wsBuffer.length >= 2) {
+      const b0 = client.wsBuffer[0];
+      const b1 = client.wsBuffer[1];
+      const fin = (b0 & 0x80) !== 0;
+      const rsv = b0 & 0x70;
+      const opcode = b0 & 0x0f;
+      const masked = (b1 & 0x80) !== 0;
+      const len7 = b1 & 0x7f;
+
+      if (rsv !== 0 || !masked) {
+        emitLog('dropped', rsv !== 0 ? 'invalid rsv bits' : 'unmasked client frame');
+        closeWsClient(client, 1002, true);
+        return;
+      }
+
+      const isControl = (opcode & 0x08) !== 0;
+      if (isControl && (!fin || len7 > 125)) {
+        emitLog('dropped', 'invalid control frame');
+        closeWsClient(client, 1002, true);
+        return;
+      }
+
+      let offset = 2;
+      let payloadLen = len7;
+      if (len7 === 126) {
+        if (client.wsBuffer.length < 4) return;
+        payloadLen = client.wsBuffer.readUInt16BE(2);
+        offset = 4;
+      } else if (len7 === 127) {
+        if (client.wsBuffer.length < 10) return;
+        const bigLen = client.wsBuffer.readBigUInt64BE(2);
+        // HOLD: Reject 64-bit WebSocket frames exceeding 1 MiB to cap memory per connection.
+        if (bigLen > BigInt(MAX_WS_FRAME_BYTES)) {
+          emitLog('dropped', 'frame too large');
+          closeWsClient(client, 1009, true);
+          return;
+        }
+        payloadLen = Number(bigLen);
+        offset = 10;
+      }
+
+      if (payloadLen > MAX_WS_FRAME_BYTES) {
+        emitLog('dropped', 'frame too large');
+        closeWsClient(client, 1009, true);
+        return;
+      }
+
+      const totalLen = offset + 4 + payloadLen;
+      if (client.wsBuffer.length < totalLen) return;
+
+      const maskStart = offset;
+      const payloadStart = offset + 4;
+      const payload = Buffer.allocUnsafe(payloadLen);
+      for (let i = 0; i < payloadLen; i++) {
+        payload[i] = client.wsBuffer[payloadStart + i] ^ client.wsBuffer[maskStart + (i & 3)];
+      }
+      client.wsBuffer = client.wsBuffer.subarray(totalLen);
+
+      if (opcode === 0x8) {
+        const closeCode = payload.length >= 2 ? payload.readUInt16BE(0) : 1000;
+        closeWsClient(client, closeCode, false);
+        return;
+      }
+      if (opcode === 0x9) {
+        if (!client.socket.destroyed && client.socket.writable) {
+          client.socket.write(encodeWsFrame(0xA, payload));
+        }
+        continue;
+      }
+      if (opcode === 0xA) {
+        continue;
+      }
+
+      if (opcode === 0x1 || opcode === 0x2) {
+        if (client.fragOpcode !== null) {
+          closeWsClient(client, 1002, true);
+          return;
+        }
+        if (opcode === 0x2) {
+          closeWsClient(client, 1003, true);
+          return;
+        }
+        if (fin) {
+          handleLine(client, payload.toString('utf8'));
+          if (client.socket.destroyed) return;
+        } else {
+          client.fragOpcode = opcode;
+          client.fragChunks = [payload];
+          client.fragBytes = payload.length;
+        }
+      } else if (opcode === 0x0) {
+        if (client.fragOpcode === null) {
+          closeWsClient(client, 1002, true);
+          return;
+        }
+        client.fragBytes += payload.length;
+        if (client.fragBytes > MAX_WS_FRAME_BYTES) {
+          emitLog('dropped', 'frame too large');
+          closeWsClient(client, 1009, true);
+          return;
+        }
+        client.fragChunks.push(payload);
+        if (fin) {
+          const full = Buffer.concat(client.fragChunks).toString('utf8');
+          client.fragOpcode = null;
+          client.fragChunks = [];
+          client.fragBytes = 0;
+          handleLine(client, full);
+          if (client.socket.destroyed) return;
+        }
+      } else {
+        closeWsClient(client, 1002, true);
+        return;
+      }
+    }
+  }
+
+  function onHttpUpgrade(req, socket, head) {
+    socket.on('error', () => {});
+
+    let pathname = '/';
+    try {
+      pathname = new URL(req.url || '/', 'http://localhost').pathname;
+    } catch (_err) {
+      pathname = (req.url || '/').split('?')[0];
+    }
+
+    if (pathname !== wsPath) {
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      return;
+    }
+
+    const upgradeHdr = String(req.headers.upgrade || '').toLowerCase();
+    const wsKey = req.headers['sec-websocket-key'];
+    const wsVer = req.headers['sec-websocket-version'];
+    if (
+      upgradeHdr !== 'websocket' ||
+      typeof wsKey !== 'string' ||
+      wsKey.trim() === '' ||
+      (wsVer !== undefined && String(wsVer) !== '13')
+    ) {
+      socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      return;
+    }
+
+    const accept = crypto
+      .createHash('sha1')
+      .update(wsKey.trim() + WS_GUID)
+      .digest('base64');
+
+    socket.write(
+      'HTTP/1.1 101 Switching Protocols\r\n' +
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+    );
+
+    const addr = `${socket.remoteAddress || 'unknown'}:${socket.remotePort || 0}`;
+    const client = {
+      socket,
+      addr,
+      buffer: '',
+      wsBuffer: Buffer.alloc(0),
+      fragOpcode: null,
+      fragChunks: [],
+      fragBytes: 0,
+      closeSent: false,
+      lastAcceptedAt: null,
+      authState: 'READY',
+      pendingUser: null,
+      timers: new Set()
+    };
+    clients.add(client);
+    emitLog('conn', addr);
+
+    for (const line of banner) {
+      writeToClient(client, `${replyPrefix}${line}${lineEnding}`);
+    }
+
+    socket.on('data', (chunk) => {
+      feedWsData(client, chunk);
+    });
+
+    socket.on('close', () => {
+      for (const timer of client.timers) {
+        clearTimeout(timer);
+      }
+      client.timers.clear();
+      if (clients.delete(client)) {
+        emitLog('disc', addr);
+      }
+    });
+
+    if (head && head.length > 0) {
+      feedWsData(client, head);
+    }
+  }
+
   return {
     get port() {
       if (server) {
@@ -517,7 +1009,16 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     start() {
       if (server) return Promise.resolve();
       return new Promise((resolve, reject) => {
-        const srv = net.createServer(onConnection);
+        const srv =
+          transport === 'websocket'
+            ? http.createServer((_req, res) => {
+                res.writeHead(404, { 'Content-Type': 'text/plain' });
+                res.end('Not Found');
+              })
+            : net.createServer(onConnection);
+        if (transport === 'websocket') {
+          srv.on('upgrade', onHttpUpgrade);
+        }
         const onStartupError = (err) => {
           srv.removeListener('listening', onListening);
           reject(err);
@@ -546,6 +1047,9 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
         client.socket.destroy();
       }
       clients.clear();
+      if (typeof srv.closeAllConnections === 'function') {
+        srv.closeAllConnections();
+      }
       return new Promise((resolve) => {
         srv.close(() => resolve());
       });
@@ -553,6 +1057,28 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
 
     send(lines) {
       const list = Array.isArray(lines) ? lines : [];
+      if (transport === 'websocket') {
+        let count = 0;
+        for (const client of clients) {
+          if (client.authState === 'READY' && !client.socket.destroyed && client.socket.writable) {
+            count++;
+          }
+        }
+        if (count === 0) return 0;
+        for (const rawLine of list) {
+          const text = `${replyPrefix}${rawLine}${lineEnding}`;
+          if (text.length === 0) continue;
+          const frame = encodeWsFrame(0x1, text);
+          for (const client of clients) {
+            if (client.authState === 'READY' && !client.socket.destroyed && client.socket.writable) {
+              client.socket.write(frame);
+            }
+          }
+          emitLog('out', text);
+        }
+        return count;
+      }
+
       const payload = formatLines(list);
       let count = 0;
       for (const client of clients) {
