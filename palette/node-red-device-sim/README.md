@@ -1,6 +1,6 @@
 # node-red-device-sim
 
-In-container TCP device simulator plugin for Node-RED (`>= 4.0.0`, Node `>= 18`, no runtime dependencies).
+In-container TCP and WebSocket device simulator plugin for Node-RED (`>= 4.0.0`, Node `>= 18`, no runtime dependencies).
 
 ## What it is
 
@@ -14,6 +14,7 @@ In-container TCP device simulator plugin for Node-RED (`>= 4.0.0`, Node `>= 18`,
   - `sw-640l` — SW-640L-TX-W (API 2.0)
   - `cam-420` — CAM-420-PTZ (API 2.1)
   - `mx-0404-scl` — MX-0404-SCL
+  - `kodi` — Kodi (JSON-RPC over WebSocket, port 9090, `/jsonrpc`)
 - **Persistence:** Running simulators are saved to `<userDir>/sims/running.json` (`runtime/data/sims/running.json` in this workspace) as `[{name, profile, host}]` on every start/stop. They survive flow deploys and are restored when the plugin loads on `nr restart` (restore failures are logged, not fatal). All servers close on Node-RED shutdown.
 
 ## `nr sim` usage
@@ -94,6 +95,14 @@ Mounted on `RED.httpAdmin` (reuses `RED.auth.needsPermission` when present) usin
 | `rules` | object[] | Ordered list of command matching rules; first match wins. |
 | `unknownReply` | string[] | Lines sent when no rule matches (`[]` sends nothing). |
 | `notes` | string[] | Human notes documenting API assumptions, quirks, and gaps. |
+
+### WebSocket profiles
+
+Profiles with `"transport": "websocket"` and `"path"` (for example `"/jsonrpc"`) listen over HTTP on `host:port`, perform the RFC 6455 upgrade handshake at `path` (returning HTTP `404` on other paths), exchange unmasked server / masked client text frames (rejecting frames larger than 1 MiB), answer ping frames with pong, and handle close frames.
+
+- Point a WebSocket flow tab's `<PREFIX>_URL` env var at `ws://<host>:<port><path>` (for example `ws://127.0.0.11:9090/jsonrpc`).
+- `runtime/nr sim send NAME LINE...` sends each `LINE` as a single WebSocket text frame to all connected clients, and `runtime/nr sim show NAME` records the same `conn`, `in`, `out`, `dropped`, and `disc` log entries as TCP profiles.
+- Setting `"protocol": "jsonrpc"` with a `"methods"` map dispatches JSON-RPC 2.0 requests declaratively (`when`, `set`, `add`, `clamp`, `result`, and post-reply `notify` broadcasts), returning `-32601` for unknown methods and `-32700` for invalid JSON.
 
 ### Input handling and rule execution
 
