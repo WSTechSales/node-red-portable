@@ -716,11 +716,11 @@ class ValidateFlowTests(unittest.TestCase):
                 code = validate_flow.main([str(bad_path)])
         self.assertEqual(code, 2)
 
-    def test_function_node_inside_subflow_allowed_but_requires_info(self) -> None:
+    def test_function_node_inside_library_component_subflow_allowed_but_requires_info(self) -> None:
         sf = {
             "id": "sf1",
             "type": "subflow",
-            "name": "custom-helper",
+            "name": "hold-press",
             "in": [{"x": 40, "y": 80, "wires": [{"id": "fn1"}]}],
             "out": [{"x": 300, "y": 80, "wires": [{"id": "fn1", "port": 0}]}],
             "env": [],
@@ -731,7 +731,7 @@ class ValidateFlowTests(unittest.TestCase):
             "type": "function",
             "z": "sf1",
             "name": "Pass through",
-            "info": "Forwards message inside subflow",
+            "info": "Forwards message inside component subflow",
             "func": "return msg;",
             "outputs": 1,
             "libs": [],
@@ -739,15 +739,53 @@ class ValidateFlowTests(unittest.TestCase):
             "y": 80,
             "wires": [[]],
         }
+        components = {"hold-press": (sf, [fn_ok])}
         inst = _node("inst1", "subflow:sf1", x=200, y=80, wires=[[]])
         flow_ok = [sf, fn_ok, *_wrap_group(inst)]
-        self.assertEqual(validate_flow.validate_flow(flow_ok, components={}), [])
+        self.assertEqual(validate_flow.validate_flow(flow_ok, components=components), [])
 
         fn_no_info = {**fn_ok, "info": "  "}
-        flow_bad = [sf, fn_no_info, *_wrap_group(inst)]
-        codes = _codes(validate_flow.validate_flow(flow_bad, components={}))
+        sf_bad = {**sf, "meta": {"version": "0.9.0"}}
+        flow_bad = [sf_bad, fn_no_info, *_wrap_group(inst)]
+        codes = _codes(validate_flow.validate_flow(flow_bad, components=components))
         self.assertNotIn("function-node", codes)
         self.assertIn("function-no-reason", codes)
+
+    def test_function_node_inside_non_component_subflow_keeps_tab_rule(self) -> None:
+        sf = {
+            "id": "sf_custom",
+            "type": "subflow",
+            "name": "custom-helper",
+            "in": [{"x": 40, "y": 80, "wires": [{"id": "fn1"}]}],
+            "out": [{"x": 300, "y": 80, "wires": [{"id": "fn1", "port": 0}]}],
+            "env": [],
+            "meta": {"version": "1.0.0"},
+        }
+        fn_ok = {
+            "id": "fn1",
+            "type": "function",
+            "z": "sf_custom",
+            "name": "Pass through",
+            "info": "Forwards message inside custom subflow",
+            "func": "return msg;",
+            "outputs": 1,
+            "libs": [],
+            "x": 160,
+            "y": 80,
+            "wires": [[]],
+        }
+        inst = _node("inst1", "subflow:sf_custom", x=200, y=80, wires=[[]])
+
+        findings_ok = validate_flow.validate_flow([sf, fn_ok, *_wrap_group(inst)], components={})
+        self.assertEqual([f.code for f in findings_ok], ["function-node"])
+        self.assertEqual(findings_ok[0].level, "WARN")
+
+        fn_no_info = {**fn_ok, "info": "  "}
+        findings_bad = validate_flow.validate_flow([sf, fn_no_info, *_wrap_group(inst)], components={})
+        self.assertEqual(
+            [(f.level, f.code) for f in findings_bad],
+            [("WARN", "function-node"), ("ERROR", "function-no-reason")],
+        )
 
     def test_component_subflow_matches_ignoring_ids_xy_and_order(self) -> None:
         lib_sf = {

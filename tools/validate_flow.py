@@ -240,14 +240,14 @@ def check_stacked_link_out(flow: List[Dict[str, Any]], tabs: Dict[str, str]) -> 
 
 
 def check_function_nodes(
-    flow: List[Dict[str, Any]], subflow_ids: Set[str], tabs: Dict[str, str]
+    flow: List[Dict[str, Any]], component_subflow_ids: Set[str], tabs: Dict[str, str]
 ) -> List[Finding]:
     findings: List[Finding] = []
     msg = "function nodes are allowed only inside component subflows (or for specific justified tasks); explain why in the node's Description"
     for node in flow:
         if node.get("type") != "function":
             continue
-        if node.get("z") not in subflow_ids:
+        if node.get("z") not in component_subflow_ids:
             findings.append(_finding("WARN", "function-node", node, tabs, msg))
         if not str(node.get("info") or "").strip():
             findings.append(_finding("ERROR", "function-no-reason", node, tabs, "function node Description (info) is empty"))
@@ -673,6 +673,15 @@ def validate_flow(
     tabs = _tab_map(flow)
     by_id = _index_nodes(flow)
     subflow_ids = {str(n["id"]) for n in flow if n.get("type") == "subflow" and isinstance(n.get("id"), str)}
+    component_names = set(components) if components else set()
+    component_subflow_ids = {
+        str(n["id"])
+        for n in flow
+        if n.get("type") == "subflow"
+        and isinstance(n.get("id"), str)
+        and isinstance(n.get("name"), str)
+        and n["name"] in component_names
+    }
     findings: List[Finding] = []
     findings.extend(check_duplicate_ids(flow, tabs))
     findings.extend(check_dangling_wires(flow, by_id, tabs))
@@ -681,7 +690,7 @@ def validate_flow(
     findings.extend(check_group_overlap(flow, tabs))
     findings.extend(check_group_comments(flow, tabs))
     findings.extend(check_stacked_link_out(flow, tabs))
-    findings.extend(check_function_nodes(flow, subflow_ids, tabs))
+    findings.extend(check_function_nodes(flow, component_subflow_ids, tabs))
     findings.extend(check_ip_literals(flow, tabs))
     findings.extend(check_tcp_nodes(flow, tabs))
     findings.extend(check_ui_nodes(flow, tabs))
