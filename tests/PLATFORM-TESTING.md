@@ -82,7 +82,7 @@ CONTAINER_ENGINE=docker runtime/nr status
 CONTAINER_ENGINE=docker tests/verify.sh
 ~~~
 
-When the verification script finishes, look at the very last line printed in your terminal:
+When the verification script finishes, look for `VERIFY PASS`, then the `Send this file back:` line under it names the zip:
 
 ~~~text
 VERIFY PASS
