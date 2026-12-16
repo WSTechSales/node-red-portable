@@ -71,6 +71,7 @@ Once ready, open:
 - `sim show NAME` — Pretty-print a simulator's state and last 200 log entries (`GET /device-sim/sims/:name`).
 - `sim send NAME LINE...` — Push one or more unsolicited lines to all connected clients (`POST /device-sim/sims/:name/send`).
 - `sim reset NAME` — Reset a simulator's state and clear its log (`POST /device-sim/sims/:name/reset`).
+- `sim set NAME KEY JSON` — Replace one top-level state key of a simulator with a JSON value (`POST /device-sim/sims/:name/state`).
 - `help` — Show usage and environment variable help.
 
 ### Panel Testing Example

@@ -75,6 +75,10 @@ function createStubEngine(profileMap, opts = {}) {
         getState() {
           return state;
         },
+        setState(key, value) {
+          if (key === '__proto__') throw new Error('invalid state key');
+          state[key] = JSON.parse(JSON.stringify(value));
+        },
         clientCount() {
           return clients;
         },
@@ -310,6 +314,28 @@ describe('device-sim manager', function () {
     assert.equal(afterReset.status, 200);
     assert.equal(afterReset.body.state.volume, 50);
     assert.deepEqual(afterReset.body.log, []);
+  });
+
+  it('replaces one top-level state key via POST /sims/:name/state', async function () {
+    await reqJson(baseUrl, 'POST', '/device-sim/sims', { profile: 'nhd-ctl', name: 'ctl' });
+
+    const ok = await reqJson(baseUrl, 'POST', '/device-sim/sims/ctl/state', {
+      key: 'video',
+      value: { 'OUT1-MAIN': 'NULL' },
+    });
+    assert.equal(ok.status, 204);
+    const shown = await reqJson(baseUrl, 'GET', '/device-sim/sims/ctl');
+    assert.deepEqual(shown.body.state.video, { 'OUT1-MAIN': 'NULL' });
+    assert.equal(shown.body.state.volume, 50);
+
+    const scalar = await reqJson(baseUrl, 'POST', '/device-sim/sims/ctl/state', { key: 'volume', value: 7 });
+    assert.equal(scalar.status, 204);
+    assert.equal((await reqJson(baseUrl, 'GET', '/device-sim/sims/ctl')).body.state.volume, 7);
+
+    assert.equal((await reqJson(baseUrl, 'POST', '/device-sim/sims/ctl/state', { value: 1 })).status, 400);
+    assert.equal((await reqJson(baseUrl, 'POST', '/device-sim/sims/ctl/state', { key: 'x' })).status, 400);
+    assert.equal((await reqJson(baseUrl, 'POST', '/device-sim/sims/ctl/state', { key: '__proto__', value: {} })).status, 400);
+    assert.equal((await reqJson(baseUrl, 'POST', '/device-sim/sims/missing/state', { key: 'a', value: 1 })).status, 404);
   });
 
   it('persists running.json on start/stop and restores on new manager', async function () {

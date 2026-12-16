@@ -1107,6 +1107,13 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       return clone(state);
     },
 
+    setState(key, value) {
+      if (typeof key !== 'string' || key === '' || FORBIDDEN_KEYS.has(key)) {
+        throw new Error('invalid state key');
+      }
+      state[key] = clone(value);
+    },
+
     clientCount() {
       return clients.size;
     }
