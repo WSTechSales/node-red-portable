@@ -17,10 +17,13 @@ $NrScript = Join-Path (Join-Path $RepoRoot 'runtime') 'nr.ps1'
 $Fixture = Join-Path (Join-Path (Join-Path $RepoRoot 'tests') 'fixtures') 'verify-flow.json'
 $EvidenceRoot = Join-Path (Join-Path $RepoRoot 'tests') 'evidence'
 $ContainerName = 'node-red-portable-verify'
-$env:NR_CONTAINER = $ContainerName
-
 $NrPort = if ($env:NR_PORT) { $env:NR_PORT } else { '18890' }
-$env:NR_PORT = $NrPort
+
+$script:SavedEnv = @{
+    NR_CONTAINER = if (Test-Path 'Env:NR_CONTAINER') { $env:NR_CONTAINER } else { $null }
+    NR_PORT      = if (Test-Path 'Env:NR_PORT') { $env:NR_PORT } else { $null }
+    NR_DATA      = if (Test-Path 'Env:NR_DATA') { $env:NR_DATA } else { $null }
+}
 
 $script:Engine = ''
 
@@ -83,7 +86,6 @@ $WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) ("nr-verify-work-" + [Gui
 $NrData = Join-Path ([System.IO.Path]::GetTempPath()) ("nr-verify-data-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 New-Item -ItemType Directory -Force -Path $NrData | Out-Null
-$env:NR_DATA = $NrData
 
 $script:EvidenceDir = ''
 $script:EvidenceArchive = ''
@@ -910,6 +912,9 @@ Files:
 $exitCode = 1
 Push-Location -LiteralPath $RepoRoot
 try {
+    $env:NR_CONTAINER = $ContainerName
+    $env:NR_PORT = $NrPort
+    $env:NR_DATA = $NrData
     try {
         Invoke-StepLaunch
         Invoke-StepDoctorBefore
@@ -948,5 +953,8 @@ try {
     }
 } finally {
     Pop-Location
+    if ($null -eq $script:SavedEnv['NR_CONTAINER']) { Remove-Item -Path 'Env:NR_CONTAINER' -ErrorAction SilentlyContinue } else { $env:NR_CONTAINER = $script:SavedEnv['NR_CONTAINER'] }
+    if ($null -eq $script:SavedEnv['NR_PORT']) { Remove-Item -Path 'Env:NR_PORT' -ErrorAction SilentlyContinue } else { $env:NR_PORT = $script:SavedEnv['NR_PORT'] }
+    if ($null -eq $script:SavedEnv['NR_DATA']) { Remove-Item -Path 'Env:NR_DATA' -ErrorAction SilentlyContinue } else { $env:NR_DATA = $script:SavedEnv['NR_DATA'] }
 }
 exit $exitCode
