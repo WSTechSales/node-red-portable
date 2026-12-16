@@ -1,6 +1,9 @@
 # E4 Boston — Site Notes
 
-Streamlined rebuild of `sites/e4-boston/source/E4 Boston v14.json` following `docs/style-guide.md` and `sites/e4-boston/features.md` (F1–F85).
+- Control flow refactored from v14 following `docs/style-guide.md` v4 and `sites/e4-boston/features.md` (F1–F90).
+- NHD endpoint aliases are no longer env vars. They are set on the endpoints in NetworkHD Console, follow the convention `IN<n>...` (input, TX hostname), `OUT<n>...` (output, RX hostname), `USB<n>...` (USB endpoint; TX, RX or TRX), and are discovered by the NHD tab with `config get name` (on connect, 0.5 s after deploy and every 5 min). The room tab refers to endpoints by number only. Tab env vars: `NHD_IP`, `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`) on `NHD-CTL-PROv2 Control`; `APO_IP` on `APO-VX20-UCv2 Control`; `KODI_URL`, `MEDIA_500_PATH`, `MEDIA_CONTROL_PATH` on `Kodi Control`.
+- **E4 endpoint numbers** (aliases as they must be set on the NetworkHD endpoints; see the hardware checklist): `IN1` = `IN1-PRESENT` (NHD-510-TX presenter laptop), `IN2` = `IN2-COLLAB` (NHD-500-TXv2, APO HDMI out), `OUT1` = `OUT1-MAIN` (NHD-500-RXv2 main display), `OUT2` = `OUT2-COLLAB` (NHD-500-RXv2 into the APO), `USB1` = `USB1-Camera` (NHD-USB-TRX at the APO; **currently still named `CameraUSB` on the hardware**, see checklist item 6).
+- `global.nhd` holds `endpoints` (`{inputs:{"1":"IN1-PRESENT",...}, outputs, usb}`), `ids` (lowercase alias → `in1` / `out1` / `usb1`), `problems` (plain-text list), and the parsed state by number (`routes.out1 = "in1"`, `routes.usb1`, `displayPower.out1`, `inputPort.in1`, `endpointsOnline`). Discovery problems and unknown endpoint numbers show on the one always-active debug node `NHD problems` (red status on the NHD tab).
 
 ## Devices
 
@@ -20,18 +23,15 @@ Streamlined rebuild of `sites/e4-boston/source/E4 Boston v14.json` following `do
 
 | Device | Exact command / request | API document & section | Notes |
 | --- | --- | --- | --- |
-| NHD | `matrix set IN1-PRESENT OUT1-MAIN` | `NetworkHD_API_v6.7.pdf` Sec 6.1 | Video route (Presentation / Wake) |
-| NHD | `matrix set IN2-COLLAB OUT1-MAIN` | `NetworkHD_API_v6.7.pdf` Sec 6.1 | Video route (Collaboration / APO) |
-| NHD | `matrix set IN1-PRESENT OUT2-COLLAB` | `NetworkHD_API_v6.7.pdf` Sec 6.1 | Video route (Collaboration) |
-| NHD | `matrix set null OUT1-MAIN` | `NetworkHD_API_v6.7.pdf` Sec 6.1 | Clear OUT1-MAIN (Sleep) |
-| NHD | `matrix set null OUT2-COLLAB` | `NetworkHD_API_v6.7.pdf` Sec 6.1 | Clear OUT2-COLLAB (Sleep / APO) |
-| NHD | `matrix usb set IN1-PRESENT CameraUSB` | `NetworkHD_API_v6.7.pdf` Sec 6.4 | NHD-USB-TRX endpoint pairing noted in `docs/style-guide.md` quirks |
-| NHD | `config set device cec onetouchplay OUT1-MAIN` | `NetworkHD_API_v6.7.pdf` Sec 8.1 | Display on (Wake / APO) |
-| NHD | `config set device cec standby OUT1-MAIN` | `NetworkHD_API_v6.7.pdf` Sec 8.1 | Display off (Sleep) |
-| NHD | `config set device info video_source_switch=hdmi IN1-PRESENT` | `NetworkHD_API_v6.7.pdf` Sec 7.1 | Lowercase `=` syntax per `docs/style-guide.md` quirks; no query cmd |
-| NHD | `config set device info video_source_switch=usb-c IN1-PRESENT` | `NetworkHD_API_v6.7.pdf` Sec 7.1 | Lowercase `=` syntax per `docs/style-guide.md` quirks |
-| NHD | `matrix video get OUT1-MAIN OUT2-COLLAB` | `NetworkHD_API_v6.7.pdf` Sec 13.3 | Startup/30 s poll |
-| NHD | `matrix usb get CameraUSB` | `NetworkHD_API_v6.7.pdf` Sec 13.3 | Startup/30 s poll |
+| NHD | `config get name` | `NetworkHD_API_v6.7.pdf` Sec 13.2 | Discovery (on connect, 0.5 s after deploy, every 5 min): one `<hostname>'s alias is <alias\|null>` line per saved endpoint, including offline ones |
+| NHD | `matrix set <in alias> <out alias>` | `NetworkHD_API_v6.7.pdf` Sec 6.1 | Numbered route (`msg.input`, `msg.output`). E4: IN1 -> OUT1 (Presentation / Wake), IN2 -> OUT1 (Collaboration / APO), IN1 -> OUT2 (Collaboration) |
+| NHD | `matrix set null <out alias>` | `NetworkHD_API_v6.7.pdf` Sec 6.1 | Numbered clear (`msg.output`). E4: OUT1 (Sleep), OUT2 (Sleep / APO) |
+| NHD | `matrix usb set <in alias> <usb alias>` | `NetworkHD_API_v6.7.pdf` Sec 6.4 | Numbered USB route (`msg.usb`, `msg.input`). E4: `matrix usb set IN1-PRESENT USB1-Camera` (NHD-USB-TRX endpoint pairing noted in `docs/style-guide.md` quirks) |
+| NHD | `config set device cec onetouchplay <out alias>` | `NetworkHD_API_v6.7.pdf` Sec 8.1 | Display on (Wake / APO), `msg.output`; parser sets `nhd.displayPower.out<n> = "on"` |
+| NHD | `config set device cec standby <out alias>` | `NetworkHD_API_v6.7.pdf` Sec 8.1 | Display off (Sleep), `msg.output`; parser sets `nhd.displayPower.out<n> = "standby"` |
+| NHD | `config set device info video_source_switch=hdmi\|usb-c <in alias>` | `NetworkHD_API_v6.7.pdf` Sec 7.1 | Lowercase `=` syntax per `docs/style-guide.md` quirks; no query cmd; NHD tab test injects (`msg.input`, `msg.source`) |
+| NHD | `matrix video get <all output aliases>` | `NetworkHD_API_v6.7.pdf` Sec 13.3 | Startup/30 s poll; E4: `matrix video get OUT1-MAIN OUT2-COLLAB`; not sent while no output is discovered |
+| NHD | `matrix usb get <all USB aliases>` | `NetworkHD_API_v6.7.pdf` Sec 13.3 | Startup/30 s poll; E4: `matrix usb get USB1-Camera`; not sent while no USB endpoint is discovered |
 | NHD | `config get devicelist` | `NetworkHD_API_v6.7.pdf` Sec 13.1 | Startup/30 s poll |
 | APO | `SET CAMERA_MODE NORMAL\|AUTO_FRAMING\|SPEAKER_TRACKING\|PRESENTER_TRACKING\|INDIVIDUALS_GALLERY` | `APO-VX20-UC_v2_API_1.1.pdf` Sec 6.1 | Camera framing mode |
 | APO | `GET CAMERA_MODE` | `APO-VX20-UC_v2_API_1.1.pdf` Sec 6.2 | Startup/30 s poll |
@@ -54,36 +54,52 @@ Streamlined rebuild of `sites/e4-boston/source/E4 Boston v14.json` following `do
 | APO | `SET SW IN1 OUT1` | Undocumented in `APO-VX20-UC_v2_API_1.1.pdf` (`docs/style-guide.md` quirks) | Selects IN1 for OUT1 in Collaboration mode |
 | APO | `GET SW OUT1` | Undocumented in `APO-VX20-UC_v2_API_1.1.pdf` (`docs/style-guide.md` quirks) | Startup/30 s poll |
 | KODI | `Input.Up`, `Input.Down`, `Input.Left`, `Input.Right`, `Input.Select`, `Input.ContextMenu`, `Input.Back`, `Input.ShowOSD` | Kodi JSON-RPC WebSocket API (`:9090/jsonrpc`) | UI navigation & menu commands (`id: 1`) |
-| KODI | `Player.Open` (`{"item":{"file":"/var/home/ryan/Videos/500.mp4"}}`, `Control.mp4`) | Kodi JSON-RPC WebSocket API (`:9090/jsonrpc`) | Direct media file playback (`id: 1`) |
+| KODI | `Player.Open` (`{"item":{"file":$env("MEDIA_500_PATH")}}` / `MEDIA_CONTROL_PATH`) | Kodi JSON-RPC WebSocket API (`:9090/jsonrpc`) | Direct media file playback (`id: 1`, defaults `/var/home/ryan/Videos/500.mp4`, `Control.mp4`) |
 | KODI | `GUI.ShowNotification` (`{"title":"Node-RED","message":"Hello from WyreStorm"}`) | Kodi JSON-RPC WebSocket API (`:9090/jsonrpc`) | Test notification inject (`id: 1`) |
 | KODI | `Player.GetActivePlayers` | Kodi JSON-RPC WebSocket API (`:9090/jsonrpc`) | Startup/30 s poll + re-poll on playback event (`id: "poll_players"`) |
 | KODI | `Application.GetProperties` (`{"properties":["volume","muted"]}`) | Kodi JSON-RPC WebSocket API (`:9090/jsonrpc`) | Startup/30 s poll + re-poll on playback event (`id: "poll_app"`) |
 
-## Validator Warnings
+## Validator Status
 
-`tools/validate_flow.py` reports 0 errors and 1 expected warning:
+`tools/validate_flow.py --panel` reports `0` errors and `0` warnings (`APO Poll Now` is wired from `Camera Expect → confirm` Output 2 `Timed out`, and all embedded `hold-press`, `expect-confirm`, and `watchdog` `1.0.0` subflows pass drift verification).
 
-- `WARN [APO-VX20-UCv2 Control] APO Poll Now (6f747091a51e3b1e): link in is not referenced by any link out/call` — Every device tab follows `docs/style-guide.md` by including a `<PREFIX> Poll Now` `link in` node inside `<PREFIX> Polling (re-sync)` for external re-sync triggers, even though APO has no unsolicited change notifications wired back to re-poll it (unlike NHD and Kodi). Kept intentionally per style guide.
+## v4 Refactoring Summary (from v14)
 
-## Streamlining Summary (from v14)
+- Embedded `components/hold-press.json`, `components/expect-confirm.json`, and `components/watchdog.json` (`1.0.0`) inside `flows/e4-boston.json`.
+- Replaced all 4 legacy multi-node hold/repeat button timing sets (`BTN1-6` APO, `BTN2-5` Volume Up, `BTN2-6` Volume Down, `BTN2-7` Manual/Preset 1, and Kodi `Select`) with `Hold-press` instances; removed all flow context (`flow.*Press`, `flow.homeFeedbackHeld`, `flow.cameraFeedbackHeld`).
+- Replaced feedback hold triggers on Home and Camera with one `Expect → confirm` instance each (`8000` ms default, Wake `15000` ms, APO reboot `80000` ms via `msg.delay`), fed from `To expect/confirm state` and routing `Timed out` Output 2 to `-> NHD Poll Now` / `-> APO Poll Now`.
+- Added 60 s `Watchdog` instances in each device's connection group (`NHD`, `APO`, `Kodi`), with socket disconnect filters on connection status nodes and offline fan-out dropping inactive buttons on offline devices to `"1"`.
+- Kodi file paths (`MEDIA_500_PATH`, `MEDIA_CONTROL_PATH`) are tab env vars with zero literal leftovers in commands, switches, or JSONata. Endpoint aliases first moved into room-tab env vars, and were then replaced by NHD discovery (below).
+- Split the five longest status JSONata expressions (`Home: Presentation Mode status`, `Home: Collaboration Mode status`, `Home: APO status`, `Home: Power status`, `Camera: Manual status`) into named derivation and formatting steps.
+- Disabled the 13 original `debug` nodes (`active: false`; the one added later, `NHD problems`, is always active), added complete `Link contract` sections to every tab's `info` text, and fixed truncated node/topic names (`Collaboration Mode TP`, `KODI: Play 500`, `KODI: Play Control`).
+- Applied Ryan's 14:20 fixes: added `Clear WS session` (`delete msg._session`) before `Pace (10 msg/s)` on Kodi (F41), added `Left NORMAL?` -> `Reset apo.preset` feeding `Only real changes` on APO (F61), tracked `nhd.displayPower.<rx>` from CEC mirrors (`F16`), and updated `Room awake?` (`BTN1-5`) to require both `nhd.displayPower.out1 = "on"` AND `nhd.routes.out1 != "null"`.
+- Earlier streamlining carried forward: resolved all 3 group overlaps, removed unused global `websocket-client`, removed duplicate APO groups on `AV Room Control`, removed duplicate Wake/Sleep link outs, enabled 3 s startup feedback refresh (`onceDelay: "3"`).
 
-- Fixed all 3 group overlaps (`NHD`: `Camera USB (CameraUSB)`, `OUT1-MAIN Display Power (CEC)`, `Route to OUT2-COLLAB`; `Kodi`: `Test Notification`, `Play Media File`) with >=30 px gaps.
-- Removed unused global `websocket-client` config node (`ef52382f8d69a31a`).
-- Removed the 3 duplicate APO command groups (`Camera Mode (APO)`, `Speaker Volume (APO)`, `Camera Preset (APO)`, 24 nodes) from `AV Room Control` and wired BTN2 link outs to 8 `e4_`-prefixed `link in` nodes inside `APO-VX20-UCv2 Control`.
-- Removed duplicate `Mode: Wake` / `Mode: Sleep` link-out nodes in `Touch Panel: Home (BTN1)` and wired `Room awake?` directly to the main mode link outs.
-- Removed unused `APO State Changed (Home feedback)` link in and trimmed `Mode or power changed?` to `^nhd\.routes\.(out1-main|out2-collab)$`, matching what the Home button expressions actually read.
-- Simplified the 4 non-Manual camera status JSONata expressions to check `expectCamera` / `global.apo.cameraMode` directly without the redundant `PRESET1` branch.
-- Enabled 3 s deploy startup recompute (`once: true`, `onceDelay: "3"`) on `Refresh Home feedback` and `Refresh camera feedback` per `docs/style-guide.md`.
-- Standardized `ui command` node labels (`Collaboration Mode TP`, Kodi navigation/menu `... TP`) and distinct Kodi media play node labels (`KODI: Play 500`, `KODI: Play Control`), and updated stale comments on `AV Room Control`.
+## NHD discovery and numbered endpoints (2026-12-16)
 
-## Open Items (Confirm on Real Hardware)
+- The NHD tab discovers aliases with `config get name`, validates them against the `IN<n>` / `OUT<n>` / `USB<n>` convention and `NHD_INPUTS` / `NHD_OUTPUTS`, and stores `global.nhd.endpoints`, `ids` and `problems`. Problems: count differs from the declared size, gap in the numbering, duplicate number, TX/RX mismatch, `null` or unrecognised alias (listed by hostname), and (at command time) an endpoint number with no alias.
+- One generic group (`NHD Commands (by number)`) replaced the per-route NHD nodes: `NHD: Route input → output`, `Clear output`, `USB n → input`, `Display on output`, `Display standby output`, `Video source switch input`. The room tab sends `msg.input` / `msg.output` / `msg.usb` only. Same device commands on the wire for E4's aliases; `CameraUSB` becomes `USB1-Camera`.
+- Replies that carry aliases are stored by number, so `global.nhd.routes.out1 = "in1"` and the Home feedback / `Room awake?` read numbers.
+- Unknown endpoint: nothing is sent, `no alias for IN<n>` is added to `global.nhd.problems`, the node status of `NHD problems` turns red, and the panel button stays inactive (its `Expect → confirm` times out).
+- `sim set` (runtime) lets tests rewrite the simulator's saved aliases; `test.sh` seeds the E4 aliases before deploy and covers discovery, each problem type, the unknown endpoint and an alias rename.
 
-- Verify APO pacing (`Pace (1 msg/s)` and `Poll pace 2.5s`) and `REBOOT` 60 s recovery window (`Wait 60s for the bar to reboot`, 80 s feedback hold) on physical `APO-VX20-UCv2`.
-- Verify Wake feedback hold (`15000` ms) on real hardware and whether Ryan prefers reducing it to `8000` ms now that Wake no longer reboots the bar.
-- Confirm whether `Room awake?` (`BTN1-5`) and Home feedback should remain NHD-route-only (`global.nhd.routes.out1-main`) or re-introduce `global.apo.power`.
-- Confirm real Kodi instance hosts `/var/home/ryan/Videos/500.mp4` and `Control.mp4` and responds cleanly over `:9090/jsonrpc`.
+## Open Items
 
-## Known v14 Defects Kept in the Rebuild (found by `test.sh`; decision for Ryan)
+- Confirm all items in the Hardware checklist for Ryan below on the physical E4 Boston rack (`NHD_IP`, `APO_IP`, `KODI_URL` configured in tab env vars before import/deploy).
+- Consider moving the manual test `Show global.*` / device `Poll Now` injects or enabling selected debug nodes temporarily during commissioning, then disabling all debug nodes before handoff.
 
-- **Kodi `Poll Now` after a notification is silently dropped (F41).** `Player.On*` notifications reach `Route by keyword` with `msg._session` set by the `websocket in` node; the Poll Now commands inherit it, and `websocket out` then calls `reply()` instead of `broadcast()`, which only works for server-mode listeners. The periodic 30 s poll (no `_session`) works. Fix: delete `msg._session` before `KODI: Player.GetActivePlayers`. Not applied because v14 behaves the same.
-- **Same preset number is swallowed after leaving NORMAL (F61).** `Store apo.cameraMode` resets `global.apo.preset` to `"none"` outside the `Only real changes` filter, so after Gallery -> Normal the device reply `CAMERA_PRESET_LOAD 1` is filtered as unchanged and BTN2-7 shows Manual (2) instead of Preset 1 (3) until a different preset is reported. Same in v14.
+## Hardware checklist for Ryan
+
+1. **APO 2.5 s pacing + reboot window:** Deploy the flow with real `APO_IP`, let a 30 s poll run, and press `BTN2-1`..`BTN2-4` and hold `BTN2-5`/`BTN2-6` (`Volume Up`/`Down`) right while polling is active to confirm `Poll pace 2.5s` and `Pace (1 msg/s)` execute every step without dropped replies. Then hold `BTN1-6` (`APO`) for >= 600 ms (`APO with Reboot`), start a stopwatch when `REBOOT` sends, and time how long `APO-VX20-UCv2` takes to reconnect and respond cleanly to `SET SW GUIDE OUT1` + `SET SHOWOSD GUIDE ON` + `SET BYOD_EN ON`; adjust `Wait 60s for the bar to reboot` and `APO hold delay 80s` (`msg.delay`) if boot time exceeds 60 s. Also check whether `Wake` (`15000` ms timeout on `Expect Wake` / `Expect camera: Wake`) feels right or can drop to `8000` ms now that Wake no longer reboots the bar.
+2. **Kodi media paths on the real player:** Confirm `/var/home/ryan/Videos/500.mp4` (`MEDIA_500_PATH`) and `/var/home/ryan/Videos/Control.mp4` (`MEDIA_CONTROL_PATH`) exist on the Kodi machine and *Settings > Services > Control* allows WebSocket access on `:9090`. Tap `500` and `Control` on the Kodi touch panel page and verify both files start playing cleanly (updating `MEDIA_500_PATH` / `MEDIA_CONTROL_PATH` in `Kodi Control` tab properties if paths differ).
+3. **Watchdog (unplug one device):** Let polling run for at least 5 s and check in the editor that `NHD Watchdog`, `APO Watchdog`, and `KODI Watchdog` show green `online`. Unplug the Ethernet cable from one device (or stop its service without closing TCP cleanly so half-open silence occurs), wait up to 60 s, and confirm `<prefix>.online` changes to `false` and that device's touch panel buttons drop to inactive status `"1"`. Plug the cable back in and verify the next poll response flips `<prefix>.online` back to `true` and restores the panel button states.
+4. **Hold-press feel (`600` ms threshold and `1` s volume repeat):** On the touch panel, tap (< 600 ms) `BTN1-6` (`APO`), `BTN2-7` (`Manual`), and Kodi `Select`, then hold each (>= 600 ms) to trigger `APO with Reboot`, `Preset 1`, and `Context`; confirm 600 ms separates intentional taps from holds comfortably. Hold `BTN2-5` (`Volume Up`) and `BTN2-6` (`Volume Down`) for ~4 s and confirm steady 1 s volume steps that stop immediately on release, then hold continuously past 10 s and confirm stepping stops automatically at `MAX_MS = 10000`.
+5. **14:20 fixes (`F41`, `F61`, and `Room awake?`):**
+   - **F41 (Kodi poll after notification):** Start playback on Kodi (via panel or remote) so `Player.OnPlay` fires, then inspect `global.kodi` (or the `KODI global state` debug) to confirm `kodi.player`, `kodi.volume`, and `kodi.muted` update immediately rather than waiting for the 30 s timer.
+   - **F61 (APO preset after leaving NORMAL):** Hold `BTN2-7` (`Preset 1`, lights `"3"`), tap `BTN2-3` (`Gallery`, lights `"2"`), tap `BTN2-7` (`Manual`, lights `"2"`), then hold `BTN2-7` again (`Preset 1`) and confirm `BTN2-7` lights status `"3"` cleanly without needing another preset first.
+   - **Room awake? (`BTN1-5`):** Put the room to `Sleep` (`BTN1-4`, confirms TV turns off via CEC `standby`), tap `BTN1-5` and confirm `Wake` runs (TV powers on via CEC `onetouchplay` and `IN1-PRESENT` routes to `OUT1-MAIN`), then tap `BTN1-5` again and confirm `Sleep` runs (both `nhd.displayPower.out1-main = "on"` and `nhd.routes.out1-main != "null"` held). Finally test after redeploying Node-RED while a source is already routed (`displayPower` unknown) or with the TV manually off: verify `BTN1-5` safely runs `Wake` first (`onetouchplay`) instead of turning the room off.
+6. **NHD alias naming and discovery (new):**
+   - **Rename `CameraUSB` to `USB1-<name>` in NetworkHD Console** (for example `USB1-Camera`). Until it is renamed, discovery lists the NHD-USB-TRX as `unrecognised alias CameraUSB`, `matrix usb set` and `matrix usb get` are not sent, and Presentation / Collaboration mode only report `no alias for USB1` on `NHD problems`. Confirm the other four aliases match the convention (`IN1-PRESENT`, `IN2-COLLAB`, `OUT1-MAIN`, `OUT2-COLLAB`; any text after `IN<n>-` / `OUT<n>-` is fine).
+   - **Verify discovery against the real controller:** send `config get name` (Telnet console or the `Discover` inject on the NHD tab) and compare the lines with the simulator's format (`<hostname>'s alias is <alias|null>`, API 6.7 sec. 13.2; the real unit may print `’` instead of `'`, which the parser accepts). Check that offline endpoints are listed too, that the hostnames contain `-TX-`, `-RX-` or `-TRX-` (an `IN<n>` on an RX hostname, or `OUT<n>` on a TX hostname, is reported as a mismatch), and that `global.nhd.endpoints` / `global.nhd.problems` look right (`Show global.nhd` inject). `NHD problems` must show green `endpoints ok`.
+   - **Set the size env vars:** `NHD_INPUTS` and `NHD_OUTPUTS` on `NHD-CTL-PROv2 Control` are `2` and `2` for E4. If a spare TX/RX is added later, raise them and name it `IN3-...` / `OUT3-...`.
+   - **Rename test:** rename one alias in NetworkHD Console, wait up to 5 minutes (or reconnect / fire `Discover`), and confirm commands use the new alias and the room modes still work.

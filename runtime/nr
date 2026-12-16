@@ -49,6 +49,7 @@ Commands:
   sim show NAME                   Show simulator state and recent log
   sim send NAME LINE...           Send line(s) to all connected simulator clients
   sim reset NAME                  Reset simulator state and clear its log
+  sim set NAME KEY JSON           Replace one top-level state key with a JSON value
   help                            Show this help message
 
 Environment variables:
@@ -75,6 +76,7 @@ Subcommands:
   sim show NAME                   Show simulator state and recent log
   sim send NAME LINE...           Send line(s) to all connected simulator clients
   sim reset NAME                  Reset simulator state and clear its log
+  sim set NAME KEY JSON           Replace one top-level state key with a JSON value
 EOF
 }
 
@@ -802,6 +804,16 @@ cmd_sim_send() {
   standin_request POST "/device-sim/sims/${encoded_name}/send" "$payload"
 }
 
+cmd_sim_set() {
+  if [[ $# -ne 3 || -z "$1" || -z "$2" ]]; then
+    echo "Error: Usage: $(basename -- "$0") sim set NAME KEY JSON" >&2
+    exit 1
+  fi
+
+  local payload="{\"key\":$(json_escape "$2"),\"value\":$3}"
+  standin_request POST "/device-sim/sims/$(url_encode "$1")/state" "$payload"
+}
+
 cmd_sim() {
   if [[ $# -eq 0 ]]; then
     sim_usage >&2
@@ -846,6 +858,9 @@ cmd_sim() {
         exit 1
       fi
       standin_request POST "/device-sim/sims/$(url_encode "$1")/reset"
+      ;;
+    set)
+      cmd_sim_set "$@"
       ;;
     help|-h|--help)
       sim_usage

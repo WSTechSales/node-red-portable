@@ -30,6 +30,7 @@ In-container TCP and WebSocket device simulator plugin for Node-RED (`>= 4.0.0`,
 | `runtime/nr sim show NAME` | Pretty-print the simulator's current `state` and last 200 log entries. |
 | `runtime/nr sim send NAME LINE...` | Push one or more unsolicited lines (each arg is one line, with `replyPrefix` and `lineEnding`) to all connected clients. |
 | `runtime/nr sim reset NAME` | Reset `state` to the profile's initial state and clear the log. |
+| `runtime/nr sim set NAME KEY JSON` | Replace one top-level `state` key with a JSON value (for example `runtime/nr sim set nhd-ctl aliases '{"NHD-500-TX-000000000001":"IN1-PRESENT"}'`). Rules read the new value on the next command; `sim reset` restores the profile state. |
 
 Simulator names may contain letters, digits, `_`, and `-` (max 40 characters).
 
@@ -70,6 +71,7 @@ Mounted on `RED.httpAdmin` (reuses `RED.auth.needsPermission` when present) usin
 | `DELETE /device-sim/sims/:name` | — (`all` stops all) | `204` (`404` if unknown) |
 | `GET /device-sim/sims/:name` | — | `{name, profile, host, port, clients, state, log}` where `log` is the last 200 `{t, dir, text}` entries (`t` ISO timestamp; `dir` is `conn`, `in`, `out`, `dropped`, or `disc`). |
 | `POST /device-sim/sims/:name/send` | `{lines: [...]}` | `{sent: <clients>}` (writes lines with `replyPrefix`/`lineEnding` to all connected clients). |
+| `POST /device-sim/sims/:name/state` | `{key, value}` | `204` (replaces `state[key]` with a copy of `value`). `400` for a missing/empty/forbidden `key` or missing `value`, `404` for unknown sim. |
 | `POST /device-sim/sims/:name/reset` | — | `204` (resets state to initial profile state and clears log). |
 
 ## Profile format reference

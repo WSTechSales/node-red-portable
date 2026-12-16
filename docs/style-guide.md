@@ -9,8 +9,9 @@ Dec 16, 2026
 - **Optimistic panel feedback:** panel feedback runs through `Expect → confirm`, one instance per panel page in a `Touch Panel Feedback: <page>` group. Pending expectations live in the component (flow context is for legacy button timing only), clear early on a matching device reply, and re-poll once on timeout before showing device truth.
 - **Device health (watchdog) and retries:** every device tab has a `Watchdog` component (`components/watchdog.json`) in the Connection group, fed from the reply path after `Clean line` (or `Key reply` on WebSocket). No reply for `TIMEOUT_MS` (60000 ms, 2 poll cycles at 30 s polling) emits `Offline` (`msg.payload = false`) and sets the component's own status `"offline – no reply <s> s"`. Watchdog `Offline` / `Back online` and socket-loss status both feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed`. On panels with frozen paths, offline drops that device's buttons to their inactive/off status (no new paths). No per-command Telnet retries.
 - **General poll pacing:** `GETs × poll pace` stays under the poll interval (for example, APO: 10 GETs × 2.5 s = 25 s < 30 s); devices needing settle time keep ≥1 s between messages.
-- **Modularity and site values:** device tabs are reusable modules with env vars for addresses and a documented link-in/link-out contract in tab info. The room tab holds everything site-specific; site values (endpoint aliases, media paths) live in env vars, never inside commands or JSONata.
-- **Debug nodes:** all debug nodes ship disabled (`active: false`) but stay wired in place.
+- **Modularity and site values:** device tabs are reusable modules with env vars for addresses and a documented link-in/link-out contract in tab info. The room tab holds everything site-specific; site values such as media paths live in env vars, never inside commands or JSONata. NetworkHD endpoint aliases no longer live in env vars (see the next bullet).
+- **NHD endpoint discovery and numbered endpoints:** the NHD tab reads the saved endpoint aliases with `config get name` (on connect, after deploy and every 5 minutes) and follows a naming convention set in NetworkHD Console: `IN<n>...` is input n (TX hostname), `OUT<n>...` is output n (RX hostname) and `USB<n>...` is USB endpoint n (TX, RX or TRX); TRX satisfies either role, matching is case-insensitive, and the number must be followed by `-` or end the alias (`IN1-PRESENT`, `out2`, `USB1-Camera`). It stores `global.nhd.endpoints` (`{inputs:{"1":"IN1-PRESENT"}, outputs:{...}, usb:{...}}`) and always sends the exact discovered alias. The tab env vars `NHD_INPUTS` and `NHD_OUTPUTS` declare the system size. Room tabs refer to endpoints by number only (`msg.input`, `msg.output`, `msg.usb`); one generic command group on the NHD tab turns numbers into aliases, and replies that carry aliases are stored back by number (`global.nhd.routes.out1 = "in1"`). An endpoint number that has no discovered alias sends nothing and raises a problem (`no alias for IN3`); the button feedback stays inactive and times out.
+- **Debug nodes:** all debug nodes ship disabled (`active: false`) but stay wired in place, with one exception: the NHD tab's **NHD problems** debug node is always active. It lists the discovery problems (count differs from `NHD_INPUTS` / `NHD_OUTPUTS`, gap in the numbering, duplicate number, TX/RX mismatch, unrecognised or `null` alias, unknown endpoint number) and turns its node status red.
 
 ## Purpose and scope
 
@@ -145,7 +146,7 @@ Arrows are always ASCII `->`. Names say what happens, never how it is wired.
 
 ### Command change nodes
 
-- **One command per change node.** Rule 1 sets `msg.payload` to the command, typed exactly as the API spells it (case included). For Telnet this is a plain string. For JSON-RPC it is a JSON object (see Device connection group). Rule 2 sets `msg.topic` to the node's own name, so debug output says which button fired.
+- **One command per change node.** Rule 1 sets `msg.payload` to the command, typed exactly as the API spells it (case included). For Telnet this is a plain string. For JSON-RPC it is a JSON object (see Device connection group). Rule 2 sets `msg.topic` to the node's own name, so debug output says which button fired. The NHD tab's numbered command builders are the one variation: their first rules look the endpoint numbers up in `global.nhd.endpoints` (`msg.inAlias`, `msg.outAlias`, `msg.usbAlias`), list any number without an alias in `msg.missing`, and only then build `msg.payload` from those variables. A shared `Endpoints known?` switch sends the command to `<PREFIX> Telnet` only when `msg.missing` is empty.
 - **Never put CR/LF in a command.** The connection group adds it.
 - **No per-command Telnet retries.** Commands set absolute states; if a command is missed, the next poll (or an `Expect → confirm` timeout re-poll) corrects it.
 - **Toggles are the only computed commands.** A toggle uses JSONata to read the device's reported state and send the opposite, for example `"SET AVMUTE out1 " & ($globalContext("mx.avMute.out1") = true ? "off" : "on")`. A toggle is always followed by a confirming GET, so its next press reads fresh state. The stored state is unknown until the first reply arrives, so poll it once right after deploy; if it is still unset when the button is pressed, send the GET instead of guessing ON or OFF.
@@ -275,7 +276,7 @@ Existing flows built before v4 may still use these multi-node patterns. Keep the
 
 ## Room tabs
 
-A room tab (`AV Room Control`) holds everything site-specific: the touch panel buttons, `Touch Panel Feedback: <page>` groups, room modes, and site env vars (endpoint aliases, media paths). It holds no device connections and stores no device state.
+A room tab (`AV Room Control`) holds everything site-specific: the touch panel buttons, `Touch Panel Feedback: <page>` groups, room modes, and site env vars (media paths). It holds no device connections, stores no device state, and never names an NHD endpoint: endpoints are numbers (`msg.input`, `msg.output`, `msg.usb`) that the NHD tab resolves to the aliases it discovered.
 
 - **Touch Panel Buttons group (grey):** one inject and `ui command` pair per button, each wired to a room link out:
   - `Mode: <name>` for whole-room modes (Wake, Sleep, Presentation Mode, Collaboration Mode)
@@ -285,11 +286,11 @@ A room tab (`AV Room Control`) holds everything site-specific: the touch panel b
 - **Touch Panel Feedback: `<page>` groups (grey):** one per panel page, each holding one `Expect → confirm` instance, `To expect/confirm state` adapter, offline fan-out, `msg.payload.key` switch, full-object builder change nodes, 3 s recompute inject, and `ui feedback` nodes.
 - **One group per mode per device**, named `<Mode> (<PREFIX>)` and colored by device. It contains:
   - a link in of the same name, linked from the room link out
-  - the change nodes (reading site values such as aliases or media paths from env vars), chained in order
-  - one link out `-> <PREFIX> Telnet` (or `-> <PREFIX> WebSocket`), linked to the device tab's link in
+  - the change nodes (reading site values such as media paths from env vars; NHD endpoints are set as numbers in `msg.input` / `msg.output` / `msg.usb`), chained in order
+  - one link out `-> <PREFIX> Telnet` (or `-> <PREFIX> WebSocket`), linked to the device tab's link in (for NHD: one link out per numbered command, such as `-> NHD: Route input → output`, linked to the NHD tab's command link in)
 
   A mode that touches two devices has two groups, one for each device.
-- **Conditional commands** use a switch reading the device's global state, named as a question, for example `CameraUSB not on IN1-PRESENT?`, which reads `global.nhd`. Skip a command only when the stored state shows it is already done. When unsure, send it.
+- **Conditional commands** use a switch reading the device's global state, named as a question, for example `USB1 not on IN1?`, which reads `global.nhd.routes.usb1`. Skip a command only when the stored state shows it is already done. When unsure, send it.
 - **Modes can chain.** A mode group can end in a `Mode: <name>` link out to start another mode, for example `Wake (APO)` waits for the bar, then starts Presentation Mode.
 
 ## Device connection group
@@ -477,22 +478,23 @@ Each device's address lives in one place: a device-tab environment variable.
 
 - **Telnet devices:** `<PREFIX>_IP`, for example `APO_IP = x.x.x.x`. The TCP node's server field is `${APO_IP}`.
 - **URL devices:** `<PREFIX>_URL`, for example `KODI_URL = ws://x.x.x.x:9090/jsonrpc`. Node-RED only substitutes `${VAR}` when it fills the **whole** field, so `ws://${KODI_IP}:9090/jsonrpc` stays literal. Env vars that reference other env vars don't work either.
-- **Site values live in env vars, never inside commands or JSONata.** Store site-specific values such as endpoint aliases and media paths in room-tab env vars (read with `$env("VAR")` in change rules or `${VAR}` when filling a whole node field), never hardcoded inside command strings or JSONata expressions.
+- **NHD system size:** the NHD tab holds `NHD_INPUTS` and `NHD_OUTPUTS` (numbers, for example `2` and `2`): how many `IN<n>` / `OUT<n>` endpoints the system should have. Discovery compares them with what it finds and raises a problem when they differ.
+- **Site values live in env vars, never inside commands or JSONata.** Store site-specific values such as media paths in room-tab env vars (read with `$env("VAR")` in change rules or `${VAR}` when filling a whole node field), never hardcoded inside command strings or JSONata expressions. NetworkHD endpoint aliases are **not** site env vars: they are set on the endpoints with NetworkHD Console, follow the `IN<n>` / `OUT<n>` / `USB<n>` convention, and are discovered by the NHD tab. No tab or global env var holds an alias.
 
-The connection group's title shows the variable, so readers know where the address comes from. Changing an address or site alias is one edit; never type an IP into a node.
+The connection group's title shows the variable, so readers know where the address comes from. Changing an address is one edit; renaming an endpoint alias in NetworkHD Console is picked up at the next discovery (at most 5 minutes later, or at once on reconnect); never type an IP into a node.
 
 ### Tab info and link contract
 
 **Tab info** (double-click the tab) holds three things, in this order:
 
-1. What the tab controls: model and purpose. For a room tab with endpoints, list the env-var alias mapping (alias, device, role).
+1. What the tab controls: model and purpose. For a room tab with endpoints, list the number mapping (number, alias set on the NHD, device, role), for example `IN1` = `IN1-PRESENT`, NHD-510-TX, presenter laptop.
 2. Where the IP, URL or site env vars are set.
 3. The data path and **link-in / link-out contract**: every link in the device tab exposes (`<PREFIX> Telnet` or `<PREFIX> WebSocket`, `<PREFIX> Poll Now`), every link out it emits (`-> <PREFIX> State Changed` with `msg.topic` keys and value shapes), and the shape of `global.<prefix>`. A room tab lists its touch panel buttons, feedback pages, and the device link ins it calls (`<PREFIX> Telnet` or `<PREFIX> WebSocket`, and `<PREFIX> Poll Now`).
 
 **Tabs:**
 
 - One tab per device, named `<Model> Control`, holding that device's controls and its four infrastructure groups (including the reply watchdog). A software endpoint uses its product name (`Kodi Control`).
-- A room tab (`AV Room Control`) holds everything site-specific (touch panel buttons, `Touch Panel Feedback: <page>` groups, modes, and site env vars), and links into each device tab's `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) and `<PREFIX> Poll Now` link ins. It never opens its own connections.
+- A room tab (`AV Room Control`) holds everything site-specific (touch panel buttons, `Touch Panel Feedback: <page>` groups, modes, and site env vars), and links into each device tab's `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) and `<PREFIX> Poll Now` link ins (NHD: the numbered `NHD: ...` command link ins). It never opens its own connections.
 
 ## Checklists
 
@@ -500,7 +502,7 @@ The connection group's title shows the variable, so readers know where the addre
 
 - [ ] Find the control group it belongs in, or make a new one (name by function, color by role on a device tab or by device on a room tab, comment node on top).
 - [ ] Copy an existing row: inject, change, wire to the group's link out.
-- [ ] Rename the inject (button words) and the change node (`<PREFIX>: <Action>`); set the command (reading any site values from env vars) and topic.
+- [ ] Rename the inject (button words) and the change node (`<PREFIX>: <Action>`); set the command (reading any site values from env vars; NHD endpoints as numbers in `msg.input` / `msg.output` / `msg.usb`) and topic.
 - [ ] Order-sensitive? Chain it left to right, link out first.
 - [ ] Does the command change state? If so, complete "Track a new state" too.
 
@@ -526,10 +528,10 @@ The connection group's title shows the variable, so readers know where the addre
 
 - [ ] New tab `<Model> Control`, with `<PREFIX>_IP` (or `<PREFIX>_URL`) in its environment variables.
 - [ ] Build the four infrastructure groups plus `<PREFIX> Watchdog` (`components/watchdog.json`) in the Connection group (fed from the reply path after `Clean line` / `Key reply`), wiring `Offline`/`Back online` and socket-loss status through `Store <prefix>.online` into `Only real changes` -> `-> <PREFIX> State Changed`; then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
-- [ ] Leave all debug nodes wired in place and disabled (`active: false`).
+- [ ] Leave all debug nodes wired in place and disabled (`active: false`); the only exception is **NHD problems** on the NHD tab, which stays active.
 - [ ] Check the API for the reply format, prompt characters and line endings before writing parser rules.
 - [ ] Set the pace from a test on the real device (≥1 s between messages if settle time is needed), and keep `GETs × poll pace < poll interval` (add `Poll pace <interval>` when paced at ≥1 s).
-- [ ] Build control groups per the layout grid (no `function` nodes on tabs; no site-specific aliases/paths on device tabs).
+- [ ] Build control groups per the layout grid (no `function` nodes on tabs; no site-specific paths on device tabs; no NHD alias in any node field, env var or JSONata: use endpoint numbers).
 - [ ] Confirm the device allows the session (Telnet auth on the CAM-420-PTZ and APO, remote control enabled in Kodi).
 - [ ] Document the link-in/link-out contract and state shape in the tab info.
 
@@ -554,7 +556,7 @@ These were found while building WyreStorm's internal reference flows. Each one b
 | SW-640L-TX-W | API v2.0 doesn't say which of `IN1`-`IN4` is which port; `USBNIC` only takes IN1/IN2 (USB-C) | A conference room build assumes IN1/IN2 = USB-C, IN3/IN4 = HDMI; untested |
 | SW-640L-TX-W | No Telnet login setting in API v2.0; `TELNETS` (Telnet over TLS) must stay OFF for a plain TCP node | Noted in the connection comment |
 | SW-640L-TX-W | Returns `STANDBY ON` after `SET SW INx` when the input has no signal (firmware behavior) | Report the state as returned; do not mask with a counter-command |
-| NHD-CTL-PROv2 | Endpoints are addressed by alias; aliases change in the field | Aliases stored in room-tab env vars (never inside commands or JSONata) |
+| NHD-CTL-PROv2 | Endpoints are addressed by alias; aliases change in the field (and `config get name` also lists offline endpoints, with `null` for an unnamed one, and may print `’` instead of `'`) | The NHD tab discovers aliases with `config get name` (connect, deploy, every 5 min), follows the `IN<n>` / `OUT<n>` / `USB<n>` convention, checks the count against `NHD_INPUTS` / `NHD_OUTPUTS`, and takes commands by number; the exact discovered alias goes on the wire |
 | NHD-CTL-PROv2 | Query results (`matrix video get`, `matrix usb get`) come as a header line plus bare `<TX> <RX>` lines with no keyword | Header ack rule; route-line rule `^\S+\s+\S+$` kept last, after `unknown command` |
 | NHD-CTL-PROv2 | Sends a `Welcome to NetworkHD` banner on connect (not in the API; inferred) | Ack rule |
 | NHD-CTL-PROv2 | Route mirrors (`matrix ... set`) and `notify video/endpoint` don't give full state | Re-query via `NHD Poll Now` |
@@ -594,7 +596,7 @@ An AI agent can't see the live Node-RED editor, so every change starts from the 
 4. **Deploy to the local container:** if panel manifests changed, run `runtime/nr panels sites/<site>`; then run `runtime/nr deploy sites/<site>/flows/<name>.json`.
 5. **Test against the stand-in:** press buttons on `http://127.0.0.1:1880/panel-standin/` (or run `runtime/nr press <tpId> <path>`) and inspect results with `runtime/nr state` and the Node-RED debug sidebar. Without hardware, start an in-container simulator (`runtime/nr sim start <profile>`), set `<PREFIX>_IP` to the printed `127.0.0.x` address (real port unchanged), deploy, and inspect state/traffic with `runtime/nr sim show <name>` (use `runtime/nr sim send <name> <line>` for unsolicited replies).
 6. **Check cross-tab links from the link out side.** Exports can drop a device tab's link-in references to the room tab. Node-RED runs from the link outs, so those are what must be linked.
-7. **Before delivering:** list every device command the flow sends with its API source (document + section), confirm all debug nodes are disabled (`active: false`), and list anything noticed but not changed (label mismatches, orphaned nodes, API inconsistencies) so the user decides.
+7. **Before delivering:** list every device command the flow sends with its API source (document + section), confirm all debug nodes are disabled (`active: false`) except **NHD problems**, and list anything noticed but not changed (label mismatches, orphaned nodes, API inconsistencies) so the user decides.
 8. **Deliver for `Import > Replace` on the SYN-CTL** (or WyreStorm's plugin deploy), then deploy and test with `<PREFIX> raw replies` and `<PREFIX> unparsed / errors` enabled temporarily (turning them back off afterward).
 9. **Pacing and timing changes get a hardware test** before they count as done; the simulator accepts rates the real device doesn't.
 

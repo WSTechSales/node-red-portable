@@ -182,6 +182,33 @@ describe('engine', function () {
     assert.deepStrictEqual(sim.getState(), { video: { RX1: 'TX1' } });
   });
 
+  it('setState replaces one top-level key, deep-copies the value, and rejects bad keys', async function () {
+    const sim = await startSim(
+      baseProfile({
+        state: { video: { RX1: 'TX1' }, other: 1 },
+        rules: [
+          {
+            match: '^matrix video get$',
+            reply: ['matrix video get:'],
+            replyEach: { of: 'video', line: '{value} {key}' }
+          }
+        ]
+      })
+    );
+    const value = { 'OUT1-MAIN': 'NULL' };
+    sim.setState('video', value);
+    value['OUT1-MAIN'] = 'MUTATED';
+    assert.deepStrictEqual(sim.getState(), { video: { 'OUT1-MAIN': 'NULL' }, other: 1 });
+    const client = await openClient(sim.port);
+    client.send('matrix video get\r\n');
+    const out = await client.waitFor((s) => s.includes('NULL OUT1-MAIN\r\n'));
+    assert.strictEqual(out, 'matrix video get:\r\nNULL OUT1-MAIN\r\n');
+    assert.throws(() => sim.setState('__proto__', {}), /invalid state key/);
+    assert.throws(() => sim.setState('', 1), /invalid state key/);
+    sim.reset();
+    assert.deepStrictEqual(sim.getState().video, { RX1: 'TX1' });
+  });
+
   it('preserves insertion order in replyEach', async function () {
     const sim = await startSim(
       baseProfile({

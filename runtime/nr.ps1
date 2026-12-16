@@ -50,6 +50,7 @@ Commands:
   sim show NAME                   GET and pretty-print simulator state and log
   sim send NAME LINE...           Send raw line(s) to all connected simulator clients
   sim reset NAME                  Reset simulator state and clear its log
+  sim set NAME KEY JSON           Replace one top-level state key with a JSON value
   help                            Show this help message
 
 Environment variables:
@@ -896,6 +897,34 @@ function Invoke-SimReset {
     }
 }
 
+function Invoke-SimSet {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -ne 3) {
+        Write-Stderr "Error: Usage: $ScriptName sim set NAME KEY JSON"
+        exit 1
+    }
+
+    $name = $ExtraArgs[0]
+    try {
+        $value = $ExtraArgs[2] | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        Write-Stderr "Error: JSON is not valid: $($_.Exception.Message)"
+        exit 1
+    }
+    $payload = @{
+        key   = $ExtraArgs[1]
+        value = $value
+    }
+
+    $escaped = [Uri]::EscapeDataString($name)
+    $content = Invoke-StandinRequest -Method 'Post' -Path "/device-sim/sims/${escaped}/state" -BodyObject $payload
+    if ($content) {
+        Write-Output $content
+    } else {
+        Write-Output "Set '$($ExtraArgs[1])' on simulator '$name'."
+    }
+}
+
 function Invoke-Sim {
     param([string[]]$ExtraArgs)
     if (-not $ExtraArgs -or $ExtraArgs.Count -eq 0) {
@@ -919,6 +948,7 @@ function Invoke-Sim {
         'show'     { Invoke-SimShow -ExtraArgs $rest }
         'send'     { Invoke-SimSend -ExtraArgs $rest }
         'reset'    { Invoke-SimReset -ExtraArgs $rest }
+        'set'      { Invoke-SimSet -ExtraArgs $rest }
         default {
             Write-Stderr "Error: Unknown 'sim' subcommand '$simSub'."
             Show-Usage | ForEach-Object { Write-Stderr $_ }

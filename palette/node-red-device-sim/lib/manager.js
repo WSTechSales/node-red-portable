@@ -442,6 +442,23 @@ function createManager({ profileDirs = [], dataDir, log, engine } = {}) {
       return res.json({ sent });
     });
 
+    app.post('/device-sim/sims/:name/state', perm('device-sim.write'), readJsonBody, (req, res) => {
+      const entry = sims.get(req.params.name);
+      if (!entry) {
+        return res.status(404).json({ error: `Unknown simulator: ${req.params.name}` });
+      }
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      if (typeof body.key !== 'string' || body.key === '' || !Object.prototype.hasOwnProperty.call(body, 'value')) {
+        return res.status(400).json({ error: 'body must be {key: <non-empty string>, value: <JSON>}' });
+      }
+      try {
+        entry.sim.setState(body.key, body.value);
+      } catch (err) {
+        return res.status(400).json({ error: err.message });
+      }
+      return res.status(204).end();
+    });
+
     app.post('/device-sim/sims/:name/reset', perm('device-sim.write'), (req, res) => {
       const entry = sims.get(req.params.name);
       if (!entry) {

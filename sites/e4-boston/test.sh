@@ -277,6 +277,42 @@ print(json.dumps({k: v.get("status") for k, v in sorted(btns.items())}))
 ' "$1"
 }
 
+# E4 Boston NHD endpoints as the real controller would save them (hostname -> alias).
+E4_ALIASES='{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}'
+
+# The nhd-ctl profile seeds SOURCE1..4 / DISPLAY1..4; replace its alias-keyed state with the E4 names.
+seed_nhd() {
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  "$NR" sim set nhd-ctl all '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","USB1-Camera":"NULL"}' >/dev/null
+  "$NR" sim set nhd-ctl video '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL"}' >/dev/null
+  "$NR" sim set nhd-ctl audio '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL"}' >/dev/null
+  "$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
+  "$NR" sim set nhd-ctl sinkpower '{"OUT1-MAIN":"off","OUT2-COLLAB":"off"}' >/dev/null
+  "$NR" sim set nhd-ctl cec '{"OUT1-MAIN":"standby","OUT2-COLLAB":"standby"}' >/dev/null
+  "$NR" sim set nhd-ctl videoSourceSwitch '{"IN1-PRESENT":"hdmi","IN2-COLLAB":"hdmi"}' >/dev/null
+}
+
+# Wait until python expression PRED (using dict g = global.nhd) is true; prints g on failure.
+nhd_wait() {
+  local pred="$1" timeout_s="${2:-8}"
+  local deadline=$((SECONDS + timeout_s)) g="{}"
+  while [ "$SECONDS" -le "$deadline" ]; do
+    g="$(parse_global_val "$(get_global_json nhd)" 2>/dev/null)" || g="{}"
+    if python3 -c 'import json,sys; g=json.loads(sys.argv[1]); sys.exit(0 if eval(sys.argv[2]) else 1)' "$g" "$pred" 2>/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s' "$g"
+  return 1
+}
+
+# Give NHD Discover its 3 s collapse window back, then run one discovery (the injected request).
+nhd_discover() {
+  sleep 4
+  http_post_inject "$DISC_ID"
+}
+
 "$NR" start >/dev/null
 STARTED=1
 wait_for_ready
@@ -296,6 +332,15 @@ EOF
 read -r KODI_HOST KODI_PORT <<EOF
 $(parse_sim_addr "$KODI_START" kodi "$SIM_LIST")
 EOF
+
+seed_nhd
+DISC_ID="$(python3 -c '
+import json, sys
+for n in json.load(open(sys.argv[1])):
+    if n.get("type") == "inject" and n.get("name", "").startswith("Discover"):
+        print(n["id"])
+        break
+' "$FLOW_SRC")"
 
 TMP_FLOW="$WORK_DIR/e4-boston-sim.json"
 python3 -c '
@@ -321,7 +366,7 @@ sim_snapshot kodi "$WORK_DIR/kodi-init.json"
 "$NR" reset >/dev/null
 
 # HOLD: Poll every 30s runs 3s after deploy; APO sends 10 GETs paced at 1 msg/2.5s (~28s total).
-NHD_POLL_EXP='["matrix video get OUT1-MAIN OUT2-COLLAB","matrix usb get CameraUSB","config get devicelist"]'
+NHD_POLL_EXP='["matrix video get OUT1-MAIN OUT2-COLLAB","matrix usb get USB1-Camera","config get devicelist"]'
 APO_POLL_EXP='["GET STANDBY","GET CAMERA_MODE","GET AUDOUT_VOLUME","GET AUDOUT_TYPE","GET MIC_SRC","GET VIDIN_SIG ALL","GET VIDOUT_CONNECT ALL","GET BYOD_EN","GET SHOWOSD GUIDE","GET SW OUT1"]'
 KODI_POLL_EXP='[{"method":"Player.GetActivePlayers"},{"method":"Application.GetProperties","params":{"properties":["volume","muted"]}}]'
 
@@ -408,7 +453,7 @@ got_n="" got_a=""
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
 sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
 "$NR" press 1 BTN1-1 100 >/dev/null
-EXP_F45_NHD='["matrix set IN1-PRESENT OUT1-MAIN","matrix usb set IN1-PRESENT CameraUSB"]'
+EXP_F45_NHD='["matrix set IN1-PRESENT OUT1-MAIN","matrix usb set IN1-PRESENT USB1-Camera"]'
 EXP_F45_APO='["SET CAMERA_MODE PRESENTER_TRACKING","SET BYOD_EN OFF"]'
 EXP_F45_ST='{"BTN1-1":"2","BTN1-2":"1","BTN1-5":"2","BTN1-6":"1","BTN2-1":"1","BTN2-2":"2","BTN2-3":"1","BTN2-4":"1","BTN2-7":"1"}'
 if st_out="$(check_panel_statuses "$EXP_F45_ST" 3)" && \
@@ -419,14 +464,14 @@ else
   fail_f F45 "Presentation Mode (BTN1-1)" "NHD/APO cmds + Presentation feedback" "state=$(summarize_panel "$st_out") nhd=${got_n:-?} apo=${got_a:-?}"
 fi
 
-# F46 Collaboration Mode (BTN1-2) - clear camerausb first so conditional USB route fires
+# F46 Collaboration Mode (BTN1-2) - clear usb1-camera first so conditional USB route fires
 got_n="" got_a=""
-"$NR" sim send nhd-ctl "null camerausb" >/dev/null
+"$NR" sim send nhd-ctl "null usb1-camera" >/dev/null
 sleep 1
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
 sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
 "$NR" press 1 BTN1-2 100 >/dev/null
-EXP_F46_NHD='["matrix set IN2-COLLAB OUT1-MAIN","matrix set IN1-PRESENT OUT2-COLLAB","matrix usb set IN1-PRESENT CameraUSB"]'
+EXP_F46_NHD='["matrix set IN2-COLLAB OUT1-MAIN","matrix set IN1-PRESENT OUT2-COLLAB","matrix usb set IN1-PRESENT USB1-Camera"]'
 EXP_F46_APO='["SET SW IN1 OUT1","SET CAMERA_MODE AUTO_FRAMING","SET BYOD_EN ON"]'
 EXP_F46_ST='{"BTN1-1":"1","BTN1-2":"2","BTN1-5":"2","BTN1-6":"1","BTN2-1":"2","BTN2-2":"1","BTN2-3":"1","BTN2-4":"1","BTN2-7":"1"}'
 if st_out="$(check_panel_statuses "$EXP_F46_ST" 3)" && \
@@ -452,12 +497,12 @@ fi
 
 # F47 Wake (BTN1-3)
 got_n="" got_a=""
-"$NR" sim send nhd-ctl "null camerausb" >/dev/null
+"$NR" sim send nhd-ctl "null usb1-camera" >/dev/null
 sleep 1
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
 sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
 "$NR" press 1 BTN1-3 100 >/dev/null
-EXP_F47_NHD='["config set device cec onetouchplay OUT1-MAIN","matrix set IN1-PRESENT OUT1-MAIN","matrix usb set IN1-PRESENT CameraUSB"]'
+EXP_F47_NHD='["config set device cec onetouchplay OUT1-MAIN","matrix set IN1-PRESENT OUT1-MAIN","matrix usb set IN1-PRESENT USB1-Camera"]'
 EXP_F47_APO='["SET CAMERA_MODE PRESENTER_TRACKING","SET BYOD_EN OFF"]'
 if st_out="$(check_panel_statuses "$EXP_F45_ST" 3)" && \
    got_n="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F47_NHD")" && \
@@ -467,8 +512,8 @@ else
   fail_f F47 "Wake (BTN1-3)" "Wake NHD/APO cmds + Presentation feedback" "state=$(summarize_panel "$st_out") nhd=${got_n:-?} apo=${got_a:-?}"
 fi
 
-# F49 Wake/Sleep Toggle (BTN1-5) both branches
-"$NR" sim send nhd-ctl "in1-present out1-main" >/dev/null
+# F49 Wake/Sleep Toggle (BTN1-5): both awake/asleep branches plus split CEC+route negative cases
+"$NR" sim send nhd-ctl "config set device cec onetouchplay OUT1-MAIN" "in1-present out1-main" >/dev/null
 sleep 1
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
 "$NR" press 1 BTN1-5 100 >/dev/null
@@ -477,7 +522,7 @@ if check_panel_statuses "$EXP_F48_ST" 3 >/dev/null && \
    wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F48_NHD" >/dev/null; then
   ok_49_sleep=1
 fi
-"$NR" sim send nhd-ctl "null out1-main" "null camerausb" >/dev/null
+"$NR" sim send nhd-ctl "null out1-main" "null usb1-camera" >/dev/null
 sleep 1
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
 sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
@@ -488,10 +533,32 @@ if check_panel_statuses "$EXP_F45_ST" 3 >/dev/null && \
    wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 10 "$EXP_F47_APO" >/dev/null; then
   ok_49_wake=1
 fi
-if [ "$ok_49_sleep" -eq 1 ] && [ "$ok_49_wake" -eq 1 ]; then
-  pass_f F49 "Wake/Sleep Toggle (BTN1-5)"
+# Route active but display standby -> Room awake? is false -> Wake
+"$NR" sim send nhd-ctl "config set device cec standby OUT1-MAIN" "in1-present out1-main" "null usb1-camera" >/dev/null
+sleep 1
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN1-5 100 >/dev/null
+ok_49_nocec=0
+if wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F47_NHD" >/dev/null && \
+   wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 10 "$EXP_F47_APO" >/dev/null; then
+  ok_49_nocec=1
+fi
+# Display on but out1-main cleared -> Room awake? is false -> Wake
+"$NR" sim send nhd-ctl "null out1-main" "null usb1-camera" >/dev/null
+sleep 1
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
+sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
+"$NR" press 1 BTN1-5 100 >/dev/null
+ok_49_noroute=0
+if wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F47_NHD" >/dev/null && \
+   wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 10 "$EXP_F47_APO" >/dev/null; then
+  ok_49_noroute=1
+fi
+if [ "$ok_49_sleep" -eq 1 ] && [ "$ok_49_wake" -eq 1 ] && [ "$ok_49_nocec" -eq 1 ] && [ "$ok_49_noroute" -eq 1 ]; then
+  pass_f F49 "Wake/Sleep Toggle (BTN1-5, Room awake? CEC + route)"
 else
-  fail_f F49 "Wake/Sleep Toggle (BTN1-5)" "sleep branch + wake branch" "sleep_ok=$ok_49_sleep wake_ok=$ok_49_wake"
+  fail_f F49 "Wake/Sleep Toggle (BTN1-5, Room awake? CEC + route)" "sleep+wake+nocec+noroute" "sleep=$ok_49_sleep wake=$ok_49_wake nocec=$ok_49_nocec noroute=$ok_49_noroute"
 fi
 WAKE_TS="$SECONDS"
 
@@ -559,39 +626,64 @@ sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
 EXP_F59_APO='["SET CAMERA_MODE NORMAL","SET CAMERA_PRESET_LOAD 1"]'
 EXP_F59_ST='{"BTN2-1":"1","BTN2-2":"1","BTN2-3":"1","BTN2-4":"1","BTN2-7":"3"}'
 if st_out="$(check_panel_statuses "$EXP_F59_ST" 3)" && \
-   got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 10 "$EXP_F59_APO")"; then
-  pass_f F59 "Camera Preset 1 hold (BTN2-7)"
+   got_a="$(wait_sim_cmds apo-vx20 "$WORK_DIR/apo-b.json" 10 "$EXP_F59_APO")" && \
+   python3 -c 'import json,sys; c=json.loads(sys.argv[1]); i=c.index("SET CAMERA_PRESET_LOAD 1"); sys.exit(1 if "SET CAMERA_MODE NORMAL" in c[i+1:] else 0)' "$got_a"; then
+  pass_f F59 "Camera Preset 1 hold (BTN2-7, no tap on release)"
 else
-  fail_f F59 "Camera Preset 1 hold (BTN2-7)" "$EXP_F59_APO + BTN2-7=3" "state=$(summarize_panel "$st_out") apo=${got_a:-?}"
+  fail_f F59 "Camera Preset 1 hold (BTN2-7, no tap on release)" "$EXP_F59_APO + BTN2-7=3 (no trailing NORMAL)" "state=$(summarize_panel "$st_out") apo=${got_a:-?}"
 fi
 CAM_HOLD_TS="$SECONDS"
 
-# F56 Volume Up hold-to-repeat (BTN2-5)
+# F56 Volume Up hold-to-repeat + release stop (BTN2-5)
+# Commands queue behind the APO poll (1 msg/s pace), so count after the queue has drained:
+# at least 3 steps while held, nothing new in the last 3 s window, and well below the 10 s safety stop.
 sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
 "$NR" event 1 BTN2-5 Push >/dev/null
 sleep 4
 "$NR" event 1 BTN2-5 Release >/dev/null
 sleep 2
-sim_snapshot apo-vx20 "$WORK_DIR/apo-a.json"
-cnt_up="$(python3 -c 'import json,sys; print(sum(1 for s in json.loads(sys.argv[1]) if s=="SET AUDOUT_VOLUME INC"))' "$(sim_delta_in "$WORK_DIR/apo-b.json" "$WORK_DIR/apo-a.json")")"
-if [ "$cnt_up" -ge 3 ]; then
-  pass_f F56 "Volume Up hold-to-repeat (BTN2-5)"
+cnt_prev=-1; cnt_now=0; cnt_post=1; settle_try=0
+while [ "$settle_try" -lt 8 ]; do
+  sim_snapshot apo-vx20 "$WORK_DIR/apo-a.json"
+  cnt_now="$(python3 -c 'import json,sys; print(sum(1 for s in json.loads(sys.argv[1]) if s=="SET AUDOUT_VOLUME INC"))' "$(sim_delta_in "$WORK_DIR/apo-b.json" "$WORK_DIR/apo-a.json")")"
+  if [ "$cnt_now" -eq "$cnt_prev" ]; then
+    cnt_post=0
+    break
+  fi
+  cnt_prev="$cnt_now"
+  settle_try=$((settle_try + 1))
+  sleep 3
+done
+if [ "$cnt_now" -ge 3 ] && [ "$cnt_now" -le 7 ] && [ "$cnt_post" -eq 0 ]; then
+  pass_f F56 "Volume Up hold-to-repeat + release stop (BTN2-5)"
 else
-  fail_f F56 "Volume Up hold-to-repeat (BTN2-5)" ">=3 SET AUDOUT_VOLUME INC" "$cnt_up"
+  fail_f F56 "Volume Up hold-to-repeat + release stop (BTN2-5)" "3..7 INC then none new" "total=$cnt_now settled_after_tries=$settle_try"
 fi
 
-# F57 Volume Down hold-to-repeat (BTN2-6)
+# F57 Volume Down hold-to-repeat + release stop (BTN2-6)
+# Commands queue behind the APO poll (1 msg/s pace), so count after the queue has drained:
+# at least 3 steps while held, nothing new in the last 3 s window, and well below the 10 s safety stop.
 sim_snapshot apo-vx20 "$WORK_DIR/apo-b.json"
 "$NR" event 1 BTN2-6 Push >/dev/null
 sleep 4
 "$NR" event 1 BTN2-6 Release >/dev/null
 sleep 2
-sim_snapshot apo-vx20 "$WORK_DIR/apo-a.json"
-cnt_dn="$(python3 -c 'import json,sys; print(sum(1 for s in json.loads(sys.argv[1]) if s=="SET AUDOUT_VOLUME DEC"))' "$(sim_delta_in "$WORK_DIR/apo-b.json" "$WORK_DIR/apo-a.json")")"
-if [ "$cnt_dn" -ge 3 ]; then
-  pass_f F57 "Volume Down hold-to-repeat (BTN2-6)"
+cnt_prev=-1; cnt_now=0; cnt_post=1; settle_try=0
+while [ "$settle_try" -lt 8 ]; do
+  sim_snapshot apo-vx20 "$WORK_DIR/apo-a.json"
+  cnt_now="$(python3 -c 'import json,sys; print(sum(1 for s in json.loads(sys.argv[1]) if s=="SET AUDOUT_VOLUME DEC"))' "$(sim_delta_in "$WORK_DIR/apo-b.json" "$WORK_DIR/apo-a.json")")"
+  if [ "$cnt_now" -eq "$cnt_prev" ]; then
+    cnt_post=0
+    break
+  fi
+  cnt_prev="$cnt_now"
+  settle_try=$((settle_try + 1))
+  sleep 3
+done
+if [ "$cnt_now" -ge 3 ] && [ "$cnt_now" -le 7 ] && [ "$cnt_post" -eq 0 ]; then
+  pass_f F57 "Volume Down hold-to-repeat + release stop (BTN2-6)"
 else
-  fail_f F57 "Volume Down hold-to-repeat (BTN2-6)" ">=3 SET AUDOUT_VOLUME DEC" "$cnt_dn"
+  fail_f F57 "Volume Down hold-to-repeat + release stop (BTN2-6)" "3..7 DEC then none new" "total=$cnt_now settled_after_tries=$settle_try"
 fi
 
 # --- Wait for Feedback Hold Windows to Expire, then Verify F60/F61 Device-Driven Feedback ---
@@ -618,18 +710,15 @@ fi
 
 "$NR" sim send apo-vx20 "CAMERA_MODE INDIVIDUALS_GALLERY" >/dev/null
 ok_f61_a=0; check_panel_statuses '{"BTN2-3":"2","BTN2-7":"1"}' 4 >/dev/null && ok_f61_a=1
-# v14 quirk: leaving NORMAL resets global apo.preset to "none" without telling the
-# "Only real changes" filter, so re-sending the same preset number is swallowed.
-# Send a different preset first so Preset 1 is a real change for the filter.
+# Leaving NORMAL resets apo.preset to "none" through Only real changes, so re-recalling Preset 1 passes rbe directly.
 "$NR" sim send apo-vx20 "CAMERA_MODE NORMAL" >/dev/null
-"$NR" sim send apo-vx20 "CAMERA_PRESET_LOAD 2" >/dev/null
-sleep 1
+ok_f61_n=0; check_panel_statuses '{"BTN2-3":"1","BTN2-7":"2"}' 4 >/dev/null && ok_f61_n=1
 "$NR" sim send apo-vx20 "CAMERA_PRESET_LOAD 1" >/dev/null
 ok_f61_b=0; check_panel_statuses '{"BTN2-3":"1","BTN2-7":"3"}' 4 >/dev/null && ok_f61_b=1
-if [ "$ok_f61_a" -eq 1 ] && [ "$ok_f61_b" -eq 1 ]; then
-  pass_f F61 "Camera feedback from APO device replies"
+if [ "$ok_f61_a" -eq 1 ] && [ "$ok_f61_n" -eq 1 ] && [ "$ok_f61_b" -eq 1 ]; then
+  pass_f F61 "Camera feedback from APO device replies (Preset 1 re-recall fixed)"
 else
-  fail_f F61 "Camera feedback from APO device replies" "Gallery->Preset1 states" "gallery=$ok_f61_a preset1=$ok_f61_b"
+  fail_f F61 "Camera feedback from APO device replies" "Gallery(1)->Normal(2)->Preset1(3)" "gallery=$ok_f61_a normal=$ok_f61_n preset1=$ok_f61_b"
 fi
 
 # --- Device-Tab Direct Test Injects (F62-F73) ---
@@ -667,7 +756,7 @@ run_inject_group F62 "NHD Route to OUT1-MAIN injects" nhd-ctl 5 '[
   {"id":"4e48df37037d5d28","cmds":["matrix set null OUT1-MAIN"]}
 ]'
 run_inject_group F63 "NHD Camera USB inject" nhd-ctl 5 '[
-  {"id":"4e486480d9166b15","cmds":["matrix usb set IN1-PRESENT CameraUSB"]}
+  {"id":"4e486480d9166b15","cmds":["matrix usb set IN1-PRESENT USB1-Camera"]}
 ]'
 run_inject_group F64 "NHD CEC Display Power injects" nhd-ctl 5 '[
   {"id":"4e48656b41ec9b3e","cmds":["config set device cec onetouchplay OUT1-MAIN"]},
@@ -739,7 +828,14 @@ run_kodi_btn F78 "Kodi Context" Context 100 '[{"method":"Input.ContextMenu"}]'
 run_kodi_btn F79 "Kodi Back" Back 100 '[{"method":"Input.Back"}]'
 run_kodi_btn F80 "Kodi OSD" OSD 100 '[{"method":"Input.ShowOSD"}]'
 run_kodi_btn F81 "Kodi Select tap" Select 150 '[{"method":"Input.Select"}]'
-run_kodi_btn F82 "Kodi Select hold" Select 800 '[{"method":"Input.ContextMenu"}]'
+sim_snapshot kodi "$WORK_DIR/kodi-b.json"
+"$NR" press 1 Select 800 >/dev/null
+if got="$(wait_sim_kodi_cmds "$WORK_DIR/kodi-b.json" 6 '[{"method":"Input.ContextMenu"}]')" && \
+   python3 -c 'import json,sys; ms=[json.loads(x).get("method") for x in json.loads(sys.argv[1])]; sys.exit(0 if "Input.ContextMenu" in ms and "Input.Select" not in ms else 1)' "$got"; then
+  pass_f F82 "Kodi Select hold (no tap on release)"
+else
+  fail_f F82 "Kodi Select hold (no tap on release)" "Input.ContextMenu without Input.Select" "${got:-?}"
+fi
 run_kodi_btn F83 "Kodi Play 500" 500 100 '[{"method":"Player.Open","params":{"item":{"file":"/var/home/ryan/Videos/500.mp4"}}}]'
 run_kodi_btn F84 "Kodi Play Control" Control 100 '[{"method":"Player.Open","params":{"item":{"file":"/var/home/ryan/Videos/Control.mp4"}}}]'
 
@@ -803,7 +899,7 @@ check_inert F10 "NHD blank line dropped" nhd nhd-ctl ""
 skip_f F11 "debug-only branch (^unknown command -> debug node): only a Node-RED debug message, not observable via sim, state or context"
 check_inert F12 "NHD Welcome banner ack" nhd nhd-ctl "Welcome to NetworkHD"
 check_inert F13 "NHD matrix information header ack" nhd nhd-ctl "matrix information:"
-check_inert F16 "NHD CEC mirror ack" nhd nhd-ctl "config set device cec IN1-PRESENT"
+check_inert F16 "NHD CEC notify ack (rule 8)" nhd nhd-ctl "config set device cec notify on OUT1-MAIN"
 check_inert F21 "APO blank line dropped" apo apo-vx20 ""
 check_inert F32 "APO REBOOT ack" apo apo-vx20 "REBOOT"
 check_inert F36 "Kodi blank key dropped" kodi kodi '{"jsonrpc":"2.0"}'
@@ -819,56 +915,170 @@ if [ "$CONTEXT_OK" -eq 1 ]; then
     "in1-present out1-main" >/dev/null
   sleep 1
   nhd_g="$(parse_global_val "$(get_global_json nhd)")" || nhd_g="{}"
-  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("inputPort",{}).get("in1-present")=="usb-c" else 1)' "$nhd_g"; then
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("inputPort",{}).get("in1")=="usb-c" else 1)' "$nhd_g"; then
     pass_f F17 "NHD parser video_source_switch"
   else
-    fail_f F17 "NHD parser video_source_switch" "inputPort.in1-present=usb-c" "$nhd_g"
+    fail_f F17 "NHD parser video_source_switch" "inputPort.in1=usb-c" "$nhd_g"
   fi
-  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("endpointsOnline")==["in1-present","in2-collab","out1-main"] else 1)' "$nhd_g"; then
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("endpointsOnline")==["in1","in2","out1"] else 1)' "$nhd_g"; then
     pass_f F18 "NHD parser devicelist"
   else
-    fail_f F18 "NHD parser devicelist" "endpointsOnline=[in1-present,in2-collab,out1-main]" "$nhd_g"
+    fail_f F18 "NHD parser devicelist" "endpointsOnline=[in1,in2,out1]" "$nhd_g"
   fi
-  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("routes",{}).get("out1-main")=="in1-present" else 1)' "$nhd_g"; then
+  if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("routes",{}).get("out1")=="in1" else 1)' "$nhd_g"; then
     pass_f F19 "NHD parser TX/RX route line"
   else
-    fail_f F19 "NHD parser TX/RX route line" "routes.out1-main=in1-present" "$nhd_g"
+    fail_f F19 "NHD parser TX/RX route line" "routes.out1=in1" "$nhd_g"
   fi
   if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("online") is True else 1)' "$nhd_g"; then
     pass_f F20 "NHD Online Parser (global.nhd.online)"
   else
     fail_f F20 "NHD Online Parser (global.nhd.online)" "online=true" "$nhd_g"
   fi
+  "$NR" sim send nhd-ctl "config set device cec standby OUT1-MAIN" >/dev/null
+  sleep 1
+  nhd_g="$(parse_global_val "$(get_global_json nhd)")" || nhd_g="{}"
+  ok_cec_stby=0
+  python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("displayPower",{}).get("out1")=="standby" else 1)' "$nhd_g" && ok_cec_stby=1
+  "$NR" sim send nhd-ctl "config set device cec onetouchplay OUT1-MAIN" >/dev/null
+  sleep 1
+  nhd_g="$(parse_global_val "$(get_global_json nhd)")" || nhd_g="{}"
+  ok_cec_on=0
+  python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("displayPower",{}).get("out1")=="on" else 1)' "$nhd_g" && ok_cec_on=1
+  if [ "$ok_cec_stby" -eq 1 ] && [ "$ok_cec_on" -eq 1 ]; then
+    pass_f F16 "NHD CEC displayPower tracking (rule 7)"
+  else
+    fail_f F16 "NHD CEC displayPower tracking (rule 7)" "standby->on" "standby=$ok_cec_stby on=$ok_cec_on raw=$nhd_g"
+  fi
+
+  # --- NHD discovery: config get name -> global.nhd.endpoints / ids / problems
+  # Each case rewrites the simulator's saved aliases, runs one discovery and checks global.nhd.
+  E4_MAP_PRED='g["endpoints"]=={"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g["ids"]=={"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"} and g["problems"]==[]'
+  disc_case() {
+    local fid="$1" label="$2" aliases="$3" pred="$4" got
+    "$NR" sim set nhd-ctl aliases "$aliases" >/dev/null
+    nhd_discover
+    if got="$(nhd_wait "$pred" 8)"; then
+      pass_f "$fid" "$label"
+    else
+      fail_f "$fid" "$label" "$pred" "$got"
+    fi
+  }
+  disc_case DISC-MAP "Discovery maps IN<n>/OUT<n>/USB<n> to aliases, ids and no problems" "$E4_ALIASES" "$E4_MAP_PRED"
+  disc_case DISC-SIZE "Discovery reports found count != NHD_OUTPUTS" \
+    '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
+    'g["problems"]==["found 1 output(s) (OUT<n>), NHD_OUTPUTS is 2"] and g["endpoints"]["outputs"]=={"1":"OUT1-MAIN"}'
+  disc_case DISC-GAP "Discovery reports a gap in the numbering (IN1, IN3)" \
+    '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN3-COLLAB","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
+    'g["problems"]==["IN2 is missing (numbering has a gap)"] and sorted(g["endpoints"]["inputs"])==["1","3"]'
+  disc_case DISC-DUP "Discovery reports a duplicate number and ignores both endpoints" \
+    '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-TX-E4A000000009":"in1-extra","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
+    'any(p.startswith("IN1 is used by") for p in g["problems"]) and "1" not in g["endpoints"]["inputs"] and "2" in g["endpoints"]["inputs"]'
+  disc_case DISC-MISMATCH "Discovery reports OUT on a TX and IN on an RX hostname" \
+    '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"OUT2-COLLAB","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"IN2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
+    'any("OUT needs an RX or TRX endpoint" in p and "NHD-500-TX-E4A000000002 is TX" in p for p in g["problems"]) and any("IN needs a TX or TRX endpoint" in p and "NHD-500-RX-E4A000000004 is RX" in p for p in g["problems"])'
+  disc_case DISC-UNREC "Discovery lists null and unmatched aliases by hostname" \
+    '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-TX-E4A000000006":"SOURCE9","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"null","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
+    '"NHD-500-RX-E4A000000004: unrecognised alias null" in g["problems"] and "NHD-500-TX-E4A000000006: unrecognised alias SOURCE9" in g["problems"]'
+  disc_case DISC-TRX "Discovery accepts a TRX hostname as input or output" \
+    '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-600-TRX-E4A00000000C":"IN3-trx","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-600-TRX-E4A00000000D":"out3-trx","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
+    'g["endpoints"]["inputs"].get("3")=="IN3-trx" and g["endpoints"]["outputs"].get("3")=="out3-trx" and not any("needs" in p for p in g["problems"])'
+
+  # curly apostrophe (API 6.7 prints it as ’) on one unsolicited alias line
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  nhd_discover
+  nhd_wait "$E4_MAP_PRED" 8 >/dev/null || true
+  "$NR" sim send nhd-ctl "NHD-500-TX-E4A00000000B’s alias is IN3-CURLY" >/dev/null
+  if got="$(nhd_wait 'g["endpoints"]["inputs"].get("3")=="IN3-CURLY"' 8)"; then
+    pass_f DISC-CURLY "Discovery accepts the ’ apostrophe variant of the alias line"
+  else
+    fail_f DISC-CURLY "Discovery accepts the ’ apostrophe variant of the alias line" "inputs.3=IN3-CURLY" "$got"
+  fi
+
+  # unknown endpoint: IN1 has no alias -> Presentation Mode sends nothing, raises a problem, feedback stays inactive
+  "$NR" sim set nhd-ctl aliases '{"NHD-510-TX-E4A000000001":"null","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' >/dev/null
+  nhd_discover
+  nhd_wait '"1" not in g["endpoints"]["inputs"]' 8 >/dev/null || true
+  "$NR" sim send nhd-ctl "null out1-main" >/dev/null
+  check_panel_statuses '{"BTN1-1":"1"}' 6 >/dev/null || true
+  sim_snapshot nhd-ctl "$WORK_DIR/nhd-unk-b.json"
+  "$NR" press 1 BTN1-1 100 >/dev/null
+  ok_unk_pending=0; check_panel_statuses '{"BTN1-1":"2"}' 2 >/dev/null && ok_unk_pending=1
+  ok_unk_prob=0; nhd_wait 'any(p=="no alias for IN1" for p in g["problems"])' 6 >/dev/null && ok_unk_prob=1
+  sleep 3
+  sim_snapshot nhd-ctl "$WORK_DIR/nhd-unk-a.json"
+  ok_unk_nosend=0
+  python3 -c '
+import json, sys
+sent = json.loads(sys.argv[1])
+sys.exit(1 if any(s.startswith("matrix set") or s.startswith("matrix usb set") for s in sent) else 0)
+' "$(sim_delta_in "$WORK_DIR/nhd-unk-b.json" "$WORK_DIR/nhd-unk-a.json")" && ok_unk_nosend=1
+  ok_unk_inactive=0; check_panel_statuses '{"BTN1-1":"1"}' 14 >/dev/null && ok_unk_inactive=1
+  if [ "$ok_unk_pending" -eq 1 ] && [ "$ok_unk_prob" -eq 1 ] && [ "$ok_unk_nosend" -eq 1 ] && [ "$ok_unk_inactive" -eq 1 ]; then
+    pass_f DISC-UNKNOWN "Unknown endpoint: command not sent, 'no alias for IN1' raised, feedback times out inactive"
+  else
+    fail_f DISC-UNKNOWN "Unknown endpoint handling" "pending+problem+nosend+inactive" "pending=$ok_unk_pending problem=$ok_unk_prob nosend=$ok_unk_nosend inactive=$ok_unk_inactive"
+  fi
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  nhd_discover
+  if got="$(nhd_wait "$E4_MAP_PRED" 8)"; then
+    pass_f DISC-CLEAR "A later discovery that finds the endpoint again clears the problem"
+  else
+    fail_f DISC-CLEAR "A later discovery clears the problem" "$E4_MAP_PRED" "$got"
+  fi
+
+  # alias rename in the NetworkHD Console is picked up at the next discovery; commands use the new alias
+  "$NR" sim set nhd-ctl aliases "${E4_ALIASES/OUT1-MAIN/OUT1-LOUNGE}" >/dev/null
+  nhd_discover
+  ok_ren_map=0; nhd_wait 'g["endpoints"]["outputs"].get("1")=="OUT1-LOUNGE" and g["problems"]==[]' 8 >/dev/null && ok_ren_map=1
+  sim_snapshot nhd-ctl "$WORK_DIR/nhd-ren-b.json"
+  http_post_inject 4e48656b41ec9b3e
+  ok_ren_cmd=0; wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-ren-b.json" 5 '["config set device cec onetouchplay OUT1-LOUNGE"]' >/dev/null && ok_ren_cmd=1
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  nhd_discover
+  ok_ren_back=0; nhd_wait "$E4_MAP_PRED" 8 >/dev/null && ok_ren_back=1
+  if [ "$ok_ren_map" -eq 1 ] && [ "$ok_ren_cmd" -eq 1 ] && [ "$ok_ren_back" -eq 1 ]; then
+    pass_f DISC-RENAME "Alias rename picked up at the next discovery (commands use OUT1-LOUNGE), restored afterwards"
+  else
+    fail_f DISC-RENAME "Alias rename" "map+command+restore" "map=$ok_ren_map cmd=$ok_ren_cmd restore=$ok_ren_back"
+  fi
 
   # APO context parser checks (F22-F31, F33-F35)
-  "$NR" sim send apo-vx20 \
-    "STANDBY OFF" \
-    "CAMERA_MODE SPEAKER_TRACKING" \
-    "CAMERA_MODE NORMAL" \
-    "CAMERA_PRESET_LOAD 2" \
-    "AUDOUT_VOLUME 55" \
-    "AUDOUT_TYPE ALL" \
-    "MIC_SRC AUTO" \
-    "VIDIN_SIG IN1 VALID" \
-    "VIDOUT_CONNECT OUT1 CONNECTED" \
-    "BYOD_EN ON" \
-    "SHOWOSD GUIDE OFF" \
-    "AUTO_STANDBY_FN ON" \
-    "SW IN2 OUT1" >/dev/null
-  sleep 2
-  apo_g="$(parse_global_val "$(get_global_json apo)")" || apo_g="{}"
   # The 30 s APO poll runs almost continuously (10 GETs paced 2.5 s apart); its GET replies carry
-  # the sim's own values and can land after our injected lines. Re-inject only the two lines the
-  # poll can race with (re-sending the preset would hit the v14 "Only real changes" quirk).
+  # the sim's own values and can land after our injected lines. Re-send the whole set (up to 4
+  # times) until one read shows every line applied.
   apo_try=0
-  while [ "$apo_try" -lt 3 ]; do
-    if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if (d.get("volume")==55 and d.get("audioOutput")=="ALL") else 1)' "$apo_g"; then
+  apo_g="{}"
+  while [ "$apo_try" -lt 4 ]; do
+    apo_try=$((apo_try + 1))
+    "$NR" sim send apo-vx20 \
+      "STANDBY OFF" \
+      "CAMERA_MODE SPEAKER_TRACKING" \
+      "CAMERA_MODE NORMAL" \
+      "CAMERA_PRESET_LOAD 2" \
+      "AUDOUT_VOLUME 55" \
+      "AUDOUT_TYPE ALL" \
+      "MIC_SRC AUTO" \
+      "VIDIN_SIG IN1 VALID" \
+      "VIDOUT_CONNECT OUT1 CONNECTED" \
+      "BYOD_EN ON" \
+      "SHOWOSD GUIDE OFF" \
+      "AUTO_STANDBY_FN ON" \
+      "SW IN2 OUT1" >/dev/null
+    sleep 2
+    apo_g="$(parse_global_val "$(get_global_json apo)")" || apo_g="{}"
+    if python3 -c '
+import json, sys
+d = json.loads(sys.argv[1])
+ok = (d.get("power") == "ON" and d.get("cameraMode") == "NORMAL" and d.get("preset") == "2"
+      and d.get("volume") == 55 and d.get("audioOutput") == "ALL" and d.get("micSource") == "AUTO"
+      and d.get("inputSignal", {}).get("in1") is True and d.get("outputConnected", {}).get("out1") is True
+      and d.get("byodEnabled") is True and d.get("osd", {}).get("guide") is False
+      and d.get("autoStandby") == "ON" and d.get("output", {}).get("out1") == "IN2")
+sys.exit(0 if ok else 1)
+' "$apo_g"; then
       break
     fi
-    apo_try=$((apo_try + 1))
-    "$NR" sim send apo-vx20 "AUDOUT_VOLUME 55" "AUDOUT_TYPE ALL" >/dev/null
-    sleep 1
-    apo_g="$(parse_global_val "$(get_global_json apo)")" || apo_g="{}"
   done
   check_apo_kv() {
     local feat="$1" label="$2" expr="$3" want="$4"
@@ -923,14 +1133,10 @@ if [ "$CONTEXT_OK" -eq 1 ]; then
   else
     fail_f F41 "Kodi parser Player.OnPause stores playback=paused" "playback=paused" "state=$kodi_g"
   fi
-  # v14 defect (kept as in v14, listed in notes.md): the notification still carries msg._session from
-  # the websocket in node, so the Poll Now commands go to WebSocketListener.reply(), which only knows
-  # server-mode clients; on a client config they are silently dropped. Verified: deleting _session
-  # before "KODI: Player.GetActivePlayers" makes the poll go out. Expected until Ryan decides on a fix.
   if [ -n "$got" ] && python3 -c 'import json,sys; ms=[json.loads(x).get("method") for x in json.loads(sys.argv[1])]; sys.exit(0 if "Player.GetActivePlayers" in ms and "Application.GetProperties" in ms else 1)' "$got"; then
     pass_f F41 "Kodi Player.OnPause triggers Poll Now (poll sent)"
   else
-    skip_f F41 "Poll Now after notification not sent: known v14 defect (msg._session reply on websocket client drops it), see notes.md"
+    fail_f F41 "Kodi Player.OnPause triggers Poll Now (poll sent)" "Player.GetActivePlayers + Application.GetProperties" "${got:-none}"
   fi
 
   "$NR" sim send kodi '{"jsonrpc":"2.0","method":"Application.OnVolumeChanged","params":{"data":{"volume":77,"muted":true}}}' >/dev/null
@@ -947,7 +1153,7 @@ if [ "$CONTEXT_OK" -eq 1 ]; then
     fail_f F44 "Kodi Online Parser (global.kodi.online)" "online=True" "$kodi_g"
   fi
 else
-  for f in F17 F18 F19 F20 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31 F33 F34 F35 F39 F40 F41 F42 F44; do
+  for f in F16 F17 F18 F19 F20 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31 F33 F34 F35 F39 F40 F41 F42 F44; do
     skip_f "$f" "context inspection endpoint /context/global unavailable"
   done
 fi
@@ -964,6 +1170,109 @@ if st_out="$(check_panel_statuses "$EXP_F50_ST" 3)" && \
   pass_f F51 "APO with Reboot hold (BTN1-6, 60s wait)"
 else
   fail_f F51 "APO with Reboot hold (BTN1-6, 60s wait)" "NHD + REBOOT + 60s + APO setup" "state=$(summarize_panel "$st_out") nhd=${got_n:-?} apo=${got_a:-?}"
+fi
+
+# --- Expect->confirm early clear, timeout re-poll, and Watchdog offline checks ---
+
+# Camera Expect->confirm early clear: confirm AUTO_FRAMING clears pending before 8s
+"$NR" sim send apo-vx20 "CAMERA_MODE INDIVIDUALS_GALLERY" >/dev/null
+check_panel_statuses '{"BTN2-3":"2"}' 4 >/dev/null || true
+sim_snapshot apo-vx20 "$WORK_DIR/apo-ec.json"
+"$NR" press 1 BTN2-1 100 >/dev/null
+ok_ec_cam_opt=0; check_panel_statuses '{"BTN2-1":"2"}' 2 >/dev/null && ok_ec_cam_opt=1
+ok_ec_cam_early=0
+if wait_sim_cmds apo-vx20 "$WORK_DIR/apo-ec.json" 4 '["SET CAMERA_MODE AUTO_FRAMING"]' >/dev/null; then
+  sleep 1
+  "$NR" sim send apo-vx20 "CAMERA_MODE SPEAKER_TRACKING" >/dev/null
+  check_panel_statuses '{"BTN2-1":"1","BTN2-4":"2"}' 3 >/dev/null && ok_ec_cam_early=1
+fi
+if [ "$ok_ec_cam_opt" -eq 1 ] && [ "$ok_ec_cam_early" -eq 1 ]; then
+  pass_f EC-CAM "Camera Expect->confirm clears early on device confirmation"
+else
+  fail_f EC-CAM "Camera Expect->confirm early clear" "opt=1 early=1 (<8s)" "opt=$ok_ec_cam_opt early=$ok_ec_cam_early"
+fi
+
+# Home Expect->confirm early clear: multi-command Collaboration confirms early before 8s.
+# The simulator does not answer `matrix video get <aliases>`, so the harness plays the controller:
+# first only OUT1 -> IN2 (which alone would read as APO mode: pending must hide that flicker), then
+# OUT2 -> IN1 (Collaboration confirmed, pending cleared early); finally OUT2 -> null flips the
+# panel to APO within 3 s, which only happens when the expectation was cleared before its 8 s timeout.
+"$NR" sim send nhd-ctl "null out1-main" "null out2-collab" >/dev/null
+check_panel_statuses '{"BTN1-5":"1","BTN1-2":"1"}' 4 >/dev/null || true
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-ec.json"
+"$NR" press 1 BTN1-2 100 >/dev/null
+ok_ec_home_opt=0; check_panel_statuses '{"BTN1-2":"2","BTN1-5":"2"}' 2 >/dev/null && ok_ec_home_opt=1
+ok_ec_home_early=0
+if wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-ec.json" 6 '["matrix set IN2-COLLAB OUT1-MAIN","matrix set IN1-PRESENT OUT2-COLLAB"]' >/dev/null; then
+  "$NR" sim send nhd-ctl "in2-collab out1-main" >/dev/null
+  ok_ec_home_flicker=0; check_panel_statuses '{"BTN1-2":"2","BTN1-6":"1"}' 2 >/dev/null && ok_ec_home_flicker=1
+  "$NR" sim send nhd-ctl "in1-present out2-collab" >/dev/null
+  ok_ec_home_conf=0; check_panel_statuses '{"BTN1-2":"2","BTN1-6":"1"}' 2 >/dev/null && ok_ec_home_conf=1
+  sleep 1
+  "$NR" sim send nhd-ctl "null out2-collab" >/dev/null
+  if [ "$ok_ec_home_flicker" -eq 1 ] && [ "$ok_ec_home_conf" -eq 1 ] && check_panel_statuses '{"BTN1-2":"1","BTN1-6":"2"}' 3 >/dev/null; then
+    ok_ec_home_early=1
+  fi
+fi
+if [ "$ok_ec_home_opt" -eq 1 ] && [ "$ok_ec_home_early" -eq 1 ]; then
+  pass_f EC-HOME "Home Expect->confirm clears early (no intermediate APO flicker)"
+else
+  fail_f EC-HOME "Home Expect->confirm early clear" "opt=1 early=1 (<8s)" "opt=$ok_ec_home_opt early=$ok_ec_home_early flicker=${ok_ec_home_flicker:-?} confirmed=${ok_ec_home_conf:-?}"
+fi
+
+# Watchdog / disconnect offline: stop apo-vx20 and verify online=false + Camera buttons drop to 1
+"$NR" sim send apo-vx20 "CAMERA_MODE AUTO_FRAMING" >/dev/null
+check_panel_statuses '{"BTN2-1":"2"}' 4 >/dev/null || true
+"$NR" sim stop apo-vx20 >/dev/null
+EXP_CAM_OFF='{"BTN2-1":"1","BTN2-2":"1","BTN2-3":"1","BTN2-4":"1","BTN2-7":"1"}'
+ok_wd_panel=0; st_out="$(check_panel_statuses "$EXP_CAM_OFF" 5)" && ok_wd_panel=1
+ok_wd_ctx=1
+if [ "$CONTEXT_OK" -eq 1 ]; then
+  apo_g="$(parse_global_val "$(get_global_json apo)")" || apo_g="{}"
+  python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("online") is False else 1)' "$apo_g" || ok_wd_ctx=0
+fi
+if [ "$ok_wd_panel" -eq 1 ] && [ "$ok_wd_ctx" -eq 1 ]; then
+  pass_f WD-OFF "Watchdog/disconnect sets offline and drops Camera buttons to 1"
+else
+  fail_f WD-OFF "Watchdog/disconnect offline" "BTN2-*=1 + apo.online=false" "panel=$ok_wd_panel ctx=$ok_wd_ctx state=$(summarize_panel "$st_out")"
+fi
+
+# Home Expect->confirm timeout re-poll: align into quiet window between 30s NHD polls
+"$NR" sim send nhd-ctl "in1-present out1-main" >/dev/null
+check_panel_statuses '{"BTN1-1":"2","BTN1-5":"2"}' 4 >/dev/null || true
+sleep 4
+"$NR" sim show nhd-ctl > "$WORK_DIR/nhd-ts.json"
+nhd_poll_age="$(python3 -c '
+import json, sys, datetime
+d = json.load(open(sys.argv[1]))
+ts = [e["t"] for e in d.get("log", []) if e.get("dir") == "in" and e.get("text") == "config get devicelist"]
+if not ts:
+    print(99); sys.exit(0)
+t0 = datetime.datetime.fromisoformat(ts[-1].replace("Z", "+00:00"))
+now = datetime.datetime.now(datetime.timezone.utc)
+print(int((now - t0).total_seconds()))
+' "$WORK_DIR/nhd-ts.json")"
+if [ "$nhd_poll_age" -ge 12 ]; then
+  sim_snapshot nhd-ctl "$WORK_DIR/nhd-wait.json"
+  wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-wait.json" 22 "$NHD_POLL_EXP" >/dev/null || true
+  sleep 2
+fi
+"$NR" sim stop nhd-ctl >/dev/null
+check_panel_statuses '{"BTN1-1":"1","BTN1-5":"1"}' 5 >/dev/null || true
+"$NR" press 1 BTN1-2 100 >/dev/null
+ok_ec_pend_wins=0; check_panel_statuses '{"BTN1-2":"2","BTN1-5":"2"}' 2 >/dev/null && ok_ec_pend_wins=1
+sleep 1
+"$NR" sim start nhd-ctl nhd-ctl "$NHD_HOST" >/dev/null
+seed_nhd
+sim_snapshot nhd-ctl "$WORK_DIR/nhd-to-b.json"
+ok_ec_poll=0
+got_to=""
+got_to="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-to-b.json" 16 "$NHD_POLL_EXP")" && ok_ec_poll=1
+ok_ec_revert=0; st_to="$(check_panel_statuses '{"BTN1-2":"1"}' 3)" && ok_ec_revert=1
+if [ "$ok_ec_pend_wins" -eq 1 ] && [ "$ok_ec_poll" -eq 1 ] && [ "$ok_ec_revert" -eq 1 ]; then
+  pass_f EC-TIMEOUT "Home Expect->confirm timeout triggers NHD Poll Now and reverts panel"
+else
+  fail_f EC-TIMEOUT "Expect->confirm timeout re-poll" "pend=1 poll=1 revert=1" "pend=$ok_ec_pend_wins poll=$ok_ec_poll(${got_to:-?}) revert=$ok_ec_revert state=$(summarize_panel "$st_to")"
 fi
 
 printf '\nSummary: %d PASS, %d FAIL, %d SKIP\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT"
