@@ -1,0 +1,17 @@
+{
+  "name": "av-components",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "mocha test/*_spec.js --exit"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "mocha": "^10",
+    "node-red": "4.0.9",
+    "node-red-node-test-helper": "^0.3.4"
+  }
+}
