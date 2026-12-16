@@ -115,7 +115,7 @@ runtime/nr sim start nhd-ctl
 runtime/nr deploy tests/fixtures/verify-flow.json
 ~~~
 
-   Then, in the editor at `http://127.0.0.1:1880/`, click the square button on the left of the inject node named `Route SOURCE1 -> DISPLAY1`, and confirm `DISPLAY1` shows `SOURCE1`:
+   Then, in the editor at `http://127.0.0.1:1880/`, click the square button on the left of the inject node named `Route SOURCE1 -> DISPLAY1`, and confirm that in the output, under `"video"`, `"DISPLAY1"` shows `"SOURCE1"` (it shows `"NULL"` before the click; ignore the other sections):
 
 ~~~bash
 runtime/nr sim show nhd-ctl
@@ -150,7 +150,7 @@ runtime/nr stop
 .\runtime\nr.cmd deploy tests\fixtures\verify-flow.json
 ~~~
 
-   Then, in the editor at `http://127.0.0.1:1880/`, click the square button on the left of the inject node named `Route SOURCE1 -> DISPLAY1`, and confirm `DISPLAY1` shows `SOURCE1`:
+   Then, in the editor at `http://127.0.0.1:1880/`, click the square button on the left of the inject node named `Route SOURCE1 -> DISPLAY1`, and confirm that in the output, under `"video"`, `"DISPLAY1"` shows `"SOURCE1"` (it shows `"NULL"` before the click; ignore the other sections):
 
 ~~~powershell
 .\runtime\nr.cmd sim show nhd-ctl
