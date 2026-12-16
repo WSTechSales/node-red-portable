@@ -5,9 +5,9 @@ Dec 16, 2026
 ## What changed from v3
 
 - **Reader and no-JS tabs:** written for a dealer/integrator tech who knows Node-RED but does not write JavaScript. Tabs carry no `function` nodes, and long JSONata expressions are split into named steps (one idea per change rule).
-- **Component exception:** replaces the volume slider function-node exception. `function` nodes are allowed only inside reusable component subflows in `components/` (`Hold-press` and `Expect → confirm`; volume slider and lock screen are future components under the same rules). Hold-to-repeat and tap/hold move to `Hold-press` (the trigger-node pattern stays documented as the legacy form).
+- **Component exception:** replaces the volume slider function-node exception. `function` nodes are allowed only inside reusable component subflows in `components/` (`Hold-press`, `Expect → confirm`, and `Watchdog`; volume slider and lock screen are future components under the same rules). Hold-to-repeat and tap/hold move to `Hold-press` (the trigger-node pattern stays documented as the legacy form).
 - **Optimistic panel feedback:** panel feedback runs through `Expect → confirm`, one instance per panel page in a `Touch Panel Feedback: <page>` group. Pending expectations live in the component (flow context is for legacy button timing only), clear early on a matching device reply, and re-poll once on timeout before showing device truth.
-- **Device health (watchdog) and retries:** every device tab has a reply-reset watchdog trigger; no reply for 2 poll cycles (≈60 s at 30 s polling) sets `<p>.online = false` and red node status `offline – no reply 60 s`. On panels with frozen paths, offline drops that device's buttons to their inactive/off status (no new paths). No per-command Telnet retries.
+- **Device health (watchdog) and retries:** every device tab has a `Watchdog` component (`components/watchdog.json`) in the Connection group, fed from the reply path after `Clean line` (or `Key reply` on WebSocket). No reply for `TIMEOUT_MS` (60000 ms, 2 poll cycles at 30 s polling) emits `Offline` (`msg.payload = false`) and sets the component's own status `"offline – no reply <s> s"`. Watchdog `Offline` / `Back online` and socket-loss status both feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed`. On panels with frozen paths, offline drops that device's buttons to their inactive/off status (no new paths). No per-command Telnet retries.
 - **General poll pacing:** `GETs × poll pace` stays under the poll interval (for example, APO: 10 GETs × 2.5 s = 25 s < 30 s); devices needing settle time keep ≥1 s between messages.
 - **Modularity and site values:** device tabs are reusable modules with env vars for addresses and a documented link-in/link-out contract in tab info. The room tab holds everything site-specific; site values (endpoint aliases, media paths) live in env vars, never inside commands or JSONata.
 - **Debug nodes:** all debug nodes ship disabled (`active: false`) but stay wired in place.
@@ -50,7 +50,7 @@ The dashed lines in the diagram are the two loops:
 - Replies that change many things (SW, PRESET) trigger a re-query instead of being parsed.
 - Toggles read the stored state to decide what to send.
 
-A room tab sits on top of the device tabs. It holds the touch panel buttons and the room modes, and it links into each device's `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) link in. It never opens a connection of its own:
+A room tab sits on top of the device tabs. It holds the touch panel buttons and the room modes, and it links into each device's `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) and `<PREFIX> Poll Now` link ins. It never opens a connection of its own:
 
 ```
 Touch panel / inject -> Mode: <name> link out -> <Mode> (<PREFIX>) group, one per device -> change nodes -> -> <PREFIX> Telnet
@@ -79,7 +79,7 @@ Every node lives in a group, and every group answers one question: what does thi
 **Room groups** live only on a room tab (see Room tabs):
 
 - `Touch Panel Buttons`, which holds the buttons.
-- `Touch Panel Feedback: <page>`, one group per panel page, holding that page's `Expect → confirm` component, key switch, builder change nodes, and `ui feedback` nodes.
+- `Touch Panel Feedback: <page>`, one group per panel page, holding that page's `Expect → confirm` component, `To expect/confirm state` adapter, `msg.payload.key` switch, builder change nodes, and `ui feedback` nodes.
 - One mode group per mode per device, named `<Mode> (<PREFIX>)`, for example `Presentation Mode (NHD)` and `Presentation Mode (APO)`.
 
 ### Comment node per group
@@ -128,16 +128,16 @@ Each device has a short prefix used in every name: `MX`, `CAM`, `NHD`, `APO`, `K
 | --- | --- | --- |
 | Inject (button) | What a person would press | `IN2 -> OUT3`, `Standby`, `Volume Up` |
 | ui command (touch panel) | `<inject name> TP` | `Volume Up TP`, `Manual TP` |
-| Component instance | What the button or page does | `Select: tap Select, hold 600 ms Context`, `Feedback: Main` |
+| Component instance | What the button, page, or watchdog does | `Select: tap Select, hold 600 ms Context`, `Feedback: Main`, `APO Watchdog` |
 | Change (command) | `<PREFIX>: <Action>` | `APO: Camera Presenter Tracking` |
 | Change (poll) | `<PREFIX>: <exact command>` | `APO: GET CAMERA_MODE`, `KODI: Player.GetActivePlayers` |
-| Change (store) | `Store <state path>` | `Store apo.cameraMode` |
+| Change (store) | `Store <state path>` | `Store apo.cameraMode`, `Store apo.online` |
 | Change (legacy button timing) | What it marks | `Manual pressed`, `Mark as hold`, `Released: stop` |
-| Link in | `<PREFIX> <destination>` | `APO Telnet`, `KODI WebSocket`, `NHD Poll Now`, `APO State Changed` |
+| Link in | `<PREFIX> <destination>` | `APO Telnet`, `KODI WebSocket`, `NHD Poll Now`, `APO Online Parser`, `APO State Changed` |
 | Link out | `-> <link in name>` | `-> APO Telnet` |
 | Link out (room) | `<Kind>: <name>` | `Mode: Presentation Mode`, `Camera: Auto Framing`, `Volume: Up` |
 | Link in (room mode group) | `<Mode> (<PREFIX>)` or `<link out name> (<PREFIX>)` | `Presentation Mode (NHD)`, `Camera: Preset 1 (APO)` |
-| Trigger / delay | What it waits for | `Watchdog 60s (no reply)`, `Wait 5s for the bar to wake` |
+| Trigger / delay | What it waits for | `Wait 5s for the bar to wake` |
 | Switch (condition) | A yes/no question | `CameraUSB not on IN1-PRESENT?`, `Was it a tap?` |
 | Debug | `<PREFIX> <what it shows>` | `APO raw replies`, `KODI unparsed / errors` |
 
@@ -179,20 +179,29 @@ Integrators should never have to read or write JavaScript on a flow tab. Any log
   - A semver string in `meta.version` (for example `1.0.0`).
   - A changelog in its Description (`info`).
   - `category` set to `"AV components"`.
-  - One consistent library colour.
+  - Colour `#d1c4e9`.
 - **Embedded copies and drift:** each site flow embeds a copy of the subflows it uses; `tools/validate_flow.py` checks embedded copies against `components/` and reports drift.
-- **Instance naming:** name each component instance on the tab for what that button or page does, never just the component type — for example `Select: tap Select, hold 600 ms Context` or `Feedback: Main`.
+- **Instance naming:** name each component instance on the tab for what that button, page, or watchdog does, never just the component type — for example `Select: tap Select, hold 600 ms Context`, `Feedback: Main`, or `APO Watchdog`.
 
 ### Current components
 
-- **Hold-press** (`components/hold-press.json`): turns a `ui command` push/release button into tap, hold, or hold-to-repeat actions.
-  - **Input:** `ui command` push/release events (`eventType: "push_release"`, 2 outputs).
-  - **Outputs:** `Tap` (output 1), `Hold` (output 2), `Released after hold` (output 3).
-  - **Defaults:** `HOLD_MS = 600`, `REPEAT_MS = 0`, `MAX_MS = 10000`. Leave `REPEAT_MS = 0` for tap/hold; set `REPEAT_MS` ≥ the device's pace for hold-to-repeat (`MAX_MS` stops runaway repeats if a release is lost).
+All three ship under category `AV components`, colour `#d1c4e9`, and semver `meta.version` `1.0.0`:
+
+- **Hold-press** (`components/hold-press.json`):
+  - **Input:** `ui command` push/release (`eventType: "push_release"`, 2 outputs).
+  - **Outputs:** output 1 `Tap` (released before `HOLD_MS`), output 2 `Hold` (at `HOLD_MS`, then every `REPEAT_MS` if non-zero), output 3 `Released after hold` (on release after hold or at `MAX_MS`).
+  - **Defaults:** `HOLD_MS` `600`, `REPEAT_MS` `0`, `MAX_MS` `10000`.
+  - **Repeat-only (`HOLD_MS = 0`):** `Hold` immediately on Push, repeat every `REPEAT_MS`, never `Tap`, `Released after hold` on Release (volume ±). `REPEAT_MS` must stay ≥ the device's pace, and `MAX_MS` stops runaway repeats if a release is lost.
+  - **Status:** `idle` / `held`.
 - **Expect → confirm** (`components/expect-confirm.json`): drives optimistic touch panel feedback per panel page without storing held feedback in flow context.
-  - **Inputs (`msg.topic`):** `expect` with `{key, value, timeoutMs}` (default `8000` ms) from button presses; `state` with `{key, value}` from device state changes and deploy recompute.
-  - **Outputs:** output 1 `Show` `{key, value, pending}` -> page feedback builders and `ui feedback`; output 2 `Timed out` -> that device's `<PREFIX> Poll Now` link out.
-  - **Behavior:** pending wins over a differing or offline state until `timeoutMs` expires, clears early on a matching device reply, and on timeout fires one re-poll so the panel settles back to device truth.
+  - **Inputs:** `msg.topic` `"expect"` `{key, value, timeoutMs}` / `"state"` `{key, value}` (value may be `"offline"`).
+  - **Outputs:** output 1 `Show` `{key, value, pending}`; output 2 `Timed out` `{key, expected, actual}`, then output 1 emits last real value `pending: false`. On multi-device pages, route `Timed out` through a `switch` on `msg.payload.key` prefix (e.g. `apo.` / `nhd.` / `kodi.`) -> each device's `<PREFIX> Poll Now` link out.
+  - **Defaults:** `DEFAULT_TIMEOUT_MS` `8000`.
+  - **Status:** `"<n> pending"`.
+- **Watchdog** (`components/watchdog.json`): monitors device replies in the Connection group and drives `global.<prefix>.online`.
+  - **Input:** every device reply (resets it), wired from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket).
+  - **Outputs:** output 1 `Offline` `msg.payload = false` once after `TIMEOUT_MS` (`60000`) silence; output 2 `Back online` `msg.payload = true` on first reply after deploy or after offline.
+  - **Status:** `waiting` / `online` / `"offline – no reply <s> s"` (set by the component itself).
 
 ### Future components
 
@@ -228,7 +237,7 @@ Where a button lives depends on what it controls:
 - **Replace semantics:** the panel replaces the button's state with what is sent, so every message must carry every field the button shows.
 - `status` must be one of that button's own status IDs from the panel design (default two-state buttons use `1` = standby, `2` = selected); an unknown ID is silently ignored.
 - Send `page` only when the user's action should navigate; never send `page` from background sync.
-- **Offline on frozen paths:** when a device goes offline (`<p>.online = false`), show it by dropping that device's buttons to their inactive/off `status` (such as `1`). Never add new paths to a panel with frozen paths.
+- **Offline on frozen paths:** when a device goes offline (`global.<prefix>.online = false`, arriving as `Show` `{key, value: "offline", pending: false}`), show it by dropping that device's buttons to their inactive/off `status` (such as `1`). Never add new paths to a panel with frozen paths.
 
 ### Sliders
 
@@ -239,17 +248,20 @@ Where a button lives depends on what it controls:
 ### Panel feedback
 
 - Use one `Touch Panel Feedback: <page>` group per panel page on the room tab, holding one `Expect → confirm` instance (`components/expect-confirm.json`) for that page.
-- Button presses send `msg.topic = "expect"` with `{key, value, timeoutMs}` (default `8000` ms) to `Expect → confirm` for optimistic feedback.
-- Device `<PREFIX> State Changed` links (plus a once-after-3 s deploy/connect recompute inject from `global.<prefix>`) send `msg.topic = "state"` with `{key, value}` to `Expect → confirm`.
-- Pending expectations live inside `Expect → confirm` — never in flow context. A matching device reply clears the expectation early; a differing or offline state waits until timeout; on timeout, output 2 (`Timed out`) wires to `<PREFIX> Poll Now` to re-poll once, then output 1 (`Show` `{key, value, pending}`) shows device truth.
-- Wire output 1 (`Show`) through a switch on `key` -> change node building the full `{status, text1, text2, value, page}` feedback object -> `ui feedback`.
+- Button presses send `msg.topic = "expect"` with `{key, value, timeoutMs}` (`DEFAULT_TIMEOUT_MS = 8000`) to `Expect → confirm` for optimistic feedback.
+- **State adapter (`To expect/confirm state`):** `<PREFIX> State Changed` emits `msg.topic` = state path and `msg.payload` = value. Wire it (plus a once-after-3 s deploy/connect recompute inject from `global.<prefix>`) through a change node named `To expect/confirm state` setting `msg.payload` = `{key: msg.topic, value: msg.payload}` and `msg.topic` = `"state"` (payload rule first, topic rule second) into `Expect → confirm`.
+- **Offline fan-out:** when `<prefix>.online` goes `false` (`msg.topic = "<prefix>.online"`, `msg.payload = false`), use a simple switch + change node pattern to feed `msg.topic = "state"` with `{key, value: "offline"}` for each of that device's keys on the page into `Expect → confirm`.
+- Pending expectations live inside `Expect → confirm` — never in flow context. A matching device reply clears the expectation early; a differing or `"offline"` state waits until timeout.
+- **Timed out routing:** on a single-device page, wire output 2 (`Timed out` `{key, expected, actual}`) straight to `-> <PREFIX> Poll Now`. On pages that use several devices, wire output 2 through a `switch` on `msg.payload.key` prefix (for example `apo.`, `nhd.`, `kodi.`) -> each device's `-> <PREFIX> Poll Now` link out. After `Timed out`, output 1 (`Show`) emits the last real value with `pending: false`.
+- Wire output 1 (`Show` `{key, value, pending}`) through a `switch` on `msg.payload.key` -> change node building the full `{status, text1, text2, value, page}` feedback object -> `ui feedback`.
 
 ### Tap, hold and repeat
 
 New buttons use **Hold-press** (`components/hold-press.json`) instead of multi-node timing rows on the tab:
 
 - Wire `ui command` (push and release outputs) into a `Hold-press` instance named for what the button does (for example `Select: tap Select, hold 600 ms Context` or `Volume Up: repeat 1s while held`).
-- Wire output 1 (`Tap`) and output 2 (`Hold`, or repeating output when `REPEAT_MS > 0`) to the command change nodes or room link outs, and output 3 (`Released after hold`) if needed.
+- **Tap and hold:** leave `HOLD_MS = 600`, `REPEAT_MS = 0`, `MAX_MS = 10000`. Wire output 1 (`Tap`) and output 2 (`Hold`) to the command change nodes or room link outs, and output 3 (`Released after hold`) if needed.
+- **Hold-to-repeat (volume ±):** set `HOLD_MS = 0` (repeat-only) and `REPEAT_MS` ≥ the device's pace (`MAX_MS = 10000`). `Hold` (output 2) fires immediately on Push and repeats every `REPEAT_MS` until Release, `Tap` (output 1) never fires, and `Released after hold` (output 3) fires on Release (or at `MAX_MS`).
 - Keep a test inject wired straight to the action's command or room link out.
 - **Repeat rate:** when `REPEAT_MS > 0`, never repeat faster than the device's pace. The APO needs at least 1000 ms (1 msg/s); 500 ms stacked commands in the queue and volume stopped responding.
 
@@ -270,11 +282,11 @@ A room tab (`AV Room Control`) holds everything site-specific: the touch panel b
   - `Camera: <mode>` for camera actions
   - `Volume: <step>` for volume
   - Group the buttons by panel page (BTN1 modes, BTN2 camera and volume). Split into one group per page once a page passes about 8 rows.
-- **Touch Panel Feedback: `<page>` groups (grey):** one per panel page, each holding one `Expect → confirm` instance, key switch, full-object builder change nodes, 3 s recompute inject, and `ui feedback` nodes.
+- **Touch Panel Feedback: `<page>` groups (grey):** one per panel page, each holding one `Expect → confirm` instance, `To expect/confirm state` adapter, offline fan-out, `msg.payload.key` switch, full-object builder change nodes, 3 s recompute inject, and `ui feedback` nodes.
 - **One group per mode per device**, named `<Mode> (<PREFIX>)` and colored by device. It contains:
   - a link in of the same name, linked from the room link out
   - the change nodes (reading site values such as aliases or media paths from env vars), chained in order
-  - one link out `-> <PREFIX> Telnet`, linked to the device tab's link in
+  - one link out `-> <PREFIX> Telnet` (or `-> <PREFIX> WebSocket`), linked to the device tab's link in
 
   A mode that touches two devices has two groups, one for each device.
 - **Conditional commands** use a switch reading the device's global state, named as a question, for example `CameraUSB not on IN1-PRESENT?`, which reads `global.nhd`. Skip a command only when the stored state shows it is already done. When unsure, send it.
@@ -310,7 +322,8 @@ Reply path, continuing on the same row:
 Second row:
 
 - **Debug `<PREFIX> raw replies`**, wired straight off the TCP node. All debug nodes ship disabled (`active: false`) but stay in place; turn this one on first when troubleshooting.
-- **Status node `<PREFIX> connection status`**, scoped to the TCP node and wired to a link out `-> <PREFIX> Online Parser`. Its green dot is the socket status signal.
+- **Watchdog `<PREFIX> Watchdog`** (`components/watchdog.json`), fed from the reply path after `Clean line (strip > prompt)` (step 7). Its `Offline` (`msg.payload = false`) and `Back online` (`msg.payload = true`) outputs wire to `-> <PREFIX> Online Parser`.
+- **Status node `<PREFIX> connection status`**, scoped to the TCP node, covering socket loss only (filter non-green/disconnect -> `msg.payload = false`) and wired to `-> <PREFIX> Online Parser`. Recovery (`true`) comes from the watchdog's `Back online`, not from the TCP status node.
 
 Steps 5 to 7 are not optional. WyreStorm devices prefix replies with a `>` or `>>` Telnet prompt, end lines with CRLF, and pack several lines into one TCP chunk. Without these three steps every parser rule fails silently.
 
@@ -333,7 +346,7 @@ Reply path, on the row below:
 | 6 | change | `Key reply (error, method or id)` | `msg.key` = the reply's `error`, else `method` (notifications), else `id` |
 | 7 | link out | `-> <PREFIX> Parser` | To the reply parser |
 
-Below those: raw replies debug, the status node to `-> <PREFIX> Online Parser`, and a catch node `Catch errors on this tab` to a debug `<PREFIX> node errors`. All debug nodes ship disabled (`active: false`) but stay in place.
+Below those: raw replies debug, `<PREFIX> Watchdog` (`components/watchdog.json`, fed after `Key reply (error, method or id)`) wired to `-> <PREFIX> Online Parser`, the status node covering socket loss only to `-> <PREFIX> Online Parser`, and a catch node `Catch errors on this tab` to a debug `<PREFIX> node errors`. All debug nodes ship disabled (`active: false`) but stay in place.
 
 Rules for JSON-RPC devices:
 
@@ -343,9 +356,9 @@ Rules for JSON-RPC devices:
 
 ### Device health (watchdog)
 
-- **Every device tab has a reply watchdog:** a `trigger` node reset by every incoming device reply (after line cleanup / key extraction).
-- **2 poll cycles without a reply (≈60 s at 30 s polling):** the watchdog fires, sets `<p>.online = false` through `Only real changes` -> `-> <PREFIX> State Changed`, and sets a red node status `"offline – no reply 60 s"`.
-- **Recovery:** when a reply arrives, `<p>.online` returns to `true` and the watchdog resets.
+- **One `Watchdog` component per device tab (`components/watchdog.json`):** placed in the Device connection group and fed from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket). Every device reply resets it.
+- **Outputs and status:** after `TIMEOUT_MS` (`60000` ms, 2 poll cycles at 30 s polling) of silence, output 1 (`Offline`) emits `msg.payload = false` once; on the first reply after deploy or after offline, output 2 (`Back online`) emits `msg.payload = true`. The component sets its own status: `waiting` / `online` / `"offline – no reply <s> s"`.
+- **`Store <prefix>.online` and recovery:** watchdog `Offline` / `Back online` and `<PREFIX> connection status` (socket loss -> `false`) both feed `Store <prefix>.online` (via `-> <PREFIX> Online Parser`), which writes `global.<prefix>.online` and `msg.topic = "<prefix>.online"` into the normal `Only real changes` → `-> <PREFIX> State Changed` path so deploy recompute and switches see it. Recovery (`true`) comes from the watchdog's `Back online` (a reply arrived), not from the TCP/WebSocket status node; the status node still covers immediate socket loss.
 - **No per-command Telnet retries:** commands set absolute states; the next poll (or an `Expect → confirm` timeout re-poll) corrects any missed command.
 
 ### Pacing
@@ -387,7 +400,7 @@ Use one change node per keyword, named `Store <path>`. Keep JSONata expressions 
 | 3 | `msg.topic` | `"mx.avMute." & key` → `mx.avMute.out1` |
 | 4 | `global.<path>` | `$merge([$globalContext("mx.avMute"), {key: payload}])` |
 
-A single-value store (power, online) skips rule 1 and sets the global path directly from `msg.payload`.
+A single-value store (power, online) skips rule 1 and sets `msg.topic` and the global path directly from `msg.payload`. In particular, `Store <prefix>.online` receives `false` / `true` from both the watchdog (`Offline` / `Back online`) and `<PREFIX> connection status` (socket loss -> `false`), writes `global.<prefix>.online` and `msg.topic = "<prefix>.online"`, and feeds `Only real changes` -> `-> <PREFIX> State Changed`.
 
 Normalize values that devices spell inconsistently inside rule 2: lowercase or uppercase them, and strip prefixes like `hdmi` from `hdmiin2`.
 
@@ -474,12 +487,12 @@ The connection group's title shows the variable, so readers know where the addre
 
 1. What the tab controls: model and purpose. For a room tab with endpoints, list the env-var alias mapping (alias, device, role).
 2. Where the IP, URL or site env vars are set.
-3. The data path and **link-in / link-out contract**: every link in the device tab exposes (`<PREFIX> Telnet`, `<PREFIX> Poll Now`), every link out it emits (`-> <PREFIX> State Changed` with `msg.topic` keys and value shapes), and the shape of `global.<prefix>`. A room tab lists its touch panel buttons, feedback pages, and the device link ins it calls.
+3. The data path and **link-in / link-out contract**: every link in the device tab exposes (`<PREFIX> Telnet` or `<PREFIX> WebSocket`, `<PREFIX> Poll Now`), every link out it emits (`-> <PREFIX> State Changed` with `msg.topic` keys and value shapes), and the shape of `global.<prefix>`. A room tab lists its touch panel buttons, feedback pages, and the device link ins it calls (`<PREFIX> Telnet` or `<PREFIX> WebSocket`, and `<PREFIX> Poll Now`).
 
 **Tabs:**
 
 - One tab per device, named `<Model> Control`, holding that device's controls and its four infrastructure groups (including the reply watchdog). A software endpoint uses its product name (`Kodi Control`).
-- A room tab (`AV Room Control`) holds everything site-specific (touch panel buttons, `Touch Panel Feedback: <page>` groups, modes, and site env vars), and links into each device tab's link ins. It never opens its own connections.
+- A room tab (`AV Room Control`) holds everything site-specific (touch panel buttons, `Touch Panel Feedback: <page>` groups, modes, and site env vars), and links into each device tab's `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) and `<PREFIX> Poll Now` link ins. It never opens its own connections.
 
 ## Checklists
 
@@ -494,9 +507,9 @@ The connection group's title shows the variable, so readers know where the addre
 ### Add a touch panel button
 
 - [ ] Add a `ui command` under the matching inject: `tpId` as a string (`"1"`), exact `path` from the panel design, `buttonType` (`"Button"` or `"Slider"`), and `push_release` with 2 outputs if Release is needed. Name it `<inject name> TP`.
-- [ ] Plain button: wire output 1 to the command or room link out. Tap/hold or hold-to-repeat: insert a `Hold-press` component (`components/hold-press.json`), configure `HOLD_MS` / `REPEAT_MS` / `MAX_MS`, and name the instance for what the button does (e.g. `Select: tap Select, hold 600 ms Context`). Sliders: wait for / use a slider component in `components/` (no bare `function` nodes on tabs).
+- [ ] Plain button: wire output 1 to the command or room link out. Tap/hold or hold-to-repeat: insert a `Hold-press` component (`components/hold-press.json`), configure `HOLD_MS` (`600` for tap/hold, `0` for repeat-only volume ±) / `REPEAT_MS` / `MAX_MS`, and name the instance for what the button does (e.g. `Select: tap Select, hold 600 ms Context`). Sliders: wait for / use a slider component in `components/` (no bare `function` nodes on tabs).
 - [ ] Room action? Use a room link out (`Mode:`, `Camera:`, `Volume:`) and one `<Mode> (<PREFIX>)` group per device it touches.
-- [ ] Optimistic feedback: wire into that page's `Touch Panel Feedback: <page>` group and its `Expect → confirm` instance (`components/expect-confirm.json`). Send `expect` `{key, value, timeoutMs}` on press, `state` `{key, value}` from `<PREFIX> State Changed` (plus the 3 s deploy recompute), output 1 (`Show`) through the key switch -> full-object builder change node (every field, valid `status`, offline drops to inactive/off `status` on frozen paths) -> `ui feedback`, and output 2 (`Timed out`) -> `<PREFIX> Poll Now`.
+- [ ] Optimistic feedback: wire into that page's `Touch Panel Feedback: <page>` group and its `Expect → confirm` instance (`components/expect-confirm.json`). Send `expect` `{key, value, timeoutMs}` on press, and wire `<PREFIX> State Changed` (plus the 3 s deploy recompute) through `To expect/confirm state` (`{key: msg.topic, value: msg.payload}`, `msg.topic = "state"`) and offline fan-out (`<prefix>.online = false` -> `value: "offline"` for that device's keys). Wire output 1 (`Show`) through a `switch` on `msg.payload.key` -> full-object builder change node (every field, valid `status`, offline drops to inactive/off `status` on frozen paths) -> `ui feedback`, and output 2 (`Timed out`) -> `<PREFIX> Poll Now` (or through a `switch` on `msg.payload.key` prefix to each device's `-> <PREFIX> Poll Now` on multi-device pages).
 - [ ] Update the panel manifest (`sites/<site>/panels/<panel>.json`) with the button's type and status IDs from the panel design (and reload via `runtime/nr panels sites/<site>` when testing locally).
 - [ ] Add the button path and its tap/hold behavior to the group comment and the tab info.
 - [ ] Check every new link out is linked and sits at its own position.
@@ -512,7 +525,7 @@ The connection group's title shows the variable, so readers know where the addre
 ### Add a new device
 
 - [ ] New tab `<Model> Control`, with `<PREFIX>_IP` (or `<PREFIX>_URL`) in its environment variables.
-- [ ] Build the four infrastructure groups plus the reply watchdog (`trigger` reset by every reply; 2 poll cycles / ≈60 s no reply -> `<p>.online = false` and red node status `"offline – no reply 60 s"`), then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
+- [ ] Build the four infrastructure groups plus `<PREFIX> Watchdog` (`components/watchdog.json`) in the Connection group (fed from the reply path after `Clean line` / `Key reply`), wiring `Offline`/`Back online` and socket-loss status through `Store <prefix>.online` into `Only real changes` -> `-> <PREFIX> State Changed`; then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
 - [ ] Leave all debug nodes wired in place and disabled (`active: false`).
 - [ ] Check the API for the reply format, prompt characters and line endings before writing parser rules.
 - [ ] Set the pace from a test on the real device (≥1 s between messages if settle time is needed), and keep `GETs × poll pace < poll interval` (add `Poll pace <interval>` when paced at ≥1 s).
