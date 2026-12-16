@@ -108,6 +108,22 @@ function validateProfile(obj, sourceName) {
   if (obj.rules !== undefined && !Array.isArray(obj.rules)) {
     return { ok: false, error: `${prefix}rules must be an array` };
   }
+  if (obj.methods !== undefined) {
+    if (!obj.methods || typeof obj.methods !== 'object' || Array.isArray(obj.methods)) {
+      return { ok: false, error: `${prefix}methods must be an object` };
+    }
+    for (const [mName, spec] of Object.entries(obj.methods)) {
+      const branches = Array.isArray(spec) ? spec : [spec];
+      if (branches.length === 0) {
+        return { ok: false, error: `${prefix}methods["${mName}"] must not be empty` };
+      }
+      for (const branch of branches) {
+        if (!branch || typeof branch !== 'object' || Array.isArray(branch)) {
+          return { ok: false, error: `${prefix}methods["${mName}"] entries must be objects` };
+        }
+      }
+    }
+  }
   const flags = obj.caseInsensitive !== false ? 'i' : '';
   const rules = obj.rules || [];
   for (let i = 0; i < rules.length; i++) {
@@ -220,6 +236,11 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
   );
   let state = clone(initialState);
   const unknownReply = Array.isArray(profile.unknownReply) ? profile.unknownReply : [];
+  const jsonRpcMethods =
+    profile.methods && typeof profile.methods === 'object' && !Array.isArray(profile.methods)
+      ? profile.methods
+      : null;
+  const isJsonRpc = profile.protocol === 'jsonrpc' || jsonRpcMethods !== null;
   const compiledRules = (Array.isArray(profile.rules) ? profile.rules : []).map((rule) => ({
     ...rule,
     regex: new RegExp(rule.match, flags)
@@ -305,6 +326,113 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     return Number.isFinite(parsed) ? parsed : null;
   }
 
+  function lookupCtx(ctx, rawExpr) {
+    const pipeIdx = rawExpr.indexOf('|');
+    const pathExpr = pipeIdx === -1 ? rawExpr : rawExpr.slice(0, pipeIdx);
+    const val = getPath(ctx, pathExpr);
+    if (val !== undefined) return val;
+    if (pipeIdx !== -1) {
+      const fallback = rawExpr.slice(pipeIdx + 1);
+      if (fallback === 'null') return null;
+      if (fallback === 'true') return true;
+      if (fallback === 'false') return false;
+      if (fallback === '{}') return {};
+      if (fallback === '[]') return [];
+      const num = Number(fallback);
+      if (fallback !== '' && Number.isFinite(num)) return num;
+      return fallback;
+    }
+    return undefined;
+  }
+
+  function renderJsonValue(tpl, ctx) {
+    if (tpl === null || typeof tpl !== 'object') {
+      if (typeof tpl === 'string') {
+        const single = /^\{([^}]+)\}$/.exec(tpl);
+        if (single) {
+          const resolved = lookupCtx(ctx, single[1]);
+          return resolved === undefined ? null : clone(resolved);
+        }
+        return tpl.replace(/\{([^}]+)\}/g, (_, expr) => {
+          const v = lookupCtx(ctx, expr);
+          return v !== undefined && v !== null ? String(v) : '';
+        });
+      }
+      return tpl;
+    }
+    if (Array.isArray(tpl)) {
+      return tpl.map((item) => renderJsonValue(item, ctx));
+    }
+    const out = {};
+    for (const [k, v] of Object.entries(tpl)) {
+      if (!FORBIDDEN_KEYS.has(k)) {
+        out[k] = renderJsonValue(v, ctx);
+      }
+    }
+    return out;
+  }
+
+  function matchesWhen(when, ctx) {
+    for (const [dotPath, cond] of Object.entries(when)) {
+      const actual = getPath(ctx, dotPath);
+      if (cond && typeof cond === 'object' && !Array.isArray(cond)) {
+        if (Object.prototype.hasOwnProperty.call(cond, '$type')) {
+          const t = cond.$type;
+          if (t === 'number') {
+            if (typeof actual !== 'number' || !Number.isFinite(actual)) return false;
+          } else if (t === 'array') {
+            if (!Array.isArray(actual)) return false;
+          } else if (typeof actual !== t) {
+            return false;
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(cond, '$exists')) {
+          if (Boolean(actual !== undefined) !== Boolean(cond.$exists)) return false;
+        }
+      } else if (actual !== cond) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function applyAddAndClamp(spec, match) {
+    if (spec.add && typeof spec.add === 'object') {
+      for (const [rawKey, rawDelta] of Object.entries(spec.add)) {
+        const delta = parseFiniteDelta(rawDelta, match);
+        if (delta === null) continue;
+        const key = expandGroups(rawKey, match);
+        const cur = getPath(state, key);
+        const base = typeof cur === 'number' && Number.isFinite(cur) ? cur : 0;
+        const next = base + delta;
+        if (Number.isFinite(next)) {
+          setPath(state, key, next);
+        }
+      }
+    }
+
+    if (spec.clamp && typeof spec.clamp === 'object') {
+      for (const [rawKey, bounds] of Object.entries(spec.clamp)) {
+        if (!Array.isArray(bounds) || bounds.length < 2) continue;
+        const key = expandGroups(rawKey, match);
+        const cur = getPath(state, key);
+        if (typeof cur === 'number' && Number.isFinite(cur)) {
+          const [min, max] = bounds;
+          let next = cur;
+          if (typeof min === 'number' && Number.isFinite(min)) {
+            next = Math.max(min, next);
+          }
+          if (typeof max === 'number' && Number.isFinite(max)) {
+            next = Math.min(max, next);
+          }
+          if (Number.isFinite(next)) {
+            setPath(state, key, next);
+          }
+        }
+      }
+    }
+  }
+
   function writeRawToClient(client, text) {
     if (!text || client.socket.destroyed || !client.socket.writable) return false;
     if (transport === 'websocket') {
@@ -330,40 +458,7 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       }
     }
 
-    if (rule.add && typeof rule.add === 'object') {
-      for (const [rawKey, rawDelta] of Object.entries(rule.add)) {
-        const delta = parseFiniteDelta(rawDelta, match);
-        if (delta === null) continue;
-        const key = expandGroups(rawKey, match);
-        const cur = getPath(state, key);
-        const base = typeof cur === 'number' && Number.isFinite(cur) ? cur : 0;
-        const next = base + delta;
-        if (Number.isFinite(next)) {
-          setPath(state, key, next);
-        }
-      }
-    }
-
-    if (rule.clamp && typeof rule.clamp === 'object') {
-      for (const [rawKey, bounds] of Object.entries(rule.clamp)) {
-        if (!Array.isArray(bounds) || bounds.length < 2) continue;
-        const key = expandGroups(rawKey, match);
-        const cur = getPath(state, key);
-        if (typeof cur === 'number' && Number.isFinite(cur)) {
-          const [min, max] = bounds;
-          let next = cur;
-          if (typeof min === 'number' && Number.isFinite(min)) {
-            next = Math.max(min, next);
-          }
-          if (typeof max === 'number' && Number.isFinite(max)) {
-            next = Math.min(max, next);
-          }
-          if (Number.isFinite(next)) {
-            setPath(state, key, next);
-          }
-        }
-      }
-    }
+    applyAddAndClamp(rule, match);
 
     const replyLines = [];
     if (Array.isArray(rule.reply)) {
@@ -391,6 +486,133 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     }
 
     return { replyLines, broadcastLines };
+  }
+
+  function scheduleClientDelivery(client, fn) {
+    if (replyDelayMs > 0) {
+      const timer = setTimeout(() => {
+        client.timers.delete(timer);
+        fn();
+      }, replyDelayMs);
+      client.timers.add(timer);
+    } else {
+      fn();
+    }
+  }
+
+  function handleJsonRpc(client, rawText) {
+    let req;
+    try {
+      req = JSON.parse(rawText);
+    } catch (_err) {
+      const errText = JSON.stringify({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: 'Parse error' }
+      });
+      scheduleClientDelivery(client, () => writeToClient(client, errText));
+      return;
+    }
+
+    if (!req || typeof req !== 'object' || Array.isArray(req) || typeof req.method !== 'string' || req.method === '') {
+      const reqId = req && typeof req === 'object' && !Array.isArray(req) && req.id !== undefined ? req.id : null;
+      const errText = JSON.stringify({
+        jsonrpc: '2.0',
+        id: reqId,
+        error: { code: -32600, message: 'Invalid Request' }
+      });
+      scheduleClientDelivery(client, () => writeToClient(client, errText));
+      return;
+    }
+
+    const hasId = Object.prototype.hasOwnProperty.call(req, 'id') && req.id !== undefined;
+    const reqId = hasId ? req.id : null;
+    const methodsMap = jsonRpcMethods || {};
+    const spec = Object.prototype.hasOwnProperty.call(methodsMap, req.method) ? methodsMap[req.method] : null;
+    if (!spec) {
+      if (hasId) {
+        const errText = JSON.stringify({
+          jsonrpc: '2.0',
+          id: reqId,
+          error: { code: -32601, message: 'Method not found' }
+        });
+        scheduleClientDelivery(client, () => writeToClient(client, errText));
+      }
+      return;
+    }
+
+    const params = req.params !== undefined ? req.params : {};
+    const branches = Array.isArray(spec) ? spec : [spec];
+    const ctx = { state, params, method: req.method };
+    let chosen = null;
+    for (const branch of branches) {
+      if (!branch.when || matchesWhen(branch.when, ctx)) {
+        chosen = branch;
+        break;
+      }
+    }
+
+    if (!chosen) {
+      if (hasId) {
+        const errText = JSON.stringify({
+          jsonrpc: '2.0',
+          id: reqId,
+          error: { code: -32602, message: 'Invalid params' }
+        });
+        scheduleClientDelivery(client, () => writeToClient(client, errText));
+      }
+      return;
+    }
+
+    if (chosen.set && typeof chosen.set === 'object') {
+      for (const [key, rawVal] of Object.entries(chosen.set)) {
+        setPath(state, key, renderJsonValue(rawVal, ctx));
+      }
+    }
+
+    applyAddAndClamp(chosen, null);
+
+    const result = chosen.result !== undefined ? renderJsonValue(chosen.result, ctx) : 'OK';
+    const replyText = hasId ? JSON.stringify({ jsonrpc: '2.0', id: reqId, result }) : null;
+
+    const notifications = [];
+    if (Array.isArray(chosen.notify)) {
+      const defaultSender = profile.sender || 'xbmc';
+      for (const item of chosen.notify) {
+        if (!item || typeof item !== 'object') continue;
+        const notifParams =
+          item.params !== undefined
+            ? renderJsonValue(item.params, ctx)
+            : {
+                data: item.data !== undefined ? renderJsonValue(item.data, ctx) : {},
+                sender: item.sender !== undefined ? renderJsonValue(item.sender, ctx) : defaultSender
+              };
+        notifications.push(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            method: renderJsonValue(item.method, ctx),
+            params: notifParams
+          })
+        );
+      }
+    }
+
+    scheduleClientDelivery(client, () => {
+      if (replyText) {
+        writeToClient(client, replyText);
+      }
+      for (const notifText of notifications) {
+        let sentCount = 0;
+        for (const c of clients) {
+          if (c.authState === 'READY' && writeRawToClient(c, notifText)) {
+            sentCount++;
+          }
+        }
+        if (sentCount > 0) {
+          emitLog('out', notifText);
+        }
+      }
+    });
   }
 
   function handleLine(client, rawLine) {
@@ -434,6 +656,11 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
 
     if (echo) {
       writeToClient(client, `${rawLine}${lineEnding}`);
+    }
+
+    if (isJsonRpc) {
+      handleJsonRpc(client, line);
+      return;
     }
 
     let matchedRule = null;
@@ -485,15 +712,7 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       }
     };
 
-    if (replyDelayMs > 0) {
-      const timer = setTimeout(() => {
-        client.timers.delete(timer);
-        deliver();
-      }, replyDelayMs);
-      client.timers.add(timer);
-    } else {
-      deliver();
-    }
+    scheduleClientDelivery(client, deliver);
   }
 
   function onConnection(socket) {
