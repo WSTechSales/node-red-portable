@@ -368,7 +368,8 @@ function Invoke-Cleanup {
         return $false
     }
 
-    if (Get-ContainerStatus) {
+    $inspectRes = Invoke-EngineCapture -EngineArgs @('inspect', $ContainerName)
+    if ($inspectRes.ExitCode -eq 0) {
         $stopRes = Invoke-Nr -NrArgs @('stop')
         if ($stopRes.ExitCode -ne 0) {
             $script:StepFailed = $true
