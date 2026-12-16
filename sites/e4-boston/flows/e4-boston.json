@@ -4,12 +4,22 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login).\n\n| Alias | Device | Role |\n| --- | --- | --- |\n| IN1-PRESENT | NHD-510-TX | Presenter laptop, single USB-C cable (video + USB) |\n| IN2-COLLAB | NHD-500-TXv2 | APO-VX20-UCv2 HDMI out (BYOD / dual-view) |\n| OUT1-MAIN | NHD-500-RXv2 | Main room display |\n| OUT2-COLLAB | NHD-500-RXv2 | Feeds the APO-VX20-UCv2 (IN1-PRESENT only, never IN2-COLLAB) |\n| CameraUSB | NHD-USB-TRX (RX mode) | APO-VX20-UCv2 USB (camera, mic, speaker) |\n\n**IP / Env:** tab environment variable `NHD_IP` (double-click the tab > Environment variables), set to `x.x.x.x`. Default placeholder is `NHD-IP-NOT-SET`.\n\n**Data path:** commands link in to `NHD Telnet` -> `Append CR/LF` -> `Pace (2 msg/s)` -> `Telnet NHD-CTL-PROv2 :23`. Replies normalize CRLF, split into lines, strip `>` prompts, feed `NHD Watchdog` (60 s reply timeout), and link out `-> NHD Parser` -> `Store nhd.*` -> `Only real changes` -> `-> NHD State Changed`. Socket loss (`Disconnected?`) and watchdog `Offline`/`Back online` link to `NHD Online Parser` -> `Store nhd.online`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** expects `msg.payload` = string NetworkHD command without CR/LF.\n- **Link in `NHD Poll Now`:** accepts any message; collapses requests over 3 s and sends `matrix video get OUT1-MAIN OUT2-COLLAB`, `matrix usb get CameraUSB`, and `config get devicelist` (also called from `AV Room Control` Home `Expect → confirm` timeouts).\n- **Link in `NHD Parser` (internal):** expects `msg.payload` = single cleaned reply line.\n- **Link in `NHD Online Parser` (internal):** expects `msg.payload` = boolean (`false` on disconnect or 60 s watchdog silence, `true` on watchdog `Back online`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` for real state changes on `nhd.online` (boolean), `nhd.endpointsOnline` (string[]), `nhd.routes.<rx>` (string), `nhd.inputPort.<tx>` (\"hdmi\" | \"usb-c\"), and `nhd.displayPower.<rx>` (\"on\" | \"standby\", from acknowledged CEC commands).\n\n**State (`global.nhd`):** `{ online: boolean, endpointsOnline: [\"in1-present\", ...], routes: { \"out1-main\", \"out2-collab\", \"camerausb\" }, inputPort: { \"in1-present\" }, displayPower: { \"out1-main\" } }` (all aliases/values lowercased; `\"null\"` = unassigned).",
+        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It is site-independent: it discovers the endpoint aliases from the controller and takes commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, the number is followed by `-` or ends the alias): `IN<n>...` input n (a TX or TRX hostname), `OUT<n>...` output n (an RX or TRX hostname), `USB<n>...` USB endpoint n (TX, RX or TRX). Example: `IN1-PRESENT`, `OUT2-COLLAB`, `USB1-Camera`.\n\n**IP / Env:** tab environment variables (double-click the tab > Environment variables): `NHD_IP` (default placeholder `NHD-IP-NOT-SET`), `NHD_INPUTS` and `NHD_OUTPUTS` (how many `IN<n>` / `OUT<n>` endpoints this system should have; E4 Boston: `2` and `2`). Discovery compares what it finds with these numbers.\n\n**Data path:** commands link in to `NHD Telnet` -> `Command to send?` -> `Append CR/LF` -> `Pace (2 msg/s)` -> `Telnet NHD-CTL-PROv2 :23`. Replies normalize CRLF, split into lines, strip `>` prompts, feed `NHD Watchdog` (60 s reply timeout), and link out `-> NHD Parser` -> `Store nhd.*` -> `Known endpoint?` -> `Only real changes` -> `-> NHD State Changed`. Socket loss (`Disconnected?`) and watchdog `Offline`/`Back online` link to `NHD Online Parser` -> `Store nhd.online`. A connected socket (`Connected?`) asks for a new discovery.\n\n**Link contract**\n- **Link in `NHD Telnet`:** expects `msg.payload` = string NetworkHD command without CR/LF. Empty payloads are dropped.\n- **Command link ins (by number):** `NHD: Route input → output` (`msg.input`, `msg.output`), `NHD: Clear output` (`msg.output`), `NHD: USB n → input` (`msg.usb`, `msg.input`), `NHD: Display on output` / `NHD: Display standby output` (`msg.output`), `NHD: Video source switch input` (`msg.input`, `msg.source` = `hdmi` or `usb-c`). Numbers are `1`, `2`, ...; the tab looks up the discovered alias and builds the command. An endpoint number with no alias sends nothing and adds `no alias for IN<n>` / `OUT<n>` / `USB<n>` to `global.nhd.problems`.\n- **Link in `NHD Poll Now`:** accepts any message; collapses requests over 3 s and sends `matrix video get <all outputs>`, `matrix usb get <all USB endpoints>` and `config get devicelist` (also called from `AV Room Control` Home `Expect → confirm` timeouts).\n- **Link in `NHD Discover`:** accepts any message; collapses requests over 3 s and sends `config get name` (runs on connect, 0.5 s after deploy and every 5 min).\n- **Link in `NHD Alias Line`, `NHD Problems Changed`, `NHD Parser`, `NHD Online Parser` (internal).**\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` for real state changes on `nhd.online` (boolean), `nhd.endpointsOnline` (string[] of `in<n>`/`out<n>`/`usb<n>`), `nhd.routes.<out<n>|usb<n>>` (`in<n>` or `\"null\"`), `nhd.inputPort.<in<n>>` (`\"hdmi\"` | `\"usb-c\"`), and `nhd.displayPower.<out<n>>` (`\"on\"` | `\"standby\"`, from acknowledged CEC commands).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs: {\"1\": \"IN1-PRESENT\"}, outputs: {...}, usb: {...} }, ids: { \"in1-present\": \"in1\", ... }, problems: [..text..], endpointsOnline: [\"in1\", ...], routes: { out1: \"in1\", out2: \"null\", usb1: \"in1\" }, inputPort: { in1 }, displayPower: { out1 } }`. Replies that carry aliases are stored by number (reverse lookup through `ids`); a reply about an alias that is not a discovered endpoint is ignored.\n\n**Debug:** every debug node on this tab is off except **NHD problems** (always on): it lists discovery problems and unknown endpoint numbers, and its node status turns red when there is any.",
         "env": [
             {
                 "name": "NHD_IP",
                 "value": "NHD-IP-NOT-SET",
                 "type": "str"
+            },
+            {
+                "name": "NHD_INPUTS",
+                "value": "2",
+                "type": "num"
+            },
+            {
+                "name": "NHD_OUTPUTS",
+                "value": "2",
+                "type": "num"
             }
         ]
     },
@@ -32,34 +42,8 @@
         "type": "tab",
         "label": "AV Room Control",
         "disabled": false,
-        "info": "**What this tab controls:** the room's touch panel (`tpId: \"1\"`, Home BTN1 and Camera/Volume BTN2), room modes (Wake, Sleep, Presentation Mode, Collaboration Mode, APO), and `Expect → confirm` panel feedback.\n\n**Env vars (tab environment variables):** site endpoint aliases live here, never hardcoded in commands, switches or JSONata:\n- `IN1_PRESENT` = `IN1-PRESENT` (NHD-510-TX presenter laptop)\n- `IN2_COLLAB` = `IN2-COLLAB` (NHD-500-TXv2 APO HDMI out)\n- `OUT1_MAIN` = `OUT1-MAIN` (NHD-500-RXv2 main room display)\n- `OUT2_COLLAB` = `OUT2-COLLAB` (NHD-500-RXv2 feeding APO HDMI in)\n- `CAMERA_USB` = `CameraUSB` (NHD-USB-TRX APO USB host)\n\nDevice IPs stay on the device tabs (`NHD_IP`, `APO_IP`).\n\n**Control & device links:** button `ui command` (using `Hold-press` for `BTN1-6`, `BTN2-5`, `BTN2-6`, `BTN2-7`) and test injects link out to `Mode: <name>`, `Camera: <mode>`, or `Volume: <step>` -> device groups -> `-> NHD Telnet`, `-> APO Telnet`, `Camera: * (APO)`, `Camera: Preset 1 (APO)`, `Volume: * (APO)`.\n**Wake/Sleep toggle (BTN1-5):** `Room awake?` requires `global.nhd.displayPower[OUT1_MAIN] = \"on\"` (from acknowledged CEC commands; NHD has no power query) AND `global.nhd.routes[OUT1_MAIN]` routed (`!= \"null\"`).\n**Feedback:** `Touch Panel Feedback: Home` and `Touch Panel Feedback: Camera` each run one `Expect → confirm` (`DEFAULT_TIMEOUT_MS = 8000`; Wake `15000`; APO with Reboot `80000`) fed from `NHD State Changed` / `APO State Changed` via `To expect/confirm state` plus offline fan-out (`online = false` -> `\"offline\"`, dropping buttons to `\"1\"`). `Timed out` output routes `nhd.*` -> `-> NHD Poll Now` and `apo.*` -> `-> APO Poll Now`. No flow context used.",
-        "env": [
-            {
-                "name": "IN1_PRESENT",
-                "value": "IN1-PRESENT",
-                "type": "str"
-            },
-            {
-                "name": "IN2_COLLAB",
-                "value": "IN2-COLLAB",
-                "type": "str"
-            },
-            {
-                "name": "OUT1_MAIN",
-                "value": "OUT1-MAIN",
-                "type": "str"
-            },
-            {
-                "name": "OUT2_COLLAB",
-                "value": "OUT2-COLLAB",
-                "type": "str"
-            },
-            {
-                "name": "CAMERA_USB",
-                "value": "CameraUSB",
-                "type": "str"
-            }
-        ]
+        "info": "**What this tab controls:** the room's touch panel (`tpId: \"1\"`, Home BTN1 and Camera/Volume BTN2), room modes (Wake, Sleep, Presentation Mode, Collaboration Mode, APO), and `Expect → confirm` panel feedback.\n\n**Endpoints by number:** this tab never names an NHD endpoint. It sends `msg.input`, `msg.output` and `msg.usb` (numbers) to the `NHD: ...` link ins on `NHD-CTL-PROv2 Control`, which look up the discovered alias (`IN<n>`, `OUT<n>`, `USB<n>` naming convention). Replies and state are also by number (`global.nhd.routes.out1` = `\"in1\"`). E4 Boston numbers:\n\n| Number | Alias set on the NHD | Device | Role |\n| --- | --- | --- | --- |\n| IN1 | `IN1-PRESENT` | NHD-510-TX | Presenter laptop, single USB-C cable (video + USB) |\n| IN2 | `IN2-COLLAB` | NHD-500-TXv2 | APO-VX20-UCv2 HDMI out (BYOD / dual-view) |\n| OUT1 | `OUT1-MAIN` | NHD-500-RXv2 | Main room display |\n| OUT2 | `OUT2-COLLAB` | NHD-500-RXv2 | Feeds the APO-VX20-UCv2 (IN1 only, never IN2) |\n| USB1 | `USB1-Camera` | NHD-USB-TRX | APO-VX20-UCv2 USB (camera, mic, speaker) |\n\nAn endpoint number that has not been discovered sends nothing, adds a problem to `global.nhd.problems` (shown red by **NHD problems** on the NHD tab) and the button feedback stays inactive until `Expect → confirm` times out. There are no alias env vars on this tab.\n\nDevice IPs stay on the device tabs (`NHD_IP`, `APO_IP`).\n\n**Control & device links:** button `ui command` (using `Hold-press` for `BTN1-6`, `BTN2-5`, `BTN2-6`, `BTN2-7`) and test injects link out to `Mode: <name>`, `Camera: <mode>`, or `Volume: <step>` -> device groups -> `-> NHD: Route input → output`, `-> NHD: Clear output`, `-> NHD: USB n → input`, `-> NHD: Display on output`, `-> NHD: Display standby output`, `-> APO Telnet`, `Camera: * (APO)`, `Camera: Preset 1 (APO)`, `Volume: * (APO)`.\n**Wake/Sleep toggle (BTN1-5):** `Room awake?` requires `global.nhd.displayPower.out1 = \"on\"` (from acknowledged CEC commands; NHD has no power query) AND `global.nhd.routes.out1` routed (`!= \"null\"`).\n**Feedback:** `Touch Panel Feedback: Home` and `Touch Panel Feedback: Camera` each run one `Expect → confirm` (`DEFAULT_TIMEOUT_MS = 8000`; Wake `15000`; APO with Reboot `80000`) fed from `NHD State Changed` / `APO State Changed` via `To expect/confirm state` plus offline fan-out (`online = false` -> `\"offline\"`, dropping buttons to `\"1\"`). `Timed out` output routes `nhd.*` -> `-> NHD Poll Now` and `apo.*` -> `-> APO Poll Now`. No flow context used.",
+        "env": []
     },
     {
         "id": "2de7012e3389c672",
@@ -470,18 +454,21 @@
             "4e481b0a1a5dcf91",
             "e4r_nhd_wd",
             "e4r_nhd_stat_sw",
-            "e4r_nhd_stat_off"
+            "e4r_nhd_stat_off",
+            "e4d9a2b629f51954",
+            "e4d539366c0efa18",
+            "e4df66727d3f6541"
         ],
-        "x": 779,
-        "y": 509,
-        "w": 1462,
-        "h": 232
+        "x": 754,
+        "y": 1373,
+        "w": 1489,
+        "h": 291
     },
     {
         "id": "4e482bac0270eec9",
         "type": "group",
         "z": "4e48940c06ffb978",
-        "name": "Route to OUT1-MAIN",
+        "name": "NHD Commands (by number)",
         "style": {
             "fill": "#d1e7dd",
             "fill-opacity": "0.35",
@@ -489,113 +476,39 @@
             "color": "#000000"
         },
         "nodes": [
-            "4e4869de7f2a7f84",
-            "4e48a12305351a37",
             "4e4867c5807d259e",
-            "4e480b12977704dd",
             "4e488a2cb3308afb",
-            "4e48edb7f3f1605c",
             "4e48df37037d5d28",
-            "4e4895d88bf4c122"
-        ],
-        "x": 30,
-        "y": 39,
-        "w": 721,
-        "h": 232
-    },
-    {
-        "id": "4e487efeec4fde25",
-        "type": "group",
-        "z": "4e48940c06ffb978",
-        "name": "Camera USB (CameraUSB)",
-        "style": {
-            "fill": "#cfe2ff",
-            "fill-opacity": "0.35",
-            "label": true,
-            "color": "#000000"
-        },
-        "nodes": [
-            "4e481972ce065400",
-            "4e488e466829fda8",
             "4e486480d9166b15",
-            "4e4849067d848066"
-        ],
-        "x": 790,
-        "y": 39,
-        "w": 741,
-        "h": 132
-    },
-    {
-        "id": "4e48610915c4d5ff",
-        "type": "group",
-        "z": "4e48940c06ffb978",
-        "name": "OUT1-MAIN Display Power (CEC)",
-        "style": {
-            "fill": "#cfe2ff",
-            "fill-opacity": "0.35",
-            "label": true,
-            "color": "#000000"
-        },
-        "nodes": [
-            "4e48407d65f7a9d7",
-            "4e48a572b4aca753",
             "4e48656b41ec9b3e",
-            "4e480a32e7b646fe",
             "4e486183ad5cd4f1",
-            "4e48a033cd792b0f"
-        ],
-        "x": 1570,
-        "y": 39,
-        "w": 701,
-        "h": 182
-    },
-    {
-        "id": "4e48cd32c773e862",
-        "type": "group",
-        "z": "4e48940c06ffb978",
-        "name": "IN1-PRESENT Input Port",
-        "style": {
-            "fill": "#d1e7dd",
-            "fill-opacity": "0.35",
-            "label": true,
-            "color": "#000000"
-        },
-        "nodes": [
-            "4e48b9a6174f8e3d",
-            "4e48c02c3809f4df",
             "4e48cbf819299fd2",
-            "4e48b9217e7de24e",
             "4e4831a03ab3c8bc",
-            "4e489e7815757bb0"
-        ],
-        "x": 40,
-        "y": 299,
-        "w": 711,
-        "h": 182
-    },
-    {
-        "id": "4e48d910cf7bdc53",
-        "type": "group",
-        "z": "4e48940c06ffb978",
-        "name": "Route to OUT2-COLLAB",
-        "style": {
-            "fill": "#d1e7dd",
-            "fill-opacity": "0.35",
-            "label": true,
-            "color": "#000000"
-        },
-        "nodes": [
-            "4e486169894d89e1",
-            "4e4843a1acb5d2f3",
             "4e48dafd63e91d82",
-            "4e48f407bda7b9ea",
             "4e4887c5526da9a9",
-            "4e48aef3fa9d89c7"
+            "e4d2b171f77f01c8",
+            "e4d2e5e1b776a4d9",
+            "e4df3d6665e15240",
+            "e4dfed713219b0bb",
+            "e4da39cb8c17bac5",
+            "e4d5b6149afaaa1f",
+            "e4d3189fb8a28231",
+            "e4d665057b238ea7",
+            "e4df940229e91344",
+            "e4d5c567a1d6f21d",
+            "e4d2c46159e31642",
+            "e4d15fd6de13a6f0",
+            "e4d877908dfa3df9",
+            "e4d69317e6a2e27f",
+            "e4d16e3871280b34",
+            "e4d5d6a19e9f77a6",
+            "e4dd4782e5cb66e6",
+            "e4d909f095b8bdff"
         ],
-        "x": 790,
-        "y": 299,
-        "w": 721,
-        "h": 182
+        "x": 42,
+        "y": 41,
+        "w": 1662,
+        "h": 586
     },
     {
         "id": "4e4833dcdad079dd",
@@ -618,10 +531,10 @@
             "4e48675a3eb351ea",
             "5446a3ccd99cc8bc"
         ],
-        "x": 30,
-        "y": 509,
-        "w": 721,
-        "h": 232
+        "x": 31,
+        "y": 1373,
+        "w": 722,
+        "h": 236
     },
     {
         "id": "4e48d950f04fa810",
@@ -647,12 +560,14 @@
             "4e483d19812e865d",
             "4e48d6bbb17535cf",
             "4e485a51950d3639",
-            "4e487ee028a58a47"
+            "4e487ee028a58a47",
+            "e4d3c05f8f046ca9",
+            "e4dad33a8af00c0f"
         ],
-        "x": 59,
-        "y": 769,
-        "w": 1002,
-        "h": 432
+        "x": 42,
+        "y": 1704,
+        "w": 1021,
+        "h": 556
     },
     {
         "id": "4e486edda32bd342",
@@ -672,10 +587,10 @@
             "4e4834a99d2a05c4",
             "4e488aa12cceb6f5"
         ],
-        "x": 1470,
-        "y": 769,
-        "w": 526,
-        "h": 182
+        "x": 1467,
+        "y": 1704,
+        "w": 524,
+        "h": 186
     },
     {
         "id": "5058f7380b945763",
@@ -1106,10 +1021,10 @@
             "94e6e14f5f52ec8d",
             "ca68203be085be58"
         ],
-        "x": 40,
-        "y": 1220,
-        "w": 555,
-        "h": 135
+        "x": 36,
+        "y": 1211,
+        "w": 568,
+        "h": 146
     },
     {
         "id": "b3734b1330077770",
@@ -1149,12 +1064,13 @@
             "015665acc7501e91",
             "cb868aa15828a150",
             "5c4d187c558f41f7",
-            "5753487d0dc7ca5d"
+            "5753487d0dc7ca5d",
+            "e4d59a8409ec1af3"
         ],
-        "x": 40,
-        "y": 1385,
-        "w": 1155,
-        "h": 125
+        "x": 27,
+        "y": 1387,
+        "w": 1176,
+        "h": 191
     },
     {
         "id": "6b3d89d235eacac4",
@@ -1197,12 +1113,13 @@
             "b219070e22de6e66",
             "0d814c64ba7d7190",
             "71ba62e5d6980812",
-            "59bbed9983bd848f"
+            "59bbed9983bd848f",
+            "e4d168ed760ca653"
         ],
-        "x": 40,
-        "y": 1540,
-        "w": 1445,
-        "h": 125
+        "x": 28,
+        "y": 1608,
+        "w": 1466,
+        "h": 191
     },
     {
         "id": "2a0ccee4cdc7b83e",
@@ -1245,12 +1162,13 @@
             "d147021984f9e058",
             "ebf79ca271e3b1f4",
             "3e4002c5e5f0e080",
-            "f066fefbc7d3efd4"
+            "f066fefbc7d3efd4",
+            "e4d5cdeb795644c3"
         ],
-        "x": 40,
-        "y": 1900,
-        "w": 1155,
-        "h": 125
+        "x": 30,
+        "y": 2105,
+        "w": 1173,
+        "h": 191
     },
     {
         "id": "9898bb6be89e3c65",
@@ -1517,9 +1435,9 @@
         "z": "4e48940c06ffb978",
         "g": "4e48615c615745a2",
         "name": "One paced Telnet session to the NHD-CTL-PROv2; every command for it enters here",
-        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the NHD-CTL-PROv2, from any tab, links into **NHD Telnet**.\n\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (2 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${NHD_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `NHD Watchdog` marks `nhd.online = false` after 60 s of silence and `true` on recovery; `Disconnected?` reports immediate non-green socket loss (`false`).\n- Turn on **NHD raw replies** first when troubleshooting.",
+        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the NHD-CTL-PROv2, from any tab, links into **NHD Telnet**.\n\n- `Command to send?` drops empty payloads (for example a poll with no discovered endpoints).\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (2 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${NHD_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `NHD Watchdog` marks `nhd.online = false` after 60 s of silence and `true` on recovery; `Disconnected?` reports immediate non-green socket loss (`false`).\n- `Connected?` asks **NHD Discovery** for a fresh `config get name` whenever the socket (re)connects.\n- Turn on **NHD raw replies** first when troubleshooting.",
         "x": 1110,
-        "y": 550,
+        "y": 1422,
         "wires": []
     },
     {
@@ -1529,19 +1447,15 @@
         "g": "4e48615c615745a2",
         "name": "NHD Telnet",
         "links": [
-            "4e48a12305351a37",
-            "4e488e466829fda8",
-            "4e48a572b4aca753",
-            "4e48c02c3809f4df",
-            "4e4843a1acb5d2f3",
             "4e48695b967c0a4b",
-            "5448ae91d0ad0dea"
+            "e4d69317e6a2e27f",
+            "e4de8a0a31d0ecde"
         ],
         "x": 820,
-        "y": 600,
+        "y": 1472,
         "wires": [
             [
-                "4e4809355f09e4cf"
+                "e4df66727d3f6541"
             ]
         ]
     },
@@ -1566,7 +1480,7 @@
         "to": "",
         "reg": false,
         "x": 970,
-        "y": 600,
+        "y": 1472,
         "wires": [
             [
                 "4e48d8a84d2ce524"
@@ -1592,7 +1506,7 @@
         "allowrate": false,
         "outputs": 1,
         "x": 1150,
-        "y": 600,
+        "y": 1472,
         "wires": [
             [
                 "4e48fc18581fe6f9"
@@ -1614,7 +1528,7 @@
         "trim": true,
         "tls": "",
         "x": 1370,
-        "y": 600,
+        "y": 1472,
         "wires": [
             [
                 "4e48f416e843ecb1",
@@ -1643,7 +1557,7 @@
         "to": "",
         "reg": false,
         "x": 1610,
-        "y": 600,
+        "y": 1472,
         "wires": [
             [
                 "4e488b7e613881fd"
@@ -1664,7 +1578,7 @@
         "addname": "",
         "property": "payload",
         "x": 1810,
-        "y": 600,
+        "y": 1472,
         "wires": [
             [
                 "4e48572c1e52b8f3"
@@ -1692,7 +1606,7 @@
         "to": "",
         "reg": false,
         "x": 2030,
-        "y": 600,
+        "y": 1472,
         "wires": [
             [
                 "4e48d5b7fa3de929",
@@ -1711,7 +1625,7 @@
             "4e487bbcc9941007"
         ],
         "x": 2200,
-        "y": 600,
+        "y": 1472,
         "wires": []
     },
     {
@@ -1728,7 +1642,7 @@
             }
         ],
         "x": 2030,
-        "y": 650,
+        "y": 1522,
         "wires": [
             [
                 "4e481b0a1a5dcf91"
@@ -1753,7 +1667,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1610,
-        "y": 650,
+        "y": 1522,
         "wires": []
     },
     {
@@ -1766,10 +1680,11 @@
             "4e48fc18581fe6f9"
         ],
         "x": 1370,
-        "y": 700,
+        "y": 1572,
         "wires": [
             [
-                "e4r_nhd_stat_sw"
+                "e4r_nhd_stat_sw",
+                "e4d9a2b629f51954"
             ]
         ]
     },
@@ -1792,7 +1707,7 @@
         "repair": false,
         "outputs": 1,
         "x": 1610,
-        "y": 700,
+        "y": 1572,
         "wires": [
             [
                 "e4r_nhd_stat_off"
@@ -1820,7 +1735,7 @@
         "to": "",
         "reg": false,
         "x": 1840,
-        "y": 700,
+        "y": 1572,
         "wires": [
             [
                 "4e481b0a1a5dcf91"
@@ -1838,32 +1753,7 @@
             "4e485a51950d3639"
         ],
         "x": 2200,
-        "y": 650,
-        "wires": []
-    },
-    {
-        "id": "4e4869de7f2a7f84",
-        "type": "comment",
-        "z": "4e48940c06ffb978",
-        "g": "4e482bac0270eec9",
-        "name": "Pick the source for OUT1-MAIN (main display)",
-        "info": "Switches all media (video, audio, IR, RS-232, USB) from the encoder to OUT1-MAIN with `matrix set`. The CTL mirrors the command back; the parser treats that mirror as a cue to re-query (`matrix video get`), so state comes from the query reply.\n\n- IN1-PRESENT: low-latency fullscreen presenting from the laptop.\n- IN2-COLLAB: the APO-VX20-UCv2 output, for BYOD and dual-view.\n- `Clear OUT1-MAIN` assigns NULL (black screen).",
-        "x": 260,
-        "y": 80,
-        "wires": []
-    },
-    {
-        "id": "4e48a12305351a37",
-        "type": "link out",
-        "z": "4e48940c06ffb978",
-        "g": "4e482bac0270eec9",
-        "name": "-> NHD Telnet",
-        "mode": "link",
-        "links": [
-            "4e48ee3f8c3e03c3"
-        ],
-        "x": 710,
-        "y": 130,
+        "y": 1522,
         "wires": []
     },
     {
@@ -1871,10 +1761,17 @@
         "type": "inject",
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
-        "name": "IN1-PRESENT",
+        "name": "Route IN1 → OUT1",
         "props": [
             {
-                "p": "payload"
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
             }
         ],
         "repeat": "",
@@ -1884,46 +1781,11 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 156,
-        "y": 130,
+        "x": 190,
+        "y": 140,
         "wires": [
             [
-                "4e480b12977704dd"
-            ]
-        ]
-    },
-    {
-        "id": "4e480b12977704dd",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e482bac0270eec9",
-        "name": "NHD: IN1-PRESENT -> OUT1-MAIN",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "matrix set IN1-PRESENT OUT1-MAIN",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: IN1-PRESENT -> OUT1-MAIN",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 426,
-        "y": 130,
-        "wires": [
-            [
-                "4e48a12305351a37"
+                "e4d665057b238ea7"
             ]
         ]
     },
@@ -1932,10 +1794,17 @@
         "type": "inject",
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
-        "name": "IN2-COLLAB",
+        "name": "Route IN2 → OUT1",
         "props": [
             {
-                "p": "payload"
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
             }
         ],
         "repeat": "",
@@ -1945,46 +1814,11 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 156,
-        "y": 180,
+        "x": 190,
+        "y": 190,
         "wires": [
             [
-                "4e48edb7f3f1605c"
-            ]
-        ]
-    },
-    {
-        "id": "4e48edb7f3f1605c",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e482bac0270eec9",
-        "name": "NHD: IN2-COLLAB -> OUT1-MAIN",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "matrix set IN2-COLLAB OUT1-MAIN",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: IN2-COLLAB -> OUT1-MAIN",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 426,
-        "y": 180,
-        "wires": [
-            [
-                "4e48a12305351a37"
+                "e4d665057b238ea7"
             ]
         ]
     },
@@ -1993,10 +1827,12 @@
         "type": "inject",
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
-        "name": "Clear",
+        "name": "Clear OUT1",
         "props": [
             {
-                "p": "payload"
+                "p": "output",
+                "v": "1",
+                "vt": "num"
             }
         ],
         "repeat": "",
@@ -2006,83 +1842,30 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 156,
-        "y": 230,
+        "x": 190,
+        "y": 290,
         "wires": [
             [
-                "4e4895d88bf4c122"
+                "e4df940229e91344"
             ]
         ]
-    },
-    {
-        "id": "4e4895d88bf4c122",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e482bac0270eec9",
-        "name": "NHD: Clear OUT1-MAIN",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "matrix set null OUT1-MAIN",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Clear OUT1-MAIN",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 426,
-        "y": 230,
-        "wires": [
-            [
-                "4e48a12305351a37"
-            ]
-        ]
-    },
-    {
-        "id": "4e481972ce065400",
-        "type": "comment",
-        "z": "4e48940c06ffb978",
-        "g": "4e487efeec4fde25",
-        "name": "Re-link the APO-VX20 camera, mic and speaker to the laptop on IN1-PRESENT",
-        "info": "CameraUSB is an NHD-USB-TRX in RX mode on the APO-VX20-UCv2's USB port. It always routes USB to IN1-PRESENT (NHD-510-TX); this button re-sends that route if it was lost.\n\nThe NHD-USB-TRX isn't named in API v6.7, but it uses the same `matrix usb` commands as the other endpoints. State is read back with `matrix usb get CameraUSB` in Polling, so `nhd.routes.camerausb` shows if the link ever drops.",
-        "x": 1150,
-        "y": 80,
-        "wires": []
-    },
-    {
-        "id": "4e488e466829fda8",
-        "type": "link out",
-        "z": "4e48940c06ffb978",
-        "g": "4e487efeec4fde25",
-        "name": "-> NHD Telnet",
-        "mode": "link",
-        "links": [
-            "4e48ee3f8c3e03c3"
-        ],
-        "x": 1490,
-        "y": 130,
-        "wires": []
     },
     {
         "id": "4e486480d9166b15",
         "type": "inject",
         "z": "4e48940c06ffb978",
-        "g": "4e487efeec4fde25",
-        "name": "Link to IN1-PRESENT",
+        "g": "4e482bac0270eec9",
+        "name": "USB1 → IN1",
         "props": [
             {
-                "p": "payload"
+                "p": "usb",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
             }
         ],
         "repeat": "",
@@ -2092,83 +1875,25 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 936,
-        "y": 130,
+        "x": 190,
+        "y": 390,
         "wires": [
             [
-                "4e4849067d848066"
+                "e4d5c567a1d6f21d"
             ]
         ]
-    },
-    {
-        "id": "4e4849067d848066",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e487efeec4fde25",
-        "name": "NHD: Camera USB to IN1-PRESENT",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "matrix usb set IN1-PRESENT CameraUSB",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Camera USB to IN1-PRESENT",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1206,
-        "y": 130,
-        "wires": [
-            [
-                "4e488e466829fda8"
-            ]
-        ]
-    },
-    {
-        "id": "4e48407d65f7a9d7",
-        "type": "comment",
-        "z": "4e48940c06ffb978",
-        "g": "4e48610915c4d5ff",
-        "name": "Turn the OUT1-MAIN display on or off over CEC",
-        "info": "`config set device cec onetouchplay|standby` makes the NHD-500-RXv2 send its CEC power command. The CTL only mirrors the command: display power **can't be read back**, so no state is stored (ack rule in the parser).\n\nIf the display needs RS-232 instead, switch these to `config set device sinkpower on|off OUT1-MAIN` after defining the proxy commands in NetworkHD Console.",
-        "x": 1780,
-        "y": 80,
-        "wires": []
-    },
-    {
-        "id": "4e48a572b4aca753",
-        "type": "link out",
-        "z": "4e48940c06ffb978",
-        "g": "4e48610915c4d5ff",
-        "name": "-> NHD Telnet",
-        "mode": "link",
-        "links": [
-            "4e48ee3f8c3e03c3"
-        ],
-        "x": 2230,
-        "y": 130,
-        "wires": []
     },
     {
         "id": "4e48656b41ec9b3e",
         "type": "inject",
         "z": "4e48940c06ffb978",
-        "g": "4e48610915c4d5ff",
-        "name": "Display On",
+        "g": "4e482bac0270eec9",
+        "name": "Display on OUT1",
         "props": [
             {
-                "p": "payload"
+                "p": "output",
+                "v": "1",
+                "vt": "num"
             }
         ],
         "repeat": "",
@@ -2178,46 +1903,11 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 1676,
-        "y": 130,
+        "x": 190,
+        "y": 440,
         "wires": [
             [
-                "4e480a32e7b646fe"
-            ]
-        ]
-    },
-    {
-        "id": "4e480a32e7b646fe",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e48610915c4d5ff",
-        "name": "NHD: OUT1-MAIN Display On",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "config set device cec onetouchplay OUT1-MAIN",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: OUT1-MAIN Display On",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1946,
-        "y": 130,
-        "wires": [
-            [
-                "4e48a572b4aca753"
+                "e4d2c46159e31642"
             ]
         ]
     },
@@ -2225,11 +1915,13 @@
         "id": "4e486183ad5cd4f1",
         "type": "inject",
         "z": "4e48940c06ffb978",
-        "g": "4e48610915c4d5ff",
-        "name": "Display Off",
+        "g": "4e482bac0270eec9",
+        "name": "Display standby OUT1",
         "props": [
             {
-                "p": "payload"
+                "p": "output",
+                "v": "1",
+                "vt": "num"
             }
         ],
         "repeat": "",
@@ -2239,83 +1931,30 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 1676,
-        "y": 180,
+        "x": 190,
+        "y": 490,
         "wires": [
             [
-                "4e48a033cd792b0f"
+                "e4d15fd6de13a6f0"
             ]
         ]
-    },
-    {
-        "id": "4e48a033cd792b0f",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e48610915c4d5ff",
-        "name": "NHD: OUT1-MAIN Display Off",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "config set device cec standby OUT1-MAIN",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: OUT1-MAIN Display Off",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1946,
-        "y": 180,
-        "wires": [
-            [
-                "4e48a572b4aca753"
-            ]
-        ]
-    },
-    {
-        "id": "4e48b9a6174f8e3d",
-        "type": "comment",
-        "z": "4e48940c06ffb978",
-        "g": "4e48cd32c773e862",
-        "name": "Choose HDMI or USB-C on the IN1-PRESENT encoder",
-        "info": "`config set device info video_source_switch=<hdmi|usb-c> IN1-PRESENT` (NHD-510-TX only). The API parameter list spells the values lowercase (`hdmi`, `usb-c`) while its example uses `HDMI`; lowercase is used here.\n\n**No plain query exists** for this setting (only the JSON from `config get device info`), so `nhd.inputPort` is stored from the CTL's mirror reply and is unknown until a button is pressed after a restart. USB-C is the single-cable presenting setup: it also carries the laptop's USB, which is what reaches CameraUSB.",
-        "x": 270,
-        "y": 340,
-        "wires": []
-    },
-    {
-        "id": "4e48c02c3809f4df",
-        "type": "link out",
-        "z": "4e48940c06ffb978",
-        "g": "4e48cd32c773e862",
-        "name": "-> NHD Telnet",
-        "mode": "link",
-        "links": [
-            "4e48ee3f8c3e03c3"
-        ],
-        "x": 710,
-        "y": 390,
-        "wires": []
     },
     {
         "id": "4e48cbf819299fd2",
         "type": "inject",
         "z": "4e48940c06ffb978",
-        "g": "4e48cd32c773e862",
-        "name": "Use HDMI",
+        "g": "4e482bac0270eec9",
+        "name": "IN1 use HDMI",
         "props": [
             {
-                "p": "payload"
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "source",
+                "v": "hdmi",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -2325,46 +1964,11 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 156,
-        "y": 390,
+        "x": 190,
+        "y": 540,
         "wires": [
             [
-                "4e48b9217e7de24e"
-            ]
-        ]
-    },
-    {
-        "id": "4e48b9217e7de24e",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e48cd32c773e862",
-        "name": "NHD: IN1-PRESENT use HDMI",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "config set device info video_source_switch=hdmi IN1-PRESENT",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: IN1-PRESENT use HDMI",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 426,
-        "y": 390,
-        "wires": [
-            [
-                "4e48c02c3809f4df"
+                "e4dd4782e5cb66e6"
             ]
         ]
     },
@@ -2372,11 +1976,18 @@
         "id": "4e4831a03ab3c8bc",
         "type": "inject",
         "z": "4e48940c06ffb978",
-        "g": "4e48cd32c773e862",
-        "name": "Use USB-C",
+        "g": "4e482bac0270eec9",
+        "name": "IN1 use USB-C",
         "props": [
             {
-                "p": "payload"
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "source",
+                "v": "usb-c",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -2386,83 +1997,30 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 156,
-        "y": 440,
+        "x": 190,
+        "y": 590,
         "wires": [
             [
-                "4e489e7815757bb0"
+                "e4dd4782e5cb66e6"
             ]
         ]
-    },
-    {
-        "id": "4e489e7815757bb0",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e48cd32c773e862",
-        "name": "NHD: IN1-PRESENT use USB-C",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "config set device info video_source_switch=usb-c IN1-PRESENT",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: IN1-PRESENT use USB-C",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 426,
-        "y": 440,
-        "wires": [
-            [
-                "4e48c02c3809f4df"
-            ]
-        ]
-    },
-    {
-        "id": "4e486169894d89e1",
-        "type": "comment",
-        "z": "4e48940c06ffb978",
-        "g": "4e48d910cf7bdc53",
-        "name": "Send the presenter laptop into the APO-VX20 (OUT2-COLLAB)",
-        "info": "OUT2-COLLAB feeds the APO-VX20-UCv2, whose output comes back on IN2-COLLAB. **IN2-COLLAB must never be routed to OUT2-COLLAB** (it would loop the APO's output back into itself), so this group has no button for it. Any room mode that drives OUT2-COLLAB should use these change nodes rather than its own command.\n\nSwitches all media with `matrix set`, read back with `matrix video get`.",
-        "x": 1070,
-        "y": 340,
-        "wires": []
-    },
-    {
-        "id": "4e4843a1acb5d2f3",
-        "type": "link out",
-        "z": "4e48940c06ffb978",
-        "g": "4e48d910cf7bdc53",
-        "name": "-> NHD Telnet",
-        "mode": "link",
-        "links": [
-            "4e48ee3f8c3e03c3"
-        ],
-        "x": 1470,
-        "y": 390,
-        "wires": []
     },
     {
         "id": "4e48dafd63e91d82",
         "type": "inject",
         "z": "4e48940c06ffb978",
-        "g": "4e48d910cf7bdc53",
-        "name": "IN1-PRESENT",
+        "g": "4e482bac0270eec9",
+        "name": "Route IN1 → OUT2",
         "props": [
             {
-                "p": "payload"
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
             }
         ],
         "repeat": "",
@@ -2472,46 +2030,11 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 916,
-        "y": 390,
+        "x": 190,
+        "y": 240,
         "wires": [
             [
-                "4e48f407bda7b9ea"
-            ]
-        ]
-    },
-    {
-        "id": "4e48f407bda7b9ea",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e48d910cf7bdc53",
-        "name": "NHD: IN1-PRESENT -> OUT2-COLLAB",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "matrix set IN1-PRESENT OUT2-COLLAB",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: IN1-PRESENT -> OUT2-COLLAB",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1186,
-        "y": 390,
-        "wires": [
-            [
-                "4e4843a1acb5d2f3"
+                "e4d665057b238ea7"
             ]
         ]
     },
@@ -2519,11 +2042,13 @@
         "id": "4e4887c5526da9a9",
         "type": "inject",
         "z": "4e48940c06ffb978",
-        "g": "4e48d910cf7bdc53",
-        "name": "Clear",
+        "g": "4e482bac0270eec9",
+        "name": "Clear OUT2",
         "props": [
             {
-                "p": "payload"
+                "p": "output",
+                "v": "2",
+                "vt": "num"
             }
         ],
         "repeat": "",
@@ -2533,46 +2058,11 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 916,
-        "y": 440,
+        "x": 190,
+        "y": 340,
         "wires": [
             [
-                "4e48aef3fa9d89c7"
-            ]
-        ]
-    },
-    {
-        "id": "4e48aef3fa9d89c7",
-        "type": "change",
-        "z": "4e48940c06ffb978",
-        "g": "4e48d910cf7bdc53",
-        "name": "NHD: Clear OUT2-COLLAB",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "matrix set null OUT2-COLLAB",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Clear OUT2-COLLAB",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1186,
-        "y": 440,
-        "wires": [
-            [
-                "4e4843a1acb5d2f3"
+                "e4df940229e91344"
             ]
         ]
     },
@@ -2582,9 +2072,9 @@
         "z": "4e48940c06ffb978",
         "g": "4e4833dcdad079dd",
         "name": "Ask the NHD-CTL-PROv2 for its state 3s after deploy, then every 30s",
-        "info": "One GET per change node, chained top to bottom, each wired to `-> NHD Telnet` first. **NHD Poll Now** runs the same chain on demand (the parser uses it to re-query).\n\nAdd a GET here whenever a new state is tracked; keep the chain under ~10s of queue time.\n\n`matrix video get OUT1-MAIN OUT2-COLLAB` returns one line per decoder. `config get devicelist` returns only online endpoints; it fills `nhd.endpointsOnline`.\n\n**Re-sync bursts:** one route change brings a `matrix set` mirror plus one or more `notify` lines, and each asks for `NHD Poll Now`. `Collapse re-sync requests (3s)` runs the chain once, 3s after the first request, and ignores the rest in that window, so the queue (and the next button press) isn't stuck behind repeated polls.\n\n**Why 3s:** the chain is 3 GETs and the connection sends 2 msg/s. With a 1s window, a source that keeps sending `notify video lost/found` (the NHD-510-TX flapping between HDMI and USB-C, Oct 14) asked for 3 GETs a second, more than the queue can send, so the backlog grew without limit and mode commands waited behind it. At 3s the re-sync uses at most 1 msg/s, leaving the rest for commands.",
+        "info": "One GET per change node, chained top to bottom, each wired to `-> NHD Telnet` first. **NHD Poll Now** runs the same chain on demand (the parser uses it to re-query).\n\nAdd a GET here whenever a new state is tracked; keep the chain under ~10s of queue time.\n\n`matrix video get <all outputs>` returns one line per decoder and `matrix usb get <all USB endpoints>` one line per USB endpoint; both list every discovered alias (`global.nhd.endpoints`, in number order) and send nothing while none is discovered. `config get devicelist` returns only online endpoints; it fills `nhd.endpointsOnline`.\n\n**Re-sync bursts:** one route change brings a `matrix set` mirror plus one or more `notify` lines, and each asks for `NHD Poll Now`. `Collapse re-sync requests (3s)` runs the chain once, 3s after the first request, and ignores the rest in that window, so the queue (and the next button press) isn't stuck behind repeated polls.\n\n**Why 3s:** the chain is 3 GETs and the connection sends 2 msg/s. With a 1s window, a source that keeps sending `notify video lost/found` (the NHD-510-TX flapping between HDMI and USB-C, Oct 14) asked for 3 GETs a second, more than the queue can send, so the backlog grew without limit and mode commands waited behind it. At 3s the re-sync uses at most 1 msg/s, leaving the rest for commands.",
         "x": 350,
-        "y": 550,
+        "y": 1422,
         "wires": []
     },
     {
@@ -2606,7 +2096,7 @@
         "payload": "",
         "payloadType": "date",
         "x": 156,
-        "y": 600,
+        "y": 1472,
         "wires": [
             [
                 "4e485a4aee26f571"
@@ -2624,7 +2114,7 @@
             "e4r_home_poll_nhd"
         ],
         "x": 156,
-        "y": 650,
+        "y": 1522,
         "wires": [
             [
                 "5446a3ccd99cc8bc"
@@ -2642,7 +2132,7 @@
             "4e48ee3f8c3e03c3"
         ],
         "x": 710,
-        "y": 600,
+        "y": 1472,
         "wires": []
     },
     {
@@ -2650,20 +2140,27 @@
         "type": "change",
         "z": "4e48940c06ffb978",
         "g": "4e4833dcdad079dd",
-        "name": "NHD: matrix video get OUT1-MAIN OUT2-COLLAB",
+        "name": "NHD: matrix video get <all outputs>",
         "rules": [
+            {
+                "t": "set",
+                "p": "aliases",
+                "pt": "msg",
+                "to": "$join($each($globalContext(\"nhd.endpoints.outputs\"), function($v) {$v}), \" \")",
+                "tot": "jsonata"
+            },
             {
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix video get OUT1-MAIN OUT2-COLLAB",
-                "tot": "str"
+                "to": "$exists(aliases) and aliases != \"\" ? \"matrix video get \" & aliases : \"\"",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: matrix video get OUT1-MAIN OUT2-COLLAB",
+                "to": "NHD: matrix video get",
                 "tot": "str"
             }
         ],
@@ -2673,7 +2170,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 600,
+        "y": 1472,
         "wires": [
             [
                 "4e48695b967c0a4b",
@@ -2686,20 +2183,27 @@
         "type": "change",
         "z": "4e48940c06ffb978",
         "g": "4e4833dcdad079dd",
-        "name": "NHD: matrix usb get CameraUSB",
+        "name": "NHD: matrix usb get <all USB endpoints>",
         "rules": [
+            {
+                "t": "set",
+                "p": "aliases",
+                "pt": "msg",
+                "to": "$join($each($globalContext(\"nhd.endpoints.usb\"), function($v) {$v}), \" \")",
+                "tot": "jsonata"
+            },
             {
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "matrix usb get CameraUSB",
-                "tot": "str"
+                "to": "$exists(aliases) and aliases != \"\" ? \"matrix usb get \" & aliases : \"\"",
+                "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: matrix usb get CameraUSB",
+                "to": "NHD: matrix usb get",
                 "tot": "str"
             }
         ],
@@ -2709,7 +2213,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 650,
+        "y": 1522,
         "wires": [
             [
                 "4e48695b967c0a4b",
@@ -2745,7 +2249,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 700,
+        "y": 1572,
         "wires": [
             [
                 "4e48695b967c0a4b"
@@ -2758,9 +2262,9 @@
         "z": "4e48940c06ffb978",
         "g": "4e48d950f04fa810",
         "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
-        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store feeds `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.<rx>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array.\n11. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.<rx>`. Keep this rule last: it has no keyword.\n\nValues are lowercased because the CTL may echo aliases in a different case than they were typed.",
+        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `’`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
         "x": 320,
-        "y": 810,
+        "y": 1753,
         "wires": []
     },
     {
@@ -2773,7 +2277,7 @@
             "4e48d5b7fa3de929"
         ],
         "x": 100,
-        "y": 860,
+        "y": 1803,
         "wires": [
             [
                 "4e48f2c46ca4e733"
@@ -2851,6 +2355,12 @@
             },
             {
                 "t": "regex",
+                "v": "^\\S+['’]s alias is\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
                 "v": "^\\S+\\s+\\S+$",
                 "vt": "str",
                 "case": true
@@ -2861,9 +2371,9 @@
         ],
         "checkall": "false",
         "repair": false,
-        "outputs": 12,
+        "outputs": 13,
         "x": 230,
-        "y": 920,
+        "y": 1863,
         "wires": [
             [],
             [
@@ -2888,6 +2398,9 @@
                 "4e483d19812e865d"
             ],
             [
+                "e4d3c05f8f046ca9"
+            ],
+            [
                 "4e48d6bbb17535cf"
             ],
             [
@@ -2909,7 +2422,7 @@
         "property": "payload",
         "topi": "topic",
         "x": 860,
-        "y": 860,
+        "y": 1803,
         "wires": [
             [
                 "4e482c0923fa8fe7"
@@ -2928,7 +2441,7 @@
             "5445652ae652a52c"
         ],
         "x": 1020,
-        "y": 860,
+        "y": 1803,
         "wires": []
     },
     {
@@ -2946,7 +2459,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 560,
-        "y": 860,
+        "y": 1803,
         "wires": []
     },
     {
@@ -2960,7 +2473,7 @@
             "4e48b03c9b8f70bf"
         ],
         "x": 560,
-        "y": 910,
+        "y": 1853,
         "wires": []
     },
     {
@@ -2974,7 +2487,7 @@
                 "t": "set",
                 "p": "key",
                 "pt": "msg",
-                "to": "$lowercase($split($trim($$.payload), /\\s+/)[5])",
+                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase($split($trim($$.payload), /\\s+/)[5]))",
                 "tot": "jsonata"
             },
             {
@@ -2995,7 +2508,7 @@
                 "t": "set",
                 "p": "nhd.displayPower",
                 "pt": "global",
-                "to": "$merge([$globalContext(\"nhd.displayPower\"), {key: payload}])",
+                "to": "$merge([$globalContext(\"nhd.displayPower\"), key ? {key: payload}])",
                 "tot": "jsonata"
             }
         ],
@@ -3005,10 +2518,10 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 960,
+        "y": 1903,
         "wires": [
             [
-                "4e48945b5995cbc8"
+                "e4dad33a8af00c0f"
             ]
         ]
     },
@@ -3023,7 +2536,7 @@
                 "t": "set",
                 "p": "key",
                 "pt": "msg",
-                "to": "$lowercase($split($trim($$.payload), /\\s+/)[-1])",
+                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase($split($trim($$.payload), /\\s+/)[-1]))",
                 "tot": "jsonata"
             },
             {
@@ -3044,7 +2557,7 @@
                 "t": "set",
                 "p": "nhd.inputPort",
                 "pt": "global",
-                "to": "$merge([$globalContext(\"nhd.inputPort\"), {key: payload}])",
+                "to": "$merge([$globalContext(\"nhd.inputPort\"), key ? {key: payload}])",
                 "tot": "jsonata"
             }
         ],
@@ -3054,10 +2567,10 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1010,
+        "y": 1953,
         "wires": [
             [
-                "4e48945b5995cbc8"
+                "e4dad33a8af00c0f"
             ]
         ]
     },
@@ -3072,8 +2585,15 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "[$split($trim($substringAfter($$.payload, \"devicelist is\")), /\\s+/)[$ != \"\"].$lowercase($)]",
+                "to": "[$split($trim($substringAfter($$.payload, \"devicelist is\")), /\\s+/)[$ != \"\"].$lookup($globalContext(\"nhd.ids\"), $lowercase($))]",
                 "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "endpointsOnline",
+                "tot": "str"
             },
             {
                 "t": "set",
@@ -3096,10 +2616,10 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1060,
+        "y": 2003,
         "wires": [
             [
-                "4e48945b5995cbc8"
+                "e4dad33a8af00c0f"
             ]
         ]
     },
@@ -3108,20 +2628,27 @@
         "type": "change",
         "z": "4e48940c06ffb978",
         "g": "4e48d950f04fa810",
-        "name": "Store nhd.routes",
+        "name": "Store nhd.routes (by number)",
         "rules": [
             {
                 "t": "set",
                 "p": "key",
                 "pt": "msg",
-                "to": "$lowercase($split($trim($$.payload), /\\s+/)[1])",
+                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase($split($trim($$.payload), /\\s+/)[1]))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "src",
+                "pt": "msg",
+                "to": "$lowercase($split($trim($$.payload), /\\s+/)[0])",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "$lowercase($split($trim($$.payload), /\\s+/)[0])",
+                "to": "src = \"null\" ? \"null\" : $exists($lookup($globalContext(\"nhd.ids\"), src)) ? $lookup($globalContext(\"nhd.ids\"), src) : src",
                 "tot": "jsonata"
             },
             {
@@ -3135,7 +2662,7 @@
                 "t": "set",
                 "p": "nhd.routes",
                 "pt": "global",
-                "to": "$merge([$globalContext(\"nhd.routes\"), {key: payload}])",
+                "to": "$merge([$globalContext(\"nhd.routes\"), key ? {key: payload}])",
                 "tot": "jsonata"
             }
         ],
@@ -3145,10 +2672,10 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1110,
+        "y": 2053,
         "wires": [
             [
-                "4e48945b5995cbc8"
+                "e4dad33a8af00c0f"
             ]
         ]
     },
@@ -3162,7 +2689,7 @@
             "4e481b0a1a5dcf91"
         ],
         "x": 100,
-        "y": 1160,
+        "y": 2103,
         "wires": [
             [
                 "4e487ee028a58a47"
@@ -3204,7 +2731,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1160,
+        "y": 2103,
         "wires": [
             [
                 "4e48945b5995cbc8"
@@ -3217,9 +2744,9 @@
         "z": "4e48940c06ffb978",
         "g": "4e486edda32bd342",
         "name": "Wire touch panel and dashboard feedback here",
-        "info": "**NHD State Changed** receives one message per real change: `msg.topic` names the state (e.g. `nhd.routes.out1`) and `msg.payload` is its new value. Wire feedback from here.\n\n`Show global.nhd` prints the whole state object.",
+        "info": "**NHD State Changed** receives one message per real change: `msg.topic` names the state (e.g. `nhd.routes.out1` (value `in1`)) and `msg.payload` is its new value. Wire feedback from here.\n\n`Show global.nhd` prints the whole state object.",
         "x": 1700,
-        "y": 810,
+        "y": 1753,
         "wires": []
     },
     {
@@ -3232,7 +2759,7 @@
             "4e482c0923fa8fe7"
         ],
         "x": 1540,
-        "y": 860,
+        "y": 1803,
         "wires": [
             [
                 "4e48dcb0f84fd50e"
@@ -3254,7 +2781,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1810,
-        "y": 860,
+        "y": 1803,
         "wires": []
     },
     {
@@ -3276,7 +2803,7 @@
         "payload": "nhd",
         "payloadType": "global",
         "x": 1596,
-        "y": 910,
+        "y": 1853,
         "wires": [
             [
                 "4e488aa12cceb6f5"
@@ -3298,7 +2825,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1860,
-        "y": 910,
+        "y": 1853,
         "wires": []
     },
     {
@@ -3319,17 +2846,17 @@
         "g": "5058f7380b945763",
         "name": "APO Telnet",
         "links": [
-            "bce628a1addcb748",
-            "3ee50ebd557f3e60",
-            "84783c2d15eed66f",
-            "d53b2bef0a8d518c",
-            "d8a4eaec8849798b",
-            "492ac7c31cc27aac",
+            "121ec8c6b30a179f",
             "3147bab026d0c609",
             "340296216ac67294",
-            "121ec8c6b30a179f",
+            "3ee50ebd557f3e60",
+            "492ac7c31cc27aac",
+            "54485ee06c1f4dd5",
+            "84783c2d15eed66f",
             "b6f20bb2c45576cd",
-            "54485ee06c1f4dd5"
+            "bce628a1addcb748",
+            "d53b2bef0a8d518c",
+            "d8a4eaec8849798b"
         ],
         "x": 820,
         "y": 1060,
@@ -6668,7 +6195,7 @@
         "z": "36b325cbeb3db091",
         "g": "7b026a3a499d2c95",
         "name": "Turn the main display on",
-        "info": "`config set device cec onetouchplay OUT1-MAIN` (display power can't be read back).\n\nRouting is left to Presentation Mode, which the APO group triggers after the bar wakes.",
+        "info": "Sends OUT1 display on (`config set device cec onetouchplay`, display power can't be read back) through `NHD: Display on output`.\n\nRouting is left to Presentation Mode, which the APO group triggers after the bar wakes.",
         "x": 180,
         "y": 1260,
         "wires": []
@@ -6695,10 +6222,10 @@
         "type": "link out",
         "z": "36b325cbeb3db091",
         "g": "7b026a3a499d2c95",
-        "name": "-> NHD Telnet",
+        "name": "-> NHD: Display on output",
         "mode": "link",
         "links": [
-            "4e48ee3f8c3e03c3"
+            "e4da39cb8c17bac5"
         ],
         "x": 560,
         "y": 1320,
@@ -6709,20 +6236,20 @@
         "type": "change",
         "z": "36b325cbeb3db091",
         "g": "7b026a3a499d2c95",
-        "name": "NHD: OUT1-MAIN Display On",
+        "name": "NHD: display on OUT1",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "output",
                 "pt": "msg",
-                "to": "\"config set device cec onetouchplay \" & $env(\"OUT1_MAIN\")",
-                "tot": "jsonata"
+                "to": "1",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: OUT1-MAIN Display On",
+                "to": "NHD: OUT1 Display On",
                 "tot": "str"
             }
         ],
@@ -6788,9 +6315,9 @@
         "z": "36b325cbeb3db091",
         "g": "aeac7da1abbef7e4",
         "name": "Laptop fullscreen on the main display, camera USB to the laptop",
-        "info": "1. `matrix set IN1-PRESENT OUT1-MAIN`: low-latency fullscreen from the laptop.\n2. Camera USB check: `CameraUSB not on IN1-PRESENT?` reads `global.nhd.routes.camerausb` (kept current by the NHD tab's polling) and only sends `matrix usb set IN1-PRESENT CameraUSB` when the camera's USB isn't already on IN1-PRESENT. If the NHD tab hasn't polled yet (value unknown), it sends the command.\n\nOUT2-COLLAB is left as it is. IN1-PRESENT chooses HDMI or USB-C itself.",
+        "info": "1. `NHD: IN1 -> OUT1` routes IN1 (presenter laptop) to OUT1 (main display): low-latency fullscreen from the laptop.\n2. Camera USB check: `USB1 not on IN1?` reads `global.nhd.routes.usb1` (kept current by the NHD tab's polling) and only sends `NHD: USB1 -> IN1` when USB1 is not already on IN1. If the NHD tab hasn't polled yet (value unknown), it sends the command.\n\nOUT2 is left as it is. IN1 chooses HDMI or USB-C itself.",
         "x": 320,
-        "y": 1425,
+        "y": 1436,
         "wires": []
     },
     {
@@ -6800,11 +6327,11 @@
         "g": "aeac7da1abbef7e4",
         "name": "Presentation Mode (NHD)",
         "links": [
-            "b277de4bec994887",
-            "191b2847aae051fd"
+            "191b2847aae051fd",
+            "b277de4bec994887"
         ],
         "x": 100,
-        "y": 1475,
+        "y": 1486,
         "wires": [
             [
                 "cb868aa15828a150"
@@ -6816,13 +6343,13 @@
         "type": "link out",
         "z": "36b325cbeb3db091",
         "g": "aeac7da1abbef7e4",
-        "name": "-> NHD Telnet",
+        "name": "-> NHD: Route input → output",
         "mode": "link",
         "links": [
-            "4e48ee3f8c3e03c3"
+            "e4d2e5e1b776a4d9"
         ],
         "x": 1160,
-        "y": 1475,
+        "y": 1486,
         "wires": []
     },
     {
@@ -6830,20 +6357,27 @@
         "type": "change",
         "z": "36b325cbeb3db091",
         "g": "aeac7da1abbef7e4",
-        "name": "NHD: IN1-PRESENT -> OUT1-MAIN",
+        "name": "NHD: IN1 -> OUT1",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "input",
                 "pt": "msg",
-                "to": "\"matrix set \" & $env(\"IN1_PRESENT\") & \" \" & $env(\"OUT1_MAIN\")",
-                "tot": "jsonata"
+                "to": "1",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "output",
+                "pt": "msg",
+                "to": "1",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: IN1-PRESENT -> OUT1-MAIN",
+                "to": "NHD: IN1 -> OUT1",
                 "tot": "str"
             }
         ],
@@ -6853,7 +6387,7 @@
         "to": "",
         "reg": false,
         "x": 290,
-        "y": 1475,
+        "y": 1486,
         "wires": [
             [
                 "015665acc7501e91",
@@ -6866,8 +6400,8 @@
         "type": "switch",
         "z": "36b325cbeb3db091",
         "g": "aeac7da1abbef7e4",
-        "name": "CameraUSB not on IN1-PRESENT?",
-        "property": "$not($lookup($globalContext(\"nhd.routes\"), $lowercase($env(\"CAMERA_USB\"))) = $lowercase($env(\"IN1_PRESENT\")))",
+        "name": "USB1 not on IN1?",
+        "property": "$not($lookup($globalContext(\"nhd.routes\"), \"usb1\") = \"in1\")",
         "propertyType": "jsonata",
         "rules": [
             {
@@ -6878,7 +6412,7 @@
         "repair": false,
         "outputs": 1,
         "x": 580,
-        "y": 1475,
+        "y": 1486,
         "wires": [
             [
                 "5753487d0dc7ca5d"
@@ -6890,20 +6424,27 @@
         "type": "change",
         "z": "36b325cbeb3db091",
         "g": "aeac7da1abbef7e4",
-        "name": "NHD: Camera USB to IN1-PRESENT",
+        "name": "NHD: USB1 -> IN1",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "usb",
                 "pt": "msg",
-                "to": "\"matrix usb set \" & $env(\"IN1_PRESENT\") & \" \" & $env(\"CAMERA_USB\")",
-                "tot": "jsonata"
+                "to": "1",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "input",
+                "pt": "msg",
+                "to": "1",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: Camera USB to IN1-PRESENT",
+                "to": "NHD: USB1 -> IN1",
                 "tot": "str"
             }
         ],
@@ -6913,10 +6454,10 @@
         "to": "",
         "reg": false,
         "x": 870,
-        "y": 1475,
+        "y": 1486,
         "wires": [
             [
-                "015665acc7501e91"
+                "e4d59a8409ec1af3"
             ]
         ]
     },
@@ -6938,8 +6479,8 @@
         "g": "6b3d89d235eacac4",
         "name": "Presentation Mode (APO)",
         "links": [
-            "b277de4bec994887",
-            "191b2847aae051fd"
+            "191b2847aae051fd",
+            "b277de4bec994887"
         ],
         "x": 1620,
         "y": 1475,
@@ -7040,9 +6581,9 @@
         "z": "36b325cbeb3db091",
         "g": "f7a3acbcdcc615c1",
         "name": "Video bar on the main display, laptop into the bar",
-        "info": "1. `matrix set IN2-COLLAB OUT1-MAIN`: the APO's output (BYOD / dual-view) on the main display.\n2. `matrix set IN1-PRESENT OUT2-COLLAB`: the laptop into the APO.\n3. Camera USB check: `CameraUSB not on IN1-PRESENT?` reads `global.nhd.routes.camerausb` (kept current by the NHD tab's polling) and only sends `matrix usb set IN1-PRESENT CameraUSB` when the camera's USB isn't already on IN1-PRESENT. If the NHD tab hasn't polled yet (value unknown), it sends the command.\n\n**IN2-COLLAB is never routed to OUT2-COLLAB.**",
+        "info": "1. `NHD: IN2 -> OUT1`: the APO's output (BYOD / dual-view) on the main display.\n2. `NHD: IN1 -> OUT2`: the laptop into the APO.\n3. Camera USB check: `USB1 not on IN1?` reads `global.nhd.routes.usb1` (kept current by the NHD tab's polling) and only sends `NHD: USB1 -> IN1` when USB1 is not already on IN1. If the NHD tab hasn't polled yet (value unknown), it sends the command.\n\n**IN2 is never routed to OUT2.**",
         "x": 270,
-        "y": 1580,
+        "y": 1657,
         "wires": []
     },
     {
@@ -7055,7 +6596,7 @@
             "ea82d76b94cf8cd6"
         ],
         "x": 100,
-        "y": 1630,
+        "y": 1707,
         "wires": [
             [
                 "b219070e22de6e66"
@@ -7067,13 +6608,13 @@
         "type": "link out",
         "z": "36b325cbeb3db091",
         "g": "f7a3acbcdcc615c1",
-        "name": "-> NHD Telnet",
+        "name": "-> NHD: Route input → output",
         "mode": "link",
         "links": [
-            "4e48ee3f8c3e03c3"
+            "e4d2e5e1b776a4d9"
         ],
         "x": 1450,
-        "y": 1630,
+        "y": 1707,
         "wires": []
     },
     {
@@ -7081,20 +6622,27 @@
         "type": "change",
         "z": "36b325cbeb3db091",
         "g": "f7a3acbcdcc615c1",
-        "name": "NHD: IN2-COLLAB -> OUT1-MAIN",
+        "name": "NHD: IN2 -> OUT1",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "input",
                 "pt": "msg",
-                "to": "\"matrix set \" & $env(\"IN2_COLLAB\") & \" \" & $env(\"OUT1_MAIN\")",
-                "tot": "jsonata"
+                "to": "2",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "output",
+                "pt": "msg",
+                "to": "1",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: IN2-COLLAB -> OUT1-MAIN",
+                "to": "NHD: IN2 -> OUT1",
                 "tot": "str"
             }
         ],
@@ -7104,7 +6652,7 @@
         "to": "",
         "reg": false,
         "x": 290,
-        "y": 1630,
+        "y": 1707,
         "wires": [
             [
                 "7b0096465cdacc76",
@@ -7117,20 +6665,27 @@
         "type": "change",
         "z": "36b325cbeb3db091",
         "g": "f7a3acbcdcc615c1",
-        "name": "NHD: IN1-PRESENT -> OUT2-COLLAB",
+        "name": "NHD: IN1 -> OUT2",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "input",
                 "pt": "msg",
-                "to": "\"matrix set \" & $env(\"IN1_PRESENT\") & \" \" & $env(\"OUT2_COLLAB\")",
-                "tot": "jsonata"
+                "to": "1",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "output",
+                "pt": "msg",
+                "to": "2",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: IN1-PRESENT -> OUT2-COLLAB",
+                "to": "NHD: IN1 -> OUT2",
                 "tot": "str"
             }
         ],
@@ -7140,7 +6695,7 @@
         "to": "",
         "reg": false,
         "x": 580,
-        "y": 1630,
+        "y": 1707,
         "wires": [
             [
                 "7b0096465cdacc76",
@@ -7153,8 +6708,8 @@
         "type": "switch",
         "z": "36b325cbeb3db091",
         "g": "f7a3acbcdcc615c1",
-        "name": "CameraUSB not on IN1-PRESENT?",
-        "property": "$not($lookup($globalContext(\"nhd.routes\"), $lowercase($env(\"CAMERA_USB\"))) = $lowercase($env(\"IN1_PRESENT\")))",
+        "name": "USB1 not on IN1?",
+        "property": "$not($lookup($globalContext(\"nhd.routes\"), \"usb1\") = \"in1\")",
         "propertyType": "jsonata",
         "rules": [
             {
@@ -7165,7 +6720,7 @@
         "repair": false,
         "outputs": 1,
         "x": 870,
-        "y": 1630,
+        "y": 1707,
         "wires": [
             [
                 "59bbed9983bd848f"
@@ -7177,20 +6732,27 @@
         "type": "change",
         "z": "36b325cbeb3db091",
         "g": "f7a3acbcdcc615c1",
-        "name": "NHD: Camera USB to IN1-PRESENT",
+        "name": "NHD: USB1 -> IN1",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "usb",
                 "pt": "msg",
-                "to": "\"matrix usb set \" & $env(\"IN1_PRESENT\") & \" \" & $env(\"CAMERA_USB\")",
-                "tot": "jsonata"
+                "to": "1",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "input",
+                "pt": "msg",
+                "to": "1",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: Camera USB to IN1-PRESENT",
+                "to": "NHD: USB1 -> IN1",
                 "tot": "str"
             }
         ],
@@ -7200,10 +6762,10 @@
         "to": "",
         "reg": false,
         "x": 1160,
-        "y": 1630,
+        "y": 1707,
         "wires": [
             [
-                "7b0096465cdacc76"
+                "e4d168ed760ca653"
             ]
         ]
     },
@@ -7326,9 +6888,9 @@
         "z": "36b325cbeb3db091",
         "g": "906363d3a0cff359",
         "name": "Turn the main display off and clear the video routes",
-        "info": "`config set device cec standby OUT1-MAIN`, then `matrix set null` on OUT1-MAIN and OUT2-COLLAB.\n\nCameraUSB's USB route is kept (it always stays on IN1-PRESENT).",
+        "info": "`NHD: display standby OUT1` (CEC `standby`), then `NHD: clear OUT1` and `NHD: clear OUT2` (`matrix set null`).\n\nUSB1's USB route is kept (it always stays on IN1).",
         "x": 280,
-        "y": 1940,
+        "y": 2154,
         "wires": []
     },
     {
@@ -7341,7 +6903,7 @@
             "3b352eeb2ad6a140"
         ],
         "x": 100,
-        "y": 1990,
+        "y": 2204,
         "wires": [
             [
                 "ebf79ca271e3b1f4"
@@ -7353,13 +6915,13 @@
         "type": "link out",
         "z": "36b325cbeb3db091",
         "g": "906363d3a0cff359",
-        "name": "-> NHD Telnet",
+        "name": "-> NHD: Display standby output",
         "mode": "link",
         "links": [
-            "4e48ee3f8c3e03c3"
+            "e4d5b6149afaaa1f"
         ],
         "x": 1160,
-        "y": 1990,
+        "y": 2204,
         "wires": []
     },
     {
@@ -7367,20 +6929,20 @@
         "type": "change",
         "z": "36b325cbeb3db091",
         "g": "906363d3a0cff359",
-        "name": "NHD: OUT1-MAIN Display Off",
+        "name": "NHD: display standby OUT1",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "output",
                 "pt": "msg",
-                "to": "\"config set device cec standby \" & $env(\"OUT1_MAIN\")",
-                "tot": "jsonata"
+                "to": "1",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: OUT1-MAIN Display Off",
+                "to": "NHD: OUT1 Display Off",
                 "tot": "str"
             }
         ],
@@ -7390,7 +6952,7 @@
         "to": "",
         "reg": false,
         "x": 290,
-        "y": 1990,
+        "y": 2204,
         "wires": [
             [
                 "d147021984f9e058",
@@ -7403,20 +6965,20 @@
         "type": "change",
         "z": "36b325cbeb3db091",
         "g": "906363d3a0cff359",
-        "name": "NHD: Clear OUT1-MAIN",
+        "name": "NHD: clear OUT1",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "output",
                 "pt": "msg",
-                "to": "\"matrix set null \" & $env(\"OUT1_MAIN\")",
-                "tot": "jsonata"
+                "to": "1",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: Clear OUT1-MAIN",
+                "to": "NHD: Clear OUT1",
                 "tot": "str"
             }
         ],
@@ -7426,10 +6988,10 @@
         "to": "",
         "reg": false,
         "x": 580,
-        "y": 1990,
+        "y": 2204,
         "wires": [
             [
-                "d147021984f9e058",
+                "e4d5cdeb795644c3",
                 "f066fefbc7d3efd4"
             ]
         ]
@@ -7439,20 +7001,20 @@
         "type": "change",
         "z": "36b325cbeb3db091",
         "g": "906363d3a0cff359",
-        "name": "NHD: Clear OUT2-COLLAB",
+        "name": "NHD: clear OUT2",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "output",
                 "pt": "msg",
-                "to": "\"matrix set null \" & $env(\"OUT2_COLLAB\")",
-                "tot": "jsonata"
+                "to": "2",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: Clear OUT2-COLLAB",
+                "to": "NHD: Clear OUT2",
                 "tot": "str"
             }
         ],
@@ -7462,10 +7024,10 @@
         "to": "",
         "reg": false,
         "x": 870,
-        "y": 1990,
+        "y": 2204,
         "wires": [
             [
-                "d147021984f9e058"
+                "e4d5cdeb795644c3"
             ]
         ]
     },
@@ -9152,12 +8714,12 @@
         "g": "7b4702e75d056eac",
         "name": "KODI WebSocket",
         "links": [
-            "fcc76e008034680c",
-            "d76439da8f4c9708",
-            "2a7ba7700d5efee8",
             "09dead7e59231b1f",
             "22922d76bfafac8d",
-            "c6d4838a1fbbf783"
+            "2a7ba7700d5efee8",
+            "c6d4838a1fbbf783",
+            "d76439da8f4c9708",
+            "fcc76e008034680c"
         ],
         "x": 840,
         "y": 880,
@@ -10241,7 +9803,7 @@
         "id": "54442c5ad56381c0",
         "type": "switch",
         "name": "Room awake?",
-        "property": "($out1 := $lowercase($env(\"OUT1_MAIN\")); $route := $lookup($globalContext(\"nhd.routes\"), $out1); $pwr := $lookup($globalContext(\"nhd.displayPower\"), $out1); $pwr = \"on\" and $exists($route) and $route != \"null\")",
+        "property": "($route := $lookup($globalContext(\"nhd.routes\"), \"out1\"); $pwr := $lookup($globalContext(\"nhd.displayPower\"), \"out1\"); $pwr = \"on\" and $exists($route) and $route != \"null\")",
         "propertyType": "jsonata",
         "rules": [
             {
@@ -10369,7 +9931,7 @@
         "id": "544589fc214fe5b5",
         "type": "comment",
         "name": "Light the Home page buttons from what the devices report",
-        "info": "Sets the Home page buttons from `global.nhd.routes` (using tab env vars `OUT1_MAIN`, `OUT2_COLLAB`, `IN1_PRESENT`, `IN2_COLLAB`) and `global.nhd.online` through `Home Expect → confirm` (`key: \"nhd.home\"`).\n\n| Button | Status 1 | Status 2 | Derived `nhd.home` for Status 2 |\n| --- | --- | --- | --- |\n| BTN1-1 Presentation Mode | Normal | Active | `presentation` (`OUT1_MAIN` = `IN1_PRESENT`) |\n| BTN1-2 Collaboration Mode | Normal | Active | `collaboration` (`OUT1_MAIN` = `IN2_COLLAB` and `OUT2_COLLAB` = `IN1_PRESENT`) |\n| BTN1-6 APO | Normal | Active | `apo` (`OUT1_MAIN` = `IN2_COLLAB` and `OUT2_COLLAB` != `IN1_PRESENT`) |\n| BTN1-5 Power | Off | On | `presentation`, `collaboration`, or `apo` (drops to Off on `sleep` or `offline`) |\n\n`NHD State Changed` updates `To expect/confirm state` (offline becomes `\"offline\"`; otherwise `Home: Read NHD state` -> `Home: Derive room mode`). `Refresh Home feedback` fires 3 s after deploy. Mode presses send `topic: \"expect\"` (`8000` ms default, Wake `15000` ms, APO with Reboot `80000` ms via `msg.delay`). Matching replies clear early; pending holds mismatched/`\"offline\"` states until timeout -> `-> NHD Poll Now`.",
+        "info": "Sets the Home page buttons from `global.nhd.routes` (numbers only: `out1`, `out2`, `in1`, `in2`) and `global.nhd.online` through `Home Expect → confirm` (`key: \"nhd.home\"`).\n\n| Button | Status 1 | Status 2 | Derived `nhd.home` for Status 2 |\n| --- | --- | --- | --- |\n| BTN1-1 Presentation Mode | Normal | Active | `presentation` (`out1` = `in1`) |\n| BTN1-2 Collaboration Mode | Normal | Active | `collaboration` (`out1` = `in2` and `out2` = `in1`) |\n| BTN1-6 APO | Normal | Active | `apo` (`out1` = `in2` and `out2` != `in1`) |\n| BTN1-5 Power | Off | On | `presentation`, `collaboration`, or `apo` (drops to Off on `sleep` or `offline`) |\n\n`NHD State Changed` updates `To expect/confirm state` (offline becomes `\"offline\"`; otherwise `Home: Read NHD state` -> `Home: Derive room mode`). `Refresh Home feedback` fires 3 s after deploy. Mode presses send `topic: \"expect\"` (`8000` ms default, Wake `15000` ms, APO with Reboot `80000` ms via `msg.delay`). Matching replies clear early; pending holds mismatched/`\"offline\"` states until timeout -> `-> NHD Poll Now`.",
         "x": 340,
         "y": 2510,
         "wires": [],
@@ -10423,7 +9985,7 @@
         "id": "5445c5173064cdfd",
         "type": "switch",
         "name": "Mode, online or OUT1/OUT2?",
-        "property": "topic in [\"nhd.online\", \"nhd.routes.\" & $lowercase($env(\"OUT1_MAIN\")), \"nhd.routes.\" & $lowercase($env(\"OUT2_COLLAB\"))]",
+        "property": "topic in [\"nhd.online\", \"nhd.routes.out1\", \"nhd.routes.out2\"]",
         "propertyType": "jsonata",
         "rules": [
             {
@@ -10517,14 +10079,14 @@
                 "t": "set",
                 "p": "out1",
                 "pt": "msg",
-                "to": "$lookup($globalContext(\"nhd.routes\"), $lowercase($env(\"OUT1_MAIN\")))",
+                "to": "$lookup($globalContext(\"nhd.routes\"), \"out1\")",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "out2",
                 "pt": "msg",
-                "to": "$lookup($globalContext(\"nhd.routes\"), $lowercase($env(\"OUT2_COLLAB\")))",
+                "to": "$lookup($globalContext(\"nhd.routes\"), \"out2\")",
                 "tot": "jsonata"
             },
             {
@@ -10559,15 +10121,15 @@
                 "t": "set",
                 "p": "inP",
                 "pt": "msg",
-                "to": "$lowercase($env(\"IN1_PRESENT\"))",
-                "tot": "jsonata"
+                "to": "in1",
+                "tot": "str"
             },
             {
                 "t": "set",
                 "p": "inC",
                 "pt": "msg",
-                "to": "$lowercase($env(\"IN2_COLLAB\"))",
-                "tot": "jsonata"
+                "to": "in2",
+                "tot": "str"
             },
             {
                 "t": "set",
@@ -11129,7 +10691,7 @@
         "topic": "topic",
         "outputs": 1,
         "x": 220,
-        "y": 700,
+        "y": 1572,
         "wires": [
             [
                 "4e485a4aee26f571"
@@ -12560,20 +12122,22 @@
             "5448ae91d0ad0dea",
             "5448d5cdea5a2ece",
             "54489ede19d1aa3d",
-            "54481cef1ed86cc8"
+            "54481cef1ed86cc8",
+            "e4df3c52ea55fdca",
+            "e4df0b63aa9344c6"
         ],
-        "x": 40,
-        "y": 1695,
-        "w": 1155,
-        "h": 125
+        "x": 27,
+        "y": 1829,
+        "w": 1176,
+        "h": 246
     },
     {
         "id": "544808f11ebe6364",
         "type": "comment",
         "name": "Main display on, video bar to the main display, nothing into the bar",
-        "info": "`APO` mode is for casting to the bar with the APO-DG2. The display is turned on (CEC), the bar's HDMI out (IN2-COLLAB, showing the Guide screen or the cast) goes to OUT1-MAIN, and OUT2-COLLAB is cleared so no laptop feeds the bar. That last route is also how the Home feedback tells APO mode (OUT2-COLLAB empty) from Collaboration Mode (OUT2-COLLAB = IN1-PRESENT).",
+        "info": "`APO` mode is for casting to the bar with the APO-DG2. The display is turned on (CEC), the bar's HDMI out (IN2, showing the Guide screen or the cast) goes to OUT1, and OUT2 is cleared so no laptop feeds the bar. That last route is also how the Home feedback tells APO mode (OUT2 empty) from Collaboration Mode (OUT2 = IN1).",
         "x": 340,
-        "y": 1735,
+        "y": 1878,
         "wires": [],
         "z": "36b325cbeb3db091",
         "g": "5448cdb44b41efdc"
@@ -12587,7 +12151,7 @@
             "54490ffbe4ee068e"
         ],
         "x": 100,
-        "y": 1785,
+        "y": 1928,
         "wires": [
             [
                 "5448d5cdea5a2ece"
@@ -12599,13 +12163,13 @@
     {
         "id": "5448ae91d0ad0dea",
         "type": "link out",
-        "name": "-> NHD Telnet",
+        "name": "-> NHD: Display on output",
         "mode": "link",
         "links": [
-            "4e48ee3f8c3e03c3"
+            "e4da39cb8c17bac5"
         ],
         "x": 1160,
-        "y": 1785,
+        "y": 1928,
         "wires": [],
         "z": "36b325cbeb3db091",
         "g": "5448cdb44b41efdc"
@@ -12613,20 +12177,20 @@
     {
         "id": "5448d5cdea5a2ece",
         "type": "change",
-        "name": "NHD: OUT1-MAIN Display On",
+        "name": "NHD: display on OUT1",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "output",
                 "pt": "msg",
-                "to": "\"config set device cec onetouchplay \" & $env(\"OUT1_MAIN\")",
-                "tot": "jsonata"
+                "to": "1",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: OUT1-MAIN Display On",
+                "to": "NHD: OUT1 Display On",
                 "tot": "str"
             }
         ],
@@ -12636,7 +12200,7 @@
         "to": "",
         "reg": false,
         "x": 290,
-        "y": 1785,
+        "y": 1928,
         "wires": [
             [
                 "5448ae91d0ad0dea",
@@ -12649,20 +12213,27 @@
     {
         "id": "54489ede19d1aa3d",
         "type": "change",
-        "name": "NHD: IN2-COLLAB -> OUT1-MAIN",
+        "name": "NHD: IN2 -> OUT1",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "input",
                 "pt": "msg",
-                "to": "\"matrix set \" & $env(\"IN2_COLLAB\") & \" \" & $env(\"OUT1_MAIN\")",
-                "tot": "jsonata"
+                "to": "2",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "output",
+                "pt": "msg",
+                "to": "1",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: IN2-COLLAB -> OUT1-MAIN",
+                "to": "NHD: IN2 -> OUT1",
                 "tot": "str"
             }
         ],
@@ -12672,10 +12243,10 @@
         "to": "",
         "reg": false,
         "x": 580,
-        "y": 1785,
+        "y": 1928,
         "wires": [
             [
-                "5448ae91d0ad0dea",
+                "e4df3c52ea55fdca",
                 "54481cef1ed86cc8"
             ]
         ],
@@ -12685,20 +12256,20 @@
     {
         "id": "54481cef1ed86cc8",
         "type": "change",
-        "name": "NHD: Clear OUT2-COLLAB",
+        "name": "NHD: clear OUT2",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "output",
                 "pt": "msg",
-                "to": "\"matrix set null \" & $env(\"OUT2_COLLAB\")",
-                "tot": "jsonata"
+                "to": "2",
+                "tot": "num"
             },
             {
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "NHD: Clear OUT2-COLLAB",
+                "to": "NHD: Clear OUT2",
                 "tot": "str"
             }
         ],
@@ -12708,10 +12279,10 @@
         "to": "",
         "reg": false,
         "x": 870,
-        "y": 1785,
+        "y": 1928,
         "wires": [
             [
-                "5448ae91d0ad0dea"
+                "e4df0b63aa9344c6"
             ]
         ],
         "z": "36b325cbeb3db091",
@@ -13396,5 +12967,1403 @@
                 "953ed59f5ec2f69a"
             ]
         ]
+    },
+    {
+        "id": "e4d2b171f77f01c8",
+        "type": "comment",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "Send commands by endpoint number; this group turns numbers into the discovered aliases",
+        "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect → confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input → output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n → input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
+        "x": 600,
+        "y": 90,
+        "wires": []
+    },
+    {
+        "id": "e4d2e5e1b776a4d9",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: Route input → output",
+        "links": [
+            "015665acc7501e91",
+            "7b0096465cdacc76",
+            "e4df3c52ea55fdca"
+        ],
+        "x": 430,
+        "y": 190,
+        "wires": [
+            [
+                "e4d665057b238ea7"
+            ]
+        ]
+    },
+    {
+        "id": "e4df3d6665e15240",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: Clear output",
+        "links": [
+            "e4d5cdeb795644c3",
+            "e4df0b63aa9344c6"
+        ],
+        "x": 430,
+        "y": 315,
+        "wires": [
+            [
+                "e4df940229e91344"
+            ]
+        ]
+    },
+    {
+        "id": "e4dfed713219b0bb",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: USB n → input",
+        "links": [
+            "e4d168ed760ca653",
+            "e4d59a8409ec1af3"
+        ],
+        "x": 430,
+        "y": 390,
+        "wires": [
+            [
+                "e4d5c567a1d6f21d"
+            ]
+        ]
+    },
+    {
+        "id": "e4da39cb8c17bac5",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: Display on output",
+        "links": [
+            "5448ae91d0ad0dea",
+            "94e6e14f5f52ec8d"
+        ],
+        "x": 430,
+        "y": 440,
+        "wires": [
+            [
+                "e4d2c46159e31642"
+            ]
+        ]
+    },
+    {
+        "id": "e4d5b6149afaaa1f",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: Display standby output",
+        "links": [
+            "d147021984f9e058"
+        ],
+        "x": 430,
+        "y": 490,
+        "wires": [
+            [
+                "e4d15fd6de13a6f0"
+            ]
+        ]
+    },
+    {
+        "id": "e4d3189fb8a28231",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: Video source switch input",
+        "links": [
+            "e4dd4782e5cb66e6"
+        ],
+        "x": 430,
+        "y": 565,
+        "wires": [
+            [
+                "e4d877908dfa3df9"
+            ]
+        ]
+    },
+    {
+        "id": "e4d665057b238ea7",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: matrix set <input> <output>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "inAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.inputs\"), $string(input))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.outputs\"), $string(output))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(inAlias)) ? \"IN\" & input, $not($exists(outAlias)) ? \"OUT\" & output]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"matrix set \" & inAlias & \" \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: route IN\" & input & \" -> OUT\" & output",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 190,
+        "wires": [
+            [
+                "e4d5d6a19e9f77a6"
+            ]
+        ]
+    },
+    {
+        "id": "e4df940229e91344",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: matrix set null <output>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.outputs\"), $string(output))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(outAlias)) ? \"OUT\" & output]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"matrix set null \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: clear OUT\" & output",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 315,
+        "wires": [
+            [
+                "e4d5d6a19e9f77a6"
+            ]
+        ]
+    },
+    {
+        "id": "e4d5c567a1d6f21d",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: matrix usb set <input> <usb>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "inAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.inputs\"), $string(input))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "usbAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.usb\"), $string(usb))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(inAlias)) ? \"IN\" & input, $not($exists(usbAlias)) ? \"USB\" & usb]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"matrix usb set \" & inAlias & \" \" & usbAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: USB\" & usb & \" -> IN\" & input",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 390,
+        "wires": [
+            [
+                "e4d5d6a19e9f77a6"
+            ]
+        ]
+    },
+    {
+        "id": "e4d2c46159e31642",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: cec onetouchplay <output>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.outputs\"), $string(output))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(outAlias)) ? \"OUT\" & output]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"config set device cec onetouchplay \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: OUT\" & output & \" display on\"",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 440,
+        "wires": [
+            [
+                "e4d5d6a19e9f77a6"
+            ]
+        ]
+    },
+    {
+        "id": "e4d15fd6de13a6f0",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: cec standby <output>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.outputs\"), $string(output))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(outAlias)) ? \"OUT\" & output]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"config set device cec standby \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: OUT\" & output & \" display standby\"",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 490,
+        "wires": [
+            [
+                "e4d5d6a19e9f77a6"
+            ]
+        ]
+    },
+    {
+        "id": "e4d877908dfa3df9",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "NHD: video_source_switch=<source> <input>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "inAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.inputs\"), $string(input))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(inAlias)) ? \"IN\" & input]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"config set device info video_source_switch=\" & source & \" \" & inAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: IN\" & input & \" use \" & source",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 565,
+        "wires": [
+            [
+                "e4d5d6a19e9f77a6"
+            ]
+        ]
+    },
+    {
+        "id": "e4d69317e6a2e27f",
+        "type": "link out",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "-> NHD Telnet",
+        "mode": "link",
+        "links": [
+            "4e48ee3f8c3e03c3"
+        ],
+        "x": 1330,
+        "y": 315,
+        "wires": []
+    },
+    {
+        "id": "e4d16e3871280b34",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "Problem: no alias for the missing endpoints",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "$append([], $distinct($append($globalContext(\"nhd.problems\"), missing.(\"no alias for \" & $))))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1330,
+        "y": 440,
+        "wires": [
+            [
+                "e4d909f095b8bdff"
+            ]
+        ]
+    },
+    {
+        "id": "e4d5d6a19e9f77a6",
+        "type": "switch",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "Endpoints known?",
+        "property": "$count(missing) = 0",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 1060,
+        "y": 390,
+        "wires": [
+            [
+                "e4d69317e6a2e27f"
+            ],
+            [
+                "e4d16e3871280b34"
+            ]
+        ]
+    },
+    {
+        "id": "e4dd4782e5cb66e6",
+        "type": "link out",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "-> NHD: Video source switch input",
+        "mode": "link",
+        "links": [
+            "e4d3189fb8a28231"
+        ],
+        "x": 310,
+        "y": 565,
+        "wires": []
+    },
+    {
+        "id": "e4dcee8cfd7ae01c",
+        "type": "group",
+        "z": "4e48940c06ffb978",
+        "name": "NHD Discovery (config get name)",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "e4da72dad22a5baa",
+            "e4d388da6903b435",
+            "e4dd35b3fe195227",
+            "e4dee6bfca076c43",
+            "e4db3a716d0a687a",
+            "e4de8a0a31d0ecde",
+            "e4db1d447d146277",
+            "e4dbc957637eb4be",
+            "e4d308ceaa5d4537",
+            "e4d8803172172405",
+            "e4d6d215c7298244",
+            "e4d641e3f67f3963",
+            "e4d1694768207d60",
+            "e4ddab4cb5ab08bb",
+            "e4d16f285e2414bd",
+            "e4da119b815d2146",
+            "e4d1b28aa1c96f84",
+            "e4d4cba2a50414a5",
+            "e4d1e55577d7de24",
+            "e4d5857a388bf45c"
+        ],
+        "x": -41,
+        "y": 658,
+        "w": 1875,
+        "h": 496
+    },
+    {
+        "id": "e4da72dad22a5baa",
+        "type": "comment",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
+        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `’`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname → alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias → `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
+        "x": 680,
+        "y": 707,
+        "wires": []
+    },
+    {
+        "id": "e4d388da6903b435",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "NHD Discover",
+        "links": [
+            "e4d539366c0efa18"
+        ],
+        "x": 150,
+        "y": 777,
+        "wires": [
+            [
+                "e4dee6bfca076c43"
+            ]
+        ]
+    },
+    {
+        "id": "e4dd35b3fe195227",
+        "type": "inject",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Discover 0.5s after deploy, then every 5 min",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "300",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "0.5",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 200,
+        "y": 837,
+        "wires": [
+            [
+                "e4dee6bfca076c43"
+            ]
+        ]
+    },
+    {
+        "id": "e4dee6bfca076c43",
+        "type": "trigger",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Collapse discover requests (3s)",
+        "op1": "",
+        "op2": "",
+        "op1type": "pay",
+        "op2type": "nul",
+        "duration": "3",
+        "extend": false,
+        "overrideDelay": false,
+        "units": "s",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 520,
+        "y": 807,
+        "wires": [
+            [
+                "e4db3a716d0a687a"
+            ]
+        ]
+    },
+    {
+        "id": "e4db3a716d0a687a",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "NHD: config get name (start a new collection)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "config get name",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "NHD: config get name",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.discovered",
+                "pt": "global",
+                "to": "{}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 900,
+        "y": 807,
+        "wires": [
+            [
+                "e4de8a0a31d0ecde"
+            ]
+        ]
+    },
+    {
+        "id": "e4de8a0a31d0ecde",
+        "type": "link out",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "-> NHD Telnet",
+        "mode": "link",
+        "links": [
+            "4e48ee3f8c3e03c3"
+        ],
+        "x": 1230,
+        "y": 807,
+        "wires": []
+    },
+    {
+        "id": "e4db1d447d146277",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "NHD Alias Line",
+        "links": [
+            "e4d3c05f8f046ca9"
+        ],
+        "x": 150,
+        "y": 927,
+        "wires": [
+            [
+                "e4dbc957637eb4be"
+            ]
+        ]
+    },
+    {
+        "id": "e4dbc957637eb4be",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Collect hostname → alias",
+        "rules": [
+            {
+                "t": "set",
+                "p": "host",
+                "pt": "msg",
+                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S+)\\s*$/).groups[0]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "alias",
+                "pt": "msg",
+                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S+)\\s*$/).groups[1]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.discovered",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"nhd.discovered\"), {host: alias}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 520,
+        "y": 927,
+        "wires": [
+            [
+                "e4d308ceaa5d4537"
+            ]
+        ]
+    },
+    {
+        "id": "e4d308ceaa5d4537",
+        "type": "trigger",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Wait until the lines stop (0.5s)",
+        "op1": "",
+        "op2": "",
+        "op1type": "nul",
+        "op2type": "pay",
+        "duration": "500",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "ms",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 900,
+        "y": 927,
+        "wires": [
+            [
+                "e4d8803172172405"
+            ]
+        ]
+    },
+    {
+        "id": "e4d8803172172405",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Classify each alias",
+        "rules": [
+            {
+                "t": "set",
+                "p": "items",
+                "pt": "msg",
+                "to": "[$each($globalContext(\"nhd.discovered\"), function($alias, $host) {(\n  $m := $match($alias, /^(in|out|usb)(\\d+)(?:-|$)/i);\n  $k := $match($host, /-(TRXF?|TX|RX)-/i);\n  $role := $lowercase($m[0].groups[0]);\n  $kind := $uppercase($k[0].groups[0]);\n  {\n    \"host\": $host,\n    \"alias\": $alias,\n    \"role\": $role,\n    \"n\": $number($m[0].groups[1]),\n    \"kind\": $kind,\n    \"ok\": $role = \"usb\" or ($role = \"in\" and $kind in [\"TX\", \"TRX\", \"TRXF\"]) or ($role = \"out\" and $kind in [\"RX\", \"TRX\", \"TRXF\"])\n  }\n)})]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 200,
+        "y": 1027,
+        "wires": [
+            [
+                "e4d6d215c7298244"
+            ]
+        ]
+    },
+    {
+        "id": "e4d6d215c7298244",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Find unrecognised aliases",
+        "rules": [
+            {
+                "t": "set",
+                "p": "pUnrecognised",
+                "pt": "msg",
+                "to": "[items[$not($exists(role))].(host & \": unrecognised alias \" & alias)]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 530,
+        "y": 1027,
+        "wires": [
+            [
+                "e4d641e3f67f3963"
+            ]
+        ]
+    },
+    {
+        "id": "e4d641e3f67f3963",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Find TX/RX mismatches",
+        "rules": [
+            {
+                "t": "set",
+                "p": "pMismatch",
+                "pt": "msg",
+                "to": "[items[$exists(role) and $not(ok)].(alias & \": \" & $uppercase(role) & \" needs \" & (role = \"in\" ? \"a TX or TRX\" : \"an RX or TRX\") & \" endpoint, \" & host & \" is \" & ($exists(kind) ? kind : \"of unknown type\"))]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 860,
+        "y": 1027,
+        "wires": [
+            [
+                "e4d1694768207d60"
+            ]
+        ]
+    },
+    {
+        "id": "e4d1694768207d60",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Find duplicate numbers",
+        "rules": [
+            {
+                "t": "set",
+                "p": "dupKeys",
+                "pt": "msg",
+                "to": "$append([], $keys($sift(items[ok]{role & $string(n): $}, function($v) {$count($v) > 1})))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "pDuplicate",
+                "pt": "msg",
+                "to": "[dupKeys.(\n  $key := $;\n  $uppercase($key) & \" is used by \" & $join($$.items[ok and (role & $string(n)) = $key].alias, \" and \")\n)]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 1027,
+        "wires": [
+            [
+                "e4ddab4cb5ab08bb"
+            ]
+        ]
+    },
+    {
+        "id": "e4ddab4cb5ab08bb",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Find gaps in the numbering",
+        "rules": [
+            {
+                "t": "set",
+                "p": "pGap",
+                "pt": "msg",
+                "to": "[[\"in\", \"out\", \"usb\"].(\n  $r := $;\n  $nums := $distinct($$.items[ok and role = $r].n);\n  $top := $max($nums);\n  $all := [1..$top];\n  $top > 0 ? $all[$not($ in $nums)].($uppercase($r) & $string($) & \" is missing (numbering has a gap)\")\n)]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1520,
+        "y": 1027,
+        "wires": [
+            [
+                "e4d16f285e2414bd"
+            ]
+        ]
+    },
+    {
+        "id": "e4d16f285e2414bd",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Compare counts with NHD_INPUTS / NHD_OUTPUTS",
+        "rules": [
+            {
+                "t": "set",
+                "p": "pCount",
+                "pt": "msg",
+                "to": "[\n  (\n    $found := $count($distinct(items[ok and role = \"in\"].n));\n    $want := $number($env(\"NHD_INPUTS\"));\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" input(s) (IN<n>), NHD_INPUTS is \" & $want) : \"NHD_INPUTS is not set\"\n  ),\n  (\n    $found := $count($distinct(items[ok and role = \"out\"].n));\n    $want := $number($env(\"NHD_OUTPUTS\"));\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" output(s) (OUT<n>), NHD_OUTPUTS is \" & $want) : \"NHD_OUTPUTS is not set\"\n  )\n]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 200,
+        "y": 1117,
+        "wires": [
+            [
+                "e4da119b815d2146"
+            ]
+        ]
+    },
+    {
+        "id": "e4da119b815d2146",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Build the endpoint map",
+        "rules": [
+            {
+                "t": "set",
+                "p": "endpoints",
+                "pt": "msg",
+                "to": "{\n  \"inputs\": $merge($append([{}], items[ok and role = \"in\" and $not((role & $string(n)) in $$.dupKeys)].{$string(n): alias})),\n  \"outputs\": $merge($append([{}], items[ok and role = \"out\" and $not((role & $string(n)) in $$.dupKeys)].{$string(n): alias})),\n  \"usb\": $merge($append([{}], items[ok and role = \"usb\" and $not((role & $string(n)) in $$.dupKeys)].{$string(n): alias}))\n}",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 530,
+        "y": 1117,
+        "wires": [
+            [
+                "e4d1b28aa1c96f84"
+            ]
+        ]
+    },
+    {
+        "id": "e4d1b28aa1c96f84",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Build the alias → number lookup",
+        "rules": [
+            {
+                "t": "set",
+                "p": "ids",
+                "pt": "msg",
+                "to": "$merge($append([{}], [\n  $each(endpoints.inputs, function($v, $k) {{$lowercase($v): \"in\" & $k}}),\n  $each(endpoints.outputs, function($v, $k) {{$lowercase($v): \"out\" & $k}}),\n  $each(endpoints.usb, function($v, $k) {{$lowercase($v): \"usb\" & $k}})\n]))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 860,
+        "y": 1117,
+        "wires": [
+            [
+                "e4d4cba2a50414a5"
+            ]
+        ]
+    },
+    {
+        "id": "e4d4cba2a50414a5",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Join all problems",
+        "rules": [
+            {
+                "t": "set",
+                "p": "problems",
+                "pt": "msg",
+                "to": "[pUnrecognised, pMismatch, pDuplicate, pGap, pCount]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 1117,
+        "wires": [
+            [
+                "e4d1e55577d7de24"
+            ]
+        ]
+    },
+    {
+        "id": "e4d1e55577d7de24",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Store global.nhd endpoints, ids and problems",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.endpoints",
+                "pt": "global",
+                "to": "endpoints",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "nhd.ids",
+                "pt": "global",
+                "to": "ids",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "problems",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1520,
+        "y": 1117,
+        "wires": [
+            [
+                "e4d5857a388bf45c"
+            ]
+        ]
+    },
+    {
+        "id": "e4d5857a388bf45c",
+        "type": "link out",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "-> NHD Problems Changed",
+        "mode": "link",
+        "links": [
+            "e4dad323a6b0f3ad"
+        ],
+        "x": 1790,
+        "y": 1117,
+        "wires": []
+    },
+    {
+        "id": "e4db17255cab3689",
+        "type": "group",
+        "z": "4e48940c06ffb978",
+        "name": "NHD Problems",
+        "style": {
+            "fill": "#fff3cd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "e4d80703b46dba4f",
+            "e4dad323a6b0f3ad",
+            "e4d9f94ce955569d",
+            "e4ddf7e8ce6eaa68",
+            "e4d934a84e5b9790"
+        ],
+        "x": 29,
+        "y": 1185,
+        "w": 1107,
+        "h": 156
+    },
+    {
+        "id": "e4d80703b46dba4f",
+        "type": "comment",
+        "z": "4e48940c06ffb978",
+        "g": "e4db17255cab3689",
+        "name": "The one debug node that stays on: it shows discovery problems and unknown endpoints",
+        "info": "`global.nhd.problems` is a list of plain-text problems. Discovery replaces the whole list every run; the command group adds `no alias for IN3` when a room asks for an endpoint number that has no discovered alias (it clears at the next discovery that finds it, and returns the next time the command is tried).\n\n**NHD problems** is the only enabled debug node in the flow. Its sidebar output lists the problems, one per line (or `ok: ...`), and its node status turns **red** (`<n> problem(s)`) or green (`endpoints ok`). **Only when problems change** keeps the sidebar quiet between identical 5-minute discoveries.",
+        "x": 400,
+        "y": 1234,
+        "wires": []
+    },
+    {
+        "id": "e4dad323a6b0f3ad",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "e4db17255cab3689",
+        "name": "NHD Problems Changed",
+        "links": [
+            "e4d5857a388bf45c",
+            "e4d909f095b8bdff"
+        ],
+        "x": 150,
+        "y": 1304,
+        "wires": [
+            [
+                "e4d9f94ce955569d"
+            ]
+        ]
+    },
+    {
+        "id": "e4d9f94ce955569d",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4db17255cab3689",
+        "name": "Summarise problems",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "(\n  $p := $globalContext(\"nhd.problems\");\n  $count($p) = 0 ? \"ok: \" & $count($keys($globalContext(\"nhd.endpoints.inputs\"))) & \" input(s), \" & $count($keys($globalContext(\"nhd.endpoints.outputs\"))) & \" output(s), \" & $count($keys($globalContext(\"nhd.endpoints.usb\"))) & \" USB\" : $join($p, \"\\n\")\n)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "status",
+                "pt": "msg",
+                "to": "(\n  $p := $globalContext(\"nhd.problems\");\n  $count($p) = 0 ? {\"fill\": \"green\", \"shape\": \"dot\", \"text\": \"endpoints ok\"} : {\"fill\": \"red\", \"shape\": \"dot\", \"text\": $count($p) & \" problem(s)\"}\n)",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 440,
+        "y": 1304,
+        "wires": [
+            [
+                "e4ddf7e8ce6eaa68"
+            ]
+        ]
+    },
+    {
+        "id": "e4ddf7e8ce6eaa68",
+        "type": "rbe",
+        "z": "4e48940c06ffb978",
+        "g": "e4db17255cab3689",
+        "name": "Only when problems change",
+        "func": "rbe",
+        "gap": "",
+        "start": "",
+        "inout": "out",
+        "septopics": false,
+        "property": "payload",
+        "topi": "topic",
+        "x": 740,
+        "y": 1304,
+        "wires": [
+            [
+                "e4d934a84e5b9790"
+            ]
+        ]
+    },
+    {
+        "id": "e4d934a84e5b9790",
+        "type": "debug",
+        "z": "4e48940c06ffb978",
+        "g": "e4db17255cab3689",
+        "name": "NHD problems",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "status",
+        "statusType": "jsonata",
+        "x": 1020,
+        "y": 1304,
+        "wires": []
+    },
+    {
+        "id": "e4d909f095b8bdff",
+        "type": "link out",
+        "z": "4e48940c06ffb978",
+        "g": "4e482bac0270eec9",
+        "name": "-> NHD Problems Changed",
+        "mode": "link",
+        "links": [
+            "e4dad323a6b0f3ad"
+        ],
+        "x": 1660,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "e4d9a2b629f51954",
+        "type": "switch",
+        "z": "4e48940c06ffb978",
+        "g": "4e48615c615745a2",
+        "name": "Connected?",
+        "property": "status.fill",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "green",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 1627,
+        "wires": [
+            [
+                "e4d539366c0efa18"
+            ]
+        ]
+    },
+    {
+        "id": "e4d539366c0efa18",
+        "type": "link out",
+        "z": "4e48940c06ffb978",
+        "g": "4e48615c615745a2",
+        "name": "-> NHD Discover",
+        "mode": "link",
+        "links": [
+            "e4d388da6903b435"
+        ],
+        "x": 1850,
+        "y": 1627,
+        "wires": []
+    },
+    {
+        "id": "e4df66727d3f6541",
+        "type": "switch",
+        "z": "4e48940c06ffb978",
+        "g": "4e48615c615745a2",
+        "name": "Command to send?",
+        "property": "$trim($string(payload)) != \"\"",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 895,
+        "y": 1527,
+        "wires": [
+            [
+                "4e4809355f09e4cf"
+            ]
+        ]
+    },
+    {
+        "id": "e4d3c05f8f046ca9",
+        "type": "link out",
+        "z": "4e48940c06ffb978",
+        "g": "4e48d950f04fa810",
+        "name": "-> NHD Alias Line",
+        "mode": "link",
+        "links": [
+            "e4db1d447d146277"
+        ],
+        "x": 330,
+        "y": 2223,
+        "wires": []
+    },
+    {
+        "id": "e4dad33a8af00c0f",
+        "type": "switch",
+        "z": "4e48940c06ffb978",
+        "g": "4e48d950f04fa810",
+        "name": "Known endpoint?",
+        "property": "$exists(key)",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 670,
+        "y": 1803,
+        "wires": [
+            [
+                "4e48945b5995cbc8"
+            ]
+        ]
+    },
+    {
+        "id": "e4d59a8409ec1af3",
+        "type": "link out",
+        "z": "36b325cbeb3db091",
+        "g": "aeac7da1abbef7e4",
+        "name": "-> NHD: USB n → input",
+        "mode": "link",
+        "links": [
+            "e4dfed713219b0bb"
+        ],
+        "x": 1160,
+        "y": 1541,
+        "wires": []
+    },
+    {
+        "id": "e4d168ed760ca653",
+        "type": "link out",
+        "z": "36b325cbeb3db091",
+        "g": "f7a3acbcdcc615c1",
+        "name": "-> NHD: USB n → input",
+        "mode": "link",
+        "links": [
+            "e4dfed713219b0bb"
+        ],
+        "x": 1450,
+        "y": 1762,
+        "wires": []
+    },
+    {
+        "id": "e4d5cdeb795644c3",
+        "type": "link out",
+        "z": "36b325cbeb3db091",
+        "g": "906363d3a0cff359",
+        "name": "-> NHD: Clear output",
+        "mode": "link",
+        "links": [
+            "e4df3d6665e15240"
+        ],
+        "x": 1160,
+        "y": 2259,
+        "wires": []
+    },
+    {
+        "id": "e4df3c52ea55fdca",
+        "type": "link out",
+        "z": "36b325cbeb3db091",
+        "g": "5448cdb44b41efdc",
+        "name": "-> NHD: Route input → output",
+        "mode": "link",
+        "links": [
+            "e4d2e5e1b776a4d9"
+        ],
+        "x": 1160,
+        "y": 1983,
+        "wires": []
+    },
+    {
+        "id": "e4df0b63aa9344c6",
+        "type": "link out",
+        "z": "36b325cbeb3db091",
+        "g": "5448cdb44b41efdc",
+        "name": "-> NHD: Clear output",
+        "mode": "link",
+        "links": [
+            "e4df3d6665e15240"
+        ],
+        "x": 1160,
+        "y": 2038,
+        "wires": []
     }
 ]
