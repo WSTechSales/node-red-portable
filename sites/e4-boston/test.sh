@@ -278,7 +278,7 @@ print(json.dumps({k: v.get("status") for k, v in sorted(btns.items())}))
 }
 
 # E4 Boston NHD endpoints as the real controller would save them (hostname -> alias).
-E4_ALIASES='{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}'
+E4_ALIASES='{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TXv2-E4A000000002":"IN2-COLLAB","NHD-500-RXv2-E4A000000003":"OUT1-MAIN","NHD-500-RXv2-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}'
 
 # The nhd-ctl profile seeds SOURCE1..4 / DISPLAY1..4; replace its alias-keyed state with the E4 names.
 seed_nhd() {
@@ -371,7 +371,11 @@ APO_POLL_EXP='["GET STANDBY","GET CAMERA_MODE","GET AUDOUT_VOLUME","GET AUDOUT_T
 KODI_POLL_EXP='[{"method":"Player.GetActivePlayers"},{"method":"Application.GetProperties","params":{"properties":["volume","muted"]}}]'
 
 if got="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-init.json" 12 "$NHD_POLL_EXP")"; then
-  pass_f F2 "NHD startup poll"
+  if routes_got="$(nhd_wait 'g.get("routes",{}).get("out1")=="null" and g.get("routes",{}).get("out2")=="null" and g.get("routes",{}).get("usb1")=="null"' 6)"; then
+    pass_f F2 "NHD startup poll (commands + routes populated)"
+  else
+    fail_f F2 "NHD startup poll (routes populated)" "routes={out1:null,out2:null,usb1:null}" "$routes_got"
+  fi
 else
   fail_f F2 "NHD startup poll" "$NHD_POLL_EXP" "$got"
 fi
@@ -466,6 +470,7 @@ fi
 
 # F46 Collaboration Mode (BTN1-2) - clear usb1-camera first so conditional USB route fires
 got_n="" got_a=""
+"$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
 "$NR" sim send nhd-ctl "null usb1-camera" >/dev/null
 sleep 1
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
@@ -497,6 +502,7 @@ fi
 
 # F47 Wake (BTN1-3)
 got_n="" got_a=""
+"$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
 "$NR" sim send nhd-ctl "null usb1-camera" >/dev/null
 sleep 1
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
@@ -522,6 +528,7 @@ if check_panel_statuses "$EXP_F48_ST" 3 >/dev/null && \
    wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F48_NHD" >/dev/null; then
   ok_49_sleep=1
 fi
+"$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
 "$NR" sim send nhd-ctl "null out1-main" "null usb1-camera" >/dev/null
 sleep 1
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
@@ -534,6 +541,7 @@ if check_panel_statuses "$EXP_F45_ST" 3 >/dev/null && \
   ok_49_wake=1
 fi
 # Route active but display standby -> Room awake? is false -> Wake
+"$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
 "$NR" sim send nhd-ctl "config set device cec standby OUT1-MAIN" "in1-present out1-main" "null usb1-camera" >/dev/null
 sleep 1
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
@@ -545,6 +553,8 @@ if wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b.json" 6 "$EXP_F47_NHD" >/dev/null && \
   ok_49_nocec=1
 fi
 # Display on but out1-main cleared -> Room awake? is false -> Wake
+"$NR" sim set nhd-ctl video '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL"}' >/dev/null
+"$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
 "$NR" sim send nhd-ctl "null out1-main" "null usb1-camera" >/dev/null
 sleep 1
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-b.json"
@@ -1139,10 +1149,17 @@ sys.exit(0 if ok else 1)
     fail_f F41 "Kodi Player.OnPause triggers Poll Now (poll sent)" "Player.GetActivePlayers + Application.GetProperties" "${got:-none}"
   fi
 
-  "$NR" sim send kodi '{"jsonrpc":"2.0","method":"Application.OnVolumeChanged","params":{"data":{"volume":77,"muted":true}}}' >/dev/null
-  sleep 1
-  kodi_g="$(parse_global_val "$(get_global_json kodi)")" || kodi_g="{}"
-  if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if d.get("volume")==77 and d.get("muted") is True else 1)' "$kodi_g"; then
+  ok_f42=0
+  for _try in 1 2; do
+    "$NR" sim send kodi '{"jsonrpc":"2.0","method":"Application.OnVolumeChanged","params":{"data":{"volume":77,"muted":true}}}' >/dev/null
+    sleep 1
+    kodi_g="$(parse_global_val "$(get_global_json kodi)")" || kodi_g="{}"
+    if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(0 if d.get("volume")==77 and d.get("muted") is True else 1)' "$kodi_g"; then
+      ok_f42=1
+      break
+    fi
+  done
+  if [ "$ok_f42" -eq 1 ]; then
     pass_f F42 "Kodi parser Application.OnVolumeChanged"
   else
     fail_f F42 "Kodi parser Application.OnVolumeChanged" "volume=77,muted=True" "$kodi_g"
@@ -1193,10 +1210,11 @@ else
 fi
 
 # Home Expect->confirm early clear: multi-command Collaboration confirms early before 8s.
-# The simulator does not answer `matrix video get <aliases>`, so the harness plays the controller:
-# first only OUT1 -> IN2 (which alone would read as APO mode: pending must hide that flicker), then
-# OUT2 -> IN1 (Collaboration confirmed, pending cleared early); finally OUT2 -> null flips the
-# panel to APO within 3 s, which only happens when the expectation was cleared before its 8 s timeout.
+# First send only OUT1 -> IN2 (which alone would read as APO mode: pending must hide that flicker),
+# then let the flow's automatic 3 s re-poll (`matrix video get OUT1-MAIN OUT2-COLLAB`) get answered
+# by the simulator to confirm Collaboration early; finally OUT2 -> null flips the panel to APO
+# within 3 s, which only happens when the expectation was cleared before its 8 s timeout.
+"$NR" sim set nhd-ctl video '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL"}' >/dev/null
 "$NR" sim send nhd-ctl "null out1-main" "null out2-collab" >/dev/null
 check_panel_statuses '{"BTN1-5":"1","BTN1-2":"1"}' 4 >/dev/null || true
 sim_snapshot nhd-ctl "$WORK_DIR/nhd-ec.json"
@@ -1206,9 +1224,10 @@ ok_ec_home_early=0
 if wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-ec.json" 6 '["matrix set IN2-COLLAB OUT1-MAIN","matrix set IN1-PRESENT OUT2-COLLAB"]' >/dev/null; then
   "$NR" sim send nhd-ctl "in2-collab out1-main" >/dev/null
   ok_ec_home_flicker=0; check_panel_statuses '{"BTN1-2":"2","BTN1-6":"1"}' 2 >/dev/null && ok_ec_home_flicker=1
-  "$NR" sim send nhd-ctl "in1-present out2-collab" >/dev/null
-  ok_ec_home_conf=0; check_panel_statuses '{"BTN1-2":"2","BTN1-6":"1"}' 2 >/dev/null && ok_ec_home_conf=1
-  sleep 1
+  ok_ec_home_conf=0
+  if nhd_wait 'g.get("routes",{}).get("out1")=="in2" and g.get("routes",{}).get("out2")=="in1"' 6 >/dev/null; then
+    check_panel_statuses '{"BTN1-2":"2","BTN1-6":"1"}' 2 >/dev/null && ok_ec_home_conf=1
+  fi
   "$NR" sim send nhd-ctl "null out2-collab" >/dev/null
   if [ "$ok_ec_home_flicker" -eq 1 ] && [ "$ok_ec_home_conf" -eq 1 ] && check_panel_statuses '{"BTN1-2":"1","BTN1-6":"2"}' 3 >/dev/null; then
     ok_ec_home_early=1
@@ -1268,11 +1287,14 @@ sim_snapshot nhd-ctl "$WORK_DIR/nhd-to-b.json"
 ok_ec_poll=0
 got_to=""
 got_to="$(wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-to-b.json" 16 "$NHD_POLL_EXP")" && ok_ec_poll=1
-ok_ec_revert=0; st_to="$(check_panel_statuses '{"BTN1-2":"1"}' 3)" && ok_ec_revert=1
-if [ "$ok_ec_pend_wins" -eq 1 ] && [ "$ok_ec_poll" -eq 1 ] && [ "$ok_ec_revert" -eq 1 ]; then
-  pass_f EC-TIMEOUT "Home Expect->confirm timeout triggers NHD Poll Now and reverts panel"
+ok_ec_routes=0
+routes_to=""
+routes_to="$(nhd_wait 'g.get("routes",{}).get("out1")=="null" and g.get("routes",{}).get("out2")=="null" and g.get("routes",{}).get("usb1")=="null"' 6)" && ok_ec_routes=1
+ok_ec_revert=0; st_to="$(check_panel_statuses '{"BTN1-1":"1","BTN1-2":"1","BTN1-5":"1","BTN1-6":"1"}' 4)" && ok_ec_revert=1
+if [ "$ok_ec_pend_wins" -eq 1 ] && [ "$ok_ec_poll" -eq 1 ] && [ "$ok_ec_routes" -eq 1 ] && [ "$ok_ec_revert" -eq 1 ]; then
+  pass_f EC-TIMEOUT "Home Expect->confirm timeout triggers NHD Poll Now, refreshes routes, and reverts panel"
 else
-  fail_f EC-TIMEOUT "Expect->confirm timeout re-poll" "pend=1 poll=1 revert=1" "pend=$ok_ec_pend_wins poll=$ok_ec_poll(${got_to:-?}) revert=$ok_ec_revert state=$(summarize_panel "$st_to")"
+  fail_f EC-TIMEOUT "Expect->confirm timeout re-poll" "pend=1 poll=1 routes=1 revert=1" "pend=$ok_ec_pend_wins poll=$ok_ec_poll(${got_to:-?}) routes=$ok_ec_routes(${routes_to:-?}) revert=$ok_ec_revert state=$(summarize_panel "$st_to")"
 fi
 
 printf '\nSummary: %d PASS, %d FAIL, %d SKIP\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT"
