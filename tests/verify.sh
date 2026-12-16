@@ -60,8 +60,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-WORK_DIR="$(mktemp -d)"
-NR_DATA="$(mktemp -d)"
+TMP_ROOT="${TMPDIR:-/tmp}"
+TMP_ROOT="${TMP_ROOT%/}"
+WORK_DIR="$(mktemp -d "${TMP_ROOT}/nr-verify-work.XXXXXX")"
+NR_DATA="$(mktemp -d "${TMP_ROOT}/nr-verify-data.XXXXXX")"
 export NR_DATA
 EVIDENCE_DIR=""
 STARTED_RUNTIME=0

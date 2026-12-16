@@ -183,6 +183,13 @@ pretty_print_json() {
   fi
 }
 
+make_temp() {
+  local prefix="${1:-nr}"
+  local tmp_root="${TMPDIR:-/tmp}"
+  tmp_root="${tmp_root%/}"
+  mktemp "${tmp_root}/${prefix}.XXXXXX"
+}
+
 standin_request() {
   local method="$1"
   local endpoint="$2"
@@ -195,7 +202,7 @@ standin_request() {
   fi
 
   local resp_file http_code
-  resp_file="$(mktemp)"
+  resp_file="$(make_temp nr-resp)"
 
   local -a curl_args=(
     -sS
@@ -209,7 +216,7 @@ standin_request() {
     curl_args+=(-H 'Content-Type: application/json' --data "$body")
   fi
 
-  http_code="$(curl "${curl_args[@]}" "http://127.0.0.1:${NR_PORT}${endpoint}")" || {
+  http_code="$(curl "${curl_args[@]+"${curl_args[@]}"}" "http://127.0.0.1:${NR_PORT}${endpoint}")" || {
     rm -f "$resp_file"
     exit 1
   }
@@ -365,7 +372,7 @@ cmd_start() {
     run_args+=(-e "NODE_RED_CREDENTIAL_SECRET=${NODE_RED_CREDENTIAL_SECRET}")
   fi
 
-  "$ENGINE" run "${run_args[@]}" "$IMAGE_NAME" >/dev/null
+  "$ENGINE" run "${run_args[@]+"${run_args[@]}"}" "$IMAGE_NAME" >/dev/null
 
   local deadline=$((SECONDS + 60))
   local ready=0
@@ -537,7 +544,7 @@ cmd_deploy() {
   fi
 
   local resp_file http_code
-  resp_file="$(mktemp)"
+  resp_file="$(make_temp nr-deploy)"
   http_code="$(curl -sS --connect-timeout 5 --max-time 30 -o "$resp_file" -w '%{http_code}' \
     -X POST \
     -H 'Content-Type: application/json' \
@@ -583,7 +590,7 @@ cmd_export() {
   fi
 
   local tmp_file http_code
-  tmp_file="$(mktemp)"
+  tmp_file="$(make_temp nr-export)"
   http_code="$(curl -sS --connect-timeout 5 --max-time 30 -o "$tmp_file" -w '%{http_code}' \
     -H 'Node-RED-API-Version: v1' \
     "http://127.0.0.1:${NR_PORT}/flows")" || {
@@ -707,7 +714,7 @@ cmd_panels() {
   fi
 
   mkdir -p "$PANELS_DIR"
-  cp "${json_files[@]}" "$PANELS_DIR/"
+  cp "${json_files[@]+"${json_files[@]}"}" "$PANELS_DIR/"
   echo "Copied ${#json_files[@]} manifest(s) to $PANELS_DIR."
   standin_request GET "/panel-standin/reload" "" 1
 }
