@@ -184,4 +184,82 @@ describe("watchdog component subflow", function () {
       text: "offline \u2013 no reply 0.07 s",
     });
   });
+
+  describe("socket lost input", function () {
+    const lost = { topic: "socket lost" };
+
+    it("emits Offline once when socket is lost while online, then ignores repeats", async function () {
+      const { inNode, offline, online, statuses } = await loadWatchdog({ TIMEOUT_MS: 500 });
+      await waitMs(15);
+      inNode.send({ payload: "r1" });
+      await waitMs(20);
+      assert.deepStrictEqual(online, [true]);
+
+      inNode.send({ ...lost });
+      await waitMs(20);
+      assert.deepStrictEqual(offline, [false]);
+      assert.deepStrictEqual(statuses[statuses.length - 1], {
+        fill: "red",
+        shape: "ring",
+        text: "offline \u2013 socket lost",
+      });
+
+      inNode.send({ ...lost });
+      inNode.send({ ...lost });
+      await waitMs(20);
+      assert.deepStrictEqual(offline, [false]);
+      assert.deepStrictEqual(online, [true]);
+    });
+
+    it("emits Back online on the first reply after a socket drop, well inside TIMEOUT_MS", async function () {
+      const { inNode, offline, online, statuses } = await loadWatchdog({ TIMEOUT_MS: 500 });
+      await waitMs(15);
+      inNode.send({ payload: "r1" });
+      inNode.send({ ...lost });
+      await waitMs(20);
+      assert.deepStrictEqual(offline, [false]);
+
+      inNode.send({ payload: "r2" });
+      await waitMs(20);
+      assert.deepStrictEqual(online, [true, true]);
+      assert.strictEqual(statuses[statuses.length - 1].text, "online");
+    });
+
+    it("does not time out again while offline from socket loss", async function () {
+      const { inNode, offline } = await loadWatchdog({ TIMEOUT_MS: 60 });
+      await waitMs(15);
+      inNode.send({ payload: "r1" });
+      inNode.send({ ...lost });
+      await waitMs(150);
+      assert.deepStrictEqual(offline, [false]);
+    });
+
+    it("goes offline on socket lost while still waiting after deploy, and recovers on a reply", async function () {
+      const { inNode, offline, online, statuses } = await loadWatchdog({ TIMEOUT_MS: 500 });
+      await waitMs(15);
+      inNode.send({ ...lost });
+      await waitMs(20);
+      assert.deepStrictEqual(offline, [false]);
+      assert.strictEqual(statuses[statuses.length - 1].text, "offline \u2013 socket lost");
+
+      inNode.send({ payload: "r1" });
+      await waitMs(20);
+      assert.deepStrictEqual(online, [true]);
+    });
+
+    it("keeps the no-reply timer path after a recovery from socket loss", async function () {
+      const { inNode, offline, online, statuses } = await loadWatchdog({ TIMEOUT_MS: 70 });
+      await waitMs(15);
+      inNode.send({ payload: "r1" });
+      inNode.send({ ...lost });
+      inNode.send({ payload: "r2" });
+      await waitMs(20);
+      assert.deepStrictEqual(offline, [false]);
+      assert.deepStrictEqual(online, [true, true]);
+
+      await waitMs(100);
+      assert.deepStrictEqual(offline, [false, false]);
+      assert.strictEqual(statuses[statuses.length - 1].text, "offline \u2013 no reply 0.07 s");
+    });
+  });
 });
