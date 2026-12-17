@@ -1,0 +1,18 @@
+{
+  "name": "node-red-setup-wizard",
+  "version": "0.1.0",
+  "description": "Browser setup wizard for sizing and deploying the NHD-CTL-PROv2 Control driver in node-red-portable",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "node-red": {
+    "version": ">=4.0.0",
+    "plugins": {
+      "setup-wizard": "plugin.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

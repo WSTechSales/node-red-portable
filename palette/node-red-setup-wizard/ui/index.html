@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NetworkHD Setup Wizard — node-red-portable</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --card: #182028;
+    --border: #2a3642;
+    --text: #e8edf2;
+    --muted: #8b9bb0;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header nav a {
+    color: var(--muted);
+    text-decoration: none;
+    margin-left: 16px;
+    font-size: 14px;
+  }
+  header nav a:hover { color: var(--text); }
+  main {
+    max-width: 760px;
+    margin: 28px auto;
+    padding: 0 20px 48px;
+  }
+  .stepper {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .step-pill {
+    flex: 1;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+  }
+  .step-pill.active {
+    border-color: var(--accent);
+    color: var(--text);
+    background: rgba(59, 130, 246, 0.14);
+  }
+  .step-pill.done {
+    border-color: rgba(34, 197, 94, 0.45);
+    color: var(--ok);
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .card h2 { margin: 0 0 6px; font-size: 20px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+  .field { margin-bottom: 16px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  input[type="text"], input[type="number"] {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 15px;
+    font-family: var(--mono);
+  }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .row { display: flex; gap: 12px; align-items: flex-end; }
+  .row > .grow { flex: 1; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    margin-bottom: 10px;
+    cursor: pointer;
+  }
+  .check-row input { width: 16px; height: 16px; }
+  .check-row span { font-size: 14px; }
+  .btn {
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #24303c;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { background: #2e3d4c; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-ok { background: #15803d; border-color: #16a34a; color: #fff; }
+  .btn-ok:hover { background: #166534; }
+  .actions {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .actions-right { display: flex; gap: 10px; flex-wrap: wrap; }
+  .status {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    display: none;
+  }
+  .status.show { display: block; }
+  .status.ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #86efac; }
+  .status.err { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; }
+  .status.info { background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.4); color: #93c5fd; }
+  .alias-list {
+    margin-top: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 6px;
+  }
+  .alias-chip {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .stat {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .stat .k { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
+  .stat .v { font-size: 16px; font-weight: 600; font-family: var(--mono); margin-top: 2px; }
+  .group-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .tag {
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NetworkHD Setup Wizard</h1>
+  <nav>
+    <a href="/">Node-RED Editor</a>
+    <a href="/panel-standin/">Panel Stand-in</a>
+  </nav>
+</header>
+
+<main>
+  <div class="stepper">
+    <div class="step-pill active" data-step="1">1. Controller IP</div>
+    <div class="step-pill" data-step="2">2. Matrix Size</div>
+    <div class="step-pill" data-step="3">3. Deploy &amp; Export</div>
+  </div>
+
+  <!-- Step 1 -->
+  <section class="card" id="step-1">
+    <h2>Step 1: NetworkHD Controller Connection</h2>
+    <p class="subtitle">Enter the NHD-CTL-PROv2 IP address (or <code>127.0.0.11</code> for the local simulator). Optionally probe it over Telnet (:23) to auto-detect your matrix size.</p>
+    <div class="field">
+      <label for="nhd-ip">Controller IP Address (<code>NHD_IP</code>)</label>
+      <div class="row">
+        <div class="grow">
+          <input id="nhd-ip" type="text" placeholder="192.168.20.100" value="192.168.20.100" />
+        </div>
+        <button id="btn-probe" class="btn" type="button">Probe Controller</button>
+      </div>
+      <div class="hint">Sends <code>config get name</code> on TCP :23 and counts <code>IN&lt;n&gt;</code>, <code>OUT&lt;n&gt;</code>, and <code>USB&lt;n&gt;</code> aliases.</div>
+    </div>
+    <div id="probe-status" class="status"></div>
+    <div id="probe-aliases" class="alias-list hidden"></div>
+    <div class="actions">
+      <span></span>
+      <div class="actions-right">
+        <button id="btn-next-1" class="btn btn-primary" type="button">Next: Matrix Size &rarr;</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 2 -->
+  <section class="card hidden" id="step-2">
+    <h2>Step 2: Matrix Size &amp; Options</h2>
+    <p class="subtitle">Set the exact number of connected endpoints. The generated single tab will contain only these controls (USB group is omitted when set to 0).</p>
+    <div class="grid-3 field">
+      <div>
+        <label for="nhd-inputs">Inputs (TX)</label>
+        <input id="nhd-inputs" type="number" min="1" max="64" value="2" />
+      </div>
+      <div>
+        <label for="nhd-outputs">Outputs (RX)</label>
+        <input id="nhd-outputs" type="number" min="1" max="64" value="5" />
+      </div>
+      <div>
+        <label for="nhd-usb">USB Endpoints</label>
+        <input id="nhd-usb" type="number" min="0" max="32" value="0" />
+      </div>
+    </div>
+    <label class="check-row">
+      <input id="nhd-debug-raw" type="checkbox" checked />
+      <span>Enable <code>DEBUG_RAW</code> on local deploy (logs raw controller replies in Node-RED debug sidebar)</span>
+    </label>
+    <label class="check-row">
+      <input id="nhd-replace-all" type="checkbox" />
+      <span>Replace entire workspace (uncheck to update only the <code>NHD-CTL-PROv2 Control</code> tab and keep other tabs)</span>
+    </label>
+    <div class="actions">
+      <button id="btn-back-2" class="btn" type="button">&larr; Back</button>
+      <div class="actions-right">
+        <button id="btn-next-2" class="btn btn-primary" type="button">Next: Review &amp; Deploy &rarr;</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 3 -->
+  <section class="card hidden" id="step-3">
+    <h2>Step 3: Review, Deploy &amp; Export</h2>
+    <p class="subtitle">Verify the generated single-tab layout, deploy directly to local Node-RED, or download the standalone JSON for SYN-CTL <code>Import &gt; Replace</code>.</p>
+    <div class="summary-grid" id="summary-grid"></div>
+    <div class="field">
+      <label>Generated Groups on <code>NHD-CTL-PROv2 Control</code></label>
+      <div id="summary-groups" class="group-tags"></div>
+    </div>
+    <label class="check-row">
+      <input id="dl-handoff" type="checkbox" checked />
+      <span>Set <code>DEBUG_RAW=false</code> in downloaded SYN-CTL JSON (recommended for production handoff)</span>
+    </label>
+    <div id="deploy-status" class="status"></div>
+    <div class="actions">
+      <button id="btn-back-3" class="btn" type="button">&larr; Back</button>
+      <div class="actions-right">
+        <button id="btn-download" class="btn" type="button">Download SYN-CTL JSON</button>
+        <button id="btn-deploy" class="btn btn-ok" type="button">Generate &amp; Deploy to Node-RED</button>
+        <a id="btn-open-editor" class="btn btn-primary hidden" href="/">Open Node-RED Editor &rarr;</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const state = { step: 1, preview: null };
+  const $ = (id) => document.getElementById(id);
+
+  function getConfig() {
+    return {
+      ip: $('nhd-ip').value.trim() || 'NHD-IP-NOT-SET',
+      inputs: parseInt($('nhd-inputs').value, 10) || 1,
+      outputs: parseInt($('nhd-outputs').value, 10) || 1,
+      usb: Math.max(0, parseInt($('nhd-usb').value, 10) || 0),
+      debugRaw: $('nhd-debug-raw').checked,
+      replaceAll: $('nhd-replace-all').checked,
+    };
+  }
+
+  function showStatus(el, kind, msg) {
+    el.className = `status show ${kind}`;
+    el.textContent = msg;
+  }
+
+  function setStep(n) {
+    state.step = n;
+    for (let i = 1; i <= 3; i++) {
+      $(`step-${i}`).classList.toggle('hidden', i !== n);
+    }
+    document.querySelectorAll('.step-pill').forEach((pill) => {
+      const s = Number(pill.dataset.step);
+      pill.classList.toggle('active', s === n);
+      pill.classList.toggle('done', s < n);
+    });
+    if (n === 3) refreshPreview();
+  }
+
+  document.querySelectorAll('.step-pill').forEach((pill) => {
+    pill.addEventListener('click', () => setStep(Number(pill.dataset.step)));
+  });
+
+  $('btn-probe').addEventListener('click', async () => {
+    const host = $('nhd-ip').value.trim();
+    const st = $('probe-status');
+    const al = $('probe-aliases');
+    al.classList.add('hidden');
+    al.innerHTML = '';
+    if (!host) return showStatus(st, 'err', 'Enter an IP address first.');
+    showStatus(st, 'info', `Probing ${host}:23 (config get name)...`);
+    $('btn-probe').disabled = true;
+    try {
+      const res = await fetch('/setup-wizard/api/probe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host, port: 23 }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Probe failed');
+      const c = data.counts;
+      if (c.inputs > 0) $('nhd-inputs').value = c.inputs;
+      if (c.outputs > 0) $('nhd-outputs').value = c.outputs;
+      $('nhd-usb').value = c.usb;
+      const extra = data.unrecognized.length
+        ? ` (${data.unrecognized.length} unrecognized alias(es))`
+        : '';
+      showStatus(st, 'ok', `Detected ${c.inputs} input(s), ${c.outputs} output(s), ${c.usb} USB endpoint(s)${extra}. Step 2 pre-filled.`);
+      const chips = [
+        ...Object.entries(data.inputs).map(([k, v]) => `IN${k}: ${v}`),
+        ...Object.entries(data.outputs).map(([k, v]) => `OUT${k}: ${v}`),
+        ...Object.entries(data.usb).map(([k, v]) => `USB${k}: ${v}`),
+      ];
+      if (chips.length) {
+        al.innerHTML = chips.map((t) => `<div class="alias-chip">${t}</div>`).join('');
+        al.classList.remove('hidden');
+      }
+    } catch (err) {
+      showStatus(st, 'err', `${err.message}. You can still enter the matrix size manually in Step 2.`);
+    } finally {
+      $('btn-probe').disabled = false;
+    }
+  });
+
+  async function refreshPreview() {
+    const cfg = getConfig();
+    const res = await fetch('/setup-wizard/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      showStatus($('deploy-status'), 'err', data.error || 'Preview failed');
+      return;
+    }
+    state.preview = data;
+    const s = data.stats;
+    $('summary-grid').innerHTML = [
+      ['Controller IP', s.ip],
+      ['Matrix Size', `${s.inputs} in × ${s.outputs} out (${s.usb} USB)`],
+      ['Deploy Mode', cfg.replaceAll ? 'Replace entire workspace' : 'Upsert NHD tab (keep other tabs)'],
+      ['Generated Flow', `${s.nodeCount} nodes across ${s.groupCount} groups`],
+    ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+    $('summary-groups').innerHTML = s.groups.map((g) => `<span class="tag">${g}</span>`).join('');
+  }
+
+  $('btn-deploy').addEventListener('click', async () => {
+    const cfg = getConfig();
+    const st = $('deploy-status');
+    showStatus(st, 'info', 'Generating and deploying flow to local Node-RED...');
+    $('btn-deploy').disabled = true;
+    try {
+      const res = await fetch('/setup-wizard/api/deploy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cfg),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Deploy failed');
+      const kept = data.preservedTabs && data.preservedTabs.length
+        ? ` Preserved tabs: ${data.preservedTabs.join(', ')}.`
+        : '';
+      showStatus(st, 'ok', `Deployed NHD-CTL-PROv2 Control (${cfg.inputs}×${cfg.outputs}, USB=${cfg.usb}) to ${cfg.ip}.${kept}`);
+      $('btn-open-editor').classList.remove('hidden');
+    } catch (err) {
+      showStatus(st, 'err', err.message);
+    } finally {
+      $('btn-deploy').disabled = false;
+    }
+  });
+
+  $('btn-download').addEventListener('click', async () => {
+    const cfg = getConfig();
+    if ($('dl-handoff').checked) cfg.debugRaw = false;
+    const res = await fetch('/setup-wizard/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      showStatus($('deploy-status'), 'err', data.error || 'Download failed');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(data.flow, null, 4) + '\n'], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nhd-ctl-${cfg.inputs}x${cfg.outputs}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  $('btn-next-1').addEventListener('click', () => setStep(2));
+  $('btn-back-2').addEventListener('click', () => setStep(1));
+  $('btn-next-2').addEventListener('click', () => setStep(3));
+  $('btn-back-3').addEventListener('click', () => setStep(2));
+</script>
+</body>
+</html>

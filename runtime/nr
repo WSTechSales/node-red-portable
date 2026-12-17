@@ -129,6 +129,7 @@ is_ready() {
 print_urls() {
   echo "Node-RED editor: http://127.0.0.1:${NR_PORT}/"
   echo "Panel stand-in:  http://127.0.0.1:${NR_PORT}/panel-standin/"
+  echo "Setup wizard:    http://127.0.0.1:${NR_PORT}/setup-wizard/"
 }
 
 require_no_args() {

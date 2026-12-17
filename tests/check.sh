@@ -13,6 +13,7 @@ CHECKS=(
   "components-npm|components/|run_npm components"
   "device-sim-npm|palette/node-red-device-sim/|run_npm palette/node-red-device-sim"
   "panel-standin-npm|palette/node-red-panel-standin/|run_npm palette/node-red-panel-standin"
+  "setup-wizard-npm|palette/node-red-setup-wizard/ drivers/networkhd/nhd-ctl/nhd-ctl.json|npm --prefix palette/node-red-setup-wizard test --silent"
   "portability-lint|runtime/nr scripts/ tests/ sites/*/test.sh drivers/*/*/test.sh|run_portability_lint"
   "expect-confirm-formal|components/expect-confirm.json .claude/skills/verify-expect-confirm-formal/|node .claude/skills/verify-expect-confirm-formal/scripts/verify_expect_confirm.mjs"
 )

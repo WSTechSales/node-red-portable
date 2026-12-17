@@ -141,6 +141,7 @@ function Test-Ready {
 function Write-Urls {
     Write-Output "Node-RED editor: http://127.0.0.1:${NrPort}/"
     Write-Output "Panel stand-in:  http://127.0.0.1:${NrPort}/panel-standin/"
+    Write-Output "Setup wizard:    http://127.0.0.1:${NrPort}/setup-wizard/"
 }
 
 function Assert-NoArgs {

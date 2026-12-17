@@ -40,7 +40,7 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 2. **Start local Node-RED**:
    - macOS / Linux: `runtime/nr start`
    - Windows: `.\runtime\nr.cmd start` (PowerShell) or `runtime\nr start` (cmd.exe)
-   Open the Node-RED editor at `http://127.0.0.1:1880` and the stand-in touch panel at `http://127.0.0.1:1880/panel-standin/`.
+   Open the Node-RED editor at `http://127.0.0.1:1880`, the stand-in touch panel at `http://127.0.0.1:1880/panel-standin/`, and the NetworkHD setup wizard at `http://127.0.0.1:1880/setup-wizard/`.
 3. **Ask your agent to build or edit a flow**: Have the agent write the flow in `sites/<site-name>/flows/<name>.json` and, if needed, update the panel manifest in `sites/<site-name>/panels/<panel>.json`.
 4. **Validate, deploy, and test locally**:
    - Validate: `python3 tools/validate_flow.py sites/<site-name>/flows/<name>.json --panel sites/<site-name>/panels/<panel>.json` (Windows: `py -3 tools\validate_flow.py ...`)
