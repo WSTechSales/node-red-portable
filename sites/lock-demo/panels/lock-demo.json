@@ -1,0 +1,27 @@
+{
+  "tpId": "1",
+  "buttons": {
+    "LOCK1_PIN": { "type": "Button", "statuses": [1] },
+    "LOCK1_K1": { "type": "Button", "statuses": [1] },
+    "LOCK1_K2": { "type": "Button", "statuses": [1] },
+    "LOCK1_K3": { "type": "Button", "statuses": [1] },
+    "LOCK1_K4": { "type": "Button", "statuses": [1] },
+    "LOCK1_K5": { "type": "Button", "statuses": [1] },
+    "LOCK1_K6": { "type": "Button", "statuses": [1] },
+    "LOCK1_K7": { "type": "Button", "statuses": [1] },
+    "LOCK1_K8": { "type": "Button", "statuses": [1] },
+    "LOCK1_K9": { "type": "Button", "statuses": [1] },
+    "LOCK1_DEL": { "type": "Button", "statuses": [1] },
+    "LOCK1_ENTER": { "type": "Button", "statuses": [1] },
+    "P3B1": { "type": "Button", "statuses": [1, 2] },
+    "P3B2": { "type": "Button", "statuses": [1, 2] },
+    "P3B3": { "type": "Button", "statuses": [1, 2] },
+    "P3B4": { "type": "Button", "statuses": [1, 2] },
+    "P3B5": { "type": "Button", "statuses": [1, 2] },
+    "P3B6": { "type": "Button", "statuses": [1, 2] },
+    "P3B7": { "type": "Button", "statuses": [1, 2] },
+    "P3B8": { "type": "Button", "statuses": [1, 2] },
+    "P3B9": { "type": "Button", "statuses": [1, 2] },
+    "P3B10": { "type": "Button", "statuses": [1, 2] }
+  }
+}
