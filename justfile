@@ -272,12 +272,12 @@ dev-e4 debug_raw="false":
 
 # ---------------------------------------------------------------- test
 
-# Fast offline checks (lint, validators, unit tests)
+# Run offline checks including component examples, panel manifests, lint, and unit tests
 [group('test')]
 check:
     bash tests/check.sh
 
-# Fast checks limited to staged files
+# Run checks for staged files, including example panels when components change
 [group('test')]
 check-staged:
     bash tests/check.sh --staged

@@ -52,10 +52,27 @@ check_flows() {
     [[ -e "$f" ]] || continue
     validate "$f" --driver || status=1
   done
-  for f in components/*.json components/examples/*.json tests/fixtures/verify-flow.json; do
+  for f in components/*.json tests/fixtures/verify-flow.json; do
     case "$f" in components/package.json|components/package-lock.json) continue ;; esac
     validate "$f" || status=1
   done
+  for f in components/examples/*.json; do
+    # A panel source and its generated manifest sit beside the example flow.
+    [[ "$f" == *.panel.json || -f "${f%.json}.panel.json" ]] && continue
+    panel="${f%-example.json}.json"
+    if [[ "$panel" != "$f" && -f "$panel" ]]; then
+      validate "$f" --panel "$panel" || status=1
+    else
+      validate "$f" || status=1
+    fi
+  done
+  python3 -c '
+from pathlib import Path
+from tools.panel_source import check_panels_dir
+errors = check_panels_dir(Path("components/examples"))
+if errors:
+    raise SystemExit("\n".join(errors))
+' || status=1
   return "$status"
 }
 

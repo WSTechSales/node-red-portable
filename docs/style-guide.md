@@ -5,7 +5,7 @@ Dec 16, 2026
 ## What changed from v3
 
 - **Reader and no-JS tabs:** written for a dealer/integrator tech who knows Node-RED but does not write JavaScript. Tabs carry no `function` nodes, and long JSONata expressions are split into named steps (one idea per change rule).
-- **Component exception:** replaces the volume slider function-node exception. `function` nodes are allowed only inside reusable component subflows in `components/` (`Hold-press`, `Expect → confirm`, and `Watchdog`; volume slider and lock screen are future components under the same rules). Hold-to-repeat and tap/hold move to `Hold-press` (the trigger-node pattern stays documented as the legacy form).
+- **Component exception:** replaces the volume slider function-node exception. `function` nodes are allowed only inside reusable component subflows in `components/` (`Hold-press`, `Expect → confirm`, `Watchdog` and `Lock screen`; the volume slider is a future component under the same rules). Hold-to-repeat and tap/hold move to `Hold-press` (the trigger-node pattern stays documented as the legacy form).
 - **Optimistic panel feedback:** panel feedback runs through `Expect → confirm`, one instance per panel page in a `Touch Panel Feedback: <page>` group. Pending expectations live in the component (flow context is for legacy button timing only), clear early on a matching device reply, and re-poll once on timeout before showing device truth.
 - **Device health (watchdog) and retries:** every device tab has a `Watchdog` component (`components/watchdog.json`) in the Connection group, fed from the reply path after `Clean line` (or `Key reply` on WebSocket) and, for socket loss, from `<PREFIX> connection status` as a message with `msg.topic = "socket lost"`. The Watchdog is the only owner of online state: it goes offline once after `TIMEOUT_MS` (60000 ms, 2 poll cycles at 30 s polling) without a reply or on `socket lost` (`Offline`, `msg.payload = false`), and back online on the next reply (`Back online`, `msg.payload = true`), so a short socket drop recovers on the next poll. Its own status reads `"offline – no reply <s> s"` or `"offline – socket lost"`. Only the Watchdog's `Offline` / `Back online` feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed`. On panels with frozen paths, offline drops that device's buttons to their inactive/off status (no new paths). No per-command Telnet retries.
 - **General poll pacing:** `GETs × poll pace` stays under the poll interval (for example, APO: 10 GETs × 2.5 s = 25 s < 30 s); devices needing settle time keep ≥1 s between messages.
@@ -186,7 +186,7 @@ Integrators should never have to read or write JavaScript on a flow tab. Any log
 
 ### Current components
 
-All three ship under category `AV components`, colour `#d1c4e9`, and semver `meta.version` (`Hold-press` and `Expect → confirm` `1.0.0`, `Watchdog` `1.1.0`):
+All four ship under category `AV components`, colour `#d1c4e9`, and semver `meta.version` (`Hold-press` and `Expect → confirm` `1.0.0`, `Watchdog` `1.1.0`, `Lock screen` `1.0.0`):
 
 - **Hold-press** (`components/hold-press.json`):
   - **Input:** `ui command` push/release (`eventType: "push_release"`, 2 outputs).
@@ -203,10 +203,14 @@ All three ship under category `AV components`, colour `#d1c4e9`, and semver `met
   - **Input:** every device reply (resets the timer), wired from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket), and socket loss: a message with `msg.topic = "socket lost"` from `<PREFIX> connection status`.
   - **Outputs:** output 1 `Offline` `msg.payload = false` once when it goes offline (`TIMEOUT_MS` (`60000`) of silence, or `socket lost` while waiting or online; repeated `socket lost` while offline does nothing); output 2 `Back online` `msg.payload = true` on the first reply after deploy or after offline.
   - **Status:** `waiting` / `online` / `"offline – no reply <s> s"` / `"offline – socket lost"` (set by the component itself).
+- **Lock screen** (`components/lock-screen.json`, `1.0.0`) checks a four-digit PIN before opening a protected page.
+  - Wire Push from `LOCK<n>_K1` through `LOCK<n>_K9`, `LOCK<n>_DEL`, and `LOCK<n>_ENTER` to one instance per keypad. Set `LOCK` to the keypad number and `PIN` to an environment reference such as `${LOCK1_PIN}`.
+  - Output 1 updates the display-only `LOCK<n>_PIN`. Output 2 sends `UNLOCK_PAGE` or `RETURN_PAGE` to `LOCK<n>_ENTER`. Output 3 reports `unlocked`, `wrong`, or `lockout` in `msg.topic`.
+  - Use local navigation to open the keypad. Only the component should send the protected page ID. See the [two-keypad example](../components/README.md#lock-screen).
 
 ### Future components
 
-- **Volume slider** (local echo while dragging or holding, park the latest device value, write back once ~1.2 s after the last interaction) and **lock screen** will be added to `components/` under the same component rules.
+- **Volume slider** (local echo while dragging or holding, park the latest device value, write back once ~1.2 s after the last interaction) will be added to `components/` under the same component rules.
 
 ## Touch panel buttons
 
