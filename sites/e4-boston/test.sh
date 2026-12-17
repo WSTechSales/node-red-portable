@@ -1256,6 +1256,37 @@ else
   fail_f WD-OFF "Watchdog/disconnect offline" "BTN2-*=1 + apo.online=false" "panel=$ok_wd_panel ctx=$ok_wd_ctx state=$(summarize_panel "$st_out")"
 fi
 
+# Short socket drop (well under the 60 s Watchdog timeout): the Watchdog owns online state, so the
+# first reply after apo-vx20 returns must set apo.online back to true (within one 30 s poll) and the
+# Camera buttons must show device truth again (at least one active) instead of staying dark.
+sleep 3
+"$NR" sim start apo-vx20 apo-vx20 "$APO_HOST" >/dev/null
+ok_ws_online=0
+ok_ws_wait=0
+while [ "$ok_ws_wait" -lt 35 ]; do
+  if [ "$CONTEXT_OK" -eq 1 ]; then
+    apo_g="$(parse_global_val "$(get_global_json apo)")" || apo_g="{}"
+    if python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1]).get("online") is True else 1)' "$apo_g"; then
+      ok_ws_online=1
+      break
+    fi
+  fi
+  sleep 1
+  ok_ws_wait=$((ok_ws_wait + 1))
+done
+ok_ws_panel=0
+st_ws="$("$NR" state 2>/dev/null || echo '{}')"
+python3 -c '
+import json, sys
+btns = json.loads(sys.argv[1]).get("panels", {}).get("1", {}).get("buttons", {})
+sys.exit(0 if any(str(btns.get("BTN2-%s" % n, {}).get("status")) == "2" for n in (1, 2, 3, 4, 7)) else 1)
+' "$st_ws" && ok_ws_panel=1
+if [ "$ok_ws_online" -eq 1 ] && [ "$ok_ws_panel" -eq 1 ]; then
+  pass_f WD-SHORT "Short socket drop: Watchdog sets apo.online=true again within one poll (${ok_ws_wait}s) and Camera buttons recover"
+else
+  fail_f WD-SHORT "Short socket drop recovery" "apo.online=true within 35s + a Camera button active" "online=$ok_ws_online(${ok_ws_wait}s) panel=$ok_ws_panel state=$(summarize_panel "$st_ws")"
+fi
+
 # Home Expect->confirm timeout re-poll: align into quiet window between 30s NHD polls
 "$NR" sim send nhd-ctl "in1-present out1-main" >/dev/null
 check_panel_statuses '{"BTN1-1":"2","BTN1-5":"2"}' 4 >/dev/null || true
