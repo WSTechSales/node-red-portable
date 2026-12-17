@@ -116,6 +116,7 @@ Profiles with `"transport": "websocket"` and `"path"` (for example `"/jsonrpc"`)
    - `clamp`: object mapping dot-paths to `[min, max]` bounds.
    - `reply`: array of reply line templates written together in one socket write. Supports `$1`–`$9` (regex capture groups) and `{a.b}` (state dot-path values after `set`/`add`/`clamp`).
    - `replyEach`: `{ "of": "<dot.path>", "line": "<template>" }` — iterates entries of the object at `of` in insertion order, expanding `{key}` and `{value}`, and appends the resulting lines after `reply`.
+   - `replyAfter`: array of reply line templates (same syntax as `reply`) appended after the `replyEach` lines, for a footer such as trailing blank lines.
    - `broadcast`: array of line templates sent (with `replyPrefix` and `lineEnding`) to all *other* connected clients of the same simulator.
 
 ### Example rule

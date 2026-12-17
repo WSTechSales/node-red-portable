@@ -88,6 +88,7 @@ Walls, scenes, logical screens and windows are addressed by **name** (set in Net
 - **Names:** `msg.wall`, `msg.scene`, plus `msg.lscreen` or `msg.window`. The flow reads `<wall>-<scene>` on the first `-` and `<scene>_<lscreen>` on the last `_`, so **wall names must not contain `-`**.
 - **Sources:** `msg.input` is the `n` of `IN<n>`.
 - **Unknown names:** a wall or scene missing from the lists the controller reported (`scene get`, `wscene2 get`), a blank logical screen or window name, or an input with no alias goes to `global.nhd.problems` (shown on `NHD problems`) and nothing is sent.
+- **Several walls:** one controller can host several walls. Each keeps its own entry in `global.nhd.videowalls`, its own `active`, logical screens and windows, and its own state-changed topics; the driver test runs two walls (`OfficeVW`, `LobbyVW`) side by side.
 - **Failures:** a `failure` ack, `failure: <reason>`, or `<name> does not exist` goes to `global.nhd.problems` with the reason.
 
 ### State

@@ -209,6 +209,26 @@ describe('engine', function () {
     assert.deepStrictEqual(sim.getState().video, { RX1: 'TX1' });
   });
 
+  it('writes replyAfter lines after the replyEach lines', async function () {
+    const sim = await startSim(
+      baseProfile({
+        state: { video: { RX1: 'TX1' } },
+        rules: [
+          {
+            match: '^matrix video get$',
+            reply: ['head:'],
+            replyEach: { of: 'video', line: '{value} {key}' },
+            replyAfter: ['', 'tail {video.RX1}']
+          }
+        ]
+      })
+    );
+    const client = await openClient(sim.port);
+    client.send('matrix video get\r\n');
+    const out = await client.waitFor((s) => s.includes('tail TX1\r\n'));
+    assert.strictEqual(out, 'head:\r\nTX1 RX1\r\n\r\ntail TX1\r\n');
+  });
+
   it('preserves insertion order in replyEach', async function () {
     const sim = await startSim(
       baseProfile({

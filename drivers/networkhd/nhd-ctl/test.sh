@@ -45,7 +45,7 @@ STARTED=1
 "$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
 "$NR" sim set nhd-ctl sinkpower '{"OUT1-MAIN":"off","OUT2-COLLAB":"off"}' >/dev/null
 "$NR" sim set nhd-ctl cec '{"OUT1-MAIN":"standby","OUT2-COLLAB":"standby"}' >/dev/null
-VW_SEED='{"sceneList":" OfficeVW-Splitmode OfficeVW-Combined","wsceneList":" OfficeVW-windowscene","active":"","lscreens":{"OfficeVW-Combined_TopTwo":"IN1-PRESENT"},"sceneSources":{},"windows":{}}'
+VW_SEED='{"sceneList":" OfficeVW-Splitmode OfficeVW-Combined LobbyVW-Grid","wsceneList":" OfficeVW-windowscene LobbyVW-pip","active":"","lscreens":{"OfficeVW-Combined_TopTwo":"IN1-PRESENT","LobbyVW-Grid_Center":"IN1-PRESENT"},"sceneSources":{},"windows":{}}'
 "$NR" sim set nhd-ctl videowall "$VW_SEED" >/dev/null
 
 SIM_HOST="$(python3 -c 'import json,sys; print([s["host"] for s in json.loads(sys.argv[1]) if s["name"]=="nhd-ctl"][0])' "$("$NR" sim list)")"
@@ -76,6 +76,17 @@ for tid, name, i, o in (("test_trx_to", "Route IN1 -> OUT3 (TRX)", 1, 3), ("test
         {"p": "input", "v": str(i), "vt": "num"}, {"p": "output", "v": str(o), "vt": "num"}],
         "repeat": "", "crontab": "", "once": False, "onceDelay": 0.1, "topic": "", "x": 100, "y": 200, "wires": [[tid + "_out"]]})
     flow.append({"id": tid + "_out", "type": "link out", "z": tab["id"], "name": tid, "mode": "link", "links": [route_in], "x": 200, "y": 200, "wires": []})
+# test-only injects for the second video wall (LobbyVW) and for OfficeVW, fed through the driver's link ins
+def wall_inject(tid, link_name, **fields):
+    link_in = next(n["id"] for n in flow if n.get("type") == "link in" and n.get("name") == link_name)
+    props = [{"p": k, "v": str(v), "vt": "num" if isinstance(v, int) else "str"} for k, v in fields.items()]
+    flow.append({"id": tid, "type": "inject", "z": tab["id"], "name": tid, "props": props,
+                 "repeat": "", "crontab": "", "once": False, "onceDelay": 0.1, "topic": "", "x": 100, "y": 300, "wires": [[tid + "_out"]]})
+    flow.append({"id": tid + "_out", "type": "link out", "z": tab["id"], "name": tid, "mode": "link", "links": [link_in], "x": 200, "y": 300, "wires": []})
+wall_inject("test_lobby_scene", "NHD: Scene active", wall="LobbyVW", scene="Grid")
+wall_inject("test_lobby_wscene", "NHD: Wscene active", wall="LobbyVW", scene="pip")
+wall_inject("test_lobby_lscreen_in2", "NHD: Logical screen source", wall="LobbyVW", scene="Grid", lscreen="Center", input=2)
+wall_inject("test_office_lscreen_in2", "NHD: Logical screen source", wall="OfficeVW", scene="Combined", lscreen="TopTwo", input=2)
 # second test-only tap: every line that reaches the "NHD unparsed / errors" debug node
 by_id = {n["id"]: n for n in flow}
 dbg = next(n["id"] for n in flow if n.get("type") == "debug" and n.get("name") == "NHD unparsed / errors")
@@ -306,7 +317,7 @@ printf 'PASS nhd-ctl does not exist and failure: <reason> acks -> problems\n'
 # V9. Empty lists (live controller replies: header plus blank lines only) empty the stored lists.
 # Discovery and Poll Now collapse requests within 3 s, so wait that long before each re-query.
 sleep 4
-"$NR" sim set nhd-ctl videowall '{"sceneList":"","wsceneList":"","active":"","lscreens":{"OfficeVW-Combined_TopTwo":"IN1-PRESENT"},"sceneSources":{},"windows":{}}' >/dev/null
+"$NR" sim set nhd-ctl videowall '{"sceneList":"","wsceneList":"","active":"","lscreens":{"OfficeVW-Combined_TopTwo":"IN1-PRESENT","LobbyVW-Grid_Center":"IN1-PRESENT"},"sceneSources":{},"windows":{}}' >/dev/null
 fire_inject "Re-query video walls"
 wait_nhd "$WALLS.get('scenes') == [] and $WALLS.get('wscenes') == []"
 "$NR" sim send nhd-ctl 'Video wall information:' '' '' >/dev/null
@@ -316,6 +327,38 @@ sleep 4
 fire_inject "Re-query video walls"
 wait_nhd "$WALLS.get('scenes') == ['Splitmode','Combined'] and $WALLS.get('wscenes') == ['windowscene'] and $WALLS.get('lscreens') == {'Combined_TopTwo': 'in1'}"
 printf 'PASS nhd-ctl empty video wall lists, then restored by re-query\n'
+
+# V9b. Two walls on one controller: LobbyVW (scene Grid, logical screen Center, wscene pip) beside OfficeVW.
+# Each wall keeps its own lists, logical screens and active scene; state-changed topics carry the wall name.
+LOBBY='g.get("videowalls",{}).get("LobbyVW",{})'
+wait_nhd "$LOBBY.get('scenes') == ['Grid'] and $LOBBY.get('wscenes') == ['pip'] and $LOBBY.get('lscreens') == {'Grid_Center': 'in1'} and $WALLS.get('scenes') == ['Splitmode','Combined'] and $WALLS.get('wscenes') == ['windowscene'] and $WALLS.get('lscreens') == {'Combined_TopTwo': 'in1'}"
+wait_nhd "not $LOBBY.get('active') and $WALLS.get('active') == {'type': 'wscene', 'name': 'windowscene'}"
+printf 'PASS nhd-ctl two walls: discovery and vw get split per wall\n'
+
+# scene active on LobbyVW sets only LobbyVW's active; the re-query shows the simulator's reset of its logical screen
+fire_inject_id test_lobby_scene
+wait_nhd "$LOBBY.get('active') == {'type': 'scene', 'name': 'Grid'} and $WALLS.get('active') == {'type': 'wscene', 'name': 'windowscene'}"
+assert_sent 'scene active LobbyVW-Grid'
+wait_nhd "$LOBBY.get('lscreens') == {'Grid_Center': 'SOURCE1'} and $WALLS.get('lscreens') == {'Combined_TopTwo': 'in1'}"
+wait_log "[e['p'] for e in g if e['t'] == 'nhd.videowall.LobbyVW.active'][-1] == {'type': 'scene', 'name': 'Grid'} and [e['p'] for e in g if e['t'] == 'nhd.videowall.OfficeVW.active'][-1] == {'type': 'wscene', 'name': 'windowscene'}"
+printf 'PASS nhd-ctl two walls: scene active on LobbyVW leaves OfficeVW alone\n'
+
+# vw change on one wall leaves the other wall's logical screen alone, in both directions
+fire_inject_id test_lobby_lscreen_in2
+wait_nhd "$LOBBY.get('lscreens') == {'Grid_Center': 'in2'} and $WALLS.get('lscreens') == {'Combined_TopTwo': 'in1'}"
+assert_sent 'vw change LobbyVW-Grid_Center IN2-COLLAB'
+wait_log "[e['p'] for e in g if e['t'] == 'nhd.videowall.LobbyVW.lscreen.Grid_Center'][-1] == 'in2' and [e['p'] for e in g if e['t'] == 'nhd.videowall.OfficeVW.lscreen.Combined_TopTwo'][-1] == 'in1'"
+fire_inject_id test_office_lscreen_in2
+wait_nhd "$WALLS.get('lscreens') == {'Combined_TopTwo': 'in2'} and $LOBBY.get('lscreens') == {'Grid_Center': 'in2'}"
+assert_sent 'vw change OfficeVW-Combined_TopTwo IN2-COLLAB'
+[ "$(sim_state videowall | python3 -c 'import json,sys; print(json.load(sys.stdin)["lscreens"]["LobbyVW-Grid_Center"])')" = "IN2-COLLAB" ] || { echo "FAIL nhd-ctl: OfficeVW change moved the LobbyVW logical screen in the simulator" >&2; exit 1; }
+printf 'PASS nhd-ctl two walls: vw change stays on its own wall\n'
+
+# wscene active on LobbyVW replaces only LobbyVW's active, and a wscene clears only that wall's windows
+fire_inject_id test_lobby_wscene
+wait_nhd "$LOBBY.get('active') == {'type': 'wscene', 'name': 'pip'} and $LOBBY.get('windows') == {} and $WALLS.get('active') == {'type': 'wscene', 'name': 'windowscene'}"
+assert_sent 'wscene2 active LobbyVW-pip'
+printf 'PASS nhd-ctl two walls: wscene active on LobbyVW leaves OfficeVW alone\n'
 
 # V10. Every video wall reply was parsed: apart from a deliberate control line (proves the tap sees the debug input)
 # and the controller's own "unknown command", nothing reached the unparsed debug

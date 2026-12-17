@@ -478,6 +478,12 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
       }
     }
 
+    if (Array.isArray(rule.replyAfter)) {
+      for (const tpl of rule.replyAfter) {
+        replyLines.push(renderTemplate(tpl, match));
+      }
+    }
+
     const broadcastLines = [];
     if (Array.isArray(rule.broadcast)) {
       for (const tpl of rule.broadcast) {
