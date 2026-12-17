@@ -33,10 +33,12 @@ Endpoint numbers and the aliases the NHD must carry (set in NetworkHD Console):
 
 Pages and paths:
 
-- **P1 Home:** a title and Open lock. Open lock is a local `pageFlip` to P2 with a blank path.
-- **P2 Lock:** `LOCK1_PIN` (display), `LOCK1_K1`..`LOCK1_K9`, `LOCK1_DEL`, `LOCK1_ENTER`, and a Home button (local `pageFlip` to P1, blank path).
-- **P3 Routing:** `P3B1`..`P3B5` are IN1 to OUT1..OUT5 (Media), `P3B6`..`P3B10` are IN2 to OUT1..OUT5 (BYOD). Status 1 = not routed, 2 = routed. Home is a local `pageFlip` to P1.
+- **P1 Home:** a title and Routing (PIN required). Routing is a local `pageFlip` to P2 with a blank path.
+- **P2 Lock:** `LOCK1_PIN` (display), `LOCK1_K1`..`LOCK1_K9`, `LOCK1_DEL` (tap or hold) and `LOCK1_BACK`. Digit four submits. Status 2 shows errors and the 30 s cooldown after three strikes. Back and lockout return to P1.
+- **P3 Routing:** `P3B1`..`P3B5` are IN1 to OUT1..OUT5 (Media), `P3B6`..`P3B10` are IN2 to OUT1..OUT5 (BYOD). Status 1 = not routed, 2 = routed. `LOCK1_RELOCK` returns to P1 through `LOCK1_PIN` feedback. New command IDs use `lux_`.
 - Nothing on P1 or P2 flips to P3. Only the Lock screen component sends `P3`.
+
+Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware. The vendor validator requires local page flips even on pages controlled by Node-RED, blocking panel builds.
 
 ## Commands
 

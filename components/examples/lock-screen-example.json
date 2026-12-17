@@ -4,7 +4,7 @@
         "type": "tab",
         "label": "Lock screen example",
         "disabled": false,
-        "info": "Panel 1 uses two keypads. Home opens P2 or P3. The protected rooms are P4 and P5.\n\nReplace the sample PINs in the tab environment before use. To use process variables, remove the tab PINs.\n\nEach keypad drives its own display and page feedback. The disabled debug nodes show event topics. No device links or commands.\n\nP2 uses LOCK1_K1, LOCK1_K2, LOCK1_K3, LOCK1_K4, LOCK1_K5, LOCK1_K6, LOCK1_K7, LOCK1_K8, LOCK1_K9 for digits. LOCK1_DEL removes one digit. LOCK1_ENTER checks four digits and opens P4 on success or P1 after three errors. Holding a key counts as one press. LOCK1_PIN only displays feedback.\n\nP3 uses LOCK2_K1, LOCK2_K2, LOCK2_K3, LOCK2_K4, LOCK2_K5, LOCK2_K6, LOCK2_K7, LOCK2_K8, LOCK2_K9 for digits. LOCK2_DEL removes one digit. LOCK2_ENTER checks four digits and opens P5 on success or P1 after three errors. Holding a key counts as one press. LOCK2_PIN only displays feedback.",
+        "info": "Panel 1 starts at P1. Lock 1 opens Menu P2. Room 2 calls P3 and Lock 2 opens P4. Replace both tab PINs before use. No device commands or links.",
         "env": [
             {
                 "name": "LOCK1_PIN",
@@ -22,7 +22,7 @@
         "id": "avcomp_lock_screen",
         "type": "subflow",
         "name": "lock-screen",
-        "info": "Check a four-digit PIN before opening a protected panel page.\n\n**Input**\nWire Push from the keypad's ui command nodes. The component reads the button path from msg.path and the event from msg.websocket.originalData.event, where the SYN-CTL ui command node puts them. Set LOCK to the keypad number (default 1). Only LOCK<n>_K1 through K9, LOCK<n>_DEL and LOCK<n>_ENTER affect this instance.\n\n**Properties**\nSet PIN to an environment variable reference (default ${LOCK1_PIN}). Use four digits from 1 to 9. An invalid value shows PIN config error and blocks the keypad. MASK defaults to true. Set it to false to show digits.\n\n**Outputs**\n1. Display sends full feedback to LOCK<n>_PIN.\n2. Page sends feedback to LOCK<n>_ENTER with UNLOCK_PAGE on success or RETURN_PAGE after MAX_TRIES wrong entries (default 3).\n3. Event sets msg.topic to unlocked, wrong or lockout.\n\n**Changelog**\n- 1.0.0 adds masked entry, strike counting and page navigation.\n- 1.0.1 reads msg.path and msg.websocket.originalData.event. 1.0.0 read msg.payload, which the SYN-CTL node does not fill, so keypresses were ignored on hardware.",
+        "info": "Wire Push for K1–K9, RELOCK and optional BACK. Wire both DEL outputs (push_release). Use LOCK to select the LOCK<n>_ prefix and PIN for four digits 1–9. Blank RETURN_PAGE selects home mode. Set LOCK_PAGE to the keypad and UNLOCK_PAGE to its destination.\n\nWire outputs 1 and 2 to LOCK<n>_PIN (status 1 normal, 2 error). Output 3 reports unlocked, wrong, lockout, back or relock.\n\n**Changelog**\n- 2.0.0 submits digit four, adds prompt, idle clear, held Delete, timed lockout and navigation on PIN.\n- 1.0.0 adds masked entry, strike counting and page navigation.\n- 1.0.1 reads msg.path and msg.websocket.originalData.event. 1.0.0 read msg.payload, which the SYN-CTL node does not fill, so keypresses were ignored on hardware.",
         "category": "AV components",
         "in": [
             {
@@ -155,7 +155,7 @@
                 "value": "P1",
                 "ui": {
                     "label": {
-                        "en-US": "Page after lockout"
+                        "en-US": "Return page (blank for home mode)"
                     },
                     "type": "input",
                     "opts": {
@@ -164,14 +164,94 @@
                         ]
                     }
                 }
+            },
+            {
+                "name": "LOCK_PAGE",
+                "type": "str",
+                "value": "P2",
+                "ui": {
+                    "label": {
+                        "en-US": "Lock page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PROMPT",
+                "type": "str",
+                "value": "Enter PIN",
+                "ui": {
+                    "label": {
+                        "en-US": "Prompt"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "CLEAR_MS",
+                "type": "num",
+                "value": "20000",
+                "ui": {
+                    "label": {
+                        "en-US": "Clear ms"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "600",
+                "ui": {
+                    "label": {
+                        "en-US": "Hold ms"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "LOCKOUT_MS",
+                "type": "num",
+                "value": "30000",
+                "ui": {
+                    "label": {
+                        "en-US": "Lockout ms"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
             }
         ],
         "meta": {
             "module": "av-components-lock-screen",
             "type": "lock-screen",
-            "version": "1.0.1",
+            "version": "2.0.0",
             "author": "WyreStorm AV Control",
-            "desc": "Check keypad presses and send display feedback, page changes and room events. Changelog 1.0.1 reads the SYN-CTL ui command fields."
+            "desc": "Four-digit PIN with automatic submission and timed lockout."
         },
         "color": "#d1c4e9",
         "inputLabels": [
@@ -200,11 +280,11 @@
         "z": "avcomp_lock_screen",
         "name": "Check keypad entry",
         "info": "Keep the partial entry and strike count together in node context so each keypad can process a press independently. Emit fresh messages to keep key presses out of room events.",
-        "func": "const path = msg.path;\nconst event = msg.websocket?.originalData?.event;\nif (event !== \"Push\" || typeof path !== \"string\") return;\nconst key = /^LOCK([1-9]\\d*)_(K[1-9]|DEL|ENTER)$/.exec(path);\nif (!key || key[1] !== String(env.get(\"LOCK\"))) return;\n\nconst state = context.get(\"state\");\nif (!state) return;\nconst action = key[2];\nlet text2 = \"\";\nlet page;\nlet topic;\n\nif (action === \"ENTER\") {\n    if (state.entry.length !== 4) return;\n    const limit = Number(env.get(\"MAX_TRIES\"));\n    const max = Number.isSafeInteger(limit) && limit > 0 ? limit : 3;\n    if (state.entry === String(env.get(\"PIN\"))) {\n        topic = \"unlocked\";\n        page = env.get(\"UNLOCK_PAGE\");\n        state.strikes = 0;\n    } else if (++state.strikes >= max) {\n        topic = \"lockout\";\n        page = env.get(\"RETURN_PAGE\");\n        state.strikes = 0;\n    } else {\n        topic = \"wrong\";\n        text2 = \"Wrong PIN, \" + (max - state.strikes) + \" left\";\n    }\n    state.entry = \"\";\n} else if (action === \"DEL\") {\n    state.entry = state.entry.slice(0, -1);\n} else {\n    if (state.entry.length === 4) return;\n    state.entry += action[1];\n}\ncontext.set(\"state\", state);\n\nconst text1 = String(env.get(\"MASK\")) === \"false\" ? state.entry : \"•\".repeat(state.entry.length);\nconst empty = { status: 1, text1: \"\", text2: \"\", value: \"\" };\nreturn [\n    { payload: { ...empty, text1, text2 } },\n    page ? { payload: { ...empty, page } } : null,\n    topic ? { topic } : null\n];",
+        "func": "const event = msg.websocket?.originalData?.event;\nconst key = /^LOCK([1-9]\\d*)_(K[1-9]|DEL|BACK|RELOCK)$/.exec(msg.path);\nif (!key || key[1] !== String(env.get(\"LOCK\"))) return;\nconst action = key[2];\nconst state = context.get(\"state\");\nconst parent = env.get(\"RETURN_PAGE\");\nif (!state || state.until || (action === \"BACK\" && !parent)) return;\nif (event !== \"Push\" && !(action === \"DEL\" && event === \"Release\" && state.hold)) return;\n\nfunction show(error, page, topic) {\n    const digits = String(env.get(\"MASK\")) === \"false\" ? state.entry : \"•\".repeat(state.entry.length);\n    const payload = { status: error ? 2 : 1, text1: error || digits || env.get(\"PROMPT\"), text2: \"\", value: \"\" };\n    context.set(\"state\", state);\n    node.send([{ payload }, page ? { payload: { ...payload, page } } : null, topic ? { topic } : null]);\n}\n\nfunction countdown(page) {\n    const left = state.until - Date.now();\n    if (left <= 0) {\n        state.until = 0;\n        state.strikes = 0;\n        show();\n        return;\n    }\n    show(\"Too many tries, wait \" + Math.ceil(left / 1000) + \" s\", page, page !== undefined ? \"lockout\" : null);\n    setTimeout(() => countdown(), Math.min(left, 1000));\n}\n\nclearTimeout(state.idle);\nclearTimeout(state.hold);\nstate.hold = null;\nif (action === \"BACK\" || action === \"RELOCK\") {\n    state.entry = \"\";\n    show(null, parent || env.get(\"LOCK_PAGE\"), action.toLowerCase());\n    return;\n}\nlet error;\nif (action === \"DEL\") {\n    if (event === \"Push\") {\n        state.hold = setTimeout(() => {\n            state.hold = null;\n            state.entry = \"\";\n            show();\n        }, Number(env.get(\"HOLD_MS\")));\n        show();\n        return;\n    }\n    state.entry = state.entry.slice(0, -1);\n} else {\n    state.entry += action[1];\n    if (state.entry.length === 4) {\n        const correct = state.entry === String(env.get(\"PIN\"));\n        state.entry = \"\";\n        if (correct) {\n            state.strikes = 0;\n            show(null, env.get(\"UNLOCK_PAGE\"), \"unlocked\");\n            return;\n        }\n        const limit = Number(env.get(\"MAX_TRIES\"));\n        const max = Number.isSafeInteger(limit) && limit > 0 ? limit : 3;\n        if (++state.strikes >= max) {\n            state.until = Date.now() + (Number(env.get(\"LOCKOUT_MS\")) || 30000);\n            countdown(parent || \"\");\n            return;\n        }\n        error = \"Wrong PIN, \" + (max - state.strikes) + \" left\";\n    }\n}\nconst idle = Number(env.get(\"CLEAR_MS\"));\nif (idle > 0 && (state.entry || error)) {\n    state.idle = setTimeout(() => {\n        state.entry = \"\";\n        show();\n    }, idle);\n}\nshow(error, null, error ? \"wrong\" : null);\n",
         "outputs": 4,
         "timeout": 0,
         "noerr": 0,
-        "initialize": "const valid = /^[1-9]{4}$/.test(env.get(\"PIN\"));\ncontext.set(\"state\", valid ? { entry: \"\", strikes: 0 } : null);\nif (!valid) {\n    const error = { fill: \"red\", shape: \"ring\", text: \"PIN config error\" };\n    node.status(error);\n    node.send([null, null, null, { payload: error }]);\n}",
+        "initialize": "const valid = /^[1-9]{4}$/.test(env.get(\"PIN\"));\ncontext.set(\"state\", valid ? { entry: \"\", strikes: 0 } : null);\nif (!valid) {\n    const error = { fill: \"red\", shape: \"ring\", text: \"PIN config error\" };\n    node.status(error);\n    node.send([null, null, null, { payload: error }]);\n} else {\n    node.send([{ payload: { status: 1, text1: env.get(\"PROMPT\"), text2: \"\", value: \"\" } }]);\n}",
         "finalize": "",
         "libs": [],
         "x": 240,
@@ -220,7 +300,7 @@
         "id": "ex_ls_1_group",
         "type": "group",
         "z": "ex_ls_tab",
-        "name": "Touch Panel Buttons: P2 (Room 1)",
+        "name": "Touch Panel Buttons: P2 (Menu)",
         "style": {
             "fill": "#e2e3e5",
             "fill-opacity": "0.35",
@@ -249,12 +329,11 @@
             "ex_ls_1_command_K9",
             "ex_ls_1_inject_DEL",
             "ex_ls_1_command_DEL",
-            "ex_ls_1_inject_ENTER",
-            "ex_ls_1_command_ENTER",
             "ex_ls_1_lock",
             "ex_ls_1_display",
             "ex_ls_1_page",
-            "ex_ls_1_event"
+            "ex_ls_1_event",
+            "lux_LOCK1_RELOCK"
         ],
         "x": 40,
         "y": 40,
@@ -266,8 +345,8 @@
         "type": "comment",
         "z": "ex_ls_tab",
         "g": "ex_ls_1_group",
-        "name": "Enter the PIN for Room 1",
-        "info": "P2 uses LOCK1_K1, LOCK1_K2, LOCK1_K3, LOCK1_K4, LOCK1_K5, LOCK1_K6, LOCK1_K7, LOCK1_K8, LOCK1_K9 for digits. LOCK1_DEL removes one digit. LOCK1_ENTER checks four digits and opens P4 on success or P1 after three errors. Holding a key counts as one press. LOCK1_PIN only displays feedback.",
+        "name": "Enter the PIN for Menu",
+        "info": "Digit four submits. Tap Delete for one digit or hold to clear. Lock returns to the keypad.",
         "x": 200,
         "y": 80,
         "wires": []
@@ -280,7 +359,14 @@
         "name": "1",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_K1",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -288,8 +374,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_K1\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 130,
         "wires": [
@@ -327,7 +413,14 @@
         "name": "2",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_K2",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -335,8 +428,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_K2\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 210,
         "wires": [
@@ -374,7 +467,14 @@
         "name": "3",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_K3",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -382,8 +482,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_K3\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 290,
         "wires": [
@@ -421,7 +521,14 @@
         "name": "4",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_K4",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -429,8 +536,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_K4\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 370,
         "wires": [
@@ -468,7 +575,14 @@
         "name": "5",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_K5",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -476,8 +590,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_K5\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 450,
         "wires": [
@@ -515,7 +629,14 @@
         "name": "6",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_K6",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -523,8 +644,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_K6\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 530,
         "wires": [
@@ -562,7 +683,14 @@
         "name": "7",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_K7",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -570,8 +698,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_K7\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 610,
         "wires": [
@@ -609,7 +737,14 @@
         "name": "8",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_K8",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -617,8 +752,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_K8\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 690,
         "wires": [
@@ -656,7 +791,14 @@
         "name": "9",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_K9",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -664,8 +806,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_K9\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 770,
         "wires": [
@@ -703,7 +845,14 @@
         "name": "Delete",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK1_DEL",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -711,8 +860,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK1_DEL\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 160,
         "y": 850,
         "wires": [
@@ -730,8 +879,8 @@
         "tpId": "1",
         "path": "LOCK1_DEL",
         "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
+        "eventType": "push_release",
+        "outputs": 2,
         "minValue": 0,
         "maxValue": 100,
         "x": 180,
@@ -739,51 +888,7 @@
         "wires": [
             [
                 "ex_ls_1_lock"
-            ]
-        ]
-    },
-    {
-        "id": "ex_ls_1_inject_ENTER",
-        "type": "inject",
-        "z": "ex_ls_tab",
-        "g": "ex_ls_1_group",
-        "name": "Enter",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "{\"path\": \"LOCK1_ENTER\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
-        "x": 160,
-        "y": 930,
-        "wires": [
-            [
-                "ex_ls_1_lock"
-            ]
-        ]
-    },
-    {
-        "id": "ex_ls_1_command_ENTER",
-        "type": "ui command",
-        "z": "ex_ls_tab",
-        "g": "ex_ls_1_group",
-        "name": "Enter TP",
-        "tpId": "1",
-        "path": "LOCK1_ENTER",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 180,
-        "y": 970,
-        "wires": [
+            ],
             [
                 "ex_ls_1_lock"
             ]
@@ -794,7 +899,7 @@
         "type": "subflow:avcomp_lock_screen",
         "z": "ex_ls_tab",
         "g": "ex_ls_1_group",
-        "name": "Unlock Room 1",
+        "name": "Unlock Menu",
         "env": [
             {
                 "name": "LOCK",
@@ -808,13 +913,18 @@
             },
             {
                 "name": "UNLOCK_PAGE",
-                "value": "P4",
+                "value": "P2",
                 "type": "str"
             },
             {
                 "name": "RETURN_PAGE",
-                "value": "P1",
+                "value": "",
                 "type": "str"
+            },
+            {
+                "name": "LOCK_PAGE",
+                "type": "str",
+                "value": "P1"
             }
         ],
         "x": 400,
@@ -836,7 +946,7 @@
         "type": "ui feedback",
         "z": "ex_ls_tab",
         "g": "ex_ls_1_group",
-        "name": "Room 1 PIN",
+        "name": "Menu PIN",
         "tpId": "1",
         "path": "LOCK1_PIN",
         "x": 610,
@@ -848,9 +958,9 @@
         "type": "ui feedback",
         "z": "ex_ls_tab",
         "g": "ex_ls_1_group",
-        "name": "Room 1 page",
+        "name": "Menu page",
         "tpId": "1",
-        "path": "LOCK1_ENTER",
+        "path": "LOCK1_PIN",
         "x": 610,
         "y": 550,
         "wires": []
@@ -904,12 +1014,12 @@
             "ex_ls_2_command_K9",
             "ex_ls_2_inject_DEL",
             "ex_ls_2_command_DEL",
-            "ex_ls_2_inject_ENTER",
-            "ex_ls_2_command_ENTER",
             "ex_ls_2_lock",
             "ex_ls_2_display",
             "ex_ls_2_page",
-            "ex_ls_2_event"
+            "ex_ls_2_event",
+            "lux_LOCK2_RELOCK",
+            "lux_LOCK2_BACK"
         ],
         "x": 760,
         "y": 40,
@@ -922,7 +1032,7 @@
         "z": "ex_ls_tab",
         "g": "ex_ls_2_group",
         "name": "Enter the PIN for Room 2",
-        "info": "P3 uses LOCK2_K1, LOCK2_K2, LOCK2_K3, LOCK2_K4, LOCK2_K5, LOCK2_K6, LOCK2_K7, LOCK2_K8, LOCK2_K9 for digits. LOCK2_DEL removes one digit. LOCK2_ENTER checks four digits and opens P5 on success or P1 after three errors. Holding a key counts as one press. LOCK2_PIN only displays feedback.",
+        "info": "Digit four submits. Tap Delete for one digit or hold to clear. Lock returns to the calling page, as does Back.",
         "x": 920,
         "y": 80,
         "wires": []
@@ -935,7 +1045,14 @@
         "name": "1",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_K1",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -943,8 +1060,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_K1\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 130,
         "wires": [
@@ -982,7 +1099,14 @@
         "name": "2",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_K2",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -990,8 +1114,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_K2\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 210,
         "wires": [
@@ -1029,7 +1153,14 @@
         "name": "3",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_K3",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -1037,8 +1168,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_K3\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 290,
         "wires": [
@@ -1076,7 +1207,14 @@
         "name": "4",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_K4",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -1084,8 +1222,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_K4\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 370,
         "wires": [
@@ -1123,7 +1261,14 @@
         "name": "5",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_K5",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -1131,8 +1276,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_K5\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 450,
         "wires": [
@@ -1170,7 +1315,14 @@
         "name": "6",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_K6",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -1178,8 +1330,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_K6\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 530,
         "wires": [
@@ -1217,7 +1369,14 @@
         "name": "7",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_K7",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -1225,8 +1384,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_K7\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 610,
         "wires": [
@@ -1264,7 +1423,14 @@
         "name": "8",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_K8",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -1272,8 +1438,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_K8\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 690,
         "wires": [
@@ -1311,7 +1477,14 @@
         "name": "9",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_K9",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -1319,8 +1492,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_K9\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 770,
         "wires": [
@@ -1358,7 +1531,14 @@
         "name": "Delete",
         "props": [
             {
-                "p": "payload"
+                "p": "path",
+                "v": "LOCK2_DEL",
+                "vt": "str"
+            },
+            {
+                "p": "websocket.originalData.event",
+                "v": "Push",
+                "vt": "str"
             }
         ],
         "repeat": "",
@@ -1366,8 +1546,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "payload": "{\"path\": \"LOCK2_DEL\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
+        "payload": "",
+        "payloadType": "date",
         "x": 880,
         "y": 850,
         "wires": [
@@ -1385,8 +1565,8 @@
         "tpId": "1",
         "path": "LOCK2_DEL",
         "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
+        "eventType": "push_release",
+        "outputs": 2,
         "minValue": 0,
         "maxValue": 100,
         "x": 900,
@@ -1394,51 +1574,7 @@
         "wires": [
             [
                 "ex_ls_2_lock"
-            ]
-        ]
-    },
-    {
-        "id": "ex_ls_2_inject_ENTER",
-        "type": "inject",
-        "z": "ex_ls_tab",
-        "g": "ex_ls_2_group",
-        "name": "Enter",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "{\"path\": \"LOCK2_ENTER\", \"event\": \"Push\", \"type\": \"Button\", \"value\": \"\"}",
-        "payloadType": "json",
-        "x": 880,
-        "y": 930,
-        "wires": [
-            [
-                "ex_ls_2_lock"
-            ]
-        ]
-    },
-    {
-        "id": "ex_ls_2_command_ENTER",
-        "type": "ui command",
-        "z": "ex_ls_tab",
-        "g": "ex_ls_2_group",
-        "name": "Enter TP",
-        "tpId": "1",
-        "path": "LOCK2_ENTER",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 900,
-        "y": 970,
-        "wires": [
+            ],
             [
                 "ex_ls_2_lock"
             ]
@@ -1463,13 +1599,18 @@
             },
             {
                 "name": "UNLOCK_PAGE",
-                "value": "P5",
+                "value": "P4",
                 "type": "str"
             },
             {
                 "name": "RETURN_PAGE",
-                "value": "P1",
+                "value": "P2",
                 "type": "str"
+            },
+            {
+                "name": "LOCK_PAGE",
+                "type": "str",
+                "value": "P3"
             }
         ],
         "x": 1120,
@@ -1505,7 +1646,7 @@
         "g": "ex_ls_2_group",
         "name": "Room 2 page",
         "tpId": "1",
-        "path": "LOCK2_ENTER",
+        "path": "LOCK2_PIN",
         "x": 1330,
         "y": 550,
         "wires": []
@@ -1525,5 +1666,68 @@
         "x": 1330,
         "y": 610,
         "wires": []
+    },
+    {
+        "id": "lux_LOCK1_RELOCK",
+        "type": "ui command",
+        "z": "ex_ls_tab",
+        "g": "ex_ls_1_group",
+        "name": "Relock TP",
+        "tpId": "1",
+        "path": "LOCK1_RELOCK",
+        "buttonType": "Button",
+        "eventType": "",
+        "outputs": 1,
+        "minValue": 0,
+        "maxValue": 100,
+        "x": 180,
+        "y": 970,
+        "wires": [
+            [
+                "ex_ls_1_lock"
+            ]
+        ]
+    },
+    {
+        "id": "lux_LOCK2_RELOCK",
+        "type": "ui command",
+        "z": "ex_ls_tab",
+        "g": "ex_ls_2_group",
+        "name": "Relock TP",
+        "tpId": "1",
+        "path": "LOCK2_RELOCK",
+        "buttonType": "Button",
+        "eventType": "",
+        "outputs": 1,
+        "minValue": 0,
+        "maxValue": 100,
+        "x": 900,
+        "y": 970,
+        "wires": [
+            [
+                "ex_ls_2_lock"
+            ]
+        ]
+    },
+    {
+        "id": "lux_LOCK2_BACK",
+        "type": "ui command",
+        "z": "ex_ls_tab",
+        "g": "ex_ls_2_group",
+        "name": "Back TP",
+        "tpId": "1",
+        "path": "LOCK2_BACK",
+        "buttonType": "Button",
+        "eventType": "",
+        "outputs": 1,
+        "minValue": 0,
+        "maxValue": 100,
+        "x": 900,
+        "y": 930,
+        "wires": [
+            [
+                "ex_ls_2_lock"
+            ]
+        ]
     }
 ]
