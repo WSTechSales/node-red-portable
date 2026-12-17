@@ -142,3 +142,15 @@ class CheckPanelsDirTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StrayPasswordTest(unittest.TestCase):
+    def test_trigger_password_is_reported_by_path_and_device_password_is_not(self) -> None:
+        panel = _panel([_button("A")])
+        panel["triggers"] = [{"ip": "192.0.2.9", "username": "u", "password": "hunter2"}]
+        self.assertEqual(panel_source.stray_passwords(panel), ["triggers[0].password"])
+
+    def test_empty_trigger_password_is_fine(self) -> None:
+        panel = _panel([_button("A")])
+        panel["triggers"] = [{"password": ""}]
+        self.assertEqual(panel_source.stray_passwords(panel), [])

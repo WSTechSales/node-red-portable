@@ -68,6 +68,23 @@ def render_manifest(manifest: Dict[str, Any]) -> str:
     return f'{{\n  "tpId": {json.dumps(manifest["tpId"])},\n  "buttons": {body}\n}}\n'
 
 
+def stray_passwords(node: Any, path: str = "") -> List[str]:
+    """JSON paths of non-empty passwords outside device (build can only restore device's)."""
+    if isinstance(node, list):
+        return [hit for i, v in enumerate(node) for hit in stray_passwords(v, f"{path}[{i}]")]
+    if not isinstance(node, dict):
+        return []
+    hits = []
+    for key, value in node.items():
+        here = f"{path}.{key}" if path else key
+        if here == "device":
+            continue
+        if key == "password" and value:
+            hits.append(here)
+        hits.extend(stray_passwords(value, here))
+    return hits
+
+
 def blank_credentials(panel: Dict[str, Any]) -> Dict[str, Any]:
     device = panel.get("device")
     if not isinstance(device, dict):
@@ -104,6 +121,8 @@ def check_panels_dir(panels_dir: Path) -> List[str]:
             for field in CREDENTIAL_FIELDS:
                 if device.get(field):
                     errors.append(f"{src}: device.{field} must be blank in a panel source")
+            for where in stray_passwords(panel):
+                errors.append(f"{src}: {where} holds a password; panel sources cannot carry one")
             expected = manifest_from_panel(panel)
         except (OSError, ValueError, AttributeError, KeyError, TypeError) as exc:
             errors.append(f"{src}: {exc}")
@@ -178,6 +197,9 @@ def import_wtp(wtp: Path, site: Path) -> None:
         decrypted = Path(tmp) / "panel.json"
         _run([cli, "decrypt", wtp, "-o", decrypted])
         panel = blank_credentials(json.loads(decrypted.read_text(encoding="utf-8")))
+    stray = stray_passwords(panel)
+    if stray:
+        raise SystemExit(f"Error: {wtp} has passwords outside device ({', '.join(stray)}); remove them in Synergy Designer and export again.")
     panels_dir = site / "panels"
     panels_dir.mkdir(exist_ok=True)
     source = panels_dir / (wtp.stem + SOURCE_SUFFIX)
