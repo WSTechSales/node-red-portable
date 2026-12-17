@@ -45,26 +45,49 @@ STARTED=1
 "$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
 "$NR" sim set nhd-ctl sinkpower '{"OUT1-MAIN":"off","OUT2-COLLAB":"off"}' >/dev/null
 "$NR" sim set nhd-ctl cec '{"OUT1-MAIN":"standby","OUT2-COLLAB":"standby"}' >/dev/null
+VW_SEED='{"sceneList":" OfficeVW-Splitmode OfficeVW-Combined","wsceneList":" OfficeVW-windowscene","active":"","lscreens":{"OfficeVW-Combined_TopTwo":"IN1-PRESENT"},"sceneSources":{},"windows":{}}'
+"$NR" sim set nhd-ctl videowall "$VW_SEED" >/dev/null
 
 SIM_HOST="$(python3 -c 'import json,sys; print([s["host"] for s in json.loads(sys.argv[1]) if s["name"]=="nhd-ctl"][0])' "$("$NR" sim list)")"
 
-TMP_FLOW="$WORK_DIR/nhd-ctl-sim.json"
-python3 - "$FLOW_SRC" "$TMP_FLOW" "$SIM_HOST" <<'PY'
+# Build a test copy of the driver: NHD_IP pointed at the simulator, optional video wall env values,
+# and a test-only function node that records every message sent to NHD State Changed.
+deploy_flow() {
+  local scene="${1:-}" wall="${2:-}" tmp="$WORK_DIR/nhd-ctl-sim.json"
+  python3 - "$FLOW_SRC" "$tmp" "$SIM_HOST" "$wall" "$scene" <<'PY'
 import json, sys
-src, dst, host = sys.argv[1:4]
+src, dst, host, wall, scene = sys.argv[1:6]
 flow = json.load(open(src))
+vals = {"NHD_IP": host, "NHD_VW_WALL": wall, "NHD_VW_SCENE": scene,
+        "NHD_VW_LSCREEN": "TopTwo" if wall else "", "NHD_VW_WSCENE": "windowscene" if wall else ""}
+tab = next(n for n in flow if n.get("type") == "tab")
+for e in tab.get("env", []):
+    if e.get("name") in vals:
+        e["value"] = vals[e["name"]]
+tap = {"id": "test_tap", "type": "function", "z": tab["id"], "name": "test tap",
+       "func": "const l = global.get('nhd_testlog') || [];\nl.push({t: msg.topic, p: msg.payload});\nglobal.set('nhd_testlog', l);\nreturn null;",
+       "outputs": 1, "x": 100, "y": 100, "wires": [[]]}
+next(n for n in flow if n.get("name") == "NHD State Changed" and n.get("type") == "link in")["wires"][0].append("test_tap")
+flow.append(tap)
+# second test-only tap: every line that reaches the "NHD unparsed / errors" debug node
+by_id = {n["id"]: n for n in flow}
+dbg = next(n["id"] for n in flow if n.get("type") == "debug" and n.get("name") == "NHD unparsed / errors")
+flow.append({"id": "test_tap_unparsed", "type": "function", "z": tab["id"], "name": "test tap unparsed",
+             "func": "const l = global.get('nhd_unparsed') || [];\nl.push(msg.payload);\nglobal.set('nhd_unparsed', l);\nreturn null;",
+             "outputs": 1, "x": 100, "y": 150, "wires": [[]]})
 for n in flow:
-    if n.get("type") == "tab":
-        for e in n.get("env", []):
-            if e.get("name") == "NHD_IP":
-                e["value"] = host
+    for port in n.get("wires") or []:
+        if dbg in port:
+            port.append("test_tap_unparsed")
 json.dump(flow, open(dst, "w"))
 PY
+  "$NR" deploy "$tmp" >/dev/null
+}
 
-"$NR" deploy "$TMP_FLOW" >/dev/null
+deploy_flow
 
-wait_nhd() {
-  local expr="$1" tries=0 raw="" val=""
+wait_ctx() {
+  local key="$1" expr="$2" tries=0 raw="" val=""
   while [ "$tries" -lt 20 ]; do
     raw="$(python3 -c '
 import sys, urllib.request
@@ -73,7 +96,7 @@ try:
         sys.stdout.write(r.read().decode("utf-8"))
 except Exception:
     pass
-' "http://127.0.0.1:${NR_PORT}/context/global/nhd?store=default")"
+' "http://127.0.0.1:${NR_PORT}/context/global/${key}?store=default")"
     if [ -n "$raw" ]; then
       val="$(python3 -c '
 import json, sys
@@ -91,6 +114,10 @@ print(json.dumps(v))
   printf 'FAIL nhd-ctl: condition %s not met (last=%s)\n' "$expr" "$val" >&2
   exit 1
 }
+
+wait_nhd() { wait_ctx nhd "$1"; }
+# Messages the test tap saw on NHD State Changed: list of {t: topic, p: payload}; g is that list.
+wait_log() { wait_ctx nhd_testlog "$1"; }
 
 fire_inject() {
   local name="$1" inj_id=""
@@ -144,4 +171,137 @@ log = json.loads(sys.argv[1]).get("log", [])
 assert any(e.get("dir") == "in" and e.get("text") == "config set device audio volume up analog OUT1-MAIN" for e in log), "missing volume up cmd"
 ' "$SHOW"
 printf 'PASS nhd-ctl analog volume up + mute/unmute\n'
+
+# ---------------------------------------------------------------------------
+# Video walls (API Sections 10 and 13.4). The simulator profile seeds wall OfficeVW with scenes
+# Splitmode and Combined, logical screen Combined_TopTwo and wscene windowscene.
+# ---------------------------------------------------------------------------
+# sim_in prints the commands the simulator received (one per line); sim_state prints one state key as JSON.
+sim_in() {
+  "$NR" sim show nhd-ctl | python3 -c 'import json,sys; [print(e["text"]) for e in json.load(sys.stdin)["log"] if e["dir"] == "in"]'
+}
+assert_sent() {
+  sim_in | grep -Fxq -- "$1" || { printf 'FAIL nhd-ctl: simulator never received: %s\n' "$1" >&2; exit 1; }
+}
+assert_not_sent() {
+  if sim_in | grep -Eq -- "$1"; then printf 'FAIL nhd-ctl: simulator received a command matching: %s\n' "$1" >&2; exit 1; fi
+}
+sim_state() {
+  "$NR" sim show nhd-ctl | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["state"][sys.argv[1]]))' "$1"
+}
+WALLS='g.get("videowalls",{}).get("OfficeVW",{})'
+
+# V1. Discovery reads the lists (names line has a leading space) and the poll reads the logical screens
+wait_nhd "$WALLS.get('scenes') == ['Splitmode','Combined'] and $WALLS.get('wscenes') == ['windowscene'] and $WALLS.get('lscreens') == {'Combined_TopTwo': 'in1'}"
+printf 'PASS nhd-ctl video wall discovery (scene get, wscene2 get) and vw get poll\n'
+
+# V2. Blank NHD_VW_* env values: every builder reports a problem and sends nothing
+fire_inject "Activate scene"
+wait_nhd "any(\"video wall '' not found\" in p for p in g.get('problems', []))"
+fire_inject "Activate wscene"
+fire_inject "Logical screen -> IN1"
+fire_inject "Scene source 1 1 -> IN1"
+fire_inject "win1 open 0 0 2 2 IN1"
+fire_inject "win1 close"
+sleep 3
+assert_not_sent '^(scene active|scene set|vw change|wscene2 active|wscene2 window)'
+printf 'PASS nhd-ctl blank video wall env: problem reported, nothing sent\n'
+
+# V3. Real targets from the tab env vars
+deploy_flow Combined OfficeVW
+wait_nhd 'g.get("online") is True'
+fire_inject "Activate scene"
+wait_nhd "$WALLS.get('active') == {'type': 'scene', 'name': 'Combined'}"
+wait_log "any(e['t'] == 'nhd.videowall.OfficeVW.active' and e['p'] == {'type': 'scene', 'name': 'Combined'} for e in g)"
+assert_sent 'scene active OfficeVW-Combined'
+# activation resets the logical screen in the simulator; the flow must re-query to see it
+wait_nhd "$WALLS.get('lscreens') == {'Combined_TopTwo': 'SOURCE1'}"
+printf 'PASS nhd-ctl scene active + re-query after activation\n'
+
+# V4. vw change to IN2 then IN1 (alias -> number mapping, per-lscreen topic)
+fire_inject "Logical screen -> IN2"
+wait_nhd "$WALLS.get('lscreens') == {'Combined_TopTwo': 'in2'}"
+wait_log "any(e['t'] == 'nhd.videowall.OfficeVW.lscreen.Combined_TopTwo' and e['p'] == 'in2' for e in g)"
+assert_sent 'vw change OfficeVW-Combined_TopTwo IN2-COLLAB'
+fire_inject "Logical screen -> IN1"
+wait_nhd "$WALLS.get('lscreens') == {'Combined_TopTwo': 'in1'}"
+wait_log "[e['p'] for e in g if e['t'] == 'nhd.videowall.OfficeVW.lscreen.Combined_TopTwo'][-3:] == ['SOURCE1', 'in2', 'in1']"
+assert_sent 'vw change OfficeVW-Combined_TopTwo IN1-PRESENT'
+printf 'PASS nhd-ctl vw change IN1/IN2\n'
+
+# V5. scene set only saves to the scene: command sent, ack ignored (no state, no problem)
+fire_inject "Scene source 1 1 -> IN1"
+sleep 3
+assert_sent 'scene set OfficeVW-Combined 1 1 IN1-PRESENT'
+[ "$(sim_state videowall | python3 -c 'import json,sys; print(json.load(sys.stdin)["sceneSources"]["Combined"]["x1y1"])')" = "IN1-PRESENT" ] || { echo "FAIL nhd-ctl: scene set not stored by the simulator" >&2; exit 1; }
+wait_nhd "not any('scene' in p and 'failed' in p for p in g.get('problems', []))"
+printf 'PASS nhd-ctl scene set 1 1 -> IN1 (curly apostrophe ack ignored)\n'
+
+# V6. wscene active clears windows; window open, change, adjust, move, close
+fire_inject "Activate wscene"
+wait_nhd "$WALLS.get('active') == {'type': 'wscene', 'name': 'windowscene'} and $WALLS.get('windows') == {}"
+assert_sent 'wscene2 active OfficeVW-windowscene'
+fire_inject "win1 open 0 0 2 2 IN1"
+wait_nhd "$WALLS.get('windows') == {'win1': {'input': 'in1', 'x': 0, 'y': 0, 'h': 2, 'v': 2}}"
+wait_log "any(e['t'] == 'nhd.videowall.OfficeVW.window.win1' and e['p'] == {'input': 'in1', 'x': 0, 'y': 0, 'h': 2, 'v': 2} for e in g)"
+assert_sent 'wscene2 window open OfficeVW-windowscene win1 0 0 2 2 IN1-PRESENT'
+fire_inject "win1 change -> IN2"
+wait_nhd "$WALLS.get('windows',{}).get('win1',{}).get('input') == 'in2'"
+assert_sent 'wscene2 window change OfficeVW-windowscene win1 IN2-COLLAB'
+fire_inject "win1 adjust 0 0 1 1"
+wait_nhd "$WALLS.get('windows') == {'win1': {'input': 'in2', 'x': 0, 'y': 0, 'h': 1, 'v': 1}}"
+assert_sent 'wscene2 window adjust OfficeVW-windowscene win1 0 0 1 1'
+fire_inject "win1 move top"
+wait_nhd "$WALLS.get('windows') == {'win1': {'input': 'in2', 'x': 0, 'y': 0, 'h': 1, 'v': 1, 'layer': 'top'}}"
+assert_sent 'wscene2 window move OfficeVW-windowscene win1 top'
+fire_inject "win1 close"
+wait_nhd "$WALLS.get('windows') == {}"
+wait_log "[e['p'] for e in g if e['t'] == 'nhd.videowall.OfficeVW.window.win1'][-1] is None"
+assert_sent 'wscene2 window close OfficeVW-windowscene win1'
+printf 'PASS nhd-ctl wscene active + window open/change/adjust/move/close\n'
+
+# V7. Unknown scene (NHD_VW_SCENE=Nope): problem reported, nothing sent
+deploy_flow Nope OfficeVW
+wait_nhd 'g.get("online") is True'
+fire_inject "Activate scene"
+fire_inject "Logical screen -> IN1"
+wait_nhd "any(\"scene 'Nope' not found on video wall OfficeVW\" in p for p in g.get('problems', []))"
+sleep 2
+assert_not_sent '^scene active OfficeVW-Nope|^vw change OfficeVW-Nope'
+printf 'PASS nhd-ctl unknown scene: problem reported, nothing sent\n'
+
+# V8. A failure ack goes to problems (the flow never sends an unknown name, so the simulator pushes one)
+"$NR" sim send nhd-ctl 'scene OfficeVW-Nope active failure' >/dev/null
+wait_nhd "'video wall command failed: scene OfficeVW-Nope active failure' in g.get('problems', [])"
+printf 'PASS nhd-ctl failure ack -> problems\n'
+
+# V9. Empty lists (live controller replies: header plus blank lines only) empty the stored lists.
+# Discovery and Poll Now collapse requests within 3 s, so wait that long before each re-query.
+sleep 4
+"$NR" sim set nhd-ctl videowall '{"sceneList":"","wsceneList":"","active":"","lscreens":{"OfficeVW-Combined_TopTwo":"IN1-PRESENT"},"sceneSources":{},"windows":{}}' >/dev/null
+fire_inject "Re-query video walls"
+wait_nhd "$WALLS.get('scenes') == [] and $WALLS.get('wscenes') == []"
+"$NR" sim send nhd-ctl 'Video wall information:' '' '' >/dev/null
+wait_nhd "$WALLS.get('lscreens') == {}"
+sleep 4
+"$NR" sim set nhd-ctl videowall "$VW_SEED" >/dev/null
+fire_inject "Re-query video walls"
+wait_nhd "$WALLS.get('scenes') == ['Splitmode','Combined'] and $WALLS.get('wscenes') == ['windowscene'] and $WALLS.get('lscreens') == {'Combined_TopTwo': 'in1'}"
+printf 'PASS nhd-ctl empty video wall lists, then restored by re-query\n'
+
+# V10. Every video wall reply was parsed: apart from a deliberate control line (proves the tap sees the debug input)
+# and the controller's own "unknown command", nothing reached the unparsed debug
+"$NR" sim send nhd-ctl 'zzz control line' >/dev/null
+sleep 1
+python3 - "http://127.0.0.1:${NR_PORT}/context/global/nhd_unparsed?store=default" <<'PY' || { echo "FAIL nhd-ctl: unparsed lines reached the debug node" >&2; exit 1; }
+import json, sys, urllib.request
+body = urllib.request.urlopen(sys.argv[1], timeout=3).read().decode("utf-8").strip()
+d = json.loads(body) if body else {}
+lines = [] if d.get("format") == "undefined" else json.loads(d["msg"])   # undefined: nothing was ever unparsed
+bad = [l for l in lines if not l.startswith("unknown command")]
+if bad != ["zzz control line"]:
+    print("unparsed:", bad, file=sys.stderr)
+    sys.exit(1)
+PY
+printf 'PASS nhd-ctl no video wall reply reached the unparsed debug\n'
 printf 'DRIVER TEST PASS: nhd-ctl\n'

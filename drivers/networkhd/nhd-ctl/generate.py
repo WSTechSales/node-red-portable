@@ -23,8 +23,12 @@ from typing import Any, Dict, List, Optional, Tuple
 SCRIPT_DIR = Path(__file__).resolve().parent
 BASE_DRIVER = SCRIPT_DIR / "nhd-ctl.json"
 
+VW_TEST_GROUP = "NHD Video Wall (test)"
+
 CORE_GROUP_NAMES = {
     "NHD Commands (by number)",
+    "NHD Video Wall Commands (by name)",
+    VW_TEST_GROUP,
     "NHD Discovery (config get name)",
     "NHD Problems",
     "NHD Polling (re-sync)",
@@ -35,7 +39,7 @@ CORE_GROUP_NAMES = {
 
 
 def _strip_generated_and_old_injects(flow: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Keep subflows, tab, and the 7 core groups (removing generated groups and old command-group injects)."""
+    """Keep subflows, tab, and the core groups (removing generated groups and old command-group injects)."""
     tab = next(n for n in flow if n.get("type") == "tab")
     tid = tab["id"]
 
@@ -119,8 +123,12 @@ def generate_driver(
     cmd_grp["y"] = cmd_min_y - 30
     cmd_grp["h"] = (cmd_max_y - cmd_min_y) + 80
 
+    # The fixed Video Wall test group is not sized by the matrix; it is placed below the generated rows.
+    vw_grp = next(n for n in flow if n.get("type") == "group" and n.get("name") == VW_TEST_GROUP)
+    vw_members = {n["id"] for n in flow if n.get("g") == vw_grp["id"]} | {vw_grp["id"]}
+
     # Measure top of existing core groups so we can shift all of them cleanly below our generated controls
-    core_groups = [n for n in flow if n.get("type") == "group" and n.get("z") == tid]
+    core_groups = [n for n in flow if n.get("type") == "group" and n.get("z") == tid and n["id"] != vw_grp["id"]]
     core_top = min(g["y"] for g in core_groups)
 
     # ID allocator for generated nodes (deterministic prefix drv_nhd_gen_)
@@ -412,10 +420,20 @@ def generate_driver(
                 add_inject(g_usb, f"USB{u} → IN{i}", [{"p": "usb", "v": str(u), "vt": "num"}, {"p": "input", "v": str(i), "vt": "num"}], x, y, lo_ur)
             add_inject(g_usb, f"Clear USB{u}", [{"p": "usb", "v": str(u), "vt": "num"}], usb_x + 110 + inputs * col_step, y, lo_uc)
 
-    # Shift all core groups and their member nodes cleanly below Row 3
-    desired_core_top = row3_y + row3_h + gap
+    # --- Row 4 Left: Video Wall test controls (fixed size, moved as a block) ---
+    row4_y = row3_y + row3_h + gap
+    vw_dx, vw_dy = left_x - vw_grp["x"], row4_y - vw_grp["y"]
+    for n in flow:
+        if n["id"] in vw_members and isinstance(n.get("y"), (int, float)):
+            n["x"] += vw_dx
+            n["y"] += vw_dy
+
+    # Shift all other core groups and their member nodes cleanly below Row 4
+    desired_core_top = row4_y + vw_grp["h"] + gap
     delta_y = desired_core_top - core_top
     for n in flow:
+        if n["id"] in vw_members:
+            continue
         if n.get("z") == tid and "y" in n and isinstance(n["y"], (int, float)):
             n["y"] += delta_y
 

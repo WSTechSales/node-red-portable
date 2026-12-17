@@ -99,6 +99,25 @@ _Avoid_: path (on its own)
 **Page**:
 A **Touch panel** page (Home, Camera), each with one **Expect → confirm** instance.
 
+## Video walls
+
+**Video wall**:
+An array of displays, each fed by an NHD decoder, that NetworkHD Console names (`OfficeVW`) so it can be recalled as one screen. A flow names it with `msg.wall`; wall names must not contain `-`.
+_Avoid_: display array
+
+**Scene**:
+A standard video wall layout saved in NetworkHD Console (`Splitmode`, `Combined`), activated per **Video wall** with `scene active`.
+_Avoid_: preset
+
+**Wall-in-wall scene (wscene)**:
+A scene of a **Video wall** that holds free **Window**s opened and moved at runtime (`wscene2`), as opposed to a standard **Scene**.
+
+**Logical screen**:
+A named group of decoders inside a standard **Scene** that shows one source as a single picture (`Combined_TopTwo`); its source changes live with `vw change` and resets when the **Scene** is activated again.
+
+**Window**:
+A named rectangle, in displays, that shows one source on a **Wall-in-wall scene**; it exists only from `window open` until `window close` or the next wscene activation. Window positions are zero-indexed.
+
 ## Flow structure
 
 **Site**:
