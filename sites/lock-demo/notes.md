@@ -62,4 +62,8 @@ The NHD tab also carries the driver's generated test buttons (route, clear, CEC,
 - Confirm the Expect timeout. `Feedback: Routing` uses the default 8000 ms. A real `matrix set` is followed by a poll, so a button should reach status 2 well inside that.
 - OUT5 has no position suffix, so its buttons read `Media → OUT5` and `BYOD → OUT5`. Rename the alias and the labels together if the owner wants a name.
 - `matrix set` routes video and audio together (stream `all`). The demo has no audio breakaway.
-- Pushing the `.wtp` to the panel and importing the flow onto the SYN-CTL are the owner's steps. `runtime/nr panel build lock-demo` writes `panels/lock-demo.preview.wtp` while `env.json` holds the `192.0.2.1` placeholder. The real SYN-CTL address is still needed for the pushable `.wtp`.
+- Pushing the `.wtp` to the panel and importing the flow onto the SYN-CTL are the owner's steps.
+
+## Confirmed on hardware (2026-12-17)
+
+Lock screen 2.0.0 on the SYN-CTL-FL10 and a SYN-TP10-B: wrong PIN, unlock with 1234 to Routing, Back clears a partial entry (the page-flip button's Push reaches the flow), and the 600 ms Delete hold feels right.
