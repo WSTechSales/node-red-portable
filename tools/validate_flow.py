@@ -125,7 +125,10 @@ def check_dangling_wires(
 
 
 def check_links(
-    flow: List[Dict[str, Any]], by_id: Dict[str, Dict[str, Any]], tabs: Dict[str, str]
+    flow: List[Dict[str, Any]],
+    by_id: Dict[str, Dict[str, Any]],
+    tabs: Dict[str, str],
+    driver: bool = False,
 ) -> List[Finding]:
     findings: List[Finding] = []
     referenced_in_ids: Set[str] = set()
@@ -138,6 +141,9 @@ def check_links(
             continue
         links = node.get("links") if isinstance(node.get("links"), list) else []
         if ntype == "link out" and not links:
+            name = str(node.get("name") or "").strip()
+            if driver and name.endswith("State Changed"):
+                continue
             findings.append(_finding("ERROR", "unlinked-out", node, tabs, "link out has empty links"))
             continue
         if ntype == "link call" and (node.get("linkType") == "dynamic" or not links):
@@ -150,10 +156,38 @@ def check_links(
                 )
             else:
                 referenced_in_ids.add(target_id)
-    if not has_dynamic_link_call:
+    if not has_dynamic_link_call and not driver:
         for node in flow:
             if node.get("type") == "link in" and node.get("id") not in referenced_in_ids:
                 findings.append(_finding("WARN", "orphan-in", node, tabs, "link in is not referenced by any link out/call"))
+    return findings
+
+
+def check_driver_rules(flow: List[Dict[str, Any]], tabs: Dict[str, str]) -> List[Finding]:
+    findings: List[Finding] = []
+    tab_nodes = [n for n in flow if n.get("type") == "tab"]
+    if len(tab_nodes) != 1:
+        anchor = tab_nodes[0] if tab_nodes else {"id": "<flow>", "name": "<flow>"}
+        findings.append(
+            _finding(
+                "ERROR",
+                "driver-tab-count",
+                anchor,
+                tabs,
+                f"control driver must contain exactly 1 tab (found {len(tab_nodes)})",
+            )
+        )
+    for node in flow:
+        if node.get("type") in {"ui command", "ui feedback"}:
+            findings.append(
+                _finding(
+                    "ERROR",
+                    "driver-ui-node",
+                    node,
+                    tabs,
+                    f"control driver must not contain touch panel node '{node.get('type')}'",
+                )
+            )
     return findings
 
 
@@ -791,6 +825,7 @@ def validate_flow(
     panels: Optional[Dict[str, Dict[str, Any]]] = None,
     base_flow: Optional[List[Dict[str, Any]]] = None,
     components: Optional[Dict[str, Tuple[Dict[str, Any], List[Dict[str, Any]]]]] = None,
+    driver: bool = False,
 ) -> List[Finding]:
     if components is None and DEFAULT_COMPONENTS_DIR.is_dir():
         components = _load_components(DEFAULT_COMPONENTS_DIR)
@@ -809,7 +844,7 @@ def validate_flow(
     findings: List[Finding] = []
     findings.extend(check_duplicate_ids(flow, tabs))
     findings.extend(check_dangling_wires(flow, by_id, tabs))
-    findings.extend(check_links(flow, by_id, tabs))
+    findings.extend(check_links(flow, by_id, tabs, driver=driver))
     findings.extend(check_no_group(flow, subflow_ids, tabs))
     findings.extend(check_group_overlap(flow, tabs))
     findings.extend(check_group_comments(flow, tabs))
@@ -818,6 +853,8 @@ def validate_flow(
     findings.extend(check_ip_literals(flow, tabs))
     findings.extend(check_tcp_nodes(flow, tabs))
     findings.extend(check_ui_nodes(flow, tabs))
+    if driver:
+        findings.extend(check_driver_rules(flow, tabs))
     if components:
         findings.extend(check_component_subflows(flow, components, tabs))
     if panels:
@@ -918,6 +955,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=None,
         help="Component subflow library directory (default: components/ relative to repo root)",
     )
+    parser.add_argument(
+        "--driver",
+        action="store_true",
+        help="Validate a standalone control driver (allows unwired * State Changed link outs and public link ins, forbids touch panel nodes)",
+    )
     parser.add_argument("--json", action="store_true", help="Output findings as JSON")
     args = parser.parse_args(argv)
 
@@ -936,7 +978,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Input error: {exc}", file=sys.stderr)
         return 2
 
-    findings = validate_flow(flow, panels=panels, base_flow=base_flow, components=components)
+    findings = validate_flow(flow, panels=panels, base_flow=base_flow, components=components, driver=args.driver)
     print(format_json(findings) if args.json else format_human(findings))
     return 1 if any(f.level == "ERROR" for f in findings) else 0
 

@@ -1,0 +1,3953 @@
+[
+    {
+        "id": "avcomp_watchdog",
+        "type": "subflow",
+        "name": "watchdog",
+        "info": "Owns a device's online state. Fed by every device reply and by socket loss, it emits `Offline` / `Back online` only when the state changes.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer), and socket loss: a message with `msg.topic = \"socket lost\"` (from the tab's `<PREFIX> connection status` node).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when the state goes offline: `TIMEOUT_MS` passes with no reply, or a `socket lost` message arrives while waiting or online. Further `socket lost` messages while offline do nothing.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the first reply after deploy, and on the first reply after going offline (whether from timeout or socket loss), so a short socket drop recovers on the next reply.\n- **Status:** `\"waiting\"` (grey ring) before the first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, `\"offline – socket lost\"` (red ring) after socket loss, or `\"offline – no reply <TIMEOUT_MS/1000> s\"` (red ring) after a timeout.\n\n**States**\n- `waiting` (after deploy): reply -> online (emit Back online); socket lost or timeout -> offline (emit Offline).\n- `online`: reply -> stay online, reset timer; socket lost or timeout -> offline (emit Offline).\n- `offline`: reply -> online (emit Back online); socket lost -> no-op.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.1.0`: Watchdog is the only owner of online state: new `socket lost` input event (immediate Offline, idempotent), recovery on the next reply after a short socket drop, new offline status text `offline – socket lost`. Fixes devices staying offline after a socket drop shorter than `TIMEOUT_MS`.\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 80,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 130,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 1
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000",
+                "ui": {
+                    "label": {
+                        "en-US": "Timeout (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-watchdog",
+            "type": "watchdog",
+            "version": "1.1.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Device online-state watchdog (waiting/online/offline). Emits Offline (false) on reply silence for TIMEOUT_MS or on a 'socket lost' message (msg.topic), and Back online (true) on the first reply after deploy or after going offline (TIMEOUT_MS <= 0 or invalid falls back to 60000). Input: 1 (device reply, or msg.topic 'socket lost'). Outputs: Offline, Back online. Changelog: 1.1.0 socket lost input, recovery on next reply after short socket drop; 1.0.0 initial release."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Device reply or socket lost"
+        ],
+        "outputLabels": [
+            "Offline",
+            "Back online"
+        ],
+        "icon": "font-awesome/fa-heartbeat",
+        "status": {
+            "x": 460,
+            "y": 180,
+            "wires": [
+                {
+                    "id": "avcomp_wd_fn",
+                    "port": 2
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_wd_fn",
+        "type": "function",
+        "z": "avcomp_watchdog",
+        "name": "Watchdog timer",
+        "info": "Holds the device's online state as a three-state machine (waiting, online, offline), because core rbe is not in @node-red/nodes, inject onceDelay enforces >=100 ms, and core nodes cannot cleanly run a deploy-time timeout with waiting/online/offline status formatting. Events: a reply (any msg without topic `socket lost`), `socket lost`, and timer expiry. Transitions are the NEXT table at the top of the function; each entry is [next state, what to emit].",
+        "func": "const SOCKET_LOST = \"socket lost\";\n\n// state machine: waiting | online | offline\n// event: \"reply\" | \"lost\" | \"timeout\"  ->  next state, and what to emit (if anything)\nconst NEXT = {\n    reply:   { waiting: [\"online\", \"online\"], offline: [\"online\", \"online\"], online: [\"online\", null] },\n    lost:    { waiting: [\"offline\", \"offline\"], online: [\"offline\", \"offline\"], offline: [\"offline\", null] },\n    timeout: { waiting: [\"offline\", \"offline\"], online: [\"offline\", \"offline\"], offline: [\"offline\", null] }\n};\n\nfunction readTimeoutMs() {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n}\n\nfunction statusFor(state, why, timeoutMs) {\n    if (state === \"online\") return { fill: \"green\", shape: \"dot\", text: \"online\" };\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const text = why === \"lost\" ? \"offline \\u2013 socket lost\" : `offline \\u2013 no reply ${secs} s`;\n    return { fill: \"red\", shape: \"ring\", text };\n}\n\nfunction clearTimer() {\n    const prev = context.get(\"timer\");\n    if (prev) clearTimeout(prev);\n    context.set(\"timer\", null);\n}\n\nfunction armTimer() {\n    clearTimer();\n    const timeoutMs = readTimeoutMs();\n    const timer = setTimeout(() => {\n        if (context.get(\"timer\") !== timer) return;\n        context.set(\"timer\", null);\n        apply(\"timeout\", null, timeoutMs);\n    }, timeoutMs);\n    context.set(\"timer\", timer);\n}\n\nfunction apply(event, inMsg, timeoutMs) {\n    const state = context.get(\"state\") || \"waiting\";\n    const [next, emit] = NEXT[event][state];\n    context.set(\"state\", next);\n    if (next === \"online\") armTimer(); else clearTimer();\n    if (!emit) return;\n    const statusObj = statusFor(next, event, timeoutMs);\n    node.status(statusObj);\n    const statusMsg = { payload: statusObj };\n    if (next === \"online\") {\n        const out = inMsg && typeof inMsg === \"object\" ? RED.util.cloneMessage(inMsg) : {};\n        out.payload = true;\n        node.send([null, out, statusMsg]);\n    } else {\n        node.send([{ payload: false }, null, statusMsg]);\n    }\n}\n\nconst event = msg && msg.topic === SOCKET_LOST ? \"lost\" : \"reply\";\napply(event, msg, readTimeoutMs());\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", \"waiting\");\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"waiting\" });\nconst timeoutMs = (() => {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n})();\nconst timer = setTimeout(() => {\n    if (context.get(\"timer\") !== timer) return;\n    context.set(\"timer\", null);\n    if (context.get(\"state\") !== \"waiting\") return;\n    context.set(\"state\", \"offline\");\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const statusObj = { fill: \"red\", shape: \"ring\", text: `offline \\u2013 no reply ${secs} s` };\n    node.status(statusObj);\n    node.send([{ payload: false }, null, { payload: statusObj }]);\n}, timeoutMs);\ncontext.set(\"timer\", timer);\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    if (context.get(\"state\") === \"waiting\") {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"waiting\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "finalize": "for (const key of [\"initStatusTimer\", \"timer\"]) {\n    const t = context.get(key);\n    if (t) {\n        clearTimeout(t);\n        context.set(key, null);\n    }\n}\ncontext.set(\"state\", \"waiting\");",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "drv_apo_tab",
+        "type": "tab",
+        "label": "APO-VX20-UCv2 Control",
+        "disabled": false,
+        "info": "Driver version: 1.0.0\n\n**What this tab controls:** the APO-VX20-UCv2 video bar (Telnet :23): camera mode and presets, speaker volume, audio output, microphone source, BYOD casting and the Guide screen OSD.\n\n**IP / Env:** tab environment variable `APO_IP` (double-click the tab > Environment variables), set to `x.x.x.x` (reserved or static IP; ships on DHCP). Default placeholder is `APO-IP-NOT-SET`.\n\n**Data path:** commands link in to `APO Telnet` -> `Append CR/LF` -> `Pace (1 msg/s)` -> `Telnet APO-VX20-UCv2 :23`. Replies normalize CRLF, split lines, strip `>` prompts, feed `APO Watchdog` (60 s reply timeout), and link out `-> APO Parser` -> `Store apo.*` -> `Only real changes` -> `-> APO State Changed`. Leaving `NORMAL` mode resets `apo.preset` to `\"none\"` through `Only real changes` so re-recalling the same preset passes. Socket loss (`Disconnected?` -> `Socket lost`) goes into `APO Watchdog`, which owns the online state; its `Offline`/`Back online` link to `APO Online Parser`.\n\n**Link contract**\n- **Link in `APO Telnet`:** expects `msg.payload` = string APO command without CR/LF.\n- **Link in `APO Poll Now`:** accepts any message; runs all 10 GETs through `Poll pace 2.5s` (called by `AV Room Control` Camera `Expect → confirm` timeouts).\n- **Room-control link ins:** `Camera: Manual Framing (APO)`, `Camera: Auto Framing (APO)`, `Camera: Speaker Tracking (APO)`, `Camera: Presenter Tracking (APO)`, `Camera: Gallery (APO)`, `Camera: Preset 1 (APO)`, `Volume: Up (APO)`, `Volume: Down (APO)` (accept any trigger message from `AV Room Control`).\n- **Link in `APO Parser` / `APO Online Parser` (internal):** cleaned reply lines (`string`) and online status (`boolean`).\n- **Link out `-> APO State Changed`:** emits `{ topic, payload }` on `apo.online` (boolean), `apo.power` (\"ON\" | \"STANDBY\"), `apo.cameraMode`, `apo.preset` (\"1\"..\"4\" | \"none\"), `apo.volume` (0-100), `apo.audioOutput`, `apo.micSource`, `apo.inputSignal.<in>`, `apo.outputConnected.<out>`, `apo.byodEnabled` (boolean), `apo.osd.<elem>` (boolean), `apo.autoStandby`, `apo.output.<out>`.\n\n**State (`global.apo`):** `{ online, power, autoStandby, output, preset, cameraMode, volume, audioOutput, micSource, inputSignal, outputConnected, byodEnabled, osd }`.",
+        "env": [
+            {
+                "name": "APO_IP",
+                "value": "APO-IP-NOT-SET",
+                "type": "str"
+            },
+            {
+                "name": "DEBUG_RAW",
+                "value": "false",
+                "type": "bool"
+            }
+        ]
+    },
+    {
+        "id": "drv_apo_001",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "APO-VX20-UCv2 Connection (${APO_IP}:23)",
+        "style": {
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_012",
+            "drv_apo_013",
+            "drv_apo_014",
+            "drv_apo_015",
+            "drv_apo_016",
+            "drv_apo_017",
+            "drv_apo_018",
+            "drv_apo_019",
+            "drv_apo_020",
+            "drv_apo_022",
+            "drv_apo_023",
+            "drv_apo_024",
+            "drv_apo_027",
+            "drv_apo_021",
+            "drv_apo_025",
+            "drv_apo_026"
+        ],
+        "x": 779,
+        "y": 969,
+        "w": 1462,
+        "h": 232
+    },
+    {
+        "id": "drv_apo_002",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "Camera Mode",
+        "style": {
+            "fill": "#cfe2ff",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_028",
+            "drv_apo_029",
+            "drv_apo_030",
+            "drv_apo_031",
+            "drv_apo_032",
+            "drv_apo_033",
+            "drv_apo_034",
+            "drv_apo_035",
+            "drv_apo_036",
+            "drv_apo_037",
+            "drv_apo_038",
+            "drv_apo_039",
+            "drv_apo_130",
+            "drv_apo_131",
+            "drv_apo_132",
+            "drv_apo_133",
+            "drv_apo_134"
+        ],
+        "x": 740,
+        "y": 39,
+        "w": 731,
+        "h": 332
+    },
+    {
+        "id": "drv_apo_003",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "Speaker Volume",
+        "style": {
+            "fill": "#fff3cd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_040",
+            "drv_apo_041",
+            "drv_apo_042",
+            "drv_apo_043",
+            "drv_apo_044",
+            "drv_apo_045",
+            "drv_apo_136",
+            "drv_apo_137"
+        ],
+        "x": 1480,
+        "y": 39,
+        "w": 711,
+        "h": 182
+    },
+    {
+        "id": "drv_apo_004",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "Camera Presets",
+        "style": {
+            "fill": "#cfe2ff",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_046",
+            "drv_apo_047",
+            "drv_apo_048",
+            "drv_apo_049",
+            "drv_apo_050",
+            "drv_apo_051",
+            "drv_apo_052",
+            "drv_apo_053",
+            "drv_apo_054",
+            "drv_apo_055",
+            "drv_apo_056",
+            "drv_apo_057",
+            "drv_apo_058",
+            "drv_apo_059",
+            "drv_apo_135"
+        ],
+        "x": 50,
+        "y": 399,
+        "w": 997,
+        "h": 282
+    },
+    {
+        "id": "drv_apo_005",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "Audio Output",
+        "style": {
+            "fill": "#fff3cd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_060",
+            "drv_apo_061",
+            "drv_apo_062",
+            "drv_apo_063",
+            "drv_apo_064",
+            "drv_apo_065",
+            "drv_apo_066",
+            "drv_apo_067"
+        ],
+        "x": 1470,
+        "y": 399,
+        "w": 721,
+        "h": 232
+    },
+    {
+        "id": "drv_apo_006",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "Microphone Source",
+        "style": {
+            "fill": "#fff3cd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_068",
+            "drv_apo_069",
+            "drv_apo_070",
+            "drv_apo_071",
+            "drv_apo_072",
+            "drv_apo_073",
+            "drv_apo_074",
+            "drv_apo_075"
+        ],
+        "x": 30,
+        "y": 709,
+        "w": 721,
+        "h": 232
+    },
+    {
+        "id": "drv_apo_007",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "BYOD Casting",
+        "style": {
+            "fill": "#e0cffc",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_076",
+            "drv_apo_077",
+            "drv_apo_078",
+            "drv_apo_079",
+            "drv_apo_080",
+            "drv_apo_081"
+        ],
+        "x": 770,
+        "y": 709,
+        "w": 701,
+        "h": 182
+    },
+    {
+        "id": "drv_apo_008",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "Guide Screen OSD",
+        "style": {
+            "fill": "#e0cffc",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_082",
+            "drv_apo_083",
+            "drv_apo_084",
+            "drv_apo_085",
+            "drv_apo_086",
+            "drv_apo_087"
+        ],
+        "x": 1480,
+        "y": 709,
+        "w": 711,
+        "h": 182
+    },
+    {
+        "id": "drv_apo_009",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "APO Polling (re-sync)",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_088",
+            "drv_apo_089",
+            "drv_apo_090",
+            "drv_apo_091",
+            "drv_apo_092",
+            "drv_apo_093",
+            "drv_apo_094",
+            "drv_apo_095",
+            "drv_apo_096",
+            "drv_apo_097",
+            "drv_apo_098",
+            "drv_apo_099",
+            "drv_apo_100",
+            "drv_apo_125",
+            "drv_apo_129"
+        ],
+        "x": 30,
+        "y": 969,
+        "w": 721,
+        "h": 532
+    },
+    {
+        "id": "drv_apo_010",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "APO Reply Parser -> global.apo",
+        "style": {
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_101",
+            "drv_apo_102",
+            "drv_apo_103",
+            "drv_apo_104",
+            "drv_apo_105",
+            "drv_apo_106",
+            "drv_apo_107",
+            "drv_apo_108",
+            "drv_apo_109",
+            "drv_apo_110",
+            "drv_apo_111",
+            "drv_apo_112",
+            "drv_apo_113",
+            "drv_apo_114",
+            "drv_apo_115",
+            "drv_apo_116",
+            "drv_apo_117",
+            "drv_apo_118",
+            "drv_apo_119",
+            "drv_apo_126",
+            "drv_apo_127",
+            "drv_apo_128"
+        ],
+        "x": 59,
+        "y": 1529,
+        "w": 1160,
+        "h": 781
+    },
+    {
+        "id": "drv_apo_011",
+        "type": "group",
+        "z": "drv_apo_tab",
+        "name": "APO State Changes (feedback out)",
+        "style": {
+            "fill": "#fff3cd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_apo_120",
+            "drv_apo_121",
+            "drv_apo_122",
+            "drv_apo_123",
+            "drv_apo_124"
+        ],
+        "x": 1470,
+        "y": 1529,
+        "w": 526,
+        "h": 182
+    },
+    {
+        "id": "drv_apo_012",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "One paced Telnet session to the APO-VX20-UCv2; every command for it enters here",
+        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the APO-VX20-UCv2, from any tab, links into **APO Telnet**.\n\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (1 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${APO_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `APO Watchdog` owns `apo.online`: `false` after 60 s of silence or on socket loss (`Disconnected?` -> `Socket lost`), `true` on the next reply.\n- Turn on **APO raw replies** first when troubleshooting.",
+        "x": 1110,
+        "y": 1010,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_013",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "APO Telnet",
+        "links": [
+            "drv_apo_083",
+            "drv_apo_091",
+            "drv_apo_041",
+            "drv_apo_077",
+            "drv_apo_047",
+            "drv_apo_029",
+            "drv_apo_061",
+            "drv_apo_069"
+        ],
+        "x": 820,
+        "y": 1060,
+        "wires": [
+            [
+                "drv_apo_014"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_014",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "Append CR/LF",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$string(payload) & \"\\r\\n\"",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 970,
+        "y": 1060,
+        "wires": [
+            [
+                "drv_apo_015"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_015",
+        "type": "delay",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "Pace (1 msg/s)",
+        "pauseType": "rate",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 1150,
+        "y": 1060,
+        "wires": [
+            [
+                "drv_apo_016"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_016",
+        "type": "tcp request",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "Telnet APO-VX20-UCv2 :23",
+        "server": "${APO_IP}",
+        "port": "23",
+        "out": "sit",
+        "ret": "string",
+        "splitc": " ",
+        "newline": "\\n",
+        "trim": true,
+        "tls": "",
+        "x": 1370,
+        "y": 1060,
+        "wires": [
+            [
+                "drv_apo_017",
+                "drv_apo_022"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_017",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "Normalize line endings",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$replace($string(payload), /\\r\\n?/, \"\\n\")",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1610,
+        "y": 1060,
+        "wires": [
+            [
+                "drv_apo_018"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_018",
+        "type": "split",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "Split into lines",
+        "splt": "\\n",
+        "spltType": "str",
+        "arraySplt": 1,
+        "arraySpltType": "len",
+        "stream": false,
+        "addname": "",
+        "property": "payload",
+        "x": 1810,
+        "y": 1060,
+        "wires": [
+            [
+                "drv_apo_019"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_019",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "Clean line (strip > prompt)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$trim($replace($string(payload), /^[\\s>]+/, \"\"))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 2030,
+        "y": 1060,
+        "wires": [
+            [
+                "drv_apo_020",
+                "drv_apo_021"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_020",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "-> APO Parser",
+        "mode": "link",
+        "links": [
+            "drv_apo_102"
+        ],
+        "x": 2200,
+        "y": 1060,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_021",
+        "type": "subflow:avcomp_watchdog",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "APO Watchdog",
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000"
+            }
+        ],
+        "x": 2030,
+        "y": 1110,
+        "wires": [
+            [
+                "drv_apo_027"
+            ],
+            [
+                "drv_apo_027"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_022",
+        "type": "switch",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "DEBUG_RAW enabled?",
+        "property": "$env(\"DEBUG_RAW\") = true or $env(\"DEBUG_RAW\") = \"true\"",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 1110,
+        "wires": [
+            [
+                "drv_apo_023"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_023",
+        "type": "debug",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "APO raw replies",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1810,
+        "y": 1110,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_024",
+        "type": "status",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "APO connection status",
+        "scope": [
+            "drv_apo_016"
+        ],
+        "x": 1370,
+        "y": 1160,
+        "wires": [
+            [
+                "drv_apo_025"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_025",
+        "type": "switch",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "Disconnected?",
+        "property": "status.fill",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "neq",
+                "v": "green",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 1160,
+        "wires": [
+            [
+                "drv_apo_026"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_026",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "Socket lost",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "socket lost",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1840,
+        "y": 1160,
+        "wires": [
+            [
+                "drv_apo_021"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_027",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_001",
+        "name": "-> APO Online Parser",
+        "mode": "link",
+        "links": [
+            "drv_apo_118"
+        ],
+        "x": 2200,
+        "y": 1110,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_028",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Pick how the camera frames the room",
+        "info": "`SET CAMERA_MODE`. NORMAL turns the AI features off (needed for presets and zoom). Mode changes take a moment to settle, so this device is paced at 1 msg/s.",
+        "x": 950,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_029",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "-> APO Telnet",
+        "mode": "link",
+        "links": [
+            "drv_apo_013"
+        ],
+        "x": 1430,
+        "y": 130,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_030",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Normal",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 130,
+        "wires": [
+            [
+                "drv_apo_031"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_031",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "APO: Camera Normal",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_MODE NORMAL",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Camera Normal",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 130,
+        "wires": [
+            [
+                "drv_apo_029"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_032",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Auto Framing",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 180,
+        "wires": [
+            [
+                "drv_apo_033"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_033",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "APO: Camera Auto Framing",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_MODE AUTO_FRAMING",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Camera Auto Framing",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 180,
+        "wires": [
+            [
+                "drv_apo_029"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_034",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Speaker Tracking",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 230,
+        "wires": [
+            [
+                "drv_apo_035"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_035",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "APO: Camera Speaker Tracking",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_MODE SPEAKER_TRACKING",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Camera Speaker Tracking",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 230,
+        "wires": [
+            [
+                "drv_apo_029"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_036",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Presenter Tracking",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 280,
+        "wires": [
+            [
+                "drv_apo_037"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_037",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "APO: Camera Presenter Tracking",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_MODE PRESENTER_TRACKING",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Camera Presenter Tracking",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 280,
+        "wires": [
+            [
+                "drv_apo_029"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_038",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Gallery",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 330,
+        "wires": [
+            [
+                "drv_apo_039"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_039",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "APO: Camera Gallery",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_MODE INDIVIDUALS_GALLERY",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Camera Gallery",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 330,
+        "wires": [
+            [
+                "drv_apo_029"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_040",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_003",
+        "name": "Step the speaker volume up or down",
+        "info": "`SET AUDOUT_VOLUME INC|DEC`, about 2% per press. The APO replies with the new level, stored as `apo.volume`.\n\nWith a Linux/PipeWire laptop on the bar's USB, the bar's volume snaps back to silent after each change (host-side incompatibility; works as expected from Windows).\n\nSetting an exact level (`SET AUDOUT_VOLUME <0-100>`) is in the API but marked **not implemented yet**. The API has **no speaker or microphone mute command**.",
+        "x": 1660,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_041",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_003",
+        "name": "-> APO Telnet",
+        "mode": "link",
+        "links": [
+            "drv_apo_013"
+        ],
+        "x": 2150,
+        "y": 130,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_042",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_003",
+        "name": "Volume Up",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1596,
+        "y": 130,
+        "wires": [
+            [
+                "drv_apo_043"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_043",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_003",
+        "name": "APO: Volume Up",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET AUDOUT_VOLUME INC",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Volume Up",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1866,
+        "y": 130,
+        "wires": [
+            [
+                "drv_apo_041"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_044",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_003",
+        "name": "Volume Down",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1596,
+        "y": 180,
+        "wires": [
+            [
+                "drv_apo_045"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_045",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_003",
+        "name": "APO: Volume Down",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET AUDOUT_VOLUME DEC",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Volume Down",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1866,
+        "y": 180,
+        "wires": [
+            [
+                "drv_apo_041"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_046",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "Recall a saved camera position (switches the camera to NORMAL first)",
+        "info": "Presets only recall in NORMAL mode (`ERR_CAMERA_MODE_NOT_NORMAL` otherwise), so each row sends `SET CAMERA_MODE NORMAL` then `SET CAMERA_PRESET_LOAD <n>`, chained left to right. Recalling a preset therefore turns tracking off.\n\nPresets 1-4 are saved in the APO web UI or with `SET CAMERA_PRESET_POSITION <n>`. Recalling an unsaved preset returns `ERR_CAMERA_PRESET_NOT_EXIST` (shown in errors).",
+        "x": 350,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_047",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "-> APO Telnet",
+        "mode": "link",
+        "links": [
+            "drv_apo_013"
+        ],
+        "x": 1006,
+        "y": 490,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_048",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "Preset 1",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 490,
+        "wires": [
+            [
+                "drv_apo_049"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_049",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "APO: Camera NORMAL (preset 1)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_MODE NORMAL",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Camera NORMAL (preset 1)",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 490,
+        "wires": [
+            [
+                "drv_apo_047",
+                "drv_apo_050"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_050",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "APO: Recall Preset 1",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_PRESET_LOAD 1",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Recall Preset 1",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 716,
+        "y": 490,
+        "wires": [
+            [
+                "drv_apo_047"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_051",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "Preset 2",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 540,
+        "wires": [
+            [
+                "drv_apo_052"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_052",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "APO: Camera NORMAL (preset 2)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_MODE NORMAL",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Camera NORMAL (preset 2)",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 540,
+        "wires": [
+            [
+                "drv_apo_047",
+                "drv_apo_053"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_053",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "APO: Recall Preset 2",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_PRESET_LOAD 2",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Recall Preset 2",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 716,
+        "y": 540,
+        "wires": [
+            [
+                "drv_apo_047"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_054",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "Preset 3",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 590,
+        "wires": [
+            [
+                "drv_apo_055"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_055",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "APO: Camera NORMAL (preset 3)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_MODE NORMAL",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Camera NORMAL (preset 3)",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 590,
+        "wires": [
+            [
+                "drv_apo_047",
+                "drv_apo_056"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_056",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "APO: Recall Preset 3",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_PRESET_LOAD 3",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Recall Preset 3",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 716,
+        "y": 590,
+        "wires": [
+            [
+                "drv_apo_047"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_057",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "Preset 4",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 640,
+        "wires": [
+            [
+                "drv_apo_058"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_058",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "APO: Camera NORMAL (preset 4)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_MODE NORMAL",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Camera NORMAL (preset 4)",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 640,
+        "wires": [
+            [
+                "drv_apo_047",
+                "drv_apo_059"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_059",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "APO: Recall Preset 4",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET CAMERA_PRESET_LOAD 4",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Recall Preset 4",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 716,
+        "y": 640,
+        "wires": [
+            [
+                "drv_apo_047"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_060",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_005",
+        "name": "Choose where far-end and program audio plays",
+        "info": "`SET AUDOUT_TYPE`. SPEAKER = bar speaker only. HDMI_PRIORITY = HDMI OUT when a TV is connected, else the speaker. ALL = both.\n\nThe APO's HDMI output goes to IN2-COLLAB, so HDMI_PRIORITY sends the audio to OUT1-MAIN through NetworkHD.",
+        "x": 1700,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_061",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_005",
+        "name": "-> APO Telnet",
+        "mode": "link",
+        "links": [
+            "drv_apo_013"
+        ],
+        "x": 2150,
+        "y": 490,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_062",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_005",
+        "name": "Speaker",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1596,
+        "y": 490,
+        "wires": [
+            [
+                "drv_apo_063"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_063",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_005",
+        "name": "APO: Audio to Speaker",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET AUDOUT_TYPE SPEAKER",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Audio to Speaker",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1866,
+        "y": 490,
+        "wires": [
+            [
+                "drv_apo_061"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_064",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_005",
+        "name": "HDMI Priority",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1596,
+        "y": 540,
+        "wires": [
+            [
+                "drv_apo_065"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_065",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_005",
+        "name": "APO: Audio to HDMI (priority)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET AUDOUT_TYPE HDMI_PRIORITY",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Audio to HDMI (priority)",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1866,
+        "y": 540,
+        "wires": [
+            [
+                "drv_apo_061"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_066",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_005",
+        "name": "Speaker + HDMI",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1596,
+        "y": 590,
+        "wires": [
+            [
+                "drv_apo_067"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_067",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_005",
+        "name": "APO: Audio to Speaker + HDMI",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET AUDOUT_TYPE ALL",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Audio to Speaker + HDMI",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1866,
+        "y": 590,
+        "wires": [
+            [
+                "drv_apo_061"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_068",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_006",
+        "name": "Choose the built-in mic, the expansion mic, or automatic",
+        "info": "`SET MIC_SRC`. LOCAL = built-in array, EXTEND = cascaded expansion mic, AUTO = whichever hears more energy.",
+        "x": 310,
+        "y": 750,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_069",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_006",
+        "name": "-> APO Telnet",
+        "mode": "link",
+        "links": [
+            "drv_apo_013"
+        ],
+        "x": 710,
+        "y": 800,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_070",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_006",
+        "name": "Built-in Mic",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 800,
+        "wires": [
+            [
+                "drv_apo_071"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_071",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_006",
+        "name": "APO: Mic Built-in",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET MIC_SRC LOCAL",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Mic Built-in",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 800,
+        "wires": [
+            [
+                "drv_apo_069"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_072",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_006",
+        "name": "Expansion Mic",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 850,
+        "wires": [
+            [
+                "drv_apo_073"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_073",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_006",
+        "name": "APO: Mic Expansion",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET MIC_SRC EXTEND",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Mic Expansion",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 850,
+        "wires": [
+            [
+                "drv_apo_069"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_074",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_006",
+        "name": "Auto",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 900,
+        "wires": [
+            [
+                "drv_apo_075"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_075",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_006",
+        "name": "APO: Mic Auto",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET MIC_SRC AUTO",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Mic Auto",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 900,
+        "wires": [
+            [
+                "drv_apo_069"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_076",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_007",
+        "name": "Turn wireless casting (AirPlay / Miracast) on or off",
+        "info": "`SET BYOD_EN ON|OFF` enables or disables the BYOD receiver. Stored as `apo.byodEnabled`.",
+        "x": 1010,
+        "y": 750,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_077",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_007",
+        "name": "-> APO Telnet",
+        "mode": "link",
+        "links": [
+            "drv_apo_013"
+        ],
+        "x": 1430,
+        "y": 800,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_078",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_007",
+        "name": "Casting On",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 800,
+        "wires": [
+            [
+                "drv_apo_079"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_079",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_007",
+        "name": "APO: BYOD Casting On",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET BYOD_EN ON",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: BYOD Casting On",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 800,
+        "wires": [
+            [
+                "drv_apo_077"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_080",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_007",
+        "name": "Casting Off",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 850,
+        "wires": [
+            [
+                "drv_apo_081"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_081",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_007",
+        "name": "APO: BYOD Casting Off",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET BYOD_EN OFF",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: BYOD Casting Off",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 850,
+        "wires": [
+            [
+                "drv_apo_077"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_082",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_008",
+        "name": "Show or hide the Guide screen",
+        "info": "`SET SHOWOSD GUIDE ON|OFF` allows or hides the Guide OSD element (the screen the bar shows with no active source). Stored as `apo.osd.guide`.\n\nAuto standby triggers after the Guide screen has shown for its timeout, so hiding it may change when the bar sleeps; worth checking on site.",
+        "x": 1640,
+        "y": 750,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_083",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_008",
+        "name": "-> APO Telnet",
+        "mode": "link",
+        "links": [
+            "drv_apo_013"
+        ],
+        "x": 2150,
+        "y": 800,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_084",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_008",
+        "name": "Show Guide",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1596,
+        "y": 800,
+        "wires": [
+            [
+                "drv_apo_085"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_085",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_008",
+        "name": "APO: Show Guide OSD",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET SHOWOSD GUIDE ON",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Show Guide OSD",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1866,
+        "y": 800,
+        "wires": [
+            [
+                "drv_apo_083"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_086",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_008",
+        "name": "Hide Guide",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1596,
+        "y": 850,
+        "wires": [
+            [
+                "drv_apo_087"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_087",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_008",
+        "name": "APO: Hide Guide OSD",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "SET SHOWOSD GUIDE OFF",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: Hide Guide OSD",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1866,
+        "y": 850,
+        "wires": [
+            [
+                "drv_apo_083"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_088",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "Ask the APO-VX20-UCv2 for its state 3s after deploy, then every 30s",
+        "info": "One GET per change node, chained top to bottom, each wired to `Poll pace 2.5s` first. **APO Poll Now** runs the same chain on demand (the parser uses it to re-query).\n\nAdd a GET here whenever a new state is tracked; keep the chain under ~10s of queue time.\n\n**Exception to the style guide** (GETs wired straight to the link out): the APO only takes about 1 command per second (at 2 msg/s it dropped volume commands, the integrator, Oct 8), so a burst of nine GETs used to hold button presses back by up to 9s. `Poll pace 2.5s` lets one GET into `APO Telnet` every 2.5s, so a button press waits behind at most one GET. The ten GETs take about 25s, inside the 30s cycle (the pace went from 3s to 2.5s when `GET SW OUT1` was added, Oct 13); keep (GETs x 2.5s) under 30s when adding more, or slow the poll.\n\nCommands still update state right away: every SET gets a reply that the parser stores. The poll only re-syncs changes made elsewhere.",
+        "x": 350,
+        "y": 1010,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_089",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "Poll every 30s",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "30",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "3",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 1060,
+        "wires": [
+            [
+                "drv_apo_092"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_090",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO Poll Now",
+        "links": [],
+        "x": 156,
+        "y": 1110,
+        "wires": [
+            [
+                "drv_apo_092"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_091",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "-> APO Telnet",
+        "mode": "link",
+        "links": [
+            "drv_apo_013"
+        ],
+        "x": 710,
+        "y": 1060,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_092",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO: GET STANDBY",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET STANDBY",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET STANDBY",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1060,
+        "wires": [
+            [
+                "drv_apo_125",
+                "drv_apo_093"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_093",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO: GET CAMERA_MODE",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET CAMERA_MODE",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET CAMERA_MODE",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1110,
+        "wires": [
+            [
+                "drv_apo_125",
+                "drv_apo_094"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_094",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO: GET AUDOUT_VOLUME",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET AUDOUT_VOLUME",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET AUDOUT_VOLUME",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1160,
+        "wires": [
+            [
+                "drv_apo_125",
+                "drv_apo_095"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_095",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO: GET AUDOUT_TYPE",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET AUDOUT_TYPE",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET AUDOUT_TYPE",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1210,
+        "wires": [
+            [
+                "drv_apo_125",
+                "drv_apo_096"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_096",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO: GET MIC_SRC",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET MIC_SRC",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET MIC_SRC",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1260,
+        "wires": [
+            [
+                "drv_apo_125",
+                "drv_apo_097"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_097",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO: GET VIDIN_SIG ALL",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET VIDIN_SIG ALL",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET VIDIN_SIG ALL",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1310,
+        "wires": [
+            [
+                "drv_apo_125",
+                "drv_apo_098"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_098",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO: GET VIDOUT_CONNECT ALL",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET VIDOUT_CONNECT ALL",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET VIDOUT_CONNECT ALL",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1360,
+        "wires": [
+            [
+                "drv_apo_125",
+                "drv_apo_099"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_099",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO: GET BYOD_EN",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET BYOD_EN",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET BYOD_EN",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1410,
+        "wires": [
+            [
+                "drv_apo_125",
+                "drv_apo_100"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_100",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "APO: GET SHOWOSD GUIDE",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET SHOWOSD GUIDE",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET SHOWOSD GUIDE",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1460,
+        "wires": [
+            [
+                "drv_apo_125",
+                "drv_apo_129"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_101",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Turn each APO-VX20-UCv2 reply line into state in global.apo",
+        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **APO unparsed / errors** is a device error or a missing rule.\n\nEvery store feeds `Only real changes` (per topic), so `-> APO State Changed` only fires when a value really changes.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `STANDBY ON|OFF`: `apo.power` (`STANDBY OFF` = awake, stored `ON`; `STANDBY ON` = standby, stored `STANDBY`; opposite of API v1.1, matches the real bar).\n3. `CAMERA_MODE`: `apo.cameraMode`; when not `NORMAL`, `Left NORMAL?` -> `Reset apo.preset` sets `apo.preset = \"none\"` through `Only real changes` so re-recalling the same preset later passes the filter.\n4. `CAMERA_PRESET_LOAD <n>`: `apo.preset` (the last preset recalled, as a string). The bar can't report its position, so this means \"the camera was last sent to preset n\". There is no GET for it, so it is unknown after a restart until a preset is recalled.\n5. `AUDOUT_VOLUME <0-100>`: `apo.volume`.\n6. `AUDOUT_TYPE`: `apo.audioOutput`.\n7. `MIC_SRC`: `apo.micSource`.\n8. `VIDIN_SIG <port> NO|VALID`: `apo.inputSignal.<port>`.\n9. `VIDOUT_CONNECT <port> CONNECTED|DISCONNECTED`: `apo.outputConnected.<port>`.\n10. `BYOD_EN ON|OFF`: `apo.byodEnabled`.\n11. `SHOWOSD <GUIDE|IP_ADDRESS> ON|OFF`: `apo.osd.<element>`.\n12. `REBOOT`: ack only (the bar then drops the connection while it restarts).\n13. `AUTO_STANDBY_FN ON|OFF`: `apo.autoStandby`. Not polled (the 2.5s-paced poll is already 25s of its 30s); it updates if received.\n14. `SW <source> <output>` (e.g. `SW GUIDE OUT1`, `SW IN1 OUT1`): `apo.output.<output>` = source. Not in API v1.1; reply format assumed to mirror `SET SW`, so check it with **APO raw replies** on.\n\nErrors come back as `ERR_...` or bare codes like `CAMERA_MODE_NOT_NORMAL` and land in **APO unparsed / errors**.",
+        "x": 320,
+        "y": 1570,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_102",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "APO Parser",
+        "links": [
+            "drv_apo_020"
+        ],
+        "x": 100,
+        "y": 1620,
+        "wires": [
+            [
+                "drv_apo_103"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_103",
+        "type": "switch",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Route by keyword",
+        "property": "payload",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "regex",
+                "v": "^\\s*$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^STANDBY\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^CAMERA_MODE\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^CAMERA_PRESET_LOAD\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^AUDOUT_VOLUME\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^AUDOUT_TYPE\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^MIC_SRC\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^VIDIN_SIG\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^VIDOUT_CONNECT\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^BYOD_EN\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^SHOWOSD\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^REBOOT\\b",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^AUTO_STANDBY_FN\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^SW\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 15,
+        "x": 250,
+        "y": 1700,
+        "wires": [
+            [],
+            [
+                "drv_apo_106"
+            ],
+            [
+                "drv_apo_107"
+            ],
+            [
+                "drv_apo_126"
+            ],
+            [
+                "drv_apo_110"
+            ],
+            [
+                "drv_apo_111"
+            ],
+            [
+                "drv_apo_112"
+            ],
+            [
+                "drv_apo_113"
+            ],
+            [
+                "drv_apo_114"
+            ],
+            [
+                "drv_apo_115"
+            ],
+            [
+                "drv_apo_116"
+            ],
+            [],
+            [
+                "drv_apo_127"
+            ],
+            [
+                "drv_apo_128"
+            ],
+            [
+                "drv_apo_117"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_104",
+        "type": "rbe",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Only real changes",
+        "func": "rbe",
+        "gap": "",
+        "start": "",
+        "inout": "out",
+        "septopics": true,
+        "property": "payload",
+        "topi": "topic",
+        "x": 1030,
+        "y": 1620,
+        "wires": [
+            [
+                "drv_apo_105"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_105",
+        "type": "link out",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "-> APO State Changed",
+        "mode": "link",
+        "links": [
+            "drv_apo_121"
+        ],
+        "x": 1170,
+        "y": 1620,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_106",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.power",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[1]) = \"OFF\" ? \"ON\" : \"STANDBY\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.power",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.power",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1620,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_107",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.cameraMode",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[1])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.cameraMode",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.cameraMode",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1670,
+        "wires": [
+            [
+                "drv_apo_104",
+                "drv_apo_108"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_108",
+        "type": "switch",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Left NORMAL?",
+        "property": "payload",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "neq",
+                "v": "NORMAL",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 730,
+        "y": 1670,
+        "wires": [
+            [
+                "drv_apo_109"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_109",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Reset apo.preset",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "none",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.preset",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.preset",
+                "pt": "global",
+                "to": "none",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 890,
+        "y": 1670,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_110",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.volume",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$number($split($trim($$.payload), /\\s+/)[1])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.volume",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.volume",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1720,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_111",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.audioOutput",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[1])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.audioOutput",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.audioOutput",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1770,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_112",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.micSource",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[1])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.micSource",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.micSource",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1820,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_113",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.inputSignal",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lowercase($split($trim($$.payload), /\\s+/)[1])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[2]) = \"VALID\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"apo.inputSignal.\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "apo.inputSignal",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"apo.inputSignal\"), {key: payload}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1870,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_114",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.outputConnected",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lowercase($split($trim($$.payload), /\\s+/)[1])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[2]) = \"CONNECTED\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"apo.outputConnected.\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "apo.outputConnected",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"apo.outputConnected\"), {key: payload}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1920,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_115",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.byodEnabled",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[1]) = \"ON\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.byodEnabled",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.byodEnabled",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1970,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_116",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.osd",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lowercase($split($trim($$.payload), /\\s+/)[1])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[2]) = \"ON\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"apo.osd.\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "apo.osd",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"apo.osd\"), {key: payload}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2020,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_117",
+        "type": "debug",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "APO unparsed / errors",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 560,
+        "y": 2070,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_118",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "APO Online Parser",
+        "links": [
+            "drv_apo_027"
+        ],
+        "x": 100,
+        "y": 2120,
+        "wires": [
+            [
+                "drv_apo_119"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_119",
+        "type": "change",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010",
+        "name": "Store apo.online",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$boolean(payload)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.online",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.online",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2120,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_120",
+        "type": "comment",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_011",
+        "name": "Wire touch panel and dashboard feedback here",
+        "info": "**APO State Changed** receives one message per real change: `msg.topic` names the state (e.g. `apo.routes.out1`) and `msg.payload` is its new value. Wire feedback from here.\n\n`Show global.apo` prints the whole state object.",
+        "x": 1700,
+        "y": 1570,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_121",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_011",
+        "name": "APO State Changed",
+        "links": [
+            "drv_apo_105"
+        ],
+        "x": 1540,
+        "y": 1620,
+        "wires": [
+            [
+                "drv_apo_122"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_122",
+        "type": "debug",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_011",
+        "name": "APO state changes",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1810,
+        "y": 1620,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_123",
+        "type": "inject",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_011",
+        "name": "Show global.apo",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "apo",
+        "payloadType": "global",
+        "x": 1596,
+        "y": 1670,
+        "wires": [
+            [
+                "drv_apo_124"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_124",
+        "type": "debug",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_011",
+        "name": "APO global state",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1860,
+        "y": 1670,
+        "wires": []
+    },
+    {
+        "id": "drv_apo_125",
+        "type": "delay",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009",
+        "name": "Poll pace 2.5s",
+        "pauseType": "rate",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "2.5",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 655,
+        "y": 1160,
+        "wires": [
+            [
+                "drv_apo_091"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_126",
+        "type": "change",
+        "name": "Store apo.preset",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$split($trim($$.payload), /\\s+/)[1]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.preset",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.preset",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2170,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ],
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010"
+    },
+    {
+        "id": "drv_apo_127",
+        "type": "change",
+        "name": "Store apo.autoStandby",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[1])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "apo.autoStandby",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "apo.autoStandby",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2220,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ],
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010"
+    },
+    {
+        "id": "drv_apo_128",
+        "type": "change",
+        "name": "Store apo.output",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lowercase($split($trim($$.payload), /\\s+/)[2])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$uppercase($split($trim($$.payload), /\\s+/)[1])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"apo.output.\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "apo.output",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"apo.output\"), {key: payload}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2270,
+        "wires": [
+            [
+                "drv_apo_104"
+            ]
+        ],
+        "z": "drv_apo_tab",
+        "g": "drv_apo_010"
+    },
+    {
+        "id": "drv_apo_129",
+        "type": "change",
+        "name": "APO: GET SW OUT1",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "GET SW OUT1",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "APO: GET SW OUT1",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 655,
+        "y": 1260,
+        "wires": [
+            [
+                "drv_apo_125"
+            ]
+        ],
+        "z": "drv_apo_tab",
+        "g": "drv_apo_009"
+    },
+    {
+        "id": "drv_apo_130",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Camera: Manual Framing (APO)",
+        "links": [],
+        "x": 770,
+        "y": 130,
+        "wires": [
+            [
+                "drv_apo_031"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_131",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Camera: Auto Framing (APO)",
+        "links": [],
+        "x": 770,
+        "y": 180,
+        "wires": [
+            [
+                "drv_apo_033"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_132",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Camera: Speaker Tracking (APO)",
+        "links": [],
+        "x": 770,
+        "y": 230,
+        "wires": [
+            [
+                "drv_apo_035"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_133",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Camera: Presenter Tracking (APO)",
+        "links": [],
+        "x": 770,
+        "y": 280,
+        "wires": [
+            [
+                "drv_apo_037"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_134",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_002",
+        "name": "Camera: Gallery (APO)",
+        "links": [],
+        "x": 770,
+        "y": 330,
+        "wires": [
+            [
+                "drv_apo_039"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_135",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_004",
+        "name": "Camera: Preset 1 (APO)",
+        "links": [],
+        "x": 80,
+        "y": 490,
+        "wires": [
+            [
+                "drv_apo_049"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_136",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_003",
+        "name": "Volume: Up (APO)",
+        "links": [],
+        "x": 1510,
+        "y": 130,
+        "wires": [
+            [
+                "drv_apo_043"
+            ]
+        ]
+    },
+    {
+        "id": "drv_apo_137",
+        "type": "link in",
+        "z": "drv_apo_tab",
+        "g": "drv_apo_003",
+        "name": "Volume: Down (APO)",
+        "links": [],
+        "x": 1510,
+        "y": 180,
+        "wires": [
+            [
+                "drv_apo_045"
+            ]
+        ]
+    }
+]

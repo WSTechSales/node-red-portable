@@ -7,13 +7,13 @@ cd "$REPO_ROOT"
 
 # name|space-separated path prefixes (globs allowed) that trigger the row|command
 CHECKS=(
-  "flows|sites/ components/ tools/validate_flow.py tests/fixtures/|check_flows"
+  "flows|sites/ drivers/ components/ tools/validate_flow.py tests/fixtures/|check_flows"
   "validator-tests|tools/|run_pytest tools/test_validate_flow.py tools/test_panel_source.py"
   "panel-sources|sites/ tools/panel_source.py|python3 tools/panel_source.py check"
   "components-npm|components/|run_npm components"
   "device-sim-npm|palette/node-red-device-sim/|run_npm palette/node-red-device-sim"
   "panel-standin-npm|palette/node-red-panel-standin/|run_npm palette/node-red-panel-standin"
-  "portability-lint|runtime/nr scripts/ tests/ sites/*/test.sh|run_portability_lint"
+  "portability-lint|runtime/nr scripts/ tests/ sites/*/test.sh drivers/*/*/test.sh|run_portability_lint"
   "expect-confirm-formal|components/expect-confirm.json .claude/skills/verify-expect-confirm-formal/|node .claude/skills/verify-expect-confirm-formal/scripts/verify_expect_confirm.mjs"
 )
 ALWAYS_ALL_PREFIXES="tests/check.sh .githooks/"
@@ -46,6 +46,10 @@ check_flows() {
     else
       validate "$f" || status=1
     fi
+  done
+  for f in drivers/*/*/*.json; do
+    [[ -e "$f" ]] || continue
+    validate "$f" --driver || status=1
   done
   for f in components/*.json components/examples/*.json tests/fixtures/verify-flow.json; do
     case "$f" in components/package.json|components/package-lock.json) continue ;; esac

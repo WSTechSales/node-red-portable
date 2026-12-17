@@ -293,6 +293,32 @@ test-verify *args:
 test-e4:
     bash sites/e4-boston/test.sh
 
+# Run one control driver's simulator test harness (e.g. `just driver-test nhd-ctl`)
+[group('test')]
+driver-test model:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    matches=(drivers/*/{{quote(model)}}/test.sh)
+    if [ ! -e "${matches[0]}" ]; then
+        echo "No driver test found for '{{model}}' under drivers/*/{{model}}/test.sh" >&2
+        exit 1
+    fi
+    bash "${matches[0]}"
+
+# Run every control driver's simulator test harness
+[group('test')]
+driver-test-all:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    found=0
+    for t in drivers/*/*/test.sh; do
+        [ -e "$t" ] || continue
+        found=1
+        echo "=== $t ==="
+        bash "$t"
+    done
+    [ "$found" -eq 1 ] || { echo "No driver tests found under drivers/*/*/test.sh" >&2; exit 1; }
+
 # Use the repo's git hooks (.githooks)
 [group('test')]
 enable-hooks:

@@ -23,6 +23,7 @@ runtime/                          nr / nr.ps1 / nr.cmd, Containerfile, settings.
 palette/node-red-panel-standin/   stand-in ui command / ui feedback nodes + /panel-standin/ page
 palette/node-red-device-sim/      in-container TCP device simulator plugin and profiles
 tools/validate_flow.py            flow validator (stdlib Python)
+drivers/                          reusable Control drivers sorted by product category (<category>/<model>/)
 sites/_template/                  copy to sites/<site-name>/ per job (flows/, panels/, notes.md); replace its README and delete panels/example-panel.json in the copy
 vendor/                           plugin_install_guide.pdf; the two WyreStorm zips are added in packaged copies only; vendor/unpacked/ (gitignored) is made by `runtime/nr vendor`
 scripts/package.sh                builds dist/node-red-portable-<version>.zip

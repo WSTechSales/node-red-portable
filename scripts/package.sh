@@ -104,7 +104,7 @@ if [[ -f "$STAGE_DIR/runtime/nr" ]]; then
 fi
 
 shopt -s nullglob
-stage_scripts=("$STAGE_DIR/scripts"/*.sh)
+stage_scripts=("$STAGE_DIR/scripts"/*.sh "$STAGE_DIR/drivers"/*/*/test.sh)
 shopt -u nullglob
 if [[ ${#stage_scripts[@]} -gt 0 ]]; then
   chmod +x "${stage_scripts[@]+"${stage_scripts[@]}"}"

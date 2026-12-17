@@ -1015,6 +1015,43 @@ class ValidateFlowTests(unittest.TestCase):
                 code2 = validate_flow.main(["--components", str(Path(tmpdir) / "missing"), str(flow_path)])
             self.assertEqual(code2, 2)
 
+    def test_driver_mode_boundary_links_and_rules(self) -> None:
+        link_in = _node("lin1", "link in", name="APO Telnet", links=[], wires=[[]])
+        state_out = _node("lout_state", "link out", name="APO State Changed", mode="link", links=[], x=200, y=80)
+        flow = _wrap_group(link_in, state_out)
+        # Without --driver: unlinked-out error + orphan-in warning
+        normal = validate_flow.validate_flow(flow, components={})
+        self.assertIn("unlinked-out", {f.code for f in normal})
+        self.assertIn("orphan-in", {f.code for f in normal})
+        # With --driver: clean
+        drv = validate_flow.validate_flow(flow, components={}, driver=True)
+        self.assertEqual(drv, [])
+
+        # Non-State Changed unwired link out is still an error in --driver mode
+        bad_out = _node("lout_bad", "link out", name="-> APO Poll Now", mode="link", links=[], x=300, y=80)
+        drv_bad = validate_flow.validate_flow(_wrap_group(link_in, state_out, bad_out), components={}, driver=True)
+        self.assertIn("unlinked-out", {f.code for f in drv_bad})
+
+        # Touch panel node is forbidden in --driver mode
+        ui_cmd = _node(
+            "ui1",
+            "ui command",
+            name="Power TP",
+            tpId="1",
+            path="P1B1",
+            buttonType="Button",
+            x=300,
+            y=80,
+            wires=[[]],
+        )
+        drv_ui = validate_flow.validate_flow(_wrap_group(link_in, state_out, ui_cmd), components={}, driver=True)
+        self.assertIn("driver-ui-node", {f.code for f in drv_ui})
+
+        # Multiple tabs forbidden in --driver mode
+        two_tabs = [*_wrap_group(link_in, state_out), _tab("tab2", "Extra")]
+        drv_tabs = validate_flow.validate_flow(two_tabs, components={}, driver=True)
+        self.assertIn("driver-tab-count", {f.code for f in drv_tabs})
+
 
 if __name__ == "__main__":
     unittest.main()

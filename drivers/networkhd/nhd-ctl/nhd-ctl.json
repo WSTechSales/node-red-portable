@@ -1,0 +1,3986 @@
+[
+    {
+        "id": "avcomp_watchdog",
+        "type": "subflow",
+        "name": "watchdog",
+        "info": "Owns a device's online state. Fed by every device reply and by socket loss, it emits `Offline` / `Back online` only when the state changes.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer), and socket loss: a message with `msg.topic = \"socket lost\"` (from the tab's `<PREFIX> connection status` node).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when the state goes offline: `TIMEOUT_MS` passes with no reply, or a `socket lost` message arrives while waiting or online. Further `socket lost` messages while offline do nothing.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the first reply after deploy, and on the first reply after going offline (whether from timeout or socket loss), so a short socket drop recovers on the next reply.\n- **Status:** `\"waiting\"` (grey ring) before the first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, `\"offline – socket lost\"` (red ring) after socket loss, or `\"offline – no reply <TIMEOUT_MS/1000> s\"` (red ring) after a timeout.\n\n**States**\n- `waiting` (after deploy): reply -> online (emit Back online); socket lost or timeout -> offline (emit Offline).\n- `online`: reply -> stay online, reset timer; socket lost or timeout -> offline (emit Offline).\n- `offline`: reply -> online (emit Back online); socket lost -> no-op.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.1.0`: Watchdog is the only owner of online state: new `socket lost` input event (immediate Offline, idempotent), recovery on the next reply after a short socket drop, new offline status text `offline – socket lost`. Fixes devices staying offline after a socket drop shorter than `TIMEOUT_MS`.\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 80,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 130,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 1
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000",
+                "ui": {
+                    "label": {
+                        "en-US": "Timeout (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-watchdog",
+            "type": "watchdog",
+            "version": "1.1.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Device online-state watchdog (waiting/online/offline). Emits Offline (false) on reply silence for TIMEOUT_MS or on a 'socket lost' message (msg.topic), and Back online (true) on the first reply after deploy or after going offline (TIMEOUT_MS <= 0 or invalid falls back to 60000). Input: 1 (device reply, or msg.topic 'socket lost'). Outputs: Offline, Back online. Changelog: 1.1.0 socket lost input, recovery on next reply after short socket drop; 1.0.0 initial release."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Device reply or socket lost"
+        ],
+        "outputLabels": [
+            "Offline",
+            "Back online"
+        ],
+        "icon": "font-awesome/fa-heartbeat",
+        "status": {
+            "x": 460,
+            "y": 180,
+            "wires": [
+                {
+                    "id": "avcomp_wd_fn",
+                    "port": 2
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_wd_fn",
+        "type": "function",
+        "z": "avcomp_watchdog",
+        "name": "Watchdog timer",
+        "info": "Holds the device's online state as a three-state machine (waiting, online, offline), because core rbe is not in @node-red/nodes, inject onceDelay enforces >=100 ms, and core nodes cannot cleanly run a deploy-time timeout with waiting/online/offline status formatting. Events: a reply (any msg without topic `socket lost`), `socket lost`, and timer expiry. Transitions are the NEXT table at the top of the function; each entry is [next state, what to emit].",
+        "func": "const SOCKET_LOST = \"socket lost\";\n\n// state machine: waiting | online | offline\n// event: \"reply\" | \"lost\" | \"timeout\"  ->  next state, and what to emit (if anything)\nconst NEXT = {\n    reply:   { waiting: [\"online\", \"online\"], offline: [\"online\", \"online\"], online: [\"online\", null] },\n    lost:    { waiting: [\"offline\", \"offline\"], online: [\"offline\", \"offline\"], offline: [\"offline\", null] },\n    timeout: { waiting: [\"offline\", \"offline\"], online: [\"offline\", \"offline\"], offline: [\"offline\", null] }\n};\n\nfunction readTimeoutMs() {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n}\n\nfunction statusFor(state, why, timeoutMs) {\n    if (state === \"online\") return { fill: \"green\", shape: \"dot\", text: \"online\" };\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const text = why === \"lost\" ? \"offline \\u2013 socket lost\" : `offline \\u2013 no reply ${secs} s`;\n    return { fill: \"red\", shape: \"ring\", text };\n}\n\nfunction clearTimer() {\n    const prev = context.get(\"timer\");\n    if (prev) clearTimeout(prev);\n    context.set(\"timer\", null);\n}\n\nfunction armTimer() {\n    clearTimer();\n    const timeoutMs = readTimeoutMs();\n    const timer = setTimeout(() => {\n        if (context.get(\"timer\") !== timer) return;\n        context.set(\"timer\", null);\n        apply(\"timeout\", null, timeoutMs);\n    }, timeoutMs);\n    context.set(\"timer\", timer);\n}\n\nfunction apply(event, inMsg, timeoutMs) {\n    const state = context.get(\"state\") || \"waiting\";\n    const [next, emit] = NEXT[event][state];\n    context.set(\"state\", next);\n    if (next === \"online\") armTimer(); else clearTimer();\n    if (!emit) return;\n    const statusObj = statusFor(next, event, timeoutMs);\n    node.status(statusObj);\n    const statusMsg = { payload: statusObj };\n    if (next === \"online\") {\n        const out = inMsg && typeof inMsg === \"object\" ? RED.util.cloneMessage(inMsg) : {};\n        out.payload = true;\n        node.send([null, out, statusMsg]);\n    } else {\n        node.send([{ payload: false }, null, statusMsg]);\n    }\n}\n\nconst event = msg && msg.topic === SOCKET_LOST ? \"lost\" : \"reply\";\napply(event, msg, readTimeoutMs());\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", \"waiting\");\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"waiting\" });\nconst timeoutMs = (() => {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n})();\nconst timer = setTimeout(() => {\n    if (context.get(\"timer\") !== timer) return;\n    context.set(\"timer\", null);\n    if (context.get(\"state\") !== \"waiting\") return;\n    context.set(\"state\", \"offline\");\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const statusObj = { fill: \"red\", shape: \"ring\", text: `offline \\u2013 no reply ${secs} s` };\n    node.status(statusObj);\n    node.send([{ payload: false }, null, { payload: statusObj }]);\n}, timeoutMs);\ncontext.set(\"timer\", timer);\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    if (context.get(\"state\") === \"waiting\") {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"waiting\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "finalize": "for (const key of [\"initStatusTimer\", \"timer\"]) {\n    const t = context.get(key);\n    if (t) {\n        clearTimeout(t);\n        context.set(key, null);\n    }\n}\ncontext.set(\"state\", \"waiting\");",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "drv_nhd_tab",
+        "type": "tab",
+        "label": "NHD-CTL-PROv2 Control",
+        "disabled": false,
+        "info": "Driver version: 2.0.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX).\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`).\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input → output`:** `msg.input`, `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n → input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number or array).\n- **Link in `NHD: Sink power output`:** `msg.output` (number or array), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Link in `NHD Poll Now`:** 3 s-collapsed poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`).\n- **Link in `NHD Discover`:** 3 s-collapsed `config get name` discovery.\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`.\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort }`.",
+        "env": [
+            {
+                "name": "NHD_IP",
+                "value": "NHD-IP-NOT-SET",
+                "type": "str"
+            },
+            {
+                "name": "NHD_INPUTS",
+                "value": "2",
+                "type": "num"
+            },
+            {
+                "name": "NHD_OUTPUTS",
+                "value": "2",
+                "type": "num"
+            },
+            {
+                "name": "DEBUG_RAW",
+                "value": "false",
+                "type": "bool"
+            }
+        ]
+    },
+    {
+        "id": "drv_nhd_001",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD-CTL-PROv2 Connection (${NHD_IP}:23)",
+        "style": {
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_006",
+            "drv_nhd_007",
+            "drv_nhd_008",
+            "drv_nhd_009",
+            "drv_nhd_010",
+            "drv_nhd_011",
+            "drv_nhd_012",
+            "drv_nhd_013",
+            "drv_nhd_014",
+            "drv_nhd_016",
+            "drv_nhd_017",
+            "drv_nhd_018",
+            "drv_nhd_021",
+            "drv_nhd_015",
+            "drv_nhd_019",
+            "drv_nhd_020",
+            "drv_nhd_103",
+            "drv_nhd_104",
+            "drv_nhd_105"
+        ],
+        "x": 754,
+        "y": 1693,
+        "w": 1489,
+        "h": 291
+    },
+    {
+        "id": "drv_nhd_002",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Commands (by number)",
+        "style": {
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_022",
+            "drv_nhd_023",
+            "drv_nhd_024",
+            "drv_nhd_025",
+            "drv_nhd_026",
+            "drv_nhd_027",
+            "drv_nhd_028",
+            "drv_nhd_029",
+            "drv_nhd_030",
+            "drv_nhd_031",
+            "drv_nhd_058",
+            "drv_nhd_059",
+            "drv_nhd_060",
+            "drv_nhd_061",
+            "drv_nhd_062",
+            "drv_nhd_063",
+            "drv_nhd_064",
+            "drv_nhd_065",
+            "drv_nhd_066",
+            "drv_nhd_067",
+            "drv_nhd_068",
+            "drv_nhd_069",
+            "drv_nhd_070",
+            "drv_nhd_071",
+            "drv_nhd_072",
+            "drv_nhd_073",
+            "drv_nhd_074",
+            "drv_nhd_102",
+            "drv_nhd_108",
+            "drv_nhd_109",
+            "drv_nhd_110",
+            "drv_nhd_111",
+            "drv_nhd_112",
+            "drv_nhd_113",
+            "drv_nhd_114",
+            "drv_nhd_115",
+            "drv_nhd_116",
+            "drv_nhd_117",
+            "drv_nhd_118",
+            "drv_nhd_119",
+            "drv_nhd_120",
+            "drv_nhd_121",
+            "drv_nhd_122",
+            "drv_nhd_123",
+            "drv_nhd_124"
+        ],
+        "x": 42,
+        "y": 41,
+        "w": 1662,
+        "h": 900
+    },
+    {
+        "id": "drv_nhd_003",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Polling (re-sync)",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_032",
+            "drv_nhd_033",
+            "drv_nhd_034",
+            "drv_nhd_035",
+            "drv_nhd_036",
+            "drv_nhd_037",
+            "drv_nhd_038",
+            "drv_nhd_057",
+            "drv_nhd_125"
+        ],
+        "x": 31,
+        "y": 1693,
+        "w": 722,
+        "h": 286
+    },
+    {
+        "id": "drv_nhd_004",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Reply Parser -> global.nhd",
+        "style": {
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_039",
+            "drv_nhd_040",
+            "drv_nhd_041",
+            "drv_nhd_042",
+            "drv_nhd_043",
+            "drv_nhd_044",
+            "drv_nhd_045",
+            "drv_nhd_046",
+            "drv_nhd_047",
+            "drv_nhd_048",
+            "drv_nhd_049",
+            "drv_nhd_050",
+            "drv_nhd_051",
+            "drv_nhd_106",
+            "drv_nhd_107",
+            "drv_nhd_126",
+            "drv_nhd_127",
+            "drv_nhd_128",
+            "drv_nhd_129",
+            "drv_nhd_130",
+            "drv_nhd_131",
+            "drv_nhd_132"
+        ],
+        "x": 42,
+        "y": 2024,
+        "w": 1021,
+        "h": 720
+    },
+    {
+        "id": "drv_nhd_005",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD State Changes (feedback out)",
+        "style": {
+            "fill": "#fff3cd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_052",
+            "drv_nhd_053",
+            "drv_nhd_054",
+            "drv_nhd_055",
+            "drv_nhd_056"
+        ],
+        "x": 1467,
+        "y": 2024,
+        "w": 524,
+        "h": 186
+    },
+    {
+        "id": "drv_nhd_006",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "One paced Telnet session to the NHD-CTL-PROv2; every command for it enters here",
+        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the NHD-CTL-PROv2, from any tab, links into **NHD Telnet**.\n\n- `Command to send?` drops empty payloads (for example a poll with no discovered endpoints).\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (2 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${NHD_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `NHD Watchdog` owns `nhd.online`: `false` after 60 s of silence or on socket loss (`Disconnected?` -> `Socket lost`), `true` on the next reply.\n- `Connected?` asks **NHD Discovery** for a fresh `config get name` whenever the socket (re)connects.\n- Turn on **NHD raw replies** first when troubleshooting.",
+        "x": 1110,
+        "y": 1742,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_007",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "NHD Telnet",
+        "links": [
+            "drv_nhd_035",
+            "drv_nhd_071",
+            "drv_nhd_081"
+        ],
+        "x": 820,
+        "y": 1792,
+        "wires": [
+            [
+                "drv_nhd_105"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_008",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Append CR/LF",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$string(payload) & \"\\r\\n\"",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 970,
+        "y": 1792,
+        "wires": [
+            [
+                "drv_nhd_009"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_009",
+        "type": "delay",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Pace (2 msg/s)",
+        "pauseType": "rate",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "2",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 1150,
+        "y": 1792,
+        "wires": [
+            [
+                "drv_nhd_010"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_010",
+        "type": "tcp request",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Telnet NHD-CTL-PROv2 :23",
+        "server": "${NHD_IP}",
+        "port": "23",
+        "out": "sit",
+        "ret": "string",
+        "splitc": " ",
+        "newline": "\\n",
+        "trim": true,
+        "tls": "",
+        "x": 1370,
+        "y": 1792,
+        "wires": [
+            [
+                "drv_nhd_011",
+                "drv_nhd_016"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_011",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Normalize line endings",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$replace($string(payload), /\\r\\n?/, \"\\n\")",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1610,
+        "y": 1792,
+        "wires": [
+            [
+                "drv_nhd_012"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_012",
+        "type": "split",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Split into lines",
+        "splt": "\\n",
+        "spltType": "str",
+        "arraySplt": 1,
+        "arraySpltType": "len",
+        "stream": false,
+        "addname": "",
+        "property": "payload",
+        "x": 1810,
+        "y": 1792,
+        "wires": [
+            [
+                "drv_nhd_013"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_013",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Clean line (strip > prompt)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$trim($replace($string(payload), /^[\\s>]+/, \"\"))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 2030,
+        "y": 1792,
+        "wires": [
+            [
+                "drv_nhd_014",
+                "drv_nhd_015"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_014",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "-> NHD Parser",
+        "mode": "link",
+        "links": [
+            "drv_nhd_040"
+        ],
+        "x": 2200,
+        "y": 1792,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_015",
+        "type": "subflow:avcomp_watchdog",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "NHD Watchdog",
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000"
+            }
+        ],
+        "x": 2030,
+        "y": 1842,
+        "wires": [
+            [
+                "drv_nhd_021"
+            ],
+            [
+                "drv_nhd_021"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_016",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "DEBUG_RAW enabled?",
+        "property": "$env(\"DEBUG_RAW\") = true or $env(\"DEBUG_RAW\") = \"true\"",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 1842,
+        "wires": [
+            [
+                "drv_nhd_017"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_017",
+        "type": "debug",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "NHD raw replies",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1810,
+        "y": 1842,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_018",
+        "type": "status",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "NHD connection status",
+        "scope": [
+            "drv_nhd_010"
+        ],
+        "x": 1370,
+        "y": 1892,
+        "wires": [
+            [
+                "drv_nhd_019",
+                "drv_nhd_103"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_019",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Disconnected?",
+        "property": "status.fill",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "neq",
+                "v": "green",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 1892,
+        "wires": [
+            [
+                "drv_nhd_020"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_020",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Socket lost",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "socket lost",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1840,
+        "y": 1892,
+        "wires": [
+            [
+                "drv_nhd_015"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_021",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "-> NHD Online Parser",
+        "mode": "link",
+        "links": [
+            "drv_nhd_050"
+        ],
+        "x": 2200,
+        "y": 1842,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_022",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Route IN1 → OUT1",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 140,
+        "wires": [
+            [
+                "drv_nhd_065"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_023",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Route IN2 → OUT1",
+        "props": [
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 190,
+        "wires": [
+            [
+                "drv_nhd_065"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_024",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Clear OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 290,
+        "wires": [
+            [
+                "drv_nhd_066"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_025",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "USB1 → IN1",
+        "props": [
+            {
+                "p": "usb",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 390,
+        "wires": [
+            [
+                "drv_nhd_067"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_026",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Display on OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 440,
+        "wires": [
+            [
+                "drv_nhd_068"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_027",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Display standby OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 490,
+        "wires": [
+            [
+                "drv_nhd_069"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_028",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "IN1 use HDMI",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "source",
+                "v": "hdmi",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 540,
+        "wires": [
+            [
+                "drv_nhd_074"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_029",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "IN1 use USB-C",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "source",
+                "v": "usb-c",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 590,
+        "wires": [
+            [
+                "drv_nhd_074"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_030",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Route IN1 → OUT2",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 240,
+        "wires": [
+            [
+                "drv_nhd_065"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_031",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Clear OUT2",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 190,
+        "y": 340,
+        "wires": [
+            [
+                "drv_nhd_066"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_032",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_003",
+        "name": "Ask the NHD-CTL-PROv2 for its state 3s after deploy, then every 30s",
+        "info": "One GET per change node, chained top to bottom, each wired to `-> NHD Telnet` first. **NHD Poll Now** runs the same chain on demand (the parser uses it to re-query).\n\nAdd a GET here whenever a new state is tracked; keep the chain under ~10s of queue time.\n\n`matrix video get <all outputs>` returns one line per decoder and `matrix usb get <all USB endpoints>` one line per USB endpoint; both list every discovered alias (`global.nhd.endpoints`, in number order) and send nothing while none is discovered. `config get devicelist` returns only online endpoints; it fills `nhd.endpointsOnline`.\n\n**Re-sync bursts:** one route change brings a `matrix set` mirror plus one or more `notify` lines, and each asks for `NHD Poll Now`. `Collapse re-sync requests (3s)` runs the chain once, 3s after the first request, and ignores the rest in that window, so the queue (and the next button press) isn't stuck behind repeated polls.\n\n**Why 3s:** the chain is 3 GETs and the connection sends 2 msg/s. With a 1s window, a source that keeps sending `notify video lost/found` (the NHD-510-TX flapping between HDMI and USB-C, Oct 14) asked for 3 GETs a second, more than the queue can send, so the backlog grew without limit and mode commands waited behind it. At 3s the re-sync uses at most 1 msg/s, leaving the rest for commands.",
+        "x": 350,
+        "y": 1742,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_033",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_003",
+        "name": "Poll every 30s",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "30",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "3",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 1792,
+        "wires": [
+            [
+                "drv_nhd_036"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_034",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_003",
+        "name": "NHD Poll Now",
+        "links": [
+            "drv_nhd_045"
+        ],
+        "x": 156,
+        "y": 1842,
+        "wires": [
+            [
+                "drv_nhd_057"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_035",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_003",
+        "name": "-> NHD Telnet",
+        "mode": "link",
+        "links": [
+            "drv_nhd_007"
+        ],
+        "x": 710,
+        "y": 1792,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_036",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_003",
+        "name": "NHD: matrix video get <all outputs>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "aliases",
+                "pt": "msg",
+                "to": "$join($each($globalContext(\"nhd.endpoints.outputs\"), function($v) {$v}), \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$exists(aliases) and aliases != \"\" ? \"matrix video get \" & aliases : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "NHD: matrix video get",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1792,
+        "wires": [
+            [
+                "drv_nhd_035",
+                "drv_nhd_125"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_037",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_003",
+        "name": "NHD: matrix usb get <all USB endpoints>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "aliases",
+                "pt": "msg",
+                "to": "$join($each($globalContext(\"nhd.endpoints.usb\"), function($v) {$v}), \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$exists(aliases) and aliases != \"\" ? \"matrix usb get \" & aliases : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "NHD: matrix usb get",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1892,
+        "wires": [
+            [
+                "drv_nhd_035",
+                "drv_nhd_038"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_038",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_003",
+        "name": "NHD: config get devicelist",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "config get devicelist",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "NHD: config get devicelist",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1942,
+        "wires": [
+            [
+                "drv_nhd_035"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_039",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
+        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `’`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
+        "x": 320,
+        "y": 2073,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_040",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "NHD Parser",
+        "links": [
+            "drv_nhd_014"
+        ],
+        "x": 100,
+        "y": 2123,
+        "wires": [
+            [
+                "drv_nhd_041"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_041",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Route by keyword",
+        "property": "payload",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "regex",
+                "v": "^\\s*$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^unknown command",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^Welcome to NetworkHD",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^matrix( \\w+)? information:",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^matrix( \\w+)? set\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^notify (video|endpoint)\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^config set device cec (onetouchplay|standby)\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^config set device cec\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^config set device sinkpower (on|off)\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^config set device audio volume (mute|unmute) analog\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^config set device audio volume (up|down) analog\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^config set device info video_source_switch=",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^devicelist is\\b",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^\\S+['’]s alias is\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^\\S+\\s+\\S+$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 16,
+        "x": 230,
+        "y": 2183,
+        "wires": [
+            [],
+            [
+                "drv_nhd_044"
+            ],
+            [],
+            [
+                "drv_nhd_126"
+            ],
+            [
+                "drv_nhd_045"
+            ],
+            [
+                "drv_nhd_045"
+            ],
+            [
+                "drv_nhd_132"
+            ],
+            [],
+            [
+                "drv_nhd_129"
+            ],
+            [
+                "drv_nhd_130"
+            ],
+            [],
+            [
+                "drv_nhd_047"
+            ],
+            [
+                "drv_nhd_048"
+            ],
+            [
+                "drv_nhd_106"
+            ],
+            [
+                "drv_nhd_049"
+            ],
+            [
+                "drv_nhd_044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_042",
+        "type": "rbe",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Only real changes",
+        "func": "rbe",
+        "gap": "",
+        "start": "",
+        "inout": "out",
+        "septopics": true,
+        "property": "payload",
+        "topi": "topic",
+        "x": 860,
+        "y": 2123,
+        "wires": [
+            [
+                "drv_nhd_043"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_043",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "-> NHD State Changed",
+        "mode": "link",
+        "links": [
+            "drv_nhd_053"
+        ],
+        "x": 1020,
+        "y": 2123,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_044",
+        "type": "debug",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "NHD unparsed / errors",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 560,
+        "y": 2123,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_045",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "-> NHD Poll Now",
+        "mode": "link",
+        "links": [
+            "drv_nhd_034"
+        ],
+        "x": 560,
+        "y": 2173,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_046",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Store nhd.displayPower",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase(payload.alias))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "payload.power",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"nhd.displayPower.\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.displayPower",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"nhd.displayPower\"), key ? {key: payload}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2223,
+        "wires": [
+            [
+                "drv_nhd_107"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_047",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Store nhd.inputPort",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase($split($trim($$.payload), /\\s+/)[-1]))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$lowercase($match($$.payload, /video_source_switch=\\s*(\\S+)/i).groups[0])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"nhd.inputPort.\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.inputPort",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"nhd.inputPort\"), key ? {key: payload}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2273,
+        "wires": [
+            [
+                "drv_nhd_107"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_048",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Store nhd.endpointsOnline",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "[$split($trim($substringAfter($$.payload, \"devicelist is\")), /\\s+/)[$ != \"\"].$lookup($globalContext(\"nhd.ids\"), $lowercase($))]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "endpointsOnline",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.endpointsOnline",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.endpointsOnline",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2323,
+        "wires": [
+            [
+                "drv_nhd_107"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_049",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Store nhd.routes.<stream> (by number)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase($split($trim($$.payload), /\\s+/)[1]))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "src",
+                "pt": "msg",
+                "to": "$lowercase($split($trim($$.payload), /\\s+/)[0])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sec",
+                "pt": "msg",
+                "to": "$contains($string(key), \"usb\") ? \"usb\" : ($globalContext(\"nhd._matrixSection\") = \"audio\" ? \"audio\" : \"video\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "src = \"null\" ? \"null\" : $exists($lookup($globalContext(\"nhd.ids\"), src)) ? $lookup($globalContext(\"nhd.ids\"), src) : src",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"nhd.routes.\" & sec & \".\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.routes",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"nhd.routes\"), key ? {sec: $merge([$lookup($globalContext(\"nhd.routes\"), sec), {key: payload}])}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2373,
+        "wires": [
+            [
+                "drv_nhd_107"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_050",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "NHD Online Parser",
+        "links": [
+            "drv_nhd_021"
+        ],
+        "x": 100,
+        "y": 2423,
+        "wires": [
+            [
+                "drv_nhd_051"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_051",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Store nhd.online",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$boolean(payload)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.online",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.online",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 2423,
+        "wires": [
+            [
+                "drv_nhd_042"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_052",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_005",
+        "name": "Wire touch panel and dashboard feedback here",
+        "info": "**NHD State Changed** receives one message per real change: `msg.topic` names the state (e.g. `nhd.routes.out1` (value `in1`)) and `msg.payload` is its new value. Wire feedback from here.\n\n`Show global.nhd` prints the whole state object.",
+        "x": 1700,
+        "y": 2073,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_053",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_005",
+        "name": "NHD State Changed",
+        "links": [
+            "drv_nhd_043"
+        ],
+        "x": 1540,
+        "y": 2123,
+        "wires": [
+            [
+                "drv_nhd_054"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_054",
+        "type": "debug",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_005",
+        "name": "NHD state changes",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1810,
+        "y": 2123,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_055",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_005",
+        "name": "Show global.nhd",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "nhd",
+        "payloadType": "global",
+        "x": 1596,
+        "y": 2173,
+        "wires": [
+            [
+                "drv_nhd_056"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_056",
+        "type": "debug",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_005",
+        "name": "NHD global state",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1860,
+        "y": 2173,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_057",
+        "type": "trigger",
+        "name": "Collapse re-sync requests (3s)",
+        "op1": "",
+        "op2": "",
+        "op1type": "nul",
+        "op2type": "pay",
+        "duration": "3",
+        "extend": false,
+        "overrideDelay": false,
+        "units": "s",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 220,
+        "y": 1892,
+        "wires": [
+            [
+                "drv_nhd_036"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_003"
+    },
+    {
+        "id": "drv_nhd_058",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Send commands by endpoint number; this group turns numbers into the discovered aliases",
+        "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect → confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input → output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n → input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
+        "x": 600,
+        "y": 90,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_059",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: Route input → output",
+        "links": [],
+        "x": 430,
+        "y": 190,
+        "wires": [
+            [
+                "drv_nhd_065"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_060",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: Clear output",
+        "links": [],
+        "x": 430,
+        "y": 315,
+        "wires": [
+            [
+                "drv_nhd_066"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_061",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: USB n → input",
+        "links": [],
+        "x": 430,
+        "y": 390,
+        "wires": [
+            [
+                "drv_nhd_067"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_062",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: Display on output",
+        "links": [],
+        "x": 430,
+        "y": 440,
+        "wires": [
+            [
+                "drv_nhd_068"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_063",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: Display standby output",
+        "links": [],
+        "x": 430,
+        "y": 490,
+        "wires": [
+            [
+                "drv_nhd_069"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_064",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: Video source switch input",
+        "links": [
+            "drv_nhd_074"
+        ],
+        "x": 430,
+        "y": 565,
+        "wires": [
+            [
+                "drv_nhd_070"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_065",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: matrix [stream] set <input> <output(s)>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "inAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.inputs\"), $string(input))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outAliases",
+                "pt": "msg",
+                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$join(outAliases, \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "streamCmd",
+                "pt": "msg",
+                "to": "$lowercase($string(stream)) = \"video\" ? \"video \" : $lowercase($string(stream)) = \"audio\" ? \"audio \" : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "$append($not($exists(inAlias)) ? [\"IN\" & input] : [], [$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"matrix \" & streamCmd & \"set \" & inAlias & \" \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: route \" & (streamCmd != \"\" ? streamCmd : \"all \") & \"IN\" & input & \" -> OUT\" & $join($append([], output).$string($), \",OUT\")",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 190,
+        "wires": [
+            [
+                "drv_nhd_073"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_066",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: matrix [stream] set null <output(s)>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "outAliases",
+                "pt": "msg",
+                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$join(outAliases, \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "streamCmd",
+                "pt": "msg",
+                "to": "$lowercase($string(stream)) = \"video\" ? \"video \" : $lowercase($string(stream)) = \"audio\" ? \"audio \" : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"matrix \" & streamCmd & \"set null \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: clear \" & (streamCmd != \"\" ? streamCmd : \"all \") & \"OUT\" & $join($append([], output).$string($), \",OUT\")",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 315,
+        "wires": [
+            [
+                "drv_nhd_073"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_067",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: matrix usb set <input> <usb>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "inAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.inputs\"), $string(input))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "usbAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.usb\"), $string(usb))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(inAlias)) ? \"IN\" & input, $not($exists(usbAlias)) ? \"USB\" & usb]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"matrix usb set \" & inAlias & \" \" & usbAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: USB\" & usb & \" -> IN\" & input",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 390,
+        "wires": [
+            [
+                "drv_nhd_073"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_068",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: cec onetouchplay <output(s)>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "outAliases",
+                "pt": "msg",
+                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$join(outAliases, \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"config set device cec onetouchplay \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: OUT\" & $join($append([], output).$string($), \",OUT\") & \" display on\"",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 440,
+        "wires": [
+            [
+                "drv_nhd_073"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_069",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: cec standby <output(s)>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "outAliases",
+                "pt": "msg",
+                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$join(outAliases, \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"config set device cec standby \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: OUT\" & $join($append([], output).$string($), \",OUT\") & \" display standby\"",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 490,
+        "wires": [
+            [
+                "drv_nhd_073"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_070",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "NHD: video_source_switch=<source> <input>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "inAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.inputs\"), $string(input))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(inAlias)) ? \"IN\" & input]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"config set device info video_source_switch=\" & source & \" \" & inAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: IN\" & input & \" use \" & source",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 565,
+        "wires": [
+            [
+                "drv_nhd_073"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_071",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "-> NHD Telnet",
+        "mode": "link",
+        "links": [
+            "drv_nhd_007"
+        ],
+        "x": 1330,
+        "y": 315,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_072",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Problem: no alias for the missing endpoints",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "$append([], $distinct($append($globalContext(\"nhd.problems\"), missing.(\"no alias for \" & $))))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1330,
+        "y": 440,
+        "wires": [
+            [
+                "drv_nhd_102"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_073",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "Endpoints known?",
+        "property": "$count(missing) = 0",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 1060,
+        "y": 390,
+        "wires": [
+            [
+                "drv_nhd_071"
+            ],
+            [
+                "drv_nhd_072"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_074",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "-> NHD: Video source switch input",
+        "mode": "link",
+        "links": [
+            "drv_nhd_064"
+        ],
+        "x": 310,
+        "y": 565,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_075",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Discovery (config get name)",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_076",
+            "drv_nhd_077",
+            "drv_nhd_078",
+            "drv_nhd_079",
+            "drv_nhd_080",
+            "drv_nhd_081",
+            "drv_nhd_082",
+            "drv_nhd_083",
+            "drv_nhd_084",
+            "drv_nhd_085",
+            "drv_nhd_086",
+            "drv_nhd_087",
+            "drv_nhd_088",
+            "drv_nhd_089",
+            "drv_nhd_090",
+            "drv_nhd_091",
+            "drv_nhd_092",
+            "drv_nhd_093",
+            "drv_nhd_094",
+            "drv_nhd_095"
+        ],
+        "x": -41,
+        "y": 978,
+        "w": 1875,
+        "h": 496
+    },
+    {
+        "id": "drv_nhd_076",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
+        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `’`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname → alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias → `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
+        "x": 680,
+        "y": 1027,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_077",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "NHD Discover",
+        "links": [
+            "drv_nhd_104"
+        ],
+        "x": 150,
+        "y": 1097,
+        "wires": [
+            [
+                "drv_nhd_079"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_078",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Discover 0.5s after deploy, then every 5 min",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "300",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "0.5",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 200,
+        "y": 1157,
+        "wires": [
+            [
+                "drv_nhd_079"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_079",
+        "type": "trigger",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Collapse discover requests (3s)",
+        "op1": "",
+        "op2": "",
+        "op1type": "pay",
+        "op2type": "nul",
+        "duration": "3",
+        "extend": false,
+        "overrideDelay": false,
+        "units": "s",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 520,
+        "y": 1127,
+        "wires": [
+            [
+                "drv_nhd_080"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_080",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "NHD: config get name (start a new collection)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "config get name",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "NHD: config get name",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.discovered",
+                "pt": "global",
+                "to": "{}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 900,
+        "y": 1127,
+        "wires": [
+            [
+                "drv_nhd_081"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_081",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "-> NHD Telnet",
+        "mode": "link",
+        "links": [
+            "drv_nhd_007"
+        ],
+        "x": 1230,
+        "y": 1127,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_082",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "NHD Alias Line",
+        "links": [
+            "drv_nhd_106"
+        ],
+        "x": 150,
+        "y": 1247,
+        "wires": [
+            [
+                "drv_nhd_083"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_083",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Collect hostname → alias",
+        "rules": [
+            {
+                "t": "set",
+                "p": "host",
+                "pt": "msg",
+                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S+)\\s*$/).groups[0]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "alias",
+                "pt": "msg",
+                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S+)\\s*$/).groups[1]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.discovered",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"nhd.discovered\"), {host: alias}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 520,
+        "y": 1247,
+        "wires": [
+            [
+                "drv_nhd_084"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_084",
+        "type": "trigger",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Wait until the lines stop (0.5s)",
+        "op1": "",
+        "op2": "",
+        "op1type": "nul",
+        "op2type": "pay",
+        "duration": "500",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "ms",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 900,
+        "y": 1247,
+        "wires": [
+            [
+                "drv_nhd_085"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_085",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Classify each alias",
+        "rules": [
+            {
+                "t": "set",
+                "p": "items",
+                "pt": "msg",
+                "to": "[$each($globalContext(\"nhd.discovered\"), function($alias, $host) {(\n  $m := $match($alias, /^(in|out|usb)(\\d+)(?:-|$)/i);\n  $k := $match($host, /-(TRXF?|TX|RX)(?:v\\d+)?-/i);\n  $role := $lowercase($m[0].groups[0]);\n  $kind := $uppercase($k[0].groups[0]);\n  {\n    \"host\": $host,\n    \"alias\": $alias,\n    \"role\": $role,\n    \"n\": $number($m[0].groups[1]),\n    \"kind\": $kind,\n    \"ok\": $role = \"usb\" or ($role = \"in\" and $kind in [\"TX\", \"TRX\", \"TRXF\"]) or ($role = \"out\" and $kind in [\"RX\", \"TRX\", \"TRXF\"])\n  }\n)})]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 200,
+        "y": 1347,
+        "wires": [
+            [
+                "drv_nhd_086"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_086",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Find unrecognised aliases",
+        "rules": [
+            {
+                "t": "set",
+                "p": "pUnrecognised",
+                "pt": "msg",
+                "to": "[items[$not($exists(role))].(host & \": unrecognised alias \" & alias)]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 530,
+        "y": 1347,
+        "wires": [
+            [
+                "drv_nhd_087"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_087",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Find TX/RX mismatches",
+        "rules": [
+            {
+                "t": "set",
+                "p": "pMismatch",
+                "pt": "msg",
+                "to": "[items[$exists(role) and $not(ok)].(alias & \": \" & $uppercase(role) & \" needs \" & (role = \"in\" ? \"a TX or TRX\" : \"an RX or TRX\") & \" endpoint, \" & host & \" is \" & ($exists(kind) ? kind : \"of unknown type\"))]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 860,
+        "y": 1347,
+        "wires": [
+            [
+                "drv_nhd_088"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_088",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Find duplicate numbers",
+        "rules": [
+            {
+                "t": "set",
+                "p": "dupKeys",
+                "pt": "msg",
+                "to": "$append([], $keys($sift(items[ok]{role & $string(n): $}, function($v) {$count($v) > 1})))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "pDuplicate",
+                "pt": "msg",
+                "to": "[dupKeys.(\n  $key := $;\n  $uppercase($key) & \" is used by \" & $join($$.items[ok and (role & $string(n)) = $key].alias, \" and \")\n)]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 1347,
+        "wires": [
+            [
+                "drv_nhd_089"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_089",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Find gaps in the numbering",
+        "rules": [
+            {
+                "t": "set",
+                "p": "pGap",
+                "pt": "msg",
+                "to": "[[\"in\", \"out\", \"usb\"].(\n  $r := $;\n  $nums := $distinct($$.items[ok and role = $r].n);\n  $top := $max($nums);\n  $all := [1..$top];\n  $top > 0 ? $all[$not($ in $nums)].($uppercase($r) & $string($) & \" is missing (numbering has a gap)\")\n)]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1520,
+        "y": 1347,
+        "wires": [
+            [
+                "drv_nhd_090"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_090",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Compare counts with NHD_INPUTS / NHD_OUTPUTS",
+        "rules": [
+            {
+                "t": "set",
+                "p": "pCount",
+                "pt": "msg",
+                "to": "[\n  (\n    $found := $count($distinct(items[ok and role = \"in\"].n));\n    $raw := $trim($string($env(\"NHD_INPUTS\")));\n    $want := $contains($raw, /^\\d+$/) ? $number($raw);\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" input(s) (IN<n>), NHD_INPUTS is \" & $want) : \"NHD_INPUTS is not set\"\n  ),\n  (\n    $found := $count($distinct(items[ok and role = \"out\"].n));\n    $raw := $trim($string($env(\"NHD_OUTPUTS\")));\n    $want := $contains($raw, /^\\d+$/) ? $number($raw);\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" output(s) (OUT<n>), NHD_OUTPUTS is \" & $want) : \"NHD_OUTPUTS is not set\"\n  )\n]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 200,
+        "y": 1437,
+        "wires": [
+            [
+                "drv_nhd_091"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_091",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Build the endpoint map",
+        "rules": [
+            {
+                "t": "set",
+                "p": "endpoints",
+                "pt": "msg",
+                "to": "{\n  \"inputs\": $merge($append([{}], items[ok and role = \"in\" and $not((role & $string(n)) in $$.dupKeys)].{$string(n): alias})),\n  \"outputs\": $merge($append([{}], items[ok and role = \"out\" and $not((role & $string(n)) in $$.dupKeys)].{$string(n): alias})),\n  \"usb\": $merge($append([{}], items[ok and role = \"usb\" and $not((role & $string(n)) in $$.dupKeys)].{$string(n): alias}))\n}",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 530,
+        "y": 1437,
+        "wires": [
+            [
+                "drv_nhd_092"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_092",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Build the alias → number lookup",
+        "rules": [
+            {
+                "t": "set",
+                "p": "ids",
+                "pt": "msg",
+                "to": "$merge($append([{}], [\n  $each(endpoints.inputs, function($v, $k) {{$lowercase($v): \"in\" & $k}}),\n  $each(endpoints.outputs, function($v, $k) {{$lowercase($v): \"out\" & $k}}),\n  $each(endpoints.usb, function($v, $k) {{$lowercase($v): \"usb\" & $k}})\n]))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 860,
+        "y": 1437,
+        "wires": [
+            [
+                "drv_nhd_093"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_093",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Join all problems",
+        "rules": [
+            {
+                "t": "set",
+                "p": "problems",
+                "pt": "msg",
+                "to": "[pUnrecognised, pMismatch, pDuplicate, pGap, pCount]",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 1437,
+        "wires": [
+            [
+                "drv_nhd_094"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_094",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Store global.nhd endpoints, ids and problems",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.endpoints",
+                "pt": "global",
+                "to": "endpoints",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "nhd.ids",
+                "pt": "global",
+                "to": "ids",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "problems",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1520,
+        "y": 1437,
+        "wires": [
+            [
+                "drv_nhd_095"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_095",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "-> NHD Problems Changed",
+        "mode": "link",
+        "links": [
+            "drv_nhd_098"
+        ],
+        "x": 1790,
+        "y": 1437,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_096",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Problems",
+        "style": {
+            "fill": "#fff3cd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_097",
+            "drv_nhd_098",
+            "drv_nhd_099",
+            "drv_nhd_100",
+            "drv_nhd_101"
+        ],
+        "x": 29,
+        "y": 1505,
+        "w": 1107,
+        "h": 156
+    },
+    {
+        "id": "drv_nhd_097",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_096",
+        "name": "The one debug node that stays on: it shows discovery problems and unknown endpoints",
+        "info": "`global.nhd.problems` is a list of plain-text problems. Discovery replaces the whole list every run; the command group adds `no alias for IN3` when a room asks for an endpoint number that has no discovered alias (it clears at the next discovery that finds it, and returns the next time the command is tried).\n\n**NHD problems** is the only enabled debug node in the flow. Its sidebar output lists the problems, one per line (or `ok: ...`), and its node status turns **red** (`<n> problem(s)`) or green (`endpoints ok`). **Only when problems change** keeps the sidebar quiet between identical 5-minute discoveries.",
+        "x": 400,
+        "y": 1554,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_098",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_096",
+        "name": "NHD Problems Changed",
+        "links": [
+            "drv_nhd_095",
+            "drv_nhd_102"
+        ],
+        "x": 150,
+        "y": 1624,
+        "wires": [
+            [
+                "drv_nhd_099"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_099",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_096",
+        "name": "Summarise problems",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "(\n  $p := $globalContext(\"nhd.problems\");\n  $count($p) = 0 ? \"ok: \" & $count($keys($globalContext(\"nhd.endpoints.inputs\"))) & \" input(s), \" & $count($keys($globalContext(\"nhd.endpoints.outputs\"))) & \" output(s), \" & $count($keys($globalContext(\"nhd.endpoints.usb\"))) & \" USB\" : $join($p, \"\\n\")\n)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "status",
+                "pt": "msg",
+                "to": "(\n  $p := $globalContext(\"nhd.problems\");\n  $count($p) = 0 ? {\"fill\": \"green\", \"shape\": \"dot\", \"text\": \"endpoints ok\"} : {\"fill\": \"red\", \"shape\": \"dot\", \"text\": $count($p) & \" problem(s)\"}\n)",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 440,
+        "y": 1624,
+        "wires": [
+            [
+                "drv_nhd_100"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_100",
+        "type": "rbe",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_096",
+        "name": "Only when problems change",
+        "func": "rbe",
+        "gap": "",
+        "start": "",
+        "inout": "out",
+        "septopics": false,
+        "property": "payload",
+        "topi": "topic",
+        "x": 740,
+        "y": 1624,
+        "wires": [
+            [
+                "drv_nhd_101"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_101",
+        "type": "debug",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_096",
+        "name": "NHD problems",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "status",
+        "statusType": "jsonata",
+        "x": 1020,
+        "y": 1624,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_102",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002",
+        "name": "-> NHD Problems Changed",
+        "mode": "link",
+        "links": [
+            "drv_nhd_098"
+        ],
+        "x": 1660,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_103",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Connected?",
+        "property": "status.fill",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "green",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 1947,
+        "wires": [
+            [
+                "drv_nhd_104"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_104",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "-> NHD Discover",
+        "mode": "link",
+        "links": [
+            "drv_nhd_077"
+        ],
+        "x": 1850,
+        "y": 1947,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_105",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Command to send?",
+        "property": "$trim($string(payload)) != \"\"",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 895,
+        "y": 1847,
+        "wires": [
+            [
+                "drv_nhd_008"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_106",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "-> NHD Alias Line",
+        "mode": "link",
+        "links": [
+            "drv_nhd_082"
+        ],
+        "x": 330,
+        "y": 2543,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_107",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Known endpoint?",
+        "property": "$exists(key)",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 670,
+        "y": 2123,
+        "wires": [
+            [
+                "drv_nhd_042"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_108",
+        "type": "change",
+        "name": "NHD: matrix usb set null <usb>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "usbAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.usb\"), $string(usb))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(usbAlias)) ? \"USB\" & usb]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"matrix usb set null \" & usbAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: clear USB\" & usb",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 640,
+        "wires": [
+            [
+                "drv_nhd_073"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_109",
+        "type": "link in",
+        "name": "NHD: Clear USB n",
+        "links": [],
+        "x": 430,
+        "y": 640,
+        "wires": [
+            [
+                "drv_nhd_108"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_110",
+        "type": "inject",
+        "name": "Clear USB1",
+        "props": [
+            {
+                "p": "usb",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 170,
+        "y": 640,
+        "wires": [
+            [
+                "drv_nhd_108"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_111",
+        "type": "change",
+        "name": "NHD: sinkpower <power> <output(s)>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "outAliases",
+                "pt": "msg",
+                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$join(outAliases, \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "pwr",
+                "pt": "msg",
+                "to": "$lowercase($string(power)) = \"off\" ? \"off\" : \"on\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"config set device sinkpower \" & pwr & \" \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: sinkpower \" & pwr & \" OUT\" & $join($append([], output).$string($), \",OUT\")",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 720,
+        "wires": [
+            [
+                "drv_nhd_073"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_112",
+        "type": "link in",
+        "name": "NHD: Sink power output",
+        "links": [],
+        "x": 430,
+        "y": 720,
+        "wires": [
+            [
+                "drv_nhd_111"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_113",
+        "type": "inject",
+        "name": "Sink power on OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "power",
+                "v": "on",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 170,
+        "y": 700,
+        "wires": [
+            [
+                "drv_nhd_111"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_114",
+        "type": "inject",
+        "name": "Sink power off OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "power",
+                "v": "off",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 170,
+        "y": 740,
+        "wires": [
+            [
+                "drv_nhd_111"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_115",
+        "type": "change",
+        "name": "NHD: analog volume <action> <output>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "outAlias",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.endpoints.outputs\"), $string(output))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "act",
+                "pt": "msg",
+                "to": "$lowercase($string(action))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "[$not($exists(outAlias)) ? \"OUT\" & output]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"config set device audio volume \" & act & \" analog \" & outAlias",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: OUT\" & output & \" analog volume \" & act",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 730,
+        "y": 830,
+        "wires": [
+            [
+                "drv_nhd_073"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_116",
+        "type": "link in",
+        "name": "NHD: Analog volume output",
+        "links": [],
+        "x": 430,
+        "y": 830,
+        "wires": [
+            [
+                "drv_nhd_115"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_117",
+        "type": "inject",
+        "name": "OUT1 Analog Vol Up",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "up",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 170,
+        "y": 790,
+        "wires": [
+            [
+                "drv_nhd_115"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_118",
+        "type": "inject",
+        "name": "OUT1 Analog Vol Down",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "down",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 170,
+        "y": 830,
+        "wires": [
+            [
+                "drv_nhd_115"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_119",
+        "type": "inject",
+        "name": "OUT1 Analog Mute",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "mute",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 170,
+        "y": 870,
+        "wires": [
+            [
+                "drv_nhd_115"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_120",
+        "type": "inject",
+        "name": "OUT1 Analog Unmute",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "unmute",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 310,
+        "y": 870,
+        "wires": [
+            [
+                "drv_nhd_115"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_121",
+        "type": "inject",
+        "name": "Route Video IN1 → OUT1",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "stream",
+                "v": "video",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1330,
+        "y": 140,
+        "wires": [
+            [
+                "drv_nhd_065"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_122",
+        "type": "inject",
+        "name": "Route Audio IN2 → OUT1",
+        "props": [
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "stream",
+                "v": "audio",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1330,
+        "y": 190,
+        "wires": [
+            [
+                "drv_nhd_065"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_123",
+        "type": "inject",
+        "name": "Clear Audio OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "stream",
+                "v": "audio",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1330,
+        "y": 240,
+        "wires": [
+            [
+                "drv_nhd_066"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_124",
+        "type": "inject",
+        "name": "Route IN1 → OUT1+OUT2",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "[1,2]",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1330,
+        "y": 640,
+        "wires": [
+            [
+                "drv_nhd_065"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_002"
+    },
+    {
+        "id": "drv_nhd_125",
+        "type": "change",
+        "name": "NHD: matrix audio get <all outputs>",
+        "rules": [
+            {
+                "t": "set",
+                "p": "aliases",
+                "pt": "msg",
+                "to": "$join($each($globalContext(\"nhd.endpoints.outputs\"), function($v) {$v}), \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$exists(aliases) and aliases != \"\" ? \"matrix audio get \" & aliases : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "NHD: matrix audio get",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 1842,
+        "wires": [
+            [
+                "drv_nhd_035",
+                "drv_nhd_037"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_003"
+    },
+    {
+        "id": "drv_nhd_126",
+        "type": "change",
+        "name": "Set nhd._matrixSection",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd._matrixSection",
+                "pt": "global",
+                "to": "$exists($match($$.payload, /^matrix\\s+(\\w+)\\s+information:/i)) ? $lowercase($match($$.payload, /^matrix\\s+(\\w+)\\s+information:/i).groups[0]) : \"video\"",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 540,
+        "y": 2173,
+        "wires": [
+            []
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_127",
+        "type": "change",
+        "name": "Store nhd.sinkPower",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase(payload.alias))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "payload.power",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"nhd.sinkPower.\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.sinkPower",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"nhd.sinkPower\"), key ? {key: payload}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 760,
+        "y": 2428,
+        "wires": [
+            [
+                "drv_nhd_107"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_128",
+        "type": "split",
+        "name": "Each sinkpower output",
+        "splt": "\\n",
+        "spltType": "str",
+        "arraySplt": 1,
+        "arraySpltType": "len",
+        "stream": false,
+        "addname": "",
+        "property": "payload",
+        "x": 580,
+        "y": 2428,
+        "wires": [
+            [
+                "drv_nhd_127"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_129",
+        "type": "change",
+        "name": "Parse sinkpower outputs",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "($t := $split($trim($$.payload), /\\s+/); $p := $lowercase($t[4]); [$t[[5..99]].{\"alias\": $, \"power\": $p}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 410,
+        "y": 2428,
+        "wires": [
+            [
+                "drv_nhd_128"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_130",
+        "type": "change",
+        "name": "Store nhd.audioMute",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase($split($trim($$.payload), /\\s+/)[7]))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$lowercase($split($trim($$.payload), /\\s+/)[5]) = \"mute\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"nhd.audioMute.\" & key",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.audioMute",
+                "pt": "global",
+                "to": "$merge([$globalContext(\"nhd.audioMute\"), key ? {key: payload}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 540,
+        "y": 2483,
+        "wires": [
+            [
+                "drv_nhd_107"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_131",
+        "type": "split",
+        "name": "Each CEC output",
+        "splt": "\\n",
+        "spltType": "str",
+        "arraySplt": 1,
+        "arraySpltType": "len",
+        "stream": false,
+        "addname": "",
+        "property": "payload",
+        "x": 580,
+        "y": 2538,
+        "wires": [
+            [
+                "drv_nhd_046"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_132",
+        "type": "change",
+        "name": "Parse CEC outputs",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "($t := $split($trim($$.payload), /\\s+/); $p := $lowercase($t[4]) = \"onetouchplay\" ? \"on\" : \"standby\"; [$t[[5..99]].{\"alias\": $, \"power\": $p}])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 410,
+        "y": 2538,
+        "wires": [
+            [
+                "drv_nhd_131"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    }
+]

@@ -1,0 +1,2193 @@
+[
+    {
+        "id": "avcomp_watchdog",
+        "type": "subflow",
+        "name": "watchdog",
+        "info": "Owns a device's online state. Fed by every device reply and by socket loss, it emits `Offline` / `Back online` only when the state changes.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer), and socket loss: a message with `msg.topic = \"socket lost\"` (from the tab's `<PREFIX> connection status` node).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when the state goes offline: `TIMEOUT_MS` passes with no reply, or a `socket lost` message arrives while waiting or online. Further `socket lost` messages while offline do nothing.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the first reply after deploy, and on the first reply after going offline (whether from timeout or socket loss), so a short socket drop recovers on the next reply.\n- **Status:** `\"waiting\"` (grey ring) before the first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, `\"offline – socket lost\"` (red ring) after socket loss, or `\"offline – no reply <TIMEOUT_MS/1000> s\"` (red ring) after a timeout.\n\n**States**\n- `waiting` (after deploy): reply -> online (emit Back online); socket lost or timeout -> offline (emit Offline).\n- `online`: reply -> stay online, reset timer; socket lost or timeout -> offline (emit Offline).\n- `offline`: reply -> online (emit Back online); socket lost -> no-op.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.1.0`: Watchdog is the only owner of online state: new `socket lost` input event (immediate Offline, idempotent), recovery on the next reply after a short socket drop, new offline status text `offline – socket lost`. Fixes devices staying offline after a socket drop shorter than `TIMEOUT_MS`.\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 80,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 130,
+                "wires": [
+                    {
+                        "id": "avcomp_wd_fn",
+                        "port": 1
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000",
+                "ui": {
+                    "label": {
+                        "en-US": "Timeout (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-watchdog",
+            "type": "watchdog",
+            "version": "1.1.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Device online-state watchdog (waiting/online/offline). Emits Offline (false) on reply silence for TIMEOUT_MS or on a 'socket lost' message (msg.topic), and Back online (true) on the first reply after deploy or after going offline (TIMEOUT_MS <= 0 or invalid falls back to 60000). Input: 1 (device reply, or msg.topic 'socket lost'). Outputs: Offline, Back online. Changelog: 1.1.0 socket lost input, recovery on next reply after short socket drop; 1.0.0 initial release."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Device reply or socket lost"
+        ],
+        "outputLabels": [
+            "Offline",
+            "Back online"
+        ],
+        "icon": "font-awesome/fa-heartbeat",
+        "status": {
+            "x": 460,
+            "y": 180,
+            "wires": [
+                {
+                    "id": "avcomp_wd_fn",
+                    "port": 2
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_wd_fn",
+        "type": "function",
+        "z": "avcomp_watchdog",
+        "name": "Watchdog timer",
+        "info": "Holds the device's online state as a three-state machine (waiting, online, offline), because core rbe is not in @node-red/nodes, inject onceDelay enforces >=100 ms, and core nodes cannot cleanly run a deploy-time timeout with waiting/online/offline status formatting. Events: a reply (any msg without topic `socket lost`), `socket lost`, and timer expiry. Transitions are the NEXT table at the top of the function; each entry is [next state, what to emit].",
+        "func": "const SOCKET_LOST = \"socket lost\";\n\n// state machine: waiting | online | offline\n// event: \"reply\" | \"lost\" | \"timeout\"  ->  next state, and what to emit (if anything)\nconst NEXT = {\n    reply:   { waiting: [\"online\", \"online\"], offline: [\"online\", \"online\"], online: [\"online\", null] },\n    lost:    { waiting: [\"offline\", \"offline\"], online: [\"offline\", \"offline\"], offline: [\"offline\", null] },\n    timeout: { waiting: [\"offline\", \"offline\"], online: [\"offline\", \"offline\"], offline: [\"offline\", null] }\n};\n\nfunction readTimeoutMs() {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n}\n\nfunction statusFor(state, why, timeoutMs) {\n    if (state === \"online\") return { fill: \"green\", shape: \"dot\", text: \"online\" };\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const text = why === \"lost\" ? \"offline \\u2013 socket lost\" : `offline \\u2013 no reply ${secs} s`;\n    return { fill: \"red\", shape: \"ring\", text };\n}\n\nfunction clearTimer() {\n    const prev = context.get(\"timer\");\n    if (prev) clearTimeout(prev);\n    context.set(\"timer\", null);\n}\n\nfunction armTimer() {\n    clearTimer();\n    const timeoutMs = readTimeoutMs();\n    const timer = setTimeout(() => {\n        if (context.get(\"timer\") !== timer) return;\n        context.set(\"timer\", null);\n        apply(\"timeout\", null, timeoutMs);\n    }, timeoutMs);\n    context.set(\"timer\", timer);\n}\n\nfunction apply(event, inMsg, timeoutMs) {\n    const state = context.get(\"state\") || \"waiting\";\n    const [next, emit] = NEXT[event][state];\n    context.set(\"state\", next);\n    if (next === \"online\") armTimer(); else clearTimer();\n    if (!emit) return;\n    const statusObj = statusFor(next, event, timeoutMs);\n    node.status(statusObj);\n    const statusMsg = { payload: statusObj };\n    if (next === \"online\") {\n        const out = inMsg && typeof inMsg === \"object\" ? RED.util.cloneMessage(inMsg) : {};\n        out.payload = true;\n        node.send([null, out, statusMsg]);\n    } else {\n        node.send([{ payload: false }, null, statusMsg]);\n    }\n}\n\nconst event = msg && msg.topic === SOCKET_LOST ? \"lost\" : \"reply\";\napply(event, msg, readTimeoutMs());\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", \"waiting\");\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"waiting\" });\nconst timeoutMs = (() => {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n})();\nconst timer = setTimeout(() => {\n    if (context.get(\"timer\") !== timer) return;\n    context.set(\"timer\", null);\n    if (context.get(\"state\") !== \"waiting\") return;\n    context.set(\"state\", \"offline\");\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const statusObj = { fill: \"red\", shape: \"ring\", text: `offline \\u2013 no reply ${secs} s` };\n    node.status(statusObj);\n    node.send([{ payload: false }, null, { payload: statusObj }]);\n}, timeoutMs);\ncontext.set(\"timer\", timer);\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    if (context.get(\"state\") === \"waiting\") {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"waiting\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "finalize": "for (const key of [\"initStatusTimer\", \"timer\"]) {\n    const t = context.get(key);\n    if (t) {\n        clearTimeout(t);\n        context.set(key, null);\n    }\n}\ncontext.set(\"state\", \"waiting\");",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "drv_kodi_tab",
+        "type": "tab",
+        "label": "Kodi Control",
+        "disabled": false,
+        "info": "Driver version: 1.0.0\n\n**What this tab controls:** the Kodi media player (JSON-RPC over WebSocket :9090): remote navigation (`Up`, `Down`, `Left`, `Right`), menus (`Context`, `Back`, `OSD`), `Select`, direct media file playback (`KODI: Open File`), a test notification, and playback/volume state.\n\n**Env vars:**\n- `KODI_URL`: full WebSocket URL (`ws://x.x.x.x:9090/jsonrpc`; default placeholder `ws://DEVICE-IP-NOT-SET:9090/jsonrpc`) bound to the tab-scoped `websocket-client` config (`${KODI_URL}`). Node-RED requires the whole URL in one env var.\n- `MEDIA_TEST_PATH`: default file path used when `Play Test File` is injected without `msg.file` (default `/path/to/video.mp4`).\n- `DEBUG_RAW`: `bool` (default `false`); set to `true` to log raw WebSocket frames on `KODI raw replies`.\n\nIn Kodi, *Settings > Services > Control* must allow remote control.\n\n**Data path:** commands link into `KODI WebSocket` -> `Clear WS session` (strips `msg._session` so notification-triggered polls broadcast) -> `Pace (10 msg/s)` -> `WebSocket Kodi :9090`. Incoming frames pass through `Parse JSON` -> `Key reply` -> `KODI Watchdog` (60 s reply timeout) and `-> KODI Parser` -> `Store kodi.*` -> `Only real changes` -> `-> KODI State Changed`.\n\n**Link contract**\n- **Link in `KODI WebSocket`:** expects `msg.payload` = JSON-RPC request string or object.\n- **Link in `KODI: Open File`:** expects `msg.file` = file path string (falls back to `MEDIA_TEST_PATH`).\n- **Link in `KODI Poll Now`:** runs `Player.GetActivePlayers` (`id: \"poll_players\"`) then `Application.GetProperties` (`id: \"poll_app\"`); triggered by `Player.OnPlay|Resume|Pause|Stop`.\n- **Link in `KODI Parser` / `KODI Online Parser` (internal):** parsed keyed reply object and online boolean (`false` on socket loss / 60 s watchdog silence, `true` on watchdog `Back online`, the first reply after either).\n- **Link out `-> KODI State Changed`:** emits `{ topic, payload }` on `kodi.online` (boolean), `kodi.player` (\"video\" | \"audio\" | \"picture\" | \"none\"), `kodi.playback` (\"playing\" | \"paused\" | \"stopped\"), `kodi.volume` (0-100), `kodi.muted` (boolean).\n\n**State (`global.kodi`):** `{ online, player, playback, volume, muted }`.",
+        "env": [
+            {
+                "name": "KODI_URL",
+                "value": "ws://DEVICE-IP-NOT-SET:9090/jsonrpc",
+                "type": "str"
+            },
+            {
+                "name": "MEDIA_TEST_PATH",
+                "value": "/path/to/video.mp4",
+                "type": "str"
+            },
+            {
+                "name": "DEBUG_RAW",
+                "value": "false",
+                "type": "bool"
+            }
+        ]
+    },
+    {
+        "id": "drv_kodi_001",
+        "type": "group",
+        "z": "drv_kodi_tab",
+        "name": "Navigate",
+        "style": {
+            "fill": "#cfe2ff",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_kodi_011",
+            "drv_kodi_012",
+            "drv_kodi_013",
+            "drv_kodi_014",
+            "drv_kodi_015",
+            "drv_kodi_016",
+            "drv_kodi_017",
+            "drv_kodi_018",
+            "drv_kodi_019",
+            "drv_kodi_020"
+        ],
+        "x": 60,
+        "y": 39,
+        "w": 691,
+        "h": 412
+    },
+    {
+        "id": "drv_kodi_002",
+        "type": "group",
+        "z": "drv_kodi_tab",
+        "name": "Menus",
+        "style": {
+            "fill": "#cfe2ff",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_kodi_021",
+            "drv_kodi_022",
+            "drv_kodi_023",
+            "drv_kodi_024",
+            "drv_kodi_025",
+            "drv_kodi_026",
+            "drv_kodi_027",
+            "drv_kodi_028"
+        ],
+        "x": 780,
+        "y": 39,
+        "w": 691,
+        "h": 332
+    },
+    {
+        "id": "drv_kodi_003",
+        "type": "group",
+        "z": "drv_kodi_tab",
+        "name": "Test Notification",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_kodi_029",
+            "drv_kodi_030",
+            "drv_kodi_031",
+            "drv_kodi_032"
+        ],
+        "x": 1534,
+        "y": 39,
+        "w": 697,
+        "h": 132
+    },
+    {
+        "id": "drv_kodi_004",
+        "type": "group",
+        "z": "drv_kodi_tab",
+        "name": "Play Media File",
+        "style": {
+            "fill": "#cfe2ff",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_kodi_033",
+            "drv_kodi_034",
+            "drv_kodi_083",
+            "drv_kodi_084",
+            "drv_kodi_085"
+        ],
+        "x": 1510,
+        "y": 199,
+        "w": 721,
+        "h": 262
+    },
+    {
+        "id": "drv_kodi_005",
+        "type": "group",
+        "z": "drv_kodi_tab",
+        "name": "Select",
+        "style": {
+            "fill": "#cfe2ff",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_kodi_035",
+            "drv_kodi_036",
+            "drv_kodi_038",
+            "drv_kodi_037",
+            "drv_kodi_039",
+            "drv_kodi_040"
+        ],
+        "x": 40,
+        "y": 479,
+        "w": 1040,
+        "h": 270
+    },
+    {
+        "id": "drv_kodi_006",
+        "type": "group",
+        "z": "drv_kodi_tab",
+        "name": "Kodi Connection (${KODI_URL})",
+        "style": {
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_kodi_041",
+            "drv_kodi_042",
+            "drv_kodi_043",
+            "drv_kodi_044",
+            "drv_kodi_045",
+            "drv_kodi_046",
+            "drv_kodi_047",
+            "drv_kodi_048",
+            "drv_kodi_049",
+            "drv_kodi_050",
+            "drv_kodi_051",
+            "drv_kodi_052",
+            "drv_kodi_053",
+            "drv_kodi_054",
+            "drv_kodi_055",
+            "drv_kodi_056",
+            "drv_kodi_057",
+            "drv_kodi_058"
+        ],
+        "x": 770,
+        "y": 789,
+        "w": 800,
+        "h": 382
+    },
+    {
+        "id": "drv_kodi_007",
+        "type": "group",
+        "z": "drv_kodi_tab",
+        "name": "KODI Polling (re-sync)",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_kodi_059",
+            "drv_kodi_060",
+            "drv_kodi_061",
+            "drv_kodi_062",
+            "drv_kodi_063",
+            "drv_kodi_064"
+        ],
+        "x": 30,
+        "y": 789,
+        "w": 721,
+        "h": 182
+    },
+    {
+        "id": "drv_kodi_008",
+        "type": "group",
+        "z": "drv_kodi_tab",
+        "name": "KODI Reply Parser -> global.kodi",
+        "style": {
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_kodi_065",
+            "drv_kodi_066",
+            "drv_kodi_067",
+            "drv_kodi_068",
+            "drv_kodi_069",
+            "drv_kodi_070",
+            "drv_kodi_071",
+            "drv_kodi_072",
+            "drv_kodi_073",
+            "drv_kodi_074",
+            "drv_kodi_075",
+            "drv_kodi_076",
+            "drv_kodi_077"
+        ],
+        "x": 59,
+        "y": 1199,
+        "w": 1002,
+        "h": 432
+    },
+    {
+        "id": "drv_kodi_009",
+        "type": "group",
+        "z": "drv_kodi_tab",
+        "name": "KODI State Changes (feedback out)",
+        "style": {
+            "fill": "#fff3cd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_kodi_078",
+            "drv_kodi_079",
+            "drv_kodi_080",
+            "drv_kodi_081",
+            "drv_kodi_082"
+        ],
+        "x": 1090,
+        "y": 1199,
+        "w": 526,
+        "h": 182
+    },
+    {
+        "id": "drv_kodi_010",
+        "type": "websocket-client",
+        "z": "drv_kodi_tab",
+        "path": "${KODI_URL}",
+        "tls": "",
+        "wholemsg": "false",
+        "hb": "0",
+        "subprotocol": "",
+        "headers": []
+    },
+    {
+        "id": "drv_kodi_011",
+        "type": "comment",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "Move the Kodi selection up, down, left or right",
+        "info": "One `Input.<Direction>` JSON-RPC request per button. Kodi replies `\"result\":\"OK\"` (ack only, nothing stored).",
+        "x": 270,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_012",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "-> KODI WebSocket",
+        "mode": "link",
+        "links": [
+            "drv_kodi_042"
+        ],
+        "x": 710,
+        "y": 150,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_013",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "Up",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 130,
+        "wires": [
+            [
+                "drv_kodi_014"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_014",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "KODI: Up",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.Up\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Up",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 150,
+        "wires": [
+            [
+                "drv_kodi_012"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_015",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "Down",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 210,
+        "wires": [
+            [
+                "drv_kodi_016"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_016",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "KODI: Down",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.Down\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Down",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 230,
+        "wires": [
+            [
+                "drv_kodi_012"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_017",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "Left",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 290,
+        "wires": [
+            [
+                "drv_kodi_018"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_018",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "KODI: Left",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.Left\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Left",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 310,
+        "wires": [
+            [
+                "drv_kodi_012"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_019",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "Right",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 370,
+        "wires": [
+            [
+                "drv_kodi_020"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_020",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_001",
+        "name": "KODI: Right",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.Right\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Right",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 390,
+        "wires": [
+            [
+                "drv_kodi_012"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_021",
+        "type": "comment",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_002",
+        "name": "Open the context menu, go back, or show the player OSD",
+        "info": "`Input.ContextMenu`, `Input.Back` and `Input.ShowOSD`. Holding **Select** also opens the context menu (see Select).",
+        "x": 1020,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_022",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_002",
+        "name": "-> KODI WebSocket",
+        "mode": "link",
+        "links": [
+            "drv_kodi_042"
+        ],
+        "x": 1430,
+        "y": 150,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_023",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_002",
+        "name": "Context",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 130,
+        "wires": [
+            [
+                "drv_kodi_024"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_024",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_002",
+        "name": "KODI: Context",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.ContextMenu\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Context",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 150,
+        "wires": [
+            [
+                "drv_kodi_022"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_025",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_002",
+        "name": "Back",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 210,
+        "wires": [
+            [
+                "drv_kodi_026"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_026",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_002",
+        "name": "KODI: Back",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.Back\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Back",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 230,
+        "wires": [
+            [
+                "drv_kodi_022"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_027",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_002",
+        "name": "OSD",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 876,
+        "y": 290,
+        "wires": [
+            [
+                "drv_kodi_028"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_028",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_002",
+        "name": "KODI: OSD",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.ShowOSD\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: OSD",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1146,
+        "y": 310,
+        "wires": [
+            [
+                "drv_kodi_022"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_029",
+        "type": "comment",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_003",
+        "name": "Pop up a test message on the Kodi screen",
+        "info": "`GUI.ShowNotification` with title *Node-RED*. Handy to confirm the WebSocket link works end to end.",
+        "x": 1720,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_030",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_003",
+        "name": "-> KODI WebSocket",
+        "mode": "link",
+        "links": [
+            "drv_kodi_042"
+        ],
+        "x": 2190,
+        "y": 130,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_031",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_003",
+        "name": "Hello",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1636,
+        "y": 130,
+        "wires": [
+            [
+                "drv_kodi_032"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_032",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_003",
+        "name": "KODI: Show Notification",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"GUI.ShowNotification\",\"params\":{\"title\":\"Node-RED\",\"message\":\"Hello from WyreStorm\"},\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Show Notification",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1906,
+        "y": 130,
+        "wires": [
+            [
+                "drv_kodi_030"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_033",
+        "type": "comment",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_004",
+        "name": "Start a specific media file on Kodi",
+        "info": "`Player.Open` with `item.file` read from tab env vars `MEDIA_500_PATH` and `MEDIA_CONTROL_PATH`, as Kodi sees it (local path, `smb://`, `nfs://`, or http URL). Kodi replies `\"result\":\"OK\"`; the `Player.OnPlay` notification then sets `kodi.playback` and `kodi.player`.\n\n**Change media paths** in the tab environment variables (`MEDIA_500_PATH`, `MEDIA_CONTROL_PATH`).",
+        "x": 1710,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_034",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_004",
+        "name": "-> KODI WebSocket",
+        "mode": "link",
+        "links": [
+            "drv_kodi_042"
+        ],
+        "x": 2190,
+        "y": 290,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_035",
+        "type": "comment",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_005",
+        "name": "Select the focused item or open the context menu",
+        "info": "**Tap** (released before 600ms): `Input.Select`. **Hold** (600ms): `Input.ContextMenu`, sent while the button is still held; the release then sends nothing.\n\n`Select: tap Select, hold 600 ms Context` (`Hold-press`, `HOLD_MS = 600`, `REPEAT_MS = 0`, `MAX_MS = 10000`) routes Tap (Output 1) to `KODI: Select` and Hold (Output 2) to `KODI: Context (hold Select)`. The injects test each path without the panel.",
+        "x": 280,
+        "y": 520,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_036",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_005",
+        "name": "-> KODI WebSocket",
+        "mode": "link",
+        "links": [
+            "drv_kodi_042"
+        ],
+        "x": 990,
+        "y": 570,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_037",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_005",
+        "name": "KODI: Select",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.Select\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Select",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 760,
+        "y": 570,
+        "wires": [
+            [
+                "drv_kodi_036"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_038",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_005",
+        "name": "KODI: Context (hold Select)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Input.ContextMenu\",\"id\":1}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Context (hold Select)",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 760,
+        "y": 620,
+        "wires": [
+            [
+                "drv_kodi_036"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_039",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_005",
+        "name": "Select (tap)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 650,
+        "wires": [
+            [
+                "drv_kodi_037"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_040",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_005",
+        "name": "Select (hold)",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 700,
+        "wires": [
+            [
+                "drv_kodi_038"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_041",
+        "type": "comment",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "One paced WebSocket to Kodi; every request for it enters here",
+        "info": "The only connection to Kodi in the whole workspace (one `websocket-client` config node, scoped to this tab). Anything that needs to talk to Kodi, from any tab, links into **KODI WebSocket**.\n\n- `Clear WS session` deletes `msg._session` so requests triggered by incoming WebSocket notifications (such as `KODI Poll Now`) broadcast instead of failing `reply()`.\n- `Pace (10 msg/s)` queues, never drops. Kodi handles navigation quickly, so this only smooths bursts.\n- Requests are JSON strings with no line ending (WebSocket frames, not Telnet lines).\n- Replies and Kodi's own notifications arrive on `Kodi replies`, are parsed from JSON, get `msg.key`, feed `KODI Watchdog` (60 s reply timeout), and link to `-> KODI Parser`.\n- `Disconnected?` -> `Socket lost` sends non-green socket loss into `KODI Watchdog`, which owns the online state and emits `false` / `true` to `-> KODI Online Parser`.\n- Turn on **KODI raw replies** first when troubleshooting. `Catch errors on this tab` shows node errors (for example a refused connection).",
+        "x": 1060,
+        "y": 830,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_042",
+        "type": "link in",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "KODI WebSocket",
+        "links": [
+            "drv_kodi_034",
+            "drv_kodi_036",
+            "drv_kodi_030",
+            "drv_kodi_062",
+            "drv_kodi_022",
+            "drv_kodi_012"
+        ],
+        "x": 840,
+        "y": 880,
+        "wires": [
+            [
+                "drv_kodi_043"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_043",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "Clear WS session",
+        "rules": [
+            {
+                "t": "delete",
+                "p": "_session",
+                "pt": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1010,
+        "y": 880,
+        "wires": [
+            [
+                "drv_kodi_044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_044",
+        "type": "delay",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "Pace (10 msg/s)",
+        "pauseType": "rate",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "10",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 1190,
+        "y": 880,
+        "wires": [
+            [
+                "drv_kodi_045"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_045",
+        "type": "websocket out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "WebSocket Kodi :9090",
+        "server": "",
+        "client": "drv_kodi_010",
+        "x": 1400,
+        "y": 880,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_046",
+        "type": "websocket in",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "Kodi replies",
+        "server": "",
+        "client": "drv_kodi_010",
+        "x": 896,
+        "y": 930,
+        "wires": [
+            [
+                "drv_kodi_047",
+                "drv_kodi_051"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_047",
+        "type": "json",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "Parse JSON",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 1080,
+        "y": 930,
+        "wires": [
+            [
+                "drv_kodi_048"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_048",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "Key reply (error, method or id)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "key",
+                "pt": "msg",
+                "to": "$exists(payload.error) ? \"error\" : $exists(payload.method) ? payload.method : $exists(payload.id) ? $string(payload.id) : \"\"",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1300,
+        "y": 930,
+        "wires": [
+            [
+                "drv_kodi_049",
+                "drv_kodi_050"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_049",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "-> KODI Parser",
+        "mode": "link",
+        "links": [
+            "drv_kodi_066"
+        ],
+        "x": 1500,
+        "y": 930,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_050",
+        "type": "subflow:avcomp_watchdog",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "KODI Watchdog",
+        "env": [
+            {
+                "name": "TIMEOUT_MS",
+                "type": "num",
+                "value": "60000"
+            }
+        ],
+        "x": 1300,
+        "y": 980,
+        "wires": [
+            [
+                "drv_kodi_056"
+            ],
+            [
+                "drv_kodi_056"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_051",
+        "type": "switch",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "DEBUG_RAW enabled?",
+        "property": "$env(\"DEBUG_RAW\") = true or $env(\"DEBUG_RAW\") = \"true\"",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1080,
+        "y": 980,
+        "wires": [
+            [
+                "drv_kodi_052"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_052",
+        "type": "debug",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "KODI raw replies",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1300,
+        "y": 1030,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_053",
+        "type": "status",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "KODI connection status",
+        "scope": [
+            "drv_kodi_046"
+        ],
+        "x": 896,
+        "y": 1080,
+        "wires": [
+            [
+                "drv_kodi_054"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_054",
+        "type": "switch",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "Disconnected?",
+        "property": "status.fill",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "neq",
+                "v": "green",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1100,
+        "y": 1080,
+        "wires": [
+            [
+                "drv_kodi_055"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_055",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "Socket lost",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "socket lost",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1300,
+        "y": 1080,
+        "wires": [
+            [
+                "drv_kodi_050"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_056",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "-> KODI Online Parser",
+        "mode": "link",
+        "links": [
+            "drv_kodi_076"
+        ],
+        "x": 1500,
+        "y": 980,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_057",
+        "type": "catch",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "Catch errors on this tab",
+        "scope": null,
+        "uncaught": false,
+        "x": 916,
+        "y": 1130,
+        "wires": [
+            [
+                "drv_kodi_058"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_058",
+        "type": "debug",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_006",
+        "name": "KODI node errors",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1180,
+        "y": 1130,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_059",
+        "type": "comment",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_007",
+        "name": "Ask Kodi which player is active and its volume, 3s after deploy then every 30s",
+        "info": "One request per change node, chained top to bottom, each wired to `-> KODI WebSocket` first. **KODI Poll Now** runs the same chain on demand (the parser uses it after play/stop notifications).\n\nRequests use string ids (`poll_players`, `poll_app`) so the parser can tell their replies apart from command acks (`id` 1).",
+        "x": 390,
+        "y": 830,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_060",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_007",
+        "name": "Poll every 30s",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "30",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "3",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 156,
+        "y": 880,
+        "wires": [
+            [
+                "drv_kodi_063"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_061",
+        "type": "link in",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_007",
+        "name": "KODI Poll Now",
+        "links": [
+            "drv_kodi_075"
+        ],
+        "x": 156,
+        "y": 930,
+        "wires": [
+            [
+                "drv_kodi_063"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_062",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_007",
+        "name": "-> KODI WebSocket",
+        "mode": "link",
+        "links": [
+            "drv_kodi_042"
+        ],
+        "x": 710,
+        "y": 880,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_063",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_007",
+        "name": "KODI: Player.GetActivePlayers",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Player.GetActivePlayers\",\"id\":\"poll_players\"}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Player.GetActivePlayers",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 880,
+        "wires": [
+            [
+                "drv_kodi_062",
+                "drv_kodi_064"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_064",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_007",
+        "name": "KODI: Application.GetProperties volume muted",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"method\":\"Application.GetProperties\",\"params\":{\"properties\":[\"volume\",\"muted\"]},\"id\":\"poll_app\"}",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Application.GetProperties volume muted",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 426,
+        "y": 930,
+        "wires": [
+            [
+                "drv_kodi_062"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_065",
+        "type": "comment",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "Turn each Kodi reply and notification into state in global.kodi",
+        "info": "`Route by keyword` checks `msg.key` and stops at the first match. Anything that reaches **KODI unparsed / errors** is a JSON-RPC error or a missing rule.\n\n**Rules, in order**\n\n1. Blank key: dropped.\n2. `error`: JSON-RPC error reply, shown in errors.\n3. `1`: ack for a button request (`\"result\":\"OK\"`), nothing stored.\n4. `poll_players`: stored as `kodi.player` (`none` when nothing plays).\n5. `poll_app`: stored as `kodi.volume` and `kodi.muted`.\n6. `Player.OnPlay|OnResume|OnPause|OnStop`: stored as `kodi.playback`, then re-query via `KODI Poll Now` so `kodi.player` follows.\n7. `Application.OnVolumeChanged`: stored as `kodi.volume` and `kodi.muted`.\n8. Other Kodi notifications (GUI, Input, library, other Player events): ignored, unwired.\n\nEvery store feeds `Only real changes` (per topic), so `-> KODI State Changed` only fires when a value really changes.",
+        "x": 330,
+        "y": 1240,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_066",
+        "type": "link in",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "KODI Parser",
+        "links": [
+            "drv_kodi_049"
+        ],
+        "x": 100,
+        "y": 1290,
+        "wires": [
+            [
+                "drv_kodi_067"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_067",
+        "type": "switch",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "Route by keyword",
+        "property": "key",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "regex",
+                "v": "^$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^error$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^1$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^poll_players$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^poll_app$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^Player\\.On(Play|Resume|Pause|Stop)$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^Application\\.OnVolumeChanged$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^(GUI|Input|System|VideoLibrary|AudioLibrary|Playlist|Player|Application|JSONRPC|Other)\\.",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 9,
+        "x": 250,
+        "y": 1350,
+        "wires": [
+            [],
+            [
+                "drv_kodi_070"
+            ],
+            [],
+            [
+                "drv_kodi_071"
+            ],
+            [
+                "drv_kodi_072",
+                "drv_kodi_073"
+            ],
+            [
+                "drv_kodi_074",
+                "drv_kodi_075"
+            ],
+            [
+                "drv_kodi_072",
+                "drv_kodi_073"
+            ],
+            [],
+            [
+                "drv_kodi_070"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_068",
+        "type": "rbe",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "Only real changes",
+        "func": "rbe",
+        "gap": "",
+        "start": "",
+        "inout": "out",
+        "septopics": true,
+        "property": "payload",
+        "topi": "topic",
+        "x": 860,
+        "y": 1290,
+        "wires": [
+            [
+                "drv_kodi_069"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_069",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "-> KODI State Changed",
+        "mode": "link",
+        "links": [
+            "drv_kodi_079"
+        ],
+        "x": 1020,
+        "y": 1290,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_070",
+        "type": "debug",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "KODI unparsed / errors",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 560,
+        "y": 1290,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_071",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "Store kodi.player",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$count(payload.result) > 0 ? payload.result[0].type : \"none\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "kodi.player",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "kodi.player",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1340,
+        "wires": [
+            [
+                "drv_kodi_068"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_072",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "Store kodi.volume",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$exists(payload.result) ? payload.result.volume : payload.params.data.volume",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "kodi.volume",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "kodi.volume",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1390,
+        "wires": [
+            [
+                "drv_kodi_068"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_073",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "Store kodi.muted",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$exists(payload.result) ? payload.result.muted : payload.params.data.muted",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "kodi.muted",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "kodi.muted",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1440,
+        "wires": [
+            [
+                "drv_kodi_068"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_074",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "Store kodi.playback",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$lookup({\"Player.OnPlay\": \"playing\", \"Player.OnResume\": \"playing\", \"Player.OnPause\": \"paused\", \"Player.OnStop\": \"stopped\"}, key)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "kodi.playback",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "kodi.playback",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1490,
+        "wires": [
+            [
+                "drv_kodi_068"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_075",
+        "type": "link out",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "-> KODI Poll Now",
+        "mode": "link",
+        "links": [
+            "drv_kodi_061"
+        ],
+        "x": 560,
+        "y": 1540,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_076",
+        "type": "link in",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "KODI Online Parser",
+        "links": [
+            "drv_kodi_056"
+        ],
+        "x": 100,
+        "y": 1590,
+        "wires": [
+            [
+                "drv_kodi_077"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_077",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_008",
+        "name": "Store kodi.online",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$boolean(payload)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "kodi.online",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "kodi.online",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 560,
+        "y": 1590,
+        "wires": [
+            [
+                "drv_kodi_068"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_078",
+        "type": "comment",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_009",
+        "name": "Wire touch panel and dashboard feedback here",
+        "info": "**KODI State Changed** receives one message per real change: `msg.topic` names the state (e.g. `kodi.playback`) and `msg.payload` is its new value. Wire feedback from here.\n\n`Show global.kodi` prints the whole state object.",
+        "x": 1320,
+        "y": 1240,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_079",
+        "type": "link in",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_009",
+        "name": "KODI State Changed",
+        "links": [
+            "drv_kodi_069"
+        ],
+        "x": 1160,
+        "y": 1290,
+        "wires": [
+            [
+                "drv_kodi_080"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_080",
+        "type": "debug",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_009",
+        "name": "KODI state changes",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1430,
+        "y": 1290,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_081",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_009",
+        "name": "Show global.kodi",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "kodi",
+        "payloadType": "global",
+        "x": 1216,
+        "y": 1340,
+        "wires": [
+            [
+                "drv_kodi_082"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_082",
+        "type": "debug",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_009",
+        "name": "KODI global state",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1480,
+        "y": 1340,
+        "wires": []
+    },
+    {
+        "id": "drv_kodi_083",
+        "type": "inject",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_004",
+        "name": "Play Test File",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1620,
+        "y": 300,
+        "wires": [
+            [
+                "drv_kodi_085"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_084",
+        "type": "link in",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_004",
+        "name": "KODI: Open File",
+        "links": [],
+        "x": 1620,
+        "y": 360,
+        "wires": [
+            [
+                "drv_kodi_085"
+            ]
+        ]
+    },
+    {
+        "id": "drv_kodi_085",
+        "type": "change",
+        "z": "drv_kodi_tab",
+        "g": "drv_kodi_004",
+        "name": "KODI: Player.Open",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Player.Open\",\"params\":{\"item\":{\"file\": $exists(msg.file) and msg.file != \"\" ? msg.file : $env(\"MEDIA_TEST_PATH\")}}}",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "KODI: Player.Open",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1880,
+        "y": 330,
+        "wires": [
+            [
+                "drv_kodi_034"
+            ]
+        ]
+    }
+]
