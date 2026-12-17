@@ -18,7 +18,7 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 ### Required for the full offline check suite (`tests/check.sh`)
 | Requirement | Purpose |
 | --- | --- |
-| **Node.js + npm** | Runs unit tests in `components/`, `palette/node-red-device-sim/`, and `palette/node-red-panel-standin/` (run `npm ci` once in each) plus the `expect-confirm` formal verifier. |
+| **Node.js + npm** | Runs unit tests in `components/`, `palette/node-red-device-sim/`, and `palette/node-red-panel-standin/` (run `npm ci` once in each) plus the `expect-confirm` and `lock-screen` formal verifiers. |
 | **`pytest`** (or `uvx`) | Runs `tools/test_validate_flow.py` and `tools/test_panel_source.py`. |
 | **Git** | Pre-commit staged checks (`tests/check.sh --staged`) and release packaging. |
 

@@ -16,6 +16,7 @@ CHECKS=(
   "setup-wizard-npm|palette/node-red-setup-wizard/ drivers/networkhd/nhd-ctl/nhd-ctl.json|npm --prefix palette/node-red-setup-wizard test --silent"
   "portability-lint|runtime/nr scripts/ tests/ sites/*/test.sh drivers/*/*/test.sh|run_portability_lint"
   "expect-confirm-formal|components/expect-confirm.json .claude/skills/verify-expect-confirm-formal/|node .claude/skills/verify-expect-confirm-formal/scripts/verify_expect_confirm.mjs"
+  "lock-screen-formal|components/lock-screen.json .claude/skills/verify-lock-screen-formal/|node .claude/skills/verify-lock-screen-formal/scripts/verify_lock_screen.mjs"
 )
 ALWAYS_ALL_PREFIXES="tests/check.sh .githooks/"
 
