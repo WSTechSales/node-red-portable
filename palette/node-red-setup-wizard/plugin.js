@@ -2,13 +2,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { generateNhdDriver, mergeNhdTab } = require('./lib/nhd-generator');
+const { applyNhdEnv, mergeNhdTab } = require('./lib/nhd-flow');
 const { probeNhdController } = require('./lib/nhd-probe');
-
-function loadBaseFlow(basePath) {
-  const raw = fs.readFileSync(basePath, 'utf8');
-  return JSON.parse(raw);
-}
 
 function extractCurrentFlows(res) {
   if (Array.isArray(res)) return res;
@@ -16,12 +11,11 @@ function extractCurrentFlows(res) {
   return [];
 }
 
-function summarizeFlow(flow, { inputs, outputs, usb, ip, debugRaw }) {
+function summarizeFlow(flow, { inputs, outputs, ip, debugRaw }) {
   const groups = flow.filter((n) => n.type === 'group').map((n) => n.name);
   return {
     inputs: Number(inputs),
     outputs: Number(outputs),
-    usb: Number(usb),
     ip: ip || 'NHD-IP-NOT-SET',
     debugRaw: Boolean(debugRaw),
     nodeCount: flow.length,
@@ -38,6 +32,7 @@ module.exports = function (RED) {
       if (!app) return;
 
       const basePath = process.env.SETUP_WIZARD_NHD_BASE || path.join(__dirname, 'templates', 'nhd-ctl.json');
+      const loadBase = () => JSON.parse(fs.readFileSync(basePath, 'utf8'));
       const uiPath = path.join(__dirname, 'ui', 'index.html');
       const needsPerm = (RED.auth && typeof RED.auth.needsPermission === 'function')
         ? RED.auth.needsPermission.bind(RED.auth)
@@ -59,13 +54,12 @@ module.exports = function (RED) {
 
       app.post('/setup-wizard/api/generate', needsPerm('flows.read'), (req, res) => {
         try {
-          const { inputs, outputs, usb, ip, debugRaw } = req.body || {};
-          const baseFlow = loadBaseFlow(basePath);
-          const flow = generateNhdDriver({ inputs, outputs, usb, ip, debugRaw, baseFlow });
+          const { inputs, outputs, ip, debugRaw } = req.body || {};
+          const flow = applyNhdEnv(loadBase(), { inputs, outputs, ip, debugRaw });
           res.json({
             ok: true,
             flow,
-            stats: summarizeFlow(flow, { inputs, outputs, usb, ip, debugRaw }),
+            stats: summarizeFlow(flow, { inputs, outputs, ip, debugRaw }),
           });
         } catch (err) {
           res.status(400).json({ ok: false, error: err.message });
@@ -92,9 +86,8 @@ module.exports = function (RED) {
 
       app.post('/setup-wizard/api/deploy', needsPerm('flows.write'), async (req, res) => {
         try {
-          const { inputs, outputs, usb, ip, debugRaw, replaceAll } = req.body || {};
-          const baseFlow = loadBaseFlow(basePath);
-          const generated = generateNhdDriver({ inputs, outputs, usb, ip, debugRaw, baseFlow });
+          const { inputs, outputs, ip, debugRaw, replaceAll } = req.body || {};
+          const generated = applyNhdEnv(loadBase(), { inputs, outputs, ip, debugRaw });
           const current = extractCurrentFlows(await adminFetch(req, '/flows'));
           const { merged, preservedTabs, mode } = mergeNhdTab(current, generated, {
             replaceAll: Boolean(replaceAll),
@@ -111,7 +104,7 @@ module.exports = function (RED) {
             ok: true,
             mode,
             preservedTabs,
-            stats: summarizeFlow(generated, { inputs, outputs, usb, ip, debugRaw }),
+            stats: summarizeFlow(generated, { inputs, outputs, ip, debugRaw }),
           });
         } catch (err) {
           res.status(400).json({ ok: false, error: err.message });

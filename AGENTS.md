@@ -22,7 +22,7 @@ api/                              official device API PDFs
 runtime/                          nr / nr.ps1 / nr.cmd, Containerfile, settings.js; runtime/data/ (gitignored)
 palette/node-red-panel-standin/   stand-in ui command / ui feedback nodes + /panel-standin/ page
 palette/node-red-device-sim/      in-container TCP device simulator plugin and profiles
-palette/node-red-setup-wizard/    /setup-wizard/ page: probe an NHD-CTL, size, generate and deploy the NHD driver tab
+palette/node-red-setup-wizard/    /setup-wizard/ page: probe an NHD-CTL, set the tab env vars and deploy the stored NHD driver tab (no group sizing; that is generate.py)
 tools/validate_flow.py            flow validator (stdlib Python)
 drivers/                          reusable Control drivers sorted by product category (<category>/<model>/)
 sites/_template/                  copy to sites/<site-name>/ per job (flows/, panels/, notes.md); replace its README and delete panels/example-panel.json in the copy

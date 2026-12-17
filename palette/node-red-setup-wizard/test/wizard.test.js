@@ -6,42 +6,41 @@ const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
 
-const { generateNhdDriver, mergeNhdTab, NHD_TAB_LABEL } = require('../lib/nhd-generator');
+const { applyNhdEnv, mergeNhdTab, NHD_TAB_LABEL } = require('../lib/nhd-flow');
 const { parseAliasLines, probeNhdController } = require('../lib/nhd-probe');
 
 const BASE_DRIVER = path.resolve(__dirname, '../../../drivers/networkhd/nhd-ctl/nhd-ctl.json');
 const baseFlow = JSON.parse(fs.readFileSync(BASE_DRIVER, 'utf8'));
 
-test('generateNhdDriver sizes 2x5 (usb=0) cleanly with zero USB group and updated env vars', () => {
-  const flow = generateNhdDriver({
-    inputs: 2,
-    outputs: 5,
-    usb: 0,
-    ip: '192.168.20.100',
-    debugRaw: true,
-    baseFlow,
-  });
-  const tab = flow.find((n) => n.type === 'tab');
-  const env = Object.fromEntries((tab.env || []).map((e) => [e.name, e.value]));
-  assert.equal(env.NHD_IP, '192.168.20.100');
-  assert.equal(env.NHD_INPUTS, '2');
-  assert.equal(env.NHD_OUTPUTS, '5');
-  assert.equal(env.DEBUG_RAW, true);
+const envOf = (flow) => Object.fromEntries(flow.find((n) => n.type === 'tab').env.map((e) => [e.name, e.value]));
+const sans = (flow) => flow.map((n) => (n.type === 'tab' ? { ...n, env: undefined } : n));
 
-  const groups = flow.filter((n) => n.type === 'group').map((n) => n.name);
-  assert.ok(groups.includes('NHD Routing (2x5)'));
-  assert.ok(groups.includes('NHD Audio Breakaway (2x5)'));
-  assert.ok(!groups.some((g) => g.startsWith('NHD USB Routing')));
+test('applyNhdEnv sets the four NHD tab env vars', () => {
+  const flow = applyNhdEnv(baseFlow, { inputs: 2, outputs: 5, ip: ' 192.0.2.7 ', debugRaw: true });
+  assert.deepEqual(envOf(flow), { NHD_IP: '192.0.2.7', NHD_INPUTS: '2', NHD_OUTPUTS: '5', DEBUG_RAW: 'true' });
 });
 
-test('generateNhdDriver is idempotent when re-run on its own output', () => {
-  const first = generateNhdDriver({ inputs: 2, outputs: 2, usb: 1, baseFlow });
-  const second = generateNhdDriver({ inputs: 2, outputs: 2, usb: 1, baseFlow: first });
-  assert.deepEqual(second, first);
+test('applyNhdEnv keeps the stored IP and DEBUG_RAW when not given', () => {
+  const before = envOf(baseFlow);
+  const env = envOf(applyNhdEnv(baseFlow, { inputs: 3, outputs: 4 }));
+  assert.equal(env.NHD_IP, before.NHD_IP);
+  assert.equal(env.DEBUG_RAW, before.DEBUG_RAW);
+});
+
+test('applyNhdEnv output is the stored driver plus env values, nothing else', () => {
+  const flow = applyNhdEnv(baseFlow, { inputs: 8, outputs: 8, ip: '192.0.2.7', debugRaw: false });
+  assert.deepEqual(sans(flow), sans(baseFlow));
+  assert.notEqual(flow, baseFlow);
+  assert.deepEqual(envOf(baseFlow), envOf(JSON.parse(fs.readFileSync(BASE_DRIVER, 'utf8'))));
+});
+
+test('applyNhdEnv rejects out-of-range counts', () => {
+  assert.throws(() => applyNhdEnv(baseFlow, { inputs: 0, outputs: 2 }), /inputs/);
+  assert.throws(() => applyNhdEnv(baseFlow, { inputs: 2, outputs: 65 }), /outputs/);
 });
 
 test('mergeNhdTab preserves non-NHD tabs on upsert and deduplicates Watchdog subflow', () => {
-  const generated = generateNhdDriver({ inputs: 2, outputs: 3, usb: 0, ip: '10.0.0.5', baseFlow });
+  const generated = applyNhdEnv(baseFlow, { inputs: 2, outputs: 3, ip: '10.0.0.5' });
   const current = [
     { id: 'avcomp_watchdog', type: 'subflow', name: 'Watchdog' },
     { id: 'avcomp_wd_fn', type: 'function', z: 'avcomp_watchdog' },
@@ -58,11 +57,17 @@ test('mergeNhdTab preserves non-NHD tabs on upsert and deduplicates Watchdog sub
   assert.equal(merged.filter((n) => n.type === 'tab' && n.label === NHD_TAB_LABEL).length, 1);
   assert.ok(merged.some((n) => n.id === 'room_n1'));
   assert.ok(!merged.some((n) => n.id === 'old_nhd_n1'));
+  assert.equal(envOf(merged.filter((n) => n.id !== 'room_tab' && n.id !== 'old_nhd_tab')).NHD_IP, '10.0.0.5');
+});
 
+test('mergeNhdTab with replaceAll drops every other tab', () => {
+  const generated = applyNhdEnv(baseFlow, { inputs: 2, outputs: 3 });
+  const current = [{ id: 'room_tab', type: 'tab', label: 'AV Room Control' }];
   const replaced = mergeNhdTab(current, generated, { replaceAll: true });
   assert.equal(replaced.mode, 'replace');
   assert.deepEqual(replaced.preservedTabs, []);
   assert.ok(!replaced.merged.some((n) => n.id === 'room_tab'));
+  assert.deepEqual(replaced.merged, generated);
 });
 
 test('parseAliasLines counts IN, OUT, USB and flags unrecognized aliases', () => {

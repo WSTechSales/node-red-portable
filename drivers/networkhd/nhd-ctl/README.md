@@ -68,6 +68,8 @@ python3 drivers/networkhd/nhd-ctl/generate.py --inputs 2 --outputs 2 --usb 1 --o
 
 When `--usb 0` is passed, the USB routing group is omitted completely.
 
+The setup wizard at `/setup-wizard/` does not size groups. It deploys the stored `nhd-ctl.json` unchanged and only sets the tab env vars `NHD_IP`, `NHD_INPUTS`, `NHD_OUTPUTS` and `DEBUG_RAW`. Use `generate.py` when you want sized test groups.
+
 ## Hardware Verification
 
 Verified v2.0.0 on live `NHD-500-TX`, `NHD-510-TX`, and `NHD-500-RX` hardware (`2x5` matrix): alias discovery, nested `routes.video` / `routes.audio` polling, multi-output All-Media routing, audio breakaway routing and clearing, `sinkpower on|off`, and analog audio `volume up` / `mute` / `unmute`.

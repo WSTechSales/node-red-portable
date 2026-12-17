@@ -286,7 +286,7 @@ build_hash() {
     cd "$REPO_ROOT"
     local rel digest
     {
-      find runtime/Containerfile runtime/settings.js palette/node-red-panel-standin palette/node-red-device-sim \
+      find runtime/Containerfile runtime/settings.js palette/node-red-panel-standin palette/node-red-device-sim palette/node-red-setup-wizard drivers/networkhd/nhd-ctl/nhd-ctl.json \
         \( -name node_modules -o -name test \) -prune -o -type f -print \
         | LC_ALL=C sort \
         | while IFS= read -r rel; do

@@ -97,7 +97,7 @@
   input:focus { outline: 2px solid var(--accent); border-color: transparent; }
   .row { display: flex; gap: 12px; align-items: flex-end; }
   .row > .grow { flex: 1; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
   .check-row {
     display: flex;
     align-items: center;
@@ -234,8 +234,8 @@
   <!-- Step 2 -->
   <section class="card hidden" id="step-2">
     <h2>Step 2: Matrix Size &amp; Options</h2>
-    <p class="subtitle">Set the exact number of connected endpoints. The generated single tab will contain only these controls (USB group is omitted when set to 0).</p>
-    <div class="grid-3 field">
+    <p class="subtitle">Set the number of connected inputs and outputs. They go into the tab's <code>NHD_INPUTS</code> / <code>NHD_OUTPUTS</code> env vars, which Discovery compares with what the controller reports. The deployed driver is the stored one unchanged, so it does not include test buttons sized to these counts; for sized test groups run <code>just nhd-generate</code> (<code>generate.py</code>).</p>
+    <div class="grid-2 field">
       <div>
         <label for="nhd-inputs">Inputs (TX)</label>
         <input id="nhd-inputs" type="number" min="1" max="64" value="2" />
@@ -243,10 +243,6 @@
       <div>
         <label for="nhd-outputs">Outputs (RX)</label>
         <input id="nhd-outputs" type="number" min="1" max="64" value="5" />
-      </div>
-      <div>
-        <label for="nhd-usb">USB Endpoints</label>
-        <input id="nhd-usb" type="number" min="0" max="32" value="0" />
       </div>
     </div>
     <label class="check-row">
@@ -268,10 +264,10 @@
   <!-- Step 3 -->
   <section class="card hidden" id="step-3">
     <h2>Step 3: Review, Deploy &amp; Export</h2>
-    <p class="subtitle">Verify the generated single-tab layout, deploy directly to local Node-RED, or download the standalone JSON for SYN-CTL <code>Import &gt; Replace</code>.</p>
+    <p class="subtitle">Verify the settings, deploy directly to local Node-RED, or download the standalone JSON for SYN-CTL <code>Import &gt; Replace</code>.</p>
     <div class="summary-grid" id="summary-grid"></div>
     <div class="field">
-      <label>Generated Groups on <code>NHD-CTL-PROv2 Control</code></label>
+      <label>Groups on <code>NHD-CTL-PROv2 Control</code></label>
       <div id="summary-groups" class="group-tags"></div>
     </div>
     <label class="check-row">
@@ -299,7 +295,6 @@
       ip: $('nhd-ip').value.trim() || 'NHD-IP-NOT-SET',
       inputs: parseInt($('nhd-inputs').value, 10) || 1,
       outputs: parseInt($('nhd-outputs').value, 10) || 1,
-      usb: Math.max(0, parseInt($('nhd-usb').value, 10) || 0),
       debugRaw: $('nhd-debug-raw').checked,
       replaceAll: $('nhd-replace-all').checked,
     };
@@ -347,7 +342,6 @@
       const c = data.counts;
       if (c.inputs > 0) $('nhd-inputs').value = c.inputs;
       if (c.outputs > 0) $('nhd-outputs').value = c.outputs;
-      $('nhd-usb').value = c.usb;
       const extra = data.unrecognized.length
         ? ` (${data.unrecognized.length} unrecognized alias(es))`
         : '';
@@ -384,7 +378,7 @@
     const s = data.stats;
     $('summary-grid').innerHTML = [
       ['Controller IP', s.ip],
-      ['Matrix Size', `${s.inputs} in × ${s.outputs} out (${s.usb} USB)`],
+      ['Matrix Size', `${s.inputs} in × ${s.outputs} out`],
       ['Deploy Mode', cfg.replaceAll ? 'Replace entire workspace' : 'Upsert NHD tab (keep other tabs)'],
       ['Generated Flow', `${s.nodeCount} nodes across ${s.groupCount} groups`],
     ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
@@ -407,7 +401,7 @@
       const kept = data.preservedTabs && data.preservedTabs.length
         ? ` Preserved tabs: ${data.preservedTabs.join(', ')}.`
         : '';
-      showStatus(st, 'ok', `Deployed NHD-CTL-PROv2 Control (${cfg.inputs}×${cfg.outputs}, USB=${cfg.usb}) to ${cfg.ip}.${kept}`);
+      showStatus(st, 'ok', `Deployed NHD-CTL-PROv2 Control (${cfg.inputs}×${cfg.outputs}) to ${cfg.ip}.${kept}`);
       $('btn-open-editor').classList.remove('hidden');
     } catch (err) {
       showStatus(st, 'err', err.message);
