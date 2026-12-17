@@ -1,0 +1,2765 @@
+{
+  "fileVersion": 0,
+  "background": null,
+  "logo": null,
+  "network": null,
+  "theme": {
+    "name": "ObsidianTeal",
+    "color": {
+      "primary": 4278217052,
+      "50": 4278217052,
+      "100": 4278217052,
+      "200": 4278217052,
+      "300": 4278217052,
+      "400": 4278217052,
+      "500": 4278217052,
+      "600": 4278217052,
+      "700": 4278217052,
+      "800": 4278217052,
+      "900": 4278217052
+    }
+  },
+  "pages": [
+    {
+      "tab": {
+        "name": "Home",
+        "componentID": "P1"
+      },
+      "layout": {
+        "elements": [
+          {
+            "position": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P1",
+              "name": "Home",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 100,
+                  "text1": "Home",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P1",
+              "name": "Room 1",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P2",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Room 1",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P1",
+              "name": "Room 2",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P3",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Room 2",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              394.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              394.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P1",
+              "name": "Unlock Room 1",
+              "surname": "Open keypad",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P2",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 100,
+                  "text1": "Unlock Room 1",
+                  "text1FontSize": 32,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Open keypad",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              406.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              406.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P1",
+              "name": "Unlock Room 2",
+              "surname": "Open keypad",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P3",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 100,
+                  "text1": "Unlock Room 2",
+                  "text1FontSize": 32,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Open keypad",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          }
+        ],
+        "type": "custom",
+        "gridColumnCount": 32,
+        "gridRowCount": 32,
+        "displayGrid": true,
+        "snapToGrid": false,
+        "canvasWidth": 1280.000000001,
+        "canvasHeight": 800.000000001
+      },
+      "background": null
+    },
+    {
+      "tab": {
+        "name": "Lock 1",
+        "componentID": "P2"
+      },
+      "layout": {
+        "elements": [
+          {
+            "position": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P2",
+              "name": "Home",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Home",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P2",
+              "name": "Room 1",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P2",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 100,
+                  "text1": "Room 1",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P2",
+              "name": "Room 2",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P3",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Room 2",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              168.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              168.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_PIN",
+              "pagePath": "P2",
+              "name": "Enter four digits",
+              "surname": "Room 1",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": false,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 18,
+                  "text1": "Enter four digits",
+                  "text1FontSize": 32,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Room 1",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              184.000000001,
+              656.000000001,
+              318.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              184.000000001,
+              656.000000001,
+              318.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_K1",
+              "pagePath": "P2",
+              "name": "1",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "1",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              672.000000001,
+              184.000000001,
+              952.000000001,
+              318.000000001
+            ],
+            "outRect": [
+              672.000000001,
+              184.000000001,
+              952.000000001,
+              318.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_K2",
+              "pagePath": "P2",
+              "name": "2",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "2",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              968.000000001,
+              184.000000001,
+              1248.000000001,
+              318.000000001
+            ],
+            "outRect": [
+              968.000000001,
+              184.000000001,
+              1248.000000001,
+              318.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_K3",
+              "pagePath": "P2",
+              "name": "3",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "3",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              334.000000001,
+              656.000000001,
+              468.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              334.000000001,
+              656.000000001,
+              468.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_K4",
+              "pagePath": "P2",
+              "name": "4",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "4",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              672.000000001,
+              334.000000001,
+              952.000000001,
+              468.000000001
+            ],
+            "outRect": [
+              672.000000001,
+              334.000000001,
+              952.000000001,
+              468.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_K5",
+              "pagePath": "P2",
+              "name": "5",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "5",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              968.000000001,
+              334.000000001,
+              1248.000000001,
+              468.000000001
+            ],
+            "outRect": [
+              968.000000001,
+              334.000000001,
+              1248.000000001,
+              468.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_K6",
+              "pagePath": "P2",
+              "name": "6",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "6",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              484.000000001,
+              656.000000001,
+              618.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              484.000000001,
+              656.000000001,
+              618.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_K7",
+              "pagePath": "P2",
+              "name": "7",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "7",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              672.000000001,
+              484.000000001,
+              952.000000001,
+              618.000000001
+            ],
+            "outRect": [
+              672.000000001,
+              484.000000001,
+              952.000000001,
+              618.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_K8",
+              "pagePath": "P2",
+              "name": "8",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "8",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              968.000000001,
+              484.000000001,
+              1248.000000001,
+              618.000000001
+            ],
+            "outRect": [
+              968.000000001,
+              484.000000001,
+              1248.000000001,
+              618.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_K9",
+              "pagePath": "P2",
+              "name": "9",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "9",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              634.000000001,
+              804.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              634.000000001,
+              804.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_DEL",
+              "pagePath": "P2",
+              "name": "Delete",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 45,
+                  "text1": "Delete",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              820.000000001,
+              634.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              820.000000001,
+              634.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK1_ENTER",
+              "pagePath": "P2",
+              "name": "Enter",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 100,
+                  "text1": "Enter",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          }
+        ],
+        "type": "custom",
+        "gridColumnCount": 32,
+        "gridRowCount": 32,
+        "displayGrid": true,
+        "snapToGrid": false,
+        "canvasWidth": 1280.000000001,
+        "canvasHeight": 800.000000001
+      },
+      "background": null
+    },
+    {
+      "tab": {
+        "name": "Lock 2",
+        "componentID": "P3"
+      },
+      "layout": {
+        "elements": [
+          {
+            "position": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P3",
+              "name": "Home",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Home",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P3",
+              "name": "Room 1",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P2",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Room 1",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P3",
+              "name": "Room 2",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P3",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 100,
+                  "text1": "Room 2",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              168.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              168.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_PIN",
+              "pagePath": "P3",
+              "name": "Enter four digits",
+              "surname": "Room 2",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": false,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 18,
+                  "text1": "Enter four digits",
+                  "text1FontSize": 32,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Room 2",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              184.000000001,
+              656.000000001,
+              318.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              184.000000001,
+              656.000000001,
+              318.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K1",
+              "pagePath": "P3",
+              "name": "1",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "1",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              672.000000001,
+              184.000000001,
+              952.000000001,
+              318.000000001
+            ],
+            "outRect": [
+              672.000000001,
+              184.000000001,
+              952.000000001,
+              318.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K2",
+              "pagePath": "P3",
+              "name": "2",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "2",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              968.000000001,
+              184.000000001,
+              1248.000000001,
+              318.000000001
+            ],
+            "outRect": [
+              968.000000001,
+              184.000000001,
+              1248.000000001,
+              318.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K3",
+              "pagePath": "P3",
+              "name": "3",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "3",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              334.000000001,
+              656.000000001,
+              468.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              334.000000001,
+              656.000000001,
+              468.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K4",
+              "pagePath": "P3",
+              "name": "4",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "4",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              672.000000001,
+              334.000000001,
+              952.000000001,
+              468.000000001
+            ],
+            "outRect": [
+              672.000000001,
+              334.000000001,
+              952.000000001,
+              468.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K5",
+              "pagePath": "P3",
+              "name": "5",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "5",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              968.000000001,
+              334.000000001,
+              1248.000000001,
+              468.000000001
+            ],
+            "outRect": [
+              968.000000001,
+              334.000000001,
+              1248.000000001,
+              468.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K6",
+              "pagePath": "P3",
+              "name": "6",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "6",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              484.000000001,
+              656.000000001,
+              618.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              484.000000001,
+              656.000000001,
+              618.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K7",
+              "pagePath": "P3",
+              "name": "7",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "7",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              672.000000001,
+              484.000000001,
+              952.000000001,
+              618.000000001
+            ],
+            "outRect": [
+              672.000000001,
+              484.000000001,
+              952.000000001,
+              618.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K8",
+              "pagePath": "P3",
+              "name": "8",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "8",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              968.000000001,
+              484.000000001,
+              1248.000000001,
+              618.000000001
+            ],
+            "outRect": [
+              968.000000001,
+              484.000000001,
+              1248.000000001,
+              618.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K9",
+              "pagePath": "P3",
+              "name": "9",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "9",
+                  "text1FontSize": 48,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              634.000000001,
+              804.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              634.000000001,
+              804.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_DEL",
+              "pagePath": "P3",
+              "name": "Delete",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 45,
+                  "text1": "Delete",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              820.000000001,
+              634.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              820.000000001,
+              634.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_ENTER",
+              "pagePath": "P3",
+              "name": "Enter",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 100,
+                  "text1": "Enter",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          }
+        ],
+        "type": "custom",
+        "gridColumnCount": 32,
+        "gridRowCount": 32,
+        "displayGrid": true,
+        "snapToGrid": false,
+        "canvasWidth": 1280.000000001,
+        "canvasHeight": 800.000000001
+      },
+      "background": null
+    },
+    {
+      "tab": {
+        "name": "Room 1",
+        "componentID": "P4"
+      },
+      "layout": {
+        "elements": [
+          {
+            "position": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P4",
+              "name": "Home",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Home",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P4",
+              "name": "Room 1",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P2",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Room 1",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P4",
+              "name": "Room 2",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P3",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Room 2",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P4",
+              "name": "Room 1 unlocked",
+              "surname": "Lock and return home",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 100,
+                  "text1": "Room 1 unlocked",
+                  "text1FontSize": 32,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Lock and return home",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          }
+        ],
+        "type": "custom",
+        "gridColumnCount": 32,
+        "gridRowCount": 32,
+        "displayGrid": true,
+        "snapToGrid": false,
+        "canvasWidth": 1280.000000001,
+        "canvasHeight": 800.000000001
+      },
+      "background": null
+    },
+    {
+      "tab": {
+        "name": "Room 2",
+        "componentID": "P5"
+      },
+      "layout": {
+        "elements": [
+          {
+            "position": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              28.000000001,
+              328.000000001,
+              268.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P5",
+              "name": "Home",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Home",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              280.000000001,
+              328.000000001,
+              520.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P5",
+              "name": "Room 1",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P2",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Room 1",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              32.000000001,
+              532.000000001,
+              328.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P5",
+              "name": "Room 2",
+              "surname": "Enter PIN",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P3",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal500",
+                    "value": 4278228616,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 22,
+                  "text1": "Room 2",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Enter PIN",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "outRect": [
+              376.000000001,
+              28.000000001,
+              1248.000000001,
+              772.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "",
+              "pagePath": "P5",
+              "name": "Room 2 unlocked",
+              "surname": "Lock and return home",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "Teal700",
+                    "value": 4278217052,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 100,
+                  "text1": "Room 2 unlocked",
+                  "text1FontSize": 32,
+                  "text1Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Lock and return home",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "White",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          }
+        ],
+        "type": "custom",
+        "gridColumnCount": 32,
+        "gridRowCount": 32,
+        "displayGrid": true,
+        "snapToGrid": false,
+        "canvasWidth": 1280.000000001,
+        "canvasHeight": 800.000000001
+      },
+      "background": null
+    }
+  ],
+  "device": {
+    "uuid": "",
+    "category": "other",
+    "ip": "",
+    "port": 8899,
+    "tpID": "1",
+    "protocol": "websocket",
+    "webSocketMode": "normal",
+    "username": "",
+    "password": "",
+    "survivalInterval": 5,
+    "activateCommands": "",
+    "presetCommands": {},
+    "presetCommandsTab": {
+      "Default": {
+        "uuid": "347558f1-bbad-45c8-a39b-d07f43ef024f",
+        "label": "Default",
+        "presetCommands": {}
+      }
+    }
+  },
+  "stateRefreshInterval": null,
+  "triggers": {},
+  "matrixReSetMode": "disable",
+  "matrixSetDelayMode": "disable",
+  "setTimeOutScreenType": "never",
+  "transferFavoriteIps": [],
+  "transferCustomNames": {}
+}
