@@ -60,17 +60,27 @@ Confirm:
 1. **Validate the flow first** (static check):
    ```bash
    python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<site>/panels/<panel>.json
+   # Or for a standalone Control driver:
+   python3 tools/validate_flow.py --driver drivers/<category>/<model>/<model>.json
    ```
-2. **Start device simulator(s)** if testing without physical hardware:
+2. **Control driver simulator harnesses & panel sources:**
+   ```bash
+   just driver-test <model>           # runs drivers/*/<model>/test.sh in an isolated container
+   just driver-test-all               # runs every driver simulator harness
+   just nhd-deploy 2 5 0 <ip> true    # generates & deploys a sized single-tab NHD flow
+   ./runtime/nr panel build <site>    # validates & builds .wtp (or .preview.wtp) + manifest
+   ./runtime/nr panel import <file.wtp> <site>
+   ```
+3. **Start device simulator(s)** if testing without physical hardware:
    ```bash
    ./runtime/nr sim profiles
    ./runtime/nr sim start <profile> <sim-name>
    ```
-3. **Deploy the flow**:
+4. **Deploy the flow**:
    ```bash
    ./runtime/nr deploy sites/<site>/flows/<name>.json
    ```
-4. **Drive the touch panel** (real user path via `/panel-standin/` API or `runtime/nr`):
+5. **Drive the touch panel** (real user path via `/panel-standin/` API or `runtime/nr`):
    ```bash
    ./runtime/nr reset
    ./runtime/nr press <TPID> <PATH> [HOLD_MS]
