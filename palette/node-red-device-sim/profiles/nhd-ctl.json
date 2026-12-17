@@ -83,6 +83,16 @@
       "SOURCE2": "hdmi",
       "SOURCE3": "hdmi",
       "SOURCE4": "hdmi"
+    },
+    "videowall": {
+      "sceneList": " OfficeVW-Splitmode OfficeVW-Combined",
+      "wsceneList": " OfficeVW-windowscene",
+      "active": "",
+      "lscreens": {
+        "OfficeVW-Combined_TopTwo": "SOURCE1"
+      },
+      "sceneSources": {},
+      "windows": {}
     }
   },
   "rules": [
@@ -982,6 +992,140 @@
         "\t]",
         "}"
       ]
+    },
+    {
+      "match": "^scene active (OfficeVW)-(Splitmode|Combined)$",
+      "set": {
+        "videowall.active": "scene $1-$2",
+        "videowall.lscreens.OfficeVW-Combined_TopTwo": "SOURCE1"
+      },
+      "reply": [
+        "scene $1-$2 active success"
+      ]
+    },
+    {
+      "match": "^scene active (\\S+)$",
+      "reply": [
+        "scene $1 active failure"
+      ]
+    },
+    {
+      "match": "^scene set (OfficeVW)-(Splitmode|Combined) (\\d+) (\\d+) (\\S+)$",
+      "set": {
+        "videowall.sceneSources.$2.x$3y$4": "$5"
+      },
+      "reply": [
+        "scene $1-$2’s source in [$3,$4] change to $5"
+      ]
+    },
+    {
+      "match": "^vw change (OfficeVW)-(Combined)_(TopTwo) (\\S+)$",
+      "set": {
+        "videowall.lscreens.$1-$2_$3": "$4"
+      },
+      "reply": [
+        "videowall change $1-$2_$3 tx connect to $4"
+      ]
+    },
+    {
+      "match": "^wscene2 active (OfficeVW)-(windowscene)$",
+      "set": {
+        "videowall.active": "wscene $1-$2",
+        "videowall.windows": {}
+      },
+      "reply": [
+        "wscene2 active $1-$2 success"
+      ]
+    },
+    {
+      "match": "^wscene2 active (\\S+)$",
+      "reply": [
+        "wscene2 active $1 failure"
+      ]
+    },
+    {
+      "match": "^wscene2 window open (OfficeVW)-(windowscene) (\\S+) (\\d+) (\\d+) (\\d+) (\\d+) (\\S+)$",
+      "set": {
+        "videowall.windows.$3.input": "$8",
+        "videowall.windows.$3.x": "$4:int",
+        "videowall.windows.$3.y": "$5:int",
+        "videowall.windows.$3.h": "$6:int",
+        "videowall.windows.$3.v": "$7:int"
+      },
+      "reply": [
+        "wscene2 window open $1-$2 $3 $4 $5 $6 $7 $8 success"
+      ]
+    },
+    {
+      "match": "^wscene2 window close (OfficeVW)-(windowscene) (\\S+)$",
+      "set": {
+        "videowall.windows.$3": null
+      },
+      "reply": [
+        "wscene2 window close $1-$2 $3 success"
+      ]
+    },
+    {
+      "match": "^wscene2 window change (OfficeVW)-(windowscene) (\\S+) (\\S+)$",
+      "set": {
+        "videowall.windows.$3.input": "$4"
+      },
+      "reply": [
+        "wscene2 window change $1-$2 $3 $4 success"
+      ]
+    },
+    {
+      "match": "^wscene2 window adjust (OfficeVW)-(windowscene) (\\S+) (\\d+) (\\d+) (\\d+) (\\d+)$",
+      "set": {
+        "videowall.windows.$3.x": "$4:int",
+        "videowall.windows.$3.y": "$5:int",
+        "videowall.windows.$3.h": "$6:int",
+        "videowall.windows.$3.v": "$7:int"
+      },
+      "reply": [
+        "wscene2 window adjust $1-$2 $3 $4 $5 $6 $7 success"
+      ]
+    },
+    {
+      "match": "^wscene2 window move (OfficeVW)-(windowscene) (\\S+) (up|down|top|bottom)$",
+      "set": {
+        "videowall.windows.$3.layer": "$4"
+      },
+      "reply": [
+        "wscene2 window move $1-$2 $3 $4 success"
+      ]
+    },
+    {
+      "match": "^wscene2 window (open|close|change|adjust|move) (\\S+) (.+)$",
+      "reply": [
+        "wscene2 window $1 $2 $3 failure"
+      ]
+    },
+    {
+      "match": "^scene get$",
+      "reply": [
+        "scene list:",
+        "{videowall.sceneList}",
+        ""
+      ]
+    },
+    {
+      "match": "^wscene2 get$",
+      "reply": [
+        "wscene2 list:",
+        "{videowall.wsceneList}",
+        ""
+      ]
+    },
+    {
+      "match": "^vw get$",
+      "reply": [
+        "Video wall information:",
+        "OfficeVW-Combined_TopTwo {videowall.lscreens.OfficeVW-Combined_TopTwo}",
+        "Row 1: DISPLAY1 DISPLAY2",
+        "",
+        ""
+      ]
     }
   ],
   "unknownReply": [
@@ -1001,6 +1145,11 @@
     "config get version/ipsetting/ipsetting2/devicelist (Section 13.1) return static sample/seeded values; config get name (Section 13.2) uses ASCII apostrophe and omits single-endpoint argument; devicejsonstring/device status (Sections 13.1-13.2) remain omitted.",
     "Section 7.1 & Section 13.2 / Appendix A (video_source_switch): config set device info video_source_switch=<hdmi|usb-c> <TX> mirrors the command and updates state.videoSourceSwitch.<TX> (initial \"hdmi\" for SOURCE1..SOURCE4); config get device info [<TX>] returns devices json info: followed by Appendix A tab-indented JSON with aliasname and video_source_switch.",
     "NHD-USB-TRX (quirks.md) uses the standard matrix usb set/get rules.",
-    "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'."
+    "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'.",
+    "Video walls (Sections 10.1, 10.2, 13.4): one wall 'OfficeVW' with scenes Splitmode and Combined, logical screen Combined_TopTwo and wscene 'windowscene' are built into the rules; TX names are echoed as sent (the flow sends discovered aliases).",
+    "scene active, wscene2 active and wscene2 window ... reply 'failure' for an unknown wall/scene (fallback rules); the API format has no failure form for scene set or vw change, so those fall through to 'unknown command' for unknown names.",
+    "scene set acks with a curly apostrophe (U+2019) before 's source, as the API example prints it.",
+    "scene active resets Combined_TopTwo to SOURCE1 (Section 10.1 vw change note); wscene2 active clears all windows. The sim does not check that a window is open before change/adjust/move/close (Section 10.2 says it must be); it always acks success for a known wall and wscene.",
+    "scene get / wscene2 get / vw get answer a header line, the names on one line, then a blank line, as measured on a live controller (header and names are separate lines); state.videowall.sceneList / wsceneList hold the names line INCLUDING its leading space, as the live controller sends it (' TestVW-Split TestVW-Combined'); an empty string reproduces the live empty reply 'scene list:' plus two blank lines. vw get ends with two blank lines and is static: one logical screen with a 'Row 1:' line."
   ]
 }
