@@ -338,7 +338,7 @@ module.exports = function (RED) {
         value: strValue,
       };
       const msg = {
-        payload: { ...originalData },
+        payload: JSON.stringify(originalData),
         topic: tpId,
         path: btnPath,
         buttonType,

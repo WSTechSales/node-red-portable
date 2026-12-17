@@ -42,7 +42,7 @@ function makeInstance(source, cfg) {
     init() { store.clear(); sent = []; status = null; init(); return { state: store.get("state"), status, sent }; },
     setState(s) { store.set("state", s === null ? null : { entry: s.entry, strikes: s.strikes }); },
     getState() { const s = store.get("state"); return s ? { entry: s.entry, strikes: s.strikes } : s; },
-    press(p, ...event) { return onMsg({ payload: { path: p, event: event.length ? event[0] : "Push" } }); },
+    press(p, ...event) { const ev = event.length ? event[0] : "Push"; return onMsg({ path: p, websocket: { originalData: { path: p, event: ev } } }); },
   };
 }
 

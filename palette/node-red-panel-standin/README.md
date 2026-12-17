@@ -45,12 +45,7 @@ Records feedback sent to a touch panel control in memory and updates the node's 
 
 ~~~json
 {
-  "payload": {
-    "path": "BTN1",
-    "event": "Push",
-    "type": "Button",
-    "value": ""
-  },
+  "payload": "{\"path\":\"BTN1\",\"event\":\"Push\",\"type\":\"Button\",\"value\":\"\"}",
   "topic": "1",
   "path": "BTN1",
   "buttonType": "Button",
@@ -70,6 +65,8 @@ Records feedback sent to a touch panel control in memory and updates the node's 
 ~~~
 
 `value` is `""` when `undefined`, otherwise `String(value)`.
+
+Read the press from `msg.path` and `msg.websocket.originalData` (`event`, `value`), as on the SYN-CTL. The real node fills `msg.payload` with raw WebSocket data, not these fields, so the stand-in sends `payload` as a JSON string to make a flow that reads `msg.payload.path` or `msg.payload.event` fail here too.
 
 ## HTTP API
 

@@ -46,7 +46,8 @@ async function loadLocks(instances = [{}], pins = { LOCK1_PIN: "1234" }) {
 }
 
 function key(path, event = "Push") {
-  helper.getNode("input").send({ payload: { path, event, type: "Button", value: "" } });
+  const originalData = { path, event, type: "Button", value: "" };
+  helper.getNode("input").send({ payload: JSON.stringify(originalData), path, websocket: { originalData } });
 }
 
 async function press(...keys) {
@@ -69,6 +70,13 @@ describe("lock-screen component subflow", function () {
     assert.deepEqual(lock.display, ["•", "••", "•••", "••••", ""].map(text => display(text)));
     assert.deepEqual(lock.page, [{ ...display(), page: "P4" }]);
     assert.deepEqual(lock.event, ["unlocked"]);
+  });
+
+  it("ignores a press that carries its path and event only in msg.payload", async function () {
+    const [lock] = await loadLocks();
+    helper.getNode("input").send({ payload: { path: "LOCK1_K1", event: "Push" } });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(lock.display, []);
   });
 
   const wrong = ["K9", "K9", "K9", "K9", "ENTER"];

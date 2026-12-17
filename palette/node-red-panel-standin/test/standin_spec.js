@@ -88,7 +88,7 @@ describe("node-red-panel-standin", function () {
     await waitMs();
     assert.strictEqual(out1Msgs.length, 1);
     assert.strictEqual(out2Msgs.length, 0);
-    assert.strictEqual(out1Msgs[0].payload.event, "Push");
+    assert.strictEqual(out1Msgs[0].websocket.originalData.event, "Push");
     assert.strictEqual(out1Msgs[0].topic, "1");
     assert.strictEqual(out1Msgs[0].path, "BTN1");
     assert.strictEqual(out1Msgs[0].buttonType, "Button");
@@ -106,7 +106,7 @@ describe("node-red-panel-standin", function () {
     await waitMs();
     assert.strictEqual(out1Msgs.length, 1);
     assert.strictEqual(out2Msgs.length, 1);
-    assert.strictEqual(out2Msgs[0].payload.event, "Release");
+    assert.strictEqual(out2Msgs[0].websocket.originalData.event, "Release");
     assert.strictEqual(out2Msgs[0].websocket.originalData.event, "Release");
   });
 
@@ -147,7 +147,7 @@ describe("node-red-panel-standin", function () {
 
     await waitMs();
     assert.strictEqual(msgs.length, 1);
-    assert.strictEqual(msgs[0].payload.event, "Push");
+    assert.strictEqual(msgs[0].websocket.originalData.event, "Push");
   });
 
   it("passes Slider value as string", async function () {
@@ -180,10 +180,10 @@ describe("node-red-panel-standin", function () {
 
     await waitMs();
     assert.strictEqual(msgs.length, 1);
-    assert.strictEqual(typeof msgs[0].payload.value, "string");
-    assert.strictEqual(msgs[0].payload.value, "42");
-    assert.strictEqual(msgs[0].payload.event, "Slide");
-    assert.strictEqual(msgs[0].payload.type, "Slider");
+    assert.strictEqual(typeof msgs[0].websocket.originalData.value, "string");
+    assert.strictEqual(msgs[0].websocket.originalData.value, "42");
+    assert.strictEqual(msgs[0].websocket.originalData.event, "Slide");
+    assert.strictEqual(msgs[0].websocket.originalData.type, "Slider");
     assert.strictEqual(msgs[0].websocket.originalData.value, "42");
   });
 

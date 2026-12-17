@@ -24,7 +24,7 @@ Replace the sample PINs before use. The PIN lives in a tab variable such as `LOC
 2. Set `LOCK` to that number (default `1`). The instance checks the prefix on every press so a stray first press cannot select another keypad.
 3. Set `PIN` to an environment variable reference (default `${LOCK1_PIN}`). For the second instance use `${LOCK2_PIN}`. Use exactly four digits from 1 through 9. An invalid PIN shows `PIN config error` and blocks entry.
 4. Set `UNLOCK_PAGE` (default `P3`) and `RETURN_PAGE` (default `P1`). The panel cannot report the previous page.
-5. Wire Push from the nine digit buttons (`K1` through `K9`), `DEL`, and `ENTER` to the instance. The input reads `msg.payload.path` and `msg.payload.event`.
+5. Wire Push from the nine digit buttons (`K1` through `K9`), `DEL`, and `ENTER` to the instance. The input reads `msg.path` and `msg.websocket.originalData.event`, the fields the SYN-CTL `ui command` node fills.
 
 | Output | Destination | Behavior |
 | --- | --- | --- |

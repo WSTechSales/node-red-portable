@@ -250,7 +250,8 @@ Synergy Designer calls a page or control's identifier **Component ID** (serializ
 - `path` is the exact button path from the panel design (`BTN2-5`, `Select`); the panel sends it verbatim.
 - `buttonType` must be `"Button"` or `"Slider"` (any other value is silently ignored).
 - `eventType` is `"push_release"` with `outputs` set to `2` for buttons that need Release (output 1 fires on push, output 2 on release); without it only Push is delivered.
-- For a slider, set `minValue` and `maxValue`. The slider value arrives in `msg.websocket.originalData.value` (string), the button path in `msg.path`, and the event in `msg.websocket.originalData.event` (`"Push"` or `"Release"`).
+- For a slider, set `minValue` and `maxValue`.
+- Every press carries the button path in `msg.path`, the event in `msg.websocket.originalData.event` (`"Push"` or `"Release"`) and a slider value in `msg.websocket.originalData.value` (string). Read only those. `msg.payload` holds the raw WebSocket data, and a flow that reads `msg.payload.path` or `msg.payload.event` ignores every press on the SYN-CTL (the Lock screen 1.0.0 bug, found on hardware).
 
 ### ui feedback
 
