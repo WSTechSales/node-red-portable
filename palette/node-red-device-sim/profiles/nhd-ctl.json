@@ -683,6 +683,17 @@
       }
     },
     {
+      "match": "^matrix video get (\\S+) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "reply": [
+        "matrix video information:",
+        "{video.$1} $1",
+        "{video.$2} $2",
+        "{video.$3} $3",
+        "{video.$4} $4",
+        "{video.$5} $5"
+      ]
+    },
+    {
       "match": "^matrix video get (\\S+) (\\S+) (\\S+) (\\S+)$",
       "reply": [
         "matrix video information:",
@@ -727,6 +738,17 @@
       }
     },
     {
+      "match": "^matrix audio get (\\S+) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "reply": [
+        "matrix audio information:",
+        "{audio.$1} $1",
+        "{audio.$2} $2",
+        "{audio.$3} $3",
+        "{audio.$4} $4",
+        "{audio.$5} $5"
+      ]
+    },
+    {
       "match": "^matrix audio get (\\S+) (\\S+) (\\S+) (\\S+)$",
       "reply": [
         "matrix audio information:",
@@ -769,6 +791,17 @@
         "of": "usb",
         "line": "{value} {key}"
       }
+    },
+    {
+      "match": "^matrix usb get (\\S+) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "reply": [
+        "matrix usb information:",
+        "{usb.$1} $1",
+        "{usb.$2} $2",
+        "{usb.$3} $3",
+        "{usb.$4} $4",
+        "{usb.$5} $5"
+      ]
     },
     {
       "match": "^matrix usb get (\\S+) (\\S+) (\\S+) (\\S+)$",
