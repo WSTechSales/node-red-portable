@@ -17,7 +17,10 @@ const sans = (flow) => flow.map((n) => (n.type === 'tab' ? { ...n, env: undefine
 
 test('applyNhdEnv sets the four NHD tab env vars', () => {
   const flow = applyNhdEnv(baseFlow, { inputs: 2, outputs: 5, ip: ' 192.0.2.7 ', debugRaw: true });
-  assert.deepEqual(envOf(flow), { NHD_IP: '192.0.2.7', NHD_INPUTS: '2', NHD_OUTPUTS: '5', DEBUG_RAW: 'true' });
+  assert.deepEqual(envOf(flow), {
+    ...envOf(baseFlow),
+    NHD_IP: '192.0.2.7', NHD_INPUTS: '2', NHD_OUTPUTS: '5', DEBUG_RAW: 'true',
+  });
 });
 
 test('applyNhdEnv keeps the stored IP and DEBUG_RAW when not given', () => {
