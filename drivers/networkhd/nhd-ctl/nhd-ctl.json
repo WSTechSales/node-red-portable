@@ -165,8 +165,8 @@
             "drv_nhd_104",
             "drv_nhd_105"
         ],
-        "x": 754,
-        "y": 2419,
+        "x": 800,
+        "y": 2493,
         "w": 1489,
         "h": 291
     },
@@ -206,9 +206,9 @@
             "drv_nhd_115",
             "drv_nhd_116"
         ],
-        "x": 42,
-        "y": 786,
-        "w": 1662,
+        "x": 40,
+        "y": 860,
+        "w": 1380,
         "h": 820
     },
     {
@@ -233,9 +233,9 @@
             "drv_nhd_057",
             "drv_nhd_125"
         ],
-        "x": 31,
-        "y": 2419,
-        "w": 722,
+        "x": 40,
+        "y": 2493,
+        "w": 720,
         "h": 286
     },
     {
@@ -273,10 +273,10 @@
             "drv_nhd_131",
             "drv_nhd_132"
         ],
-        "x": 42,
-        "y": 2750,
-        "w": 1021,
-        "h": 720
+        "x": 40,
+        "y": 2824,
+        "w": 1420,
+        "h": 660
     },
     {
         "id": "drv_nhd_005",
@@ -296,8 +296,8 @@
             "drv_nhd_055",
             "drv_nhd_056"
         ],
-        "x": 1467,
-        "y": 2750,
+        "x": 1500,
+        "y": 2824,
         "w": 524,
         "h": 186
     },
@@ -308,8 +308,8 @@
         "g": "drv_nhd_001",
         "name": "One paced Telnet session to the NHD-CTL-PROv2; every command for it enters here",
         "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the NHD-CTL-PROv2, from any tab, links into **NHD Telnet**.\n\n- `Command to send?` drops empty payloads (for example a poll with no discovered endpoints).\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (2 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${NHD_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `NHD Watchdog` owns `nhd.online`: `false` after 60 s of silence or on socket loss (`Disconnected?` -> `Socket lost`), `true` on the next reply.\n- `Connected?` asks **NHD Discovery** for a fresh `config get name` whenever the socket (re)connects.\n- Turn on **NHD raw replies** first when troubleshooting.",
-        "x": 1110,
-        "y": 2468,
+        "x": 1156,
+        "y": 2542,
         "wires": []
     },
     {
@@ -323,8 +323,8 @@
             "drv_nhd_071",
             "drv_nhd_081"
         ],
-        "x": 820,
-        "y": 2518,
+        "x": 866,
+        "y": 2592,
         "wires": [
             [
                 "drv_nhd_105"
@@ -351,8 +351,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 970,
-        "y": 2518,
+        "x": 1016,
+        "y": 2592,
         "wires": [
             [
                 "drv_nhd_009"
@@ -377,8 +377,8 @@
         "drop": false,
         "allowrate": false,
         "outputs": 1,
-        "x": 1150,
-        "y": 2518,
+        "x": 1196,
+        "y": 2592,
         "wires": [
             [
                 "drv_nhd_010"
@@ -399,8 +399,8 @@
         "newline": "\\n",
         "trim": true,
         "tls": "",
-        "x": 1370,
-        "y": 2518,
+        "x": 1416,
+        "y": 2592,
         "wires": [
             [
                 "drv_nhd_011",
@@ -428,8 +428,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 1610,
-        "y": 2518,
+        "x": 1656,
+        "y": 2592,
         "wires": [
             [
                 "drv_nhd_012"
@@ -449,8 +449,8 @@
         "stream": false,
         "addname": "",
         "property": "payload",
-        "x": 1810,
-        "y": 2518,
+        "x": 1856,
+        "y": 2592,
         "wires": [
             [
                 "drv_nhd_013"
@@ -477,8 +477,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 2030,
-        "y": 2518,
+        "x": 2076,
+        "y": 2592,
         "wires": [
             [
                 "drv_nhd_014",
@@ -496,8 +496,8 @@
         "links": [
             "drv_nhd_040"
         ],
-        "x": 2200,
-        "y": 2518,
+        "x": 2246,
+        "y": 2592,
         "wires": []
     },
     {
@@ -513,8 +513,8 @@
                 "value": "60000"
             }
         ],
-        "x": 2030,
-        "y": 2568,
+        "x": 2076,
+        "y": 2642,
         "wires": [
             [
                 "drv_nhd_021"
@@ -540,8 +540,8 @@
         "checkall": "true",
         "repair": false,
         "outputs": 1,
-        "x": 1610,
-        "y": 2568,
+        "x": 1656,
+        "y": 2642,
         "wires": [
             [
                 "drv_nhd_017"
@@ -562,8 +562,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1810,
-        "y": 2568,
+        "x": 1856,
+        "y": 2642,
         "wires": []
     },
     {
@@ -575,8 +575,8 @@
         "scope": [
             "drv_nhd_010"
         ],
-        "x": 1370,
-        "y": 2618,
+        "x": 1416,
+        "y": 2692,
         "wires": [
             [
                 "drv_nhd_019",
@@ -602,8 +602,8 @@
         "checkall": "true",
         "repair": false,
         "outputs": 1,
-        "x": 1610,
-        "y": 2618,
+        "x": 1656,
+        "y": 2692,
         "wires": [
             [
                 "drv_nhd_020"
@@ -630,8 +630,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 1840,
-        "y": 2618,
+        "x": 1886,
+        "y": 2692,
         "wires": [
             [
                 "drv_nhd_015"
@@ -648,8 +648,8 @@
         "links": [
             "drv_nhd_050"
         ],
-        "x": 2200,
-        "y": 2568,
+        "x": 2246,
+        "y": 2642,
         "wires": []
     },
     {
@@ -660,7 +660,7 @@
         "name": "Ask the NHD-CTL-PROv2 for its state 3s after deploy, then every 30s",
         "info": "One GET per change node, chained top to bottom, each wired to `-> NHD Telnet` first. **NHD Poll Now** runs the same chain on demand (the parser uses it to re-query).\n\nAdd a GET here whenever a new state is tracked; keep the chain under ~10s of queue time.\n\n`matrix video get <all outputs>` returns one line per decoder and `matrix usb get <all USB endpoints>` one line per USB endpoint; both list every discovered alias (`global.nhd.endpoints`, in number order) and send nothing while none is discovered. `config get devicelist` returns only online endpoints; it fills `nhd.endpointsOnline`.\n\n**Re-sync bursts:** one route change brings a `matrix set` mirror plus one or more `notify` lines, and each asks for `NHD Poll Now`. `Collapse re-sync requests (3s)` runs the chain once, 3s after the first request, and ignores the rest in that window, so the queue (and the next button press) isn't stuck behind repeated polls.\n\n**Why 3s:** the chain is 3 GETs and the connection sends 2 msg/s. With a 1s window, a source that keeps sending `notify video lost/found` (the NHD-510-TX flapping between HDMI and USB-C, Oct 14) asked for 3 GETs a second, more than the queue can send, so the backlog grew without limit and mode commands waited behind it. At 3s the re-sync uses at most 1 msg/s, leaving the rest for commands.",
         "x": 350,
-        "y": 2468,
+        "y": 2542,
         "wires": []
     },
     {
@@ -682,7 +682,7 @@
         "payload": "",
         "payloadType": "date",
         "x": 156,
-        "y": 2518,
+        "y": 2592,
         "wires": [
             [
                 "drv_nhd_036"
@@ -699,7 +699,7 @@
             "drv_nhd_045"
         ],
         "x": 156,
-        "y": 2568,
+        "y": 2642,
         "wires": [
             [
                 "drv_nhd_057"
@@ -717,7 +717,7 @@
             "drv_nhd_007"
         ],
         "x": 710,
-        "y": 2518,
+        "y": 2592,
         "wires": []
     },
     {
@@ -755,7 +755,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 2518,
+        "y": 2592,
         "wires": [
             [
                 "drv_nhd_035",
@@ -798,7 +798,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 2618,
+        "y": 2692,
         "wires": [
             [
                 "drv_nhd_035",
@@ -834,7 +834,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 2668,
+        "y": 2742,
         "wires": [
             [
                 "drv_nhd_035"
@@ -848,8 +848,8 @@
         "g": "drv_nhd_004",
         "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
         "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `’`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
-        "x": 320,
-        "y": 2799,
+        "x": 290,
+        "y": 2864,
         "wires": []
     },
     {
@@ -862,7 +862,7 @@
             "drv_nhd_014"
         ],
         "x": 100,
-        "y": 2849,
+        "y": 2924,
         "wires": [
             [
                 "drv_nhd_041"
@@ -975,8 +975,8 @@
         "checkall": "false",
         "repair": false,
         "outputs": 16,
-        "x": 230,
-        "y": 2909,
+        "x": 250,
+        "y": 3124,
         "wires": [
             [],
             [
@@ -1033,8 +1033,8 @@
         "septopics": true,
         "property": "payload",
         "topi": "topic",
-        "x": 860,
-        "y": 2849,
+        "x": 1250,
+        "y": 3304,
         "wires": [
             [
                 "drv_nhd_043"
@@ -1051,8 +1051,8 @@
         "links": [
             "drv_nhd_053"
         ],
-        "x": 1020,
-        "y": 2849,
+        "x": 1410,
+        "y": 3304,
         "wires": []
     },
     {
@@ -1069,8 +1069,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 560,
-        "y": 2849,
+        "x": 520,
+        "y": 2924,
         "wires": []
     },
     {
@@ -1083,8 +1083,8 @@
         "links": [
             "drv_nhd_034"
         ],
-        "x": 560,
-        "y": 2899,
+        "x": 520,
+        "y": 3024,
         "wires": []
     },
     {
@@ -1128,8 +1128,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 560,
-        "y": 2949,
+        "x": 910,
+        "y": 3074,
         "wires": [
             [
                 "drv_nhd_107"
@@ -1177,8 +1177,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 560,
-        "y": 2999,
+        "x": 520,
+        "y": 3224,
         "wires": [
             [
                 "drv_nhd_107"
@@ -1226,8 +1226,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 560,
-        "y": 3049,
+        "x": 520,
+        "y": 3274,
         "wires": [
             [
                 "drv_nhd_107"
@@ -1290,7 +1290,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 3099,
+        "y": 3374,
         "wires": [
             [
                 "drv_nhd_107"
@@ -1307,7 +1307,7 @@
             "drv_nhd_021"
         ],
         "x": 100,
-        "y": 3149,
+        "y": 3424,
         "wires": [
             [
                 "drv_nhd_051"
@@ -1348,8 +1348,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 560,
-        "y": 3149,
+        "x": 520,
+        "y": 3424,
         "wires": [
             [
                 "drv_nhd_042"
@@ -1363,8 +1363,8 @@
         "g": "drv_nhd_005",
         "name": "Wire touch panel and dashboard feedback here",
         "info": "**NHD State Changed** receives one message per real change: `msg.topic` names the state (e.g. `nhd.routes.out1` (value `in1`)) and `msg.payload` is its new value. Wire feedback from here.\n\n`Show global.nhd` prints the whole state object.",
-        "x": 1700,
-        "y": 2799,
+        "x": 1733,
+        "y": 2873,
         "wires": []
     },
     {
@@ -1376,8 +1376,8 @@
         "links": [
             "drv_nhd_043"
         ],
-        "x": 1540,
-        "y": 2849,
+        "x": 1573,
+        "y": 2923,
         "wires": [
             [
                 "drv_nhd_054"
@@ -1398,8 +1398,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1810,
-        "y": 2849,
+        "x": 1843,
+        "y": 2923,
         "wires": []
     },
     {
@@ -1420,8 +1420,8 @@
         "topic": "",
         "payload": "nhd",
         "payloadType": "global",
-        "x": 1596,
-        "y": 2899,
+        "x": 1629,
+        "y": 2973,
         "wires": [
             [
                 "drv_nhd_056"
@@ -1442,8 +1442,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1860,
-        "y": 2899,
+        "x": 1893,
+        "y": 2973,
         "wires": []
     },
     {
@@ -1463,7 +1463,7 @@
         "topic": "topic",
         "outputs": 1,
         "x": 220,
-        "y": 2618,
+        "y": 2692,
         "wires": [
             [
                 "drv_nhd_036"
@@ -1479,8 +1479,8 @@
         "g": "drv_nhd_002",
         "name": "Send commands by endpoint number; this group turns numbers into the discovered aliases",
         "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect → confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input → output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n → input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
-        "x": 600,
-        "y": 816,
+        "x": 290,
+        "y": 890,
         "wires": []
     },
     {
@@ -1490,8 +1490,8 @@
         "g": "drv_nhd_002",
         "name": "NHD: Route input → output",
         "links": [],
-        "x": 430,
-        "y": 916,
+        "x": 120,
+        "y": 990,
         "wires": [
             [
                 "drv_nhd_065"
@@ -1505,8 +1505,8 @@
         "g": "drv_nhd_002",
         "name": "NHD: Clear output",
         "links": [],
-        "x": 430,
-        "y": 1041,
+        "x": 120,
+        "y": 1115,
         "wires": [
             [
                 "drv_nhd_066"
@@ -1520,8 +1520,8 @@
         "g": "drv_nhd_002",
         "name": "NHD: USB n → input",
         "links": [],
-        "x": 430,
-        "y": 1116,
+        "x": 120,
+        "y": 1190,
         "wires": [
             [
                 "drv_nhd_067"
@@ -1535,8 +1535,8 @@
         "g": "drv_nhd_002",
         "name": "NHD: Display on output",
         "links": [],
-        "x": 430,
-        "y": 1166,
+        "x": 120,
+        "y": 1240,
         "wires": [
             [
                 "drv_nhd_068"
@@ -1550,8 +1550,8 @@
         "g": "drv_nhd_002",
         "name": "NHD: Display standby output",
         "links": [],
-        "x": 430,
-        "y": 1216,
+        "x": 120,
+        "y": 1290,
         "wires": [
             [
                 "drv_nhd_069"
@@ -1567,8 +1567,8 @@
         "links": [
             "drv_nhd_074"
         ],
-        "x": 430,
-        "y": 1291,
+        "x": 120,
+        "y": 1365,
         "wires": [
             [
                 "drv_nhd_070"
@@ -1637,8 +1637,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 730,
-        "y": 916,
+        "x": 420,
+        "y": 990,
         "wires": [
             [
                 "drv_nhd_073"
@@ -1700,8 +1700,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 730,
-        "y": 1041,
+        "x": 420,
+        "y": 1115,
         "wires": [
             [
                 "drv_nhd_073"
@@ -1756,8 +1756,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 730,
-        "y": 1116,
+        "x": 420,
+        "y": 1190,
         "wires": [
             [
                 "drv_nhd_073"
@@ -1812,8 +1812,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 730,
-        "y": 1166,
+        "x": 420,
+        "y": 1240,
         "wires": [
             [
                 "drv_nhd_073"
@@ -1868,8 +1868,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 730,
-        "y": 1216,
+        "x": 420,
+        "y": 1290,
         "wires": [
             [
                 "drv_nhd_073"
@@ -1917,8 +1917,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 730,
-        "y": 1291,
+        "x": 420,
+        "y": 1365,
         "wires": [
             [
                 "drv_nhd_073"
@@ -1935,8 +1935,8 @@
         "links": [
             "drv_nhd_007"
         ],
-        "x": 1330,
-        "y": 1041,
+        "x": 1020,
+        "y": 1115,
         "wires": []
     },
     {
@@ -1959,8 +1959,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 1330,
-        "y": 1166,
+        "x": 1020,
+        "y": 1240,
         "wires": [
             [
                 "drv_nhd_102"
@@ -1986,8 +1986,8 @@
         "checkall": "false",
         "repair": false,
         "outputs": 2,
-        "x": 1060,
-        "y": 1116,
+        "x": 750,
+        "y": 1190,
         "wires": [
             [
                 "drv_nhd_071"
@@ -2030,9 +2030,9 @@
             "drv_nhd_094",
             "drv_nhd_095"
         ],
-        "x": -41,
-        "y": 1704,
-        "w": 1875,
+        "x": 40,
+        "y": 1778,
+        "w": 1800,
         "h": 496
     },
     {
@@ -2043,7 +2043,7 @@
         "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
         "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `’`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname → alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias → `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
         "x": 680,
-        "y": 1753,
+        "y": 1827,
         "wires": []
     },
     {
@@ -2056,7 +2056,7 @@
             "drv_nhd_104"
         ],
         "x": 150,
-        "y": 1823,
+        "y": 1897,
         "wires": [
             [
                 "drv_nhd_079"
@@ -2082,7 +2082,7 @@
         "payload": "",
         "payloadType": "date",
         "x": 200,
-        "y": 1883,
+        "y": 1957,
         "wires": [
             [
                 "drv_nhd_079"
@@ -2108,7 +2108,7 @@
         "topic": "topic",
         "outputs": 1,
         "x": 520,
-        "y": 1853,
+        "y": 1927,
         "wires": [
             [
                 "drv_nhd_080"
@@ -2150,7 +2150,7 @@
         "to": "",
         "reg": false,
         "x": 900,
-        "y": 1853,
+        "y": 1927,
         "wires": [
             [
                 "drv_nhd_081"
@@ -2168,7 +2168,7 @@
             "drv_nhd_007"
         ],
         "x": 1230,
-        "y": 1853,
+        "y": 1927,
         "wires": []
     },
     {
@@ -2181,7 +2181,7 @@
             "drv_nhd_106"
         ],
         "x": 150,
-        "y": 1973,
+        "y": 2047,
         "wires": [
             [
                 "drv_nhd_083"
@@ -2223,7 +2223,7 @@
         "to": "",
         "reg": false,
         "x": 520,
-        "y": 1973,
+        "y": 2047,
         "wires": [
             [
                 "drv_nhd_084"
@@ -2249,7 +2249,7 @@
         "topic": "topic",
         "outputs": 1,
         "x": 900,
-        "y": 1973,
+        "y": 2047,
         "wires": [
             [
                 "drv_nhd_085"
@@ -2277,7 +2277,7 @@
         "to": "",
         "reg": false,
         "x": 200,
-        "y": 2073,
+        "y": 2147,
         "wires": [
             [
                 "drv_nhd_086"
@@ -2305,7 +2305,7 @@
         "to": "",
         "reg": false,
         "x": 530,
-        "y": 2073,
+        "y": 2147,
         "wires": [
             [
                 "drv_nhd_087"
@@ -2333,7 +2333,7 @@
         "to": "",
         "reg": false,
         "x": 860,
-        "y": 2073,
+        "y": 2147,
         "wires": [
             [
                 "drv_nhd_088"
@@ -2368,7 +2368,7 @@
         "to": "",
         "reg": false,
         "x": 1190,
-        "y": 2073,
+        "y": 2147,
         "wires": [
             [
                 "drv_nhd_089"
@@ -2396,7 +2396,7 @@
         "to": "",
         "reg": false,
         "x": 1520,
-        "y": 2073,
+        "y": 2147,
         "wires": [
             [
                 "drv_nhd_090"
@@ -2424,7 +2424,7 @@
         "to": "",
         "reg": false,
         "x": 200,
-        "y": 2163,
+        "y": 2237,
         "wires": [
             [
                 "drv_nhd_091"
@@ -2452,7 +2452,7 @@
         "to": "",
         "reg": false,
         "x": 530,
-        "y": 2163,
+        "y": 2237,
         "wires": [
             [
                 "drv_nhd_092"
@@ -2480,7 +2480,7 @@
         "to": "",
         "reg": false,
         "x": 860,
-        "y": 2163,
+        "y": 2237,
         "wires": [
             [
                 "drv_nhd_093"
@@ -2508,7 +2508,7 @@
         "to": "",
         "reg": false,
         "x": 1190,
-        "y": 2163,
+        "y": 2237,
         "wires": [
             [
                 "drv_nhd_094"
@@ -2550,7 +2550,7 @@
         "to": "",
         "reg": false,
         "x": 1520,
-        "y": 2163,
+        "y": 2237,
         "wires": [
             [
                 "drv_nhd_095"
@@ -2568,7 +2568,7 @@
             "drv_nhd_098"
         ],
         "x": 1790,
-        "y": 2163,
+        "y": 2237,
         "wires": []
     },
     {
@@ -2589,8 +2589,8 @@
             "drv_nhd_100",
             "drv_nhd_101"
         ],
-        "x": 29,
-        "y": 2231,
+        "x": 40,
+        "y": 2305,
         "w": 1107,
         "h": 156
     },
@@ -2602,7 +2602,7 @@
         "name": "The one debug node that stays on: it shows discovery problems and unknown endpoints",
         "info": "`global.nhd.problems` is a list of plain-text problems. Discovery replaces the whole list every run; the command group adds `no alias for IN3` when a room asks for an endpoint number that has no discovered alias (it clears at the next discovery that finds it, and returns the next time the command is tried).\n\n**NHD problems** is the only enabled debug node in the flow. Its sidebar output lists the problems, one per line (or `ok: ...`), and its node status turns **red** (`<n> problem(s)`) or green (`endpoints ok`). **Only when problems change** keeps the sidebar quiet between identical 5-minute discoveries.",
         "x": 400,
-        "y": 2280,
+        "y": 2354,
         "wires": []
     },
     {
@@ -2616,7 +2616,7 @@
             "drv_nhd_102"
         ],
         "x": 150,
-        "y": 2350,
+        "y": 2424,
         "wires": [
             [
                 "drv_nhd_099"
@@ -2651,7 +2651,7 @@
         "to": "",
         "reg": false,
         "x": 440,
-        "y": 2350,
+        "y": 2424,
         "wires": [
             [
                 "drv_nhd_100"
@@ -2672,7 +2672,7 @@
         "property": "payload",
         "topi": "topic",
         "x": 740,
-        "y": 2350,
+        "y": 2424,
         "wires": [
             [
                 "drv_nhd_101"
@@ -2694,7 +2694,7 @@
         "statusVal": "status",
         "statusType": "jsonata",
         "x": 1020,
-        "y": 2350,
+        "y": 2424,
         "wires": []
     },
     {
@@ -2707,8 +2707,8 @@
         "links": [
             "drv_nhd_098"
         ],
-        "x": 1660,
-        "y": 1166,
+        "x": 1350,
+        "y": 1240,
         "wires": []
     },
     {
@@ -2729,8 +2729,8 @@
         "checkall": "true",
         "repair": false,
         "outputs": 1,
-        "x": 1610,
-        "y": 2673,
+        "x": 1656,
+        "y": 2747,
         "wires": [
             [
                 "drv_nhd_104"
@@ -2747,8 +2747,8 @@
         "links": [
             "drv_nhd_077"
         ],
-        "x": 1850,
-        "y": 2673,
+        "x": 1896,
+        "y": 2747,
         "wires": []
     },
     {
@@ -2767,8 +2767,8 @@
         "checkall": "false",
         "repair": false,
         "outputs": 1,
-        "x": 895,
-        "y": 2573,
+        "x": 941,
+        "y": 2647,
         "wires": [
             [
                 "drv_nhd_008"
@@ -2785,8 +2785,8 @@
         "links": [
             "drv_nhd_082"
         ],
-        "x": 330,
-        "y": 3269,
+        "x": 520,
+        "y": 3324,
         "wires": []
     },
     {
@@ -2805,8 +2805,8 @@
         "checkall": "false",
         "repair": false,
         "outputs": 1,
-        "x": 670,
-        "y": 2849,
+        "x": 1110,
+        "y": 3224,
         "wires": [
             [
                 "drv_nhd_042"
@@ -2852,8 +2852,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 730,
-        "y": 1366,
+        "x": 420,
+        "y": 1440,
         "wires": [
             [
                 "drv_nhd_073"
@@ -2867,8 +2867,8 @@
         "type": "link in",
         "name": "NHD: Clear USB n",
         "links": [],
-        "x": 430,
-        "y": 1366,
+        "x": 120,
+        "y": 1440,
         "wires": [
             [
                 "drv_nhd_108"
@@ -2930,8 +2930,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 730,
-        "y": 1446,
+        "x": 420,
+        "y": 1520,
         "wires": [
             [
                 "drv_nhd_073"
@@ -2945,8 +2945,8 @@
         "type": "link in",
         "name": "NHD: Sink power output",
         "links": [],
-        "x": 430,
-        "y": 1446,
+        "x": 120,
+        "y": 1520,
         "wires": [
             [
                 "drv_nhd_111"
@@ -3001,8 +3001,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 730,
-        "y": 1556,
+        "x": 420,
+        "y": 1630,
         "wires": [
             [
                 "drv_nhd_073"
@@ -3016,8 +3016,8 @@
         "type": "link in",
         "name": "NHD: Analog volume output",
         "links": [],
-        "x": 430,
-        "y": 1556,
+        "x": 120,
+        "y": 1630,
         "wires": [
             [
                 "drv_nhd_115"
@@ -3059,7 +3059,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 2568,
+        "y": 2642,
         "wires": [
             [
                 "drv_nhd_035",
@@ -3087,8 +3087,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 540,
-        "y": 2899,
+        "x": 520,
+        "y": 2974,
         "wires": [
             []
         ],
@@ -3134,8 +3134,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 760,
-        "y": 3154,
+        "x": 910,
+        "y": 3124,
         "wires": [
             [
                 "drv_nhd_107"
@@ -3155,8 +3155,8 @@
         "stream": false,
         "addname": "",
         "property": "payload",
-        "x": 580,
-        "y": 3154,
+        "x": 700,
+        "y": 3124,
         "wires": [
             [
                 "drv_nhd_127"
@@ -3183,8 +3183,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 410,
-        "y": 3154,
+        "x": 490,
+        "y": 3124,
         "wires": [
             [
                 "drv_nhd_128"
@@ -3232,8 +3232,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 540,
-        "y": 3209,
+        "x": 520,
+        "y": 3174,
         "wires": [
             [
                 "drv_nhd_107"
@@ -3253,8 +3253,8 @@
         "stream": false,
         "addname": "",
         "property": "payload",
-        "x": 580,
-        "y": 3264,
+        "x": 700,
+        "y": 3074,
         "wires": [
             [
                 "drv_nhd_046"
@@ -3281,8 +3281,8 @@
         "from": "",
         "to": "",
         "reg": false,
-        "x": 410,
-        "y": 3264,
+        "x": 490,
+        "y": 3074,
         "wires": [
             [
                 "drv_nhd_131"
@@ -3317,10 +3317,10 @@
             "drv_nhd_gen_0012",
             "drv_nhd_gen_0013"
         ],
-        "x": 20,
+        "x": 40,
         "y": 20,
-        "w": 840,
-        "h": 236
+        "w": 860,
+        "h": 240
     },
     {
         "id": "drv_nhd_gen_0002",
@@ -3329,7 +3329,7 @@
         "g": "drv_nhd_gen_0001",
         "name": "Route IN1..IN2 (all streams) or clear OUT1..OUT2",
         "info": "",
-        "x": 240,
+        "x": 260,
         "y": 60,
         "wires": []
     },
@@ -3343,8 +3343,8 @@
         "links": [
             "drv_nhd_059"
         ],
-        "x": 810,
-        "y": 130,
+        "x": 850,
+        "y": 120,
         "wires": []
     },
     {
@@ -3357,8 +3357,8 @@
         "links": [
             "drv_nhd_060"
         ],
-        "x": 810,
-        "y": 190,
+        "x": 850,
+        "y": 180,
         "wires": []
     },
     {
@@ -3384,7 +3384,7 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 130,
+        "x": 150,
         "y": 110,
         "wires": [
             [
@@ -3415,7 +3415,7 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 330,
+        "x": 360,
         "y": 110,
         "wires": [
             [
@@ -3441,7 +3441,7 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 530,
+        "x": 570,
         "y": 110,
         "wires": [
             [
@@ -3472,8 +3472,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 130,
-        "y": 152,
+        "x": 150,
+        "y": 160,
         "wires": [
             [
                 "drv_nhd_gen_0003"
@@ -3503,8 +3503,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 330,
-        "y": 152,
+        "x": 360,
+        "y": 160,
         "wires": [
             [
                 "drv_nhd_gen_0003"
@@ -3529,8 +3529,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 530,
-        "y": 152,
+        "x": 570,
+        "y": 160,
         "wires": [
             [
                 "drv_nhd_gen_0004"
@@ -3560,8 +3560,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 130,
-        "y": 194,
+        "x": 150,
+        "y": 210,
         "wires": [
             [
                 "drv_nhd_gen_0003"
@@ -3591,8 +3591,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 330,
-        "y": 194,
+        "x": 360,
+        "y": 210,
         "wires": [
             [
                 "drv_nhd_gen_0003"
@@ -3617,8 +3617,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 530,
-        "y": 194,
+        "x": 570,
+        "y": 210,
         "wires": [
             [
                 "drv_nhd_gen_0004"
@@ -3649,10 +3649,10 @@
             "drv_nhd_gen_0023",
             "drv_nhd_gen_0024"
         ],
-        "x": 900,
+        "x": 940,
         "y": 20,
-        "w": 840,
-        "h": 236
+        "w": 860,
+        "h": 240
     },
     {
         "id": "drv_nhd_gen_0015",
@@ -3661,7 +3661,7 @@
         "g": "drv_nhd_gen_0014",
         "name": "Route or clear audio stream independently on OUT1..OUT2",
         "info": "",
-        "x": 1120,
+        "x": 1160,
         "y": 60,
         "wires": []
     },
@@ -3675,8 +3675,8 @@
         "links": [
             "drv_nhd_059"
         ],
-        "x": 1690,
-        "y": 130,
+        "x": 1750,
+        "y": 120,
         "wires": []
     },
     {
@@ -3689,8 +3689,8 @@
         "links": [
             "drv_nhd_060"
         ],
-        "x": 1690,
-        "y": 190,
+        "x": 1750,
+        "y": 180,
         "wires": []
     },
     {
@@ -3721,7 +3721,7 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1010,
+        "x": 1050,
         "y": 110,
         "wires": [
             [
@@ -3757,7 +3757,7 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1210,
+        "x": 1260,
         "y": 110,
         "wires": [
             [
@@ -3788,7 +3788,7 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1410,
+        "x": 1470,
         "y": 110,
         "wires": [
             [
@@ -3824,8 +3824,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1010,
-        "y": 152,
+        "x": 1050,
+        "y": 160,
         "wires": [
             [
                 "drv_nhd_gen_0016"
@@ -3860,8 +3860,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1210,
-        "y": 152,
+        "x": 1260,
+        "y": 160,
         "wires": [
             [
                 "drv_nhd_gen_0016"
@@ -3891,8 +3891,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1410,
-        "y": 152,
+        "x": 1470,
+        "y": 160,
         "wires": [
             [
                 "drv_nhd_gen_0017"
@@ -3922,8 +3922,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1410,
-        "y": 194,
+        "x": 1470,
+        "y": 210,
         "wires": [
             [
                 "drv_nhd_gen_0017"
@@ -3960,10 +3960,10 @@
             "drv_nhd_gen_0040",
             "drv_nhd_gen_0041"
         ],
-        "x": 20,
-        "y": 286,
-        "w": 960,
-        "h": 236
+        "x": 40,
+        "y": 300,
+        "w": 1000,
+        "h": 270
     },
     {
         "id": "drv_nhd_gen_0026",
@@ -3972,8 +3972,8 @@
         "g": "drv_nhd_gen_0025",
         "name": "Control HDMI sink power and CEC power per output or all outputs",
         "info": "",
-        "x": 240,
-        "y": 326,
+        "x": 260,
+        "y": 340,
         "wires": []
     },
     {
@@ -3986,8 +3986,8 @@
         "links": [
             "drv_nhd_112"
         ],
-        "x": 930,
-        "y": 386,
+        "x": 990,
+        "y": 400,
         "wires": []
     },
     {
@@ -4000,8 +4000,8 @@
         "links": [
             "drv_nhd_062"
         ],
-        "x": 930,
-        "y": 446,
+        "x": 990,
+        "y": 460,
         "wires": []
     },
     {
@@ -4014,8 +4014,8 @@
         "links": [
             "drv_nhd_063"
         ],
-        "x": 930,
-        "y": 506,
+        "x": 990,
+        "y": 520,
         "wires": []
     },
     {
@@ -4041,8 +4041,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 140,
-        "y": 376,
+        "x": 160,
+        "y": 390,
         "wires": [
             [
                 "drv_nhd_gen_0027"
@@ -4072,8 +4072,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 340,
-        "y": 376,
+        "x": 370,
+        "y": 390,
         "wires": [
             [
                 "drv_nhd_gen_0027"
@@ -4098,8 +4098,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 540,
-        "y": 376,
+        "x": 580,
+        "y": 390,
         "wires": [
             [
                 "drv_nhd_gen_0028"
@@ -4124,8 +4124,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 740,
-        "y": 376,
+        "x": 790,
+        "y": 390,
         "wires": [
             [
                 "drv_nhd_gen_0029"
@@ -4155,8 +4155,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 140,
-        "y": 418,
+        "x": 160,
+        "y": 440,
         "wires": [
             [
                 "drv_nhd_gen_0027"
@@ -4186,8 +4186,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 340,
-        "y": 418,
+        "x": 370,
+        "y": 440,
         "wires": [
             [
                 "drv_nhd_gen_0027"
@@ -4212,8 +4212,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 540,
-        "y": 418,
+        "x": 580,
+        "y": 440,
         "wires": [
             [
                 "drv_nhd_gen_0028"
@@ -4238,8 +4238,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 740,
-        "y": 418,
+        "x": 790,
+        "y": 440,
         "wires": [
             [
                 "drv_nhd_gen_0029"
@@ -4269,8 +4269,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 140,
-        "y": 460,
+        "x": 160,
+        "y": 490,
         "wires": [
             [
                 "drv_nhd_gen_0027"
@@ -4300,8 +4300,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 340,
-        "y": 460,
+        "x": 370,
+        "y": 490,
         "wires": [
             [
                 "drv_nhd_gen_0027"
@@ -4326,8 +4326,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 540,
-        "y": 460,
+        "x": 580,
+        "y": 490,
         "wires": [
             [
                 "drv_nhd_gen_0028"
@@ -4352,8 +4352,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 740,
-        "y": 460,
+        "x": 790,
+        "y": 490,
         "wires": [
             [
                 "drv_nhd_gen_0029"
@@ -4384,10 +4384,10 @@
             "drv_nhd_gen_0051",
             "drv_nhd_gen_0052"
         ],
-        "x": 1020,
-        "y": 286,
-        "w": 900,
-        "h": 194
+        "x": 1080,
+        "y": 300,
+        "w": 960,
+        "h": 190
     },
     {
         "id": "drv_nhd_gen_0043",
@@ -4396,8 +4396,8 @@
         "g": "drv_nhd_gen_0042",
         "name": "Step analog audio volume or mute/unmute each decoder",
         "info": "",
-        "x": 1240,
-        "y": 326,
+        "x": 1300,
+        "y": 340,
         "wires": []
     },
     {
@@ -4410,8 +4410,8 @@
         "links": [
             "drv_nhd_116"
         ],
-        "x": 1870,
-        "y": 396,
+        "x": 1990,
+        "y": 410,
         "wires": []
     },
     {
@@ -4437,8 +4437,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1140,
-        "y": 376,
+        "x": 1200,
+        "y": 390,
         "wires": [
             [
                 "drv_nhd_gen_0044"
@@ -4468,8 +4468,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1330,
-        "y": 376,
+        "x": 1400,
+        "y": 390,
         "wires": [
             [
                 "drv_nhd_gen_0044"
@@ -4499,8 +4499,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1520,
-        "y": 376,
+        "x": 1600,
+        "y": 390,
         "wires": [
             [
                 "drv_nhd_gen_0044"
@@ -4530,8 +4530,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1710,
-        "y": 376,
+        "x": 1800,
+        "y": 390,
         "wires": [
             [
                 "drv_nhd_gen_0044"
@@ -4561,8 +4561,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1140,
-        "y": 418,
+        "x": 1200,
+        "y": 440,
         "wires": [
             [
                 "drv_nhd_gen_0044"
@@ -4592,8 +4592,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1330,
-        "y": 418,
+        "x": 1400,
+        "y": 440,
         "wires": [
             [
                 "drv_nhd_gen_0044"
@@ -4623,8 +4623,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1520,
-        "y": 418,
+        "x": 1600,
+        "y": 440,
         "wires": [
             [
                 "drv_nhd_gen_0044"
@@ -4654,8 +4654,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1710,
-        "y": 418,
+        "x": 1800,
+        "y": 440,
         "wires": [
             [
                 "drv_nhd_gen_0044"
@@ -4682,10 +4682,10 @@
             "drv_nhd_gen_0058",
             "drv_nhd_gen_0059"
         ],
-        "x": 20,
-        "y": 552,
+        "x": 40,
+        "y": 610,
         "w": 560,
-        "h": 194
+        "h": 190
     },
     {
         "id": "drv_nhd_gen_0054",
@@ -4694,8 +4694,8 @@
         "g": "drv_nhd_gen_0053",
         "name": "Switch HDMI / USB-C input port on NHD-510-TX encoders",
         "info": "",
-        "x": 240,
-        "y": 592,
+        "x": 260,
+        "y": 650,
         "wires": []
     },
     {
@@ -4708,8 +4708,8 @@
         "links": [
             "drv_nhd_064"
         ],
-        "x": 530,
-        "y": 652,
+        "x": 550,
+        "y": 710,
         "wires": []
     },
     {
@@ -4735,8 +4735,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 140,
-        "y": 642,
+        "x": 160,
+        "y": 700,
         "wires": [
             [
                 "drv_nhd_gen_0055"
@@ -4766,8 +4766,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 340,
-        "y": 642,
+        "x": 370,
+        "y": 700,
         "wires": [
             [
                 "drv_nhd_gen_0055"
@@ -4797,8 +4797,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 140,
-        "y": 684,
+        "x": 160,
+        "y": 750,
         "wires": [
             [
                 "drv_nhd_gen_0055"
@@ -4828,8 +4828,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 340,
-        "y": 684,
+        "x": 370,
+        "y": 750,
         "wires": [
             [
                 "drv_nhd_gen_0055"
@@ -4856,10 +4856,10 @@
             "drv_nhd_gen_0065",
             "drv_nhd_gen_0066"
         ],
-        "x": 620,
-        "y": 552,
-        "w": 840,
-        "h": 152
+        "x": 640,
+        "y": 610,
+        "w": 860,
+        "h": 210
     },
     {
         "id": "drv_nhd_gen_0061",
@@ -4868,8 +4868,8 @@
         "g": "drv_nhd_gen_0060",
         "name": "Pair USB1..USB1 with IN1..IN2 or clear USB route",
         "info": "",
-        "x": 840,
-        "y": 592,
+        "x": 860,
+        "y": 650,
         "wires": []
     },
     {
@@ -4882,8 +4882,8 @@
         "links": [
             "drv_nhd_061"
         ],
-        "x": 1410,
-        "y": 652,
+        "x": 1450,
+        "y": 710,
         "wires": []
     },
     {
@@ -4896,8 +4896,8 @@
         "links": [
             "drv_nhd_109"
         ],
-        "x": 1410,
-        "y": 712,
+        "x": 1450,
+        "y": 770,
         "wires": []
     },
     {
@@ -4923,8 +4923,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 730,
-        "y": 642,
+        "x": 750,
+        "y": 700,
         "wires": [
             [
                 "drv_nhd_gen_0062"
@@ -4954,8 +4954,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 930,
-        "y": 642,
+        "x": 960,
+        "y": 700,
         "wires": [
             [
                 "drv_nhd_gen_0062"
@@ -4980,8 +4980,8 @@
         "once": false,
         "onceDelay": 0.1,
         "topic": "",
-        "x": 1130,
-        "y": 642,
+        "x": 1170,
+        "y": 700,
         "wires": [
             [
                 "drv_nhd_gen_0063"

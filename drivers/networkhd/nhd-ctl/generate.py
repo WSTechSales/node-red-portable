@@ -204,31 +204,33 @@ def generate_driver(
         return iid
 
     all_outs_json = json.dumps(list(range(1, outputs + 1)))
-    col_step = 200
-    row_step = 42
+    left_x = 40
+    col_step = 210
+    row_step = 50
+    gap = 40
     top_y = 20
 
     # --- Row 1 Left: All-Media Routing (IN1..N -> OUT1..M + Clear + All) ---
     route_cols = inputs + 1  # IN1..INn + Clear
     route_rows = outputs + 1  # OUT1..OUTm + All
-    route_w = max(560, 120 + route_cols * col_step + 120)
-    route_h = 110 + route_rows * row_step
+    route_w = max(620, 120 + route_cols * col_step + 110)
+    route_h = max(210, 90 + (route_rows - 1) * row_step + 50)
     g_route = add_group(
         f"NHD Routing ({inputs}x{outputs})",
         f"Route IN1..IN{inputs} (all streams) or clear OUT1..OUT{outputs}",
-        20,
+        left_x,
         top_y,
         route_w,
         route_h,
         "#d1e7dd",
         "#198754",
     )
-    lo_r = add_link_out(g_route, "NHD: Route input → output", 20 + route_w - 50, top_y + 110)
-    lo_c = add_link_out(g_route, "NHD: Clear output", 20 + route_w - 50, top_y + 170)
+    lo_r = add_link_out(g_route, "NHD: Route input → output", left_x + route_w - 50, top_y + 100)
+    lo_c = add_link_out(g_route, "NHD: Clear output", left_x + route_w - 50, top_y + 160)
     for o in range(1, outputs + 1):
         y = top_y + 90 + (o - 1) * row_step
         for i in range(1, inputs + 1):
-            x = 130 + (i - 1) * col_step
+            x = left_x + 110 + (i - 1) * col_step
             add_inject(
                 g_route,
                 f"Route IN{i} → OUT{o}",
@@ -241,7 +243,7 @@ def generate_driver(
             g_route,
             f"Clear OUT{o}",
             [{"p": "output", "v": str(o), "vt": "num"}],
-            130 + inputs * col_step,
+            left_x + 110 + inputs * col_step,
             y,
             lo_c,
         )
@@ -251,7 +253,7 @@ def generate_driver(
             g_route,
             f"Route IN{i} → All",
             [{"p": "input", "v": str(i), "vt": "num"}, {"p": "output", "v": all_outs_json, "vt": "json"}],
-            130 + (i - 1) * col_step,
+            left_x + 110 + (i - 1) * col_step,
             y_all,
             lo_r,
         )
@@ -259,13 +261,13 @@ def generate_driver(
         g_route,
         "Clear All Outputs",
         [{"p": "output", "v": all_outs_json, "vt": "json"}],
-        130 + inputs * col_step,
+        left_x + 110 + inputs * col_step,
         y_all,
         lo_c,
     )
 
     # --- Row 1 Right: Audio Breakaway (IN1..N -> OUT1..M + Clear) ---
-    aud_x = 20 + route_w + 40
+    aud_x = left_x + route_w + gap
     aud_w = route_w
     aud_h = route_h
     g_aud = add_group(
@@ -278,8 +280,8 @@ def generate_driver(
         "#cfe2ff",
         "#0d6efd",
     )
-    lo_ar = add_link_out(g_aud, "NHD: Route input → output", aud_x + aud_w - 50, top_y + 110)
-    lo_ac = add_link_out(g_aud, "NHD: Clear output", aud_x + aud_w - 50, top_y + 170)
+    lo_ar = add_link_out(g_aud, "NHD: Route input → output", aud_x + aud_w - 50, top_y + 100)
+    lo_ac = add_link_out(g_aud, "NHD: Clear output", aud_x + aud_w - 50, top_y + 160)
     for o in range(1, outputs + 1):
         y = top_y + 90 + (o - 1) * row_step
         for i in range(1, inputs + 1):
@@ -314,38 +316,38 @@ def generate_driver(
     )
 
     # --- Row 2 Left: Display Power (Sink Power & CEC for OUT1..M + All) ---
-    row2_y = top_y + route_h + 30
-    pwr_w = 960
-    pwr_h = 110 + (outputs + 1) * row_step
+    row2_y = top_y + route_h + gap
+    pwr_w = 1000
+    pwr_h = max(270, 90 + outputs * row_step + 50)
     g_pwr = add_group(
         f"NHD Display Power (OUT1..OUT{outputs})",
         "Control HDMI sink power and CEC power per output or all outputs",
-        20,
+        left_x,
         row2_y,
         pwr_w,
         pwr_h,
         "#e2e3e5",
         "#6c757d",
     )
-    lo_sink = add_link_out(g_pwr, "NHD: Sink power output", 20 + pwr_w - 50, row2_y + 100)
-    lo_cec_on = add_link_out(g_pwr, "NHD: Display on output", 20 + pwr_w - 50, row2_y + 160)
-    lo_cec_off = add_link_out(g_pwr, "NHD: Display standby output", 20 + pwr_w - 50, row2_y + 220)
+    lo_sink = add_link_out(g_pwr, "NHD: Sink power output", left_x + pwr_w - 50, row2_y + 100)
+    lo_cec_on = add_link_out(g_pwr, "NHD: Display on output", left_x + pwr_w - 50, row2_y + 160)
+    lo_cec_off = add_link_out(g_pwr, "NHD: Display standby output", left_x + pwr_w - 50, row2_y + 220)
     for o in range(1, outputs + 1):
         y = row2_y + 90 + (o - 1) * row_step
-        add_inject(g_pwr, f"Sink power on OUT{o}", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "power", "v": "on", "vt": "str"}], 140, y, lo_sink)
-        add_inject(g_pwr, f"Sink power off OUT{o}", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "power", "v": "off", "vt": "str"}], 340, y, lo_sink)
-        add_inject(g_pwr, f"Display on OUT{o}", [{"p": "output", "v": str(o), "vt": "num"}], 540, y, lo_cec_on)
-        add_inject(g_pwr, f"Display standby OUT{o}", [{"p": "output", "v": str(o), "vt": "num"}], 740, y, lo_cec_off)
+        add_inject(g_pwr, f"Sink power on OUT{o}", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "power", "v": "on", "vt": "str"}], left_x + 120, y, lo_sink)
+        add_inject(g_pwr, f"Sink power off OUT{o}", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "power", "v": "off", "vt": "str"}], left_x + 330, y, lo_sink)
+        add_inject(g_pwr, f"Display on OUT{o}", [{"p": "output", "v": str(o), "vt": "num"}], left_x + 540, y, lo_cec_on)
+        add_inject(g_pwr, f"Display standby OUT{o}", [{"p": "output", "v": str(o), "vt": "num"}], left_x + 750, y, lo_cec_off)
     y_pwr_all = row2_y + 90 + outputs * row_step
-    add_inject(g_pwr, "Sink power on All", [{"p": "output", "v": all_outs_json, "vt": "json"}, {"p": "power", "v": "on", "vt": "str"}], 140, y_pwr_all, lo_sink)
-    add_inject(g_pwr, "Sink power off All", [{"p": "output", "v": all_outs_json, "vt": "json"}, {"p": "power", "v": "off", "vt": "str"}], 340, y_pwr_all, lo_sink)
-    add_inject(g_pwr, "Display on All", [{"p": "output", "v": all_outs_json, "vt": "json"}], 540, y_pwr_all, lo_cec_on)
-    add_inject(g_pwr, "Display standby All", [{"p": "output", "v": all_outs_json, "vt": "json"}], 740, y_pwr_all, lo_cec_off)
+    add_inject(g_pwr, "Sink power on All", [{"p": "output", "v": all_outs_json, "vt": "json"}, {"p": "power", "v": "on", "vt": "str"}], left_x + 120, y_pwr_all, lo_sink)
+    add_inject(g_pwr, "Sink power off All", [{"p": "output", "v": all_outs_json, "vt": "json"}, {"p": "power", "v": "off", "vt": "str"}], left_x + 330, y_pwr_all, lo_sink)
+    add_inject(g_pwr, "Display on All", [{"p": "output", "v": all_outs_json, "vt": "json"}], left_x + 540, y_pwr_all, lo_cec_on)
+    add_inject(g_pwr, "Display standby All", [{"p": "output", "v": all_outs_json, "vt": "json"}], left_x + 750, y_pwr_all, lo_cec_off)
 
     # --- Row 2 Right: Analog Audio Volume & Mute (OUT1..M) ---
-    vol_x = 20 + pwr_w + 40
-    vol_w = 900
-    vol_h = 110 + outputs * row_step
+    vol_x = left_x + pwr_w + gap
+    vol_w = 960
+    vol_h = max(180, 90 + (outputs - 1) * row_step + 50)
     g_vol = add_group(
         f"NHD Analog Audio (OUT1..OUT{outputs})",
         "Step analog audio volume or mute/unmute each decoder",
@@ -360,36 +362,36 @@ def generate_driver(
     for o in range(1, outputs + 1):
         y = row2_y + 90 + (o - 1) * row_step
         add_inject(g_vol, f"OUT{o} Analog Vol Up", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "action", "v": "up", "vt": "str"}], vol_x + 120, y, lo_vol)
-        add_inject(g_vol, f"OUT{o} Analog Vol Down", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "action", "v": "down", "vt": "str"}], vol_x + 310, y, lo_vol)
-        add_inject(g_vol, f"OUT{o} Analog Mute", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "action", "v": "mute", "vt": "str"}], vol_x + 500, y, lo_vol)
-        add_inject(g_vol, f"OUT{o} Analog Unmute", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "action", "v": "unmute", "vt": "str"}], vol_x + 690, y, lo_vol)
+        add_inject(g_vol, f"OUT{o} Analog Vol Down", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "action", "v": "down", "vt": "str"}], vol_x + 320, y, lo_vol)
+        add_inject(g_vol, f"OUT{o} Analog Mute", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "action", "v": "mute", "vt": "str"}], vol_x + 520, y, lo_vol)
+        add_inject(g_vol, f"OUT{o} Analog Unmute", [{"p": "output", "v": str(o), "vt": "num"}, {"p": "action", "v": "unmute", "vt": "str"}], vol_x + 720, y, lo_vol)
 
     # --- Row 3 Left: TX Input Port Switch (IN1..N) ---
-    row3_y = row2_y + max(pwr_h, vol_h) + 30
+    row3_y = row2_y + max(pwr_h, vol_h) + gap
     tx_w = 560
-    tx_h = 110 + inputs * row_step
+    tx_h = max(160, 90 + (inputs - 1) * row_step + 50)
     g_tx = add_group(
         f"NHD TX Port Switch (IN1..IN{inputs})",
         "Switch HDMI / USB-C input port on NHD-510-TX encoders",
-        20,
+        left_x,
         row3_y,
         tx_w,
         tx_h,
         "#fff3cd",
         "#ffc107",
     )
-    lo_vsw = add_link_out(g_tx, "NHD: Video source switch input", 20 + tx_w - 50, row3_y + 100)
+    lo_vsw = add_link_out(g_tx, "NHD: Video source switch input", left_x + tx_w - 50, row3_y + 100)
     for i in range(1, inputs + 1):
         y = row3_y + 90 + (i - 1) * row_step
-        add_inject(g_tx, f"IN{i} use HDMI", [{"p": "input", "v": str(i), "vt": "num"}, {"p": "source", "v": "hdmi", "vt": "str"}], 140, y, lo_vsw)
-        add_inject(g_tx, f"IN{i} use USB-C", [{"p": "input", "v": str(i), "vt": "num"}, {"p": "source", "v": "usb-c", "vt": "str"}], 340, y, lo_vsw)
+        add_inject(g_tx, f"IN{i} use HDMI", [{"p": "input", "v": str(i), "vt": "num"}, {"p": "source", "v": "hdmi", "vt": "str"}], left_x + 120, y, lo_vsw)
+        add_inject(g_tx, f"IN{i} use USB-C", [{"p": "input", "v": str(i), "vt": "num"}, {"p": "source", "v": "usb-c", "vt": "str"}], left_x + 330, y, lo_vsw)
 
     # --- Row 3 Right: USB Routing (only when usb > 0) ---
     row3_h = tx_h
     if usb > 0:
-        usb_x = 20 + tx_w + 40
-        usb_w = max(560, 120 + (inputs + 1) * col_step + 120)
-        usb_h = 110 + usb * row_step
+        usb_x = left_x + tx_w + gap
+        usb_w = max(620, 120 + (inputs + 1) * col_step + 110)
+        usb_h = max(210, 90 + (usb - 1) * row_step + 50)
         row3_h = max(row3_h, usb_h)
         g_usb = add_group(
             f"NHD USB Routing (USB1..USB{usb})",
@@ -411,7 +413,7 @@ def generate_driver(
             add_inject(g_usb, f"Clear USB{u}", [{"p": "usb", "v": str(u), "vt": "num"}], usb_x + 110 + inputs * col_step, y, lo_uc)
 
     # Shift all core groups and their member nodes cleanly below Row 3
-    desired_core_top = row3_y + row3_h + 40
+    desired_core_top = row3_y + row3_h + gap
     delta_y = desired_core_top - core_top
     for n in flow:
         if n.get("z") == tid and "y" in n and isinstance(n["y"], (int, float)):
