@@ -166,7 +166,7 @@
             "drv_nhd_105"
         ],
         "x": 754,
-        "y": 1693,
+        "y": 2419,
         "w": 1489,
         "h": 291
     },
@@ -182,16 +182,6 @@
             "color": "#000000"
         },
         "nodes": [
-            "drv_nhd_022",
-            "drv_nhd_023",
-            "drv_nhd_024",
-            "drv_nhd_025",
-            "drv_nhd_026",
-            "drv_nhd_027",
-            "drv_nhd_028",
-            "drv_nhd_029",
-            "drv_nhd_030",
-            "drv_nhd_031",
             "drv_nhd_058",
             "drv_nhd_059",
             "drv_nhd_060",
@@ -208,30 +198,18 @@
             "drv_nhd_071",
             "drv_nhd_072",
             "drv_nhd_073",
-            "drv_nhd_074",
             "drv_nhd_102",
             "drv_nhd_108",
             "drv_nhd_109",
-            "drv_nhd_110",
             "drv_nhd_111",
             "drv_nhd_112",
-            "drv_nhd_113",
-            "drv_nhd_114",
             "drv_nhd_115",
-            "drv_nhd_116",
-            "drv_nhd_117",
-            "drv_nhd_118",
-            "drv_nhd_119",
-            "drv_nhd_120",
-            "drv_nhd_121",
-            "drv_nhd_122",
-            "drv_nhd_123",
-            "drv_nhd_124"
+            "drv_nhd_116"
         ],
         "x": 42,
-        "y": 41,
+        "y": 786,
         "w": 1662,
-        "h": 900
+        "h": 820
     },
     {
         "id": "drv_nhd_003",
@@ -256,7 +234,7 @@
             "drv_nhd_125"
         ],
         "x": 31,
-        "y": 1693,
+        "y": 2419,
         "w": 722,
         "h": 286
     },
@@ -296,7 +274,7 @@
             "drv_nhd_132"
         ],
         "x": 42,
-        "y": 2024,
+        "y": 2750,
         "w": 1021,
         "h": 720
     },
@@ -319,7 +297,7 @@
             "drv_nhd_056"
         ],
         "x": 1467,
-        "y": 2024,
+        "y": 2750,
         "w": 524,
         "h": 186
     },
@@ -331,7 +309,7 @@
         "name": "One paced Telnet session to the NHD-CTL-PROv2; every command for it enters here",
         "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the NHD-CTL-PROv2, from any tab, links into **NHD Telnet**.\n\n- `Command to send?` drops empty payloads (for example a poll with no discovered endpoints).\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (2 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${NHD_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `NHD Watchdog` owns `nhd.online`: `false` after 60 s of silence or on socket loss (`Disconnected?` -> `Socket lost`), `true` on the next reply.\n- `Connected?` asks **NHD Discovery** for a fresh `config get name` whenever the socket (re)connects.\n- Turn on **NHD raw replies** first when troubleshooting.",
         "x": 1110,
-        "y": 1742,
+        "y": 2468,
         "wires": []
     },
     {
@@ -346,7 +324,7 @@
             "drv_nhd_081"
         ],
         "x": 820,
-        "y": 1792,
+        "y": 2518,
         "wires": [
             [
                 "drv_nhd_105"
@@ -374,7 +352,7 @@
         "to": "",
         "reg": false,
         "x": 970,
-        "y": 1792,
+        "y": 2518,
         "wires": [
             [
                 "drv_nhd_009"
@@ -400,7 +378,7 @@
         "allowrate": false,
         "outputs": 1,
         "x": 1150,
-        "y": 1792,
+        "y": 2518,
         "wires": [
             [
                 "drv_nhd_010"
@@ -422,7 +400,7 @@
         "trim": true,
         "tls": "",
         "x": 1370,
-        "y": 1792,
+        "y": 2518,
         "wires": [
             [
                 "drv_nhd_011",
@@ -451,7 +429,7 @@
         "to": "",
         "reg": false,
         "x": 1610,
-        "y": 1792,
+        "y": 2518,
         "wires": [
             [
                 "drv_nhd_012"
@@ -472,7 +450,7 @@
         "addname": "",
         "property": "payload",
         "x": 1810,
-        "y": 1792,
+        "y": 2518,
         "wires": [
             [
                 "drv_nhd_013"
@@ -500,7 +478,7 @@
         "to": "",
         "reg": false,
         "x": 2030,
-        "y": 1792,
+        "y": 2518,
         "wires": [
             [
                 "drv_nhd_014",
@@ -519,7 +497,7 @@
             "drv_nhd_040"
         ],
         "x": 2200,
-        "y": 1792,
+        "y": 2518,
         "wires": []
     },
     {
@@ -536,7 +514,7 @@
             }
         ],
         "x": 2030,
-        "y": 1842,
+        "y": 2568,
         "wires": [
             [
                 "drv_nhd_021"
@@ -563,7 +541,7 @@
         "repair": false,
         "outputs": 1,
         "x": 1610,
-        "y": 1842,
+        "y": 2568,
         "wires": [
             [
                 "drv_nhd_017"
@@ -585,7 +563,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1810,
-        "y": 1842,
+        "y": 2568,
         "wires": []
     },
     {
@@ -598,7 +576,7 @@
             "drv_nhd_010"
         ],
         "x": 1370,
-        "y": 1892,
+        "y": 2618,
         "wires": [
             [
                 "drv_nhd_019",
@@ -625,7 +603,7 @@
         "repair": false,
         "outputs": 1,
         "x": 1610,
-        "y": 1892,
+        "y": 2618,
         "wires": [
             [
                 "drv_nhd_020"
@@ -653,7 +631,7 @@
         "to": "",
         "reg": false,
         "x": 1840,
-        "y": 1892,
+        "y": 2618,
         "wires": [
             [
                 "drv_nhd_015"
@@ -671,318 +649,8 @@
             "drv_nhd_050"
         ],
         "x": 2200,
-        "y": 1842,
+        "y": 2568,
         "wires": []
-    },
-    {
-        "id": "drv_nhd_022",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "Route IN1 → OUT1",
-        "props": [
-            {
-                "p": "input",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 140,
-        "wires": [
-            [
-                "drv_nhd_065"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_023",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "Route IN2 → OUT1",
-        "props": [
-            {
-                "p": "input",
-                "v": "2",
-                "vt": "num"
-            },
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 190,
-        "wires": [
-            [
-                "drv_nhd_065"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_024",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "Clear OUT1",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 290,
-        "wires": [
-            [
-                "drv_nhd_066"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_025",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "USB1 → IN1",
-        "props": [
-            {
-                "p": "usb",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "input",
-                "v": "1",
-                "vt": "num"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 390,
-        "wires": [
-            [
-                "drv_nhd_067"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_026",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "Display on OUT1",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 440,
-        "wires": [
-            [
-                "drv_nhd_068"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_027",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "Display standby OUT1",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 490,
-        "wires": [
-            [
-                "drv_nhd_069"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_028",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "IN1 use HDMI",
-        "props": [
-            {
-                "p": "input",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "source",
-                "v": "hdmi",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 540,
-        "wires": [
-            [
-                "drv_nhd_074"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_029",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "IN1 use USB-C",
-        "props": [
-            {
-                "p": "input",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "source",
-                "v": "usb-c",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 590,
-        "wires": [
-            [
-                "drv_nhd_074"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_030",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "Route IN1 → OUT2",
-        "props": [
-            {
-                "p": "input",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "output",
-                "v": "2",
-                "vt": "num"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 240,
-        "wires": [
-            [
-                "drv_nhd_065"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_031",
-        "type": "inject",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "Clear OUT2",
-        "props": [
-            {
-                "p": "output",
-                "v": "2",
-                "vt": "num"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 190,
-        "y": 340,
-        "wires": [
-            [
-                "drv_nhd_066"
-            ]
-        ]
     },
     {
         "id": "drv_nhd_032",
@@ -992,7 +660,7 @@
         "name": "Ask the NHD-CTL-PROv2 for its state 3s after deploy, then every 30s",
         "info": "One GET per change node, chained top to bottom, each wired to `-> NHD Telnet` first. **NHD Poll Now** runs the same chain on demand (the parser uses it to re-query).\n\nAdd a GET here whenever a new state is tracked; keep the chain under ~10s of queue time.\n\n`matrix video get <all outputs>` returns one line per decoder and `matrix usb get <all USB endpoints>` one line per USB endpoint; both list every discovered alias (`global.nhd.endpoints`, in number order) and send nothing while none is discovered. `config get devicelist` returns only online endpoints; it fills `nhd.endpointsOnline`.\n\n**Re-sync bursts:** one route change brings a `matrix set` mirror plus one or more `notify` lines, and each asks for `NHD Poll Now`. `Collapse re-sync requests (3s)` runs the chain once, 3s after the first request, and ignores the rest in that window, so the queue (and the next button press) isn't stuck behind repeated polls.\n\n**Why 3s:** the chain is 3 GETs and the connection sends 2 msg/s. With a 1s window, a source that keeps sending `notify video lost/found` (the NHD-510-TX flapping between HDMI and USB-C, Oct 14) asked for 3 GETs a second, more than the queue can send, so the backlog grew without limit and mode commands waited behind it. At 3s the re-sync uses at most 1 msg/s, leaving the rest for commands.",
         "x": 350,
-        "y": 1742,
+        "y": 2468,
         "wires": []
     },
     {
@@ -1014,7 +682,7 @@
         "payload": "",
         "payloadType": "date",
         "x": 156,
-        "y": 1792,
+        "y": 2518,
         "wires": [
             [
                 "drv_nhd_036"
@@ -1031,7 +699,7 @@
             "drv_nhd_045"
         ],
         "x": 156,
-        "y": 1842,
+        "y": 2568,
         "wires": [
             [
                 "drv_nhd_057"
@@ -1049,7 +717,7 @@
             "drv_nhd_007"
         ],
         "x": 710,
-        "y": 1792,
+        "y": 2518,
         "wires": []
     },
     {
@@ -1087,7 +755,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 1792,
+        "y": 2518,
         "wires": [
             [
                 "drv_nhd_035",
@@ -1130,7 +798,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 1892,
+        "y": 2618,
         "wires": [
             [
                 "drv_nhd_035",
@@ -1166,7 +834,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 1942,
+        "y": 2668,
         "wires": [
             [
                 "drv_nhd_035"
@@ -1181,7 +849,7 @@
         "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
         "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `’`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
         "x": 320,
-        "y": 2073,
+        "y": 2799,
         "wires": []
     },
     {
@@ -1194,7 +862,7 @@
             "drv_nhd_014"
         ],
         "x": 100,
-        "y": 2123,
+        "y": 2849,
         "wires": [
             [
                 "drv_nhd_041"
@@ -1308,7 +976,7 @@
         "repair": false,
         "outputs": 16,
         "x": 230,
-        "y": 2183,
+        "y": 2909,
         "wires": [
             [],
             [
@@ -1366,7 +1034,7 @@
         "property": "payload",
         "topi": "topic",
         "x": 860,
-        "y": 2123,
+        "y": 2849,
         "wires": [
             [
                 "drv_nhd_043"
@@ -1384,7 +1052,7 @@
             "drv_nhd_053"
         ],
         "x": 1020,
-        "y": 2123,
+        "y": 2849,
         "wires": []
     },
     {
@@ -1402,7 +1070,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 560,
-        "y": 2123,
+        "y": 2849,
         "wires": []
     },
     {
@@ -1416,7 +1084,7 @@
             "drv_nhd_034"
         ],
         "x": 560,
-        "y": 2173,
+        "y": 2899,
         "wires": []
     },
     {
@@ -1461,7 +1129,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 2223,
+        "y": 2949,
         "wires": [
             [
                 "drv_nhd_107"
@@ -1510,7 +1178,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 2273,
+        "y": 2999,
         "wires": [
             [
                 "drv_nhd_107"
@@ -1559,7 +1227,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 2323,
+        "y": 3049,
         "wires": [
             [
                 "drv_nhd_107"
@@ -1622,7 +1290,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 2373,
+        "y": 3099,
         "wires": [
             [
                 "drv_nhd_107"
@@ -1639,7 +1307,7 @@
             "drv_nhd_021"
         ],
         "x": 100,
-        "y": 2423,
+        "y": 3149,
         "wires": [
             [
                 "drv_nhd_051"
@@ -1681,7 +1349,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 2423,
+        "y": 3149,
         "wires": [
             [
                 "drv_nhd_042"
@@ -1696,7 +1364,7 @@
         "name": "Wire touch panel and dashboard feedback here",
         "info": "**NHD State Changed** receives one message per real change: `msg.topic` names the state (e.g. `nhd.routes.out1` (value `in1`)) and `msg.payload` is its new value. Wire feedback from here.\n\n`Show global.nhd` prints the whole state object.",
         "x": 1700,
-        "y": 2073,
+        "y": 2799,
         "wires": []
     },
     {
@@ -1709,7 +1377,7 @@
             "drv_nhd_043"
         ],
         "x": 1540,
-        "y": 2123,
+        "y": 2849,
         "wires": [
             [
                 "drv_nhd_054"
@@ -1731,7 +1399,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1810,
-        "y": 2123,
+        "y": 2849,
         "wires": []
     },
     {
@@ -1753,7 +1421,7 @@
         "payload": "nhd",
         "payloadType": "global",
         "x": 1596,
-        "y": 2173,
+        "y": 2899,
         "wires": [
             [
                 "drv_nhd_056"
@@ -1775,7 +1443,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1860,
-        "y": 2173,
+        "y": 2899,
         "wires": []
     },
     {
@@ -1795,7 +1463,7 @@
         "topic": "topic",
         "outputs": 1,
         "x": 220,
-        "y": 1892,
+        "y": 2618,
         "wires": [
             [
                 "drv_nhd_036"
@@ -1812,7 +1480,7 @@
         "name": "Send commands by endpoint number; this group turns numbers into the discovered aliases",
         "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect → confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input → output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n → input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
         "x": 600,
-        "y": 90,
+        "y": 816,
         "wires": []
     },
     {
@@ -1823,7 +1491,7 @@
         "name": "NHD: Route input → output",
         "links": [],
         "x": 430,
-        "y": 190,
+        "y": 916,
         "wires": [
             [
                 "drv_nhd_065"
@@ -1838,7 +1506,7 @@
         "name": "NHD: Clear output",
         "links": [],
         "x": 430,
-        "y": 315,
+        "y": 1041,
         "wires": [
             [
                 "drv_nhd_066"
@@ -1853,7 +1521,7 @@
         "name": "NHD: USB n → input",
         "links": [],
         "x": 430,
-        "y": 390,
+        "y": 1116,
         "wires": [
             [
                 "drv_nhd_067"
@@ -1868,7 +1536,7 @@
         "name": "NHD: Display on output",
         "links": [],
         "x": 430,
-        "y": 440,
+        "y": 1166,
         "wires": [
             [
                 "drv_nhd_068"
@@ -1883,7 +1551,7 @@
         "name": "NHD: Display standby output",
         "links": [],
         "x": 430,
-        "y": 490,
+        "y": 1216,
         "wires": [
             [
                 "drv_nhd_069"
@@ -1900,7 +1568,7 @@
             "drv_nhd_074"
         ],
         "x": 430,
-        "y": 565,
+        "y": 1291,
         "wires": [
             [
                 "drv_nhd_070"
@@ -1970,7 +1638,7 @@
         "to": "",
         "reg": false,
         "x": 730,
-        "y": 190,
+        "y": 916,
         "wires": [
             [
                 "drv_nhd_073"
@@ -2033,7 +1701,7 @@
         "to": "",
         "reg": false,
         "x": 730,
-        "y": 315,
+        "y": 1041,
         "wires": [
             [
                 "drv_nhd_073"
@@ -2089,7 +1757,7 @@
         "to": "",
         "reg": false,
         "x": 730,
-        "y": 390,
+        "y": 1116,
         "wires": [
             [
                 "drv_nhd_073"
@@ -2145,7 +1813,7 @@
         "to": "",
         "reg": false,
         "x": 730,
-        "y": 440,
+        "y": 1166,
         "wires": [
             [
                 "drv_nhd_073"
@@ -2201,7 +1869,7 @@
         "to": "",
         "reg": false,
         "x": 730,
-        "y": 490,
+        "y": 1216,
         "wires": [
             [
                 "drv_nhd_073"
@@ -2250,7 +1918,7 @@
         "to": "",
         "reg": false,
         "x": 730,
-        "y": 565,
+        "y": 1291,
         "wires": [
             [
                 "drv_nhd_073"
@@ -2268,7 +1936,7 @@
             "drv_nhd_007"
         ],
         "x": 1330,
-        "y": 315,
+        "y": 1041,
         "wires": []
     },
     {
@@ -2292,7 +1960,7 @@
         "to": "",
         "reg": false,
         "x": 1330,
-        "y": 440,
+        "y": 1166,
         "wires": [
             [
                 "drv_nhd_102"
@@ -2319,7 +1987,7 @@
         "repair": false,
         "outputs": 2,
         "x": 1060,
-        "y": 390,
+        "y": 1116,
         "wires": [
             [
                 "drv_nhd_071"
@@ -2328,20 +1996,6 @@
                 "drv_nhd_072"
             ]
         ]
-    },
-    {
-        "id": "drv_nhd_074",
-        "type": "link out",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002",
-        "name": "-> NHD: Video source switch input",
-        "mode": "link",
-        "links": [
-            "drv_nhd_064"
-        ],
-        "x": 310,
-        "y": 565,
-        "wires": []
     },
     {
         "id": "drv_nhd_075",
@@ -2377,7 +2031,7 @@
             "drv_nhd_095"
         ],
         "x": -41,
-        "y": 978,
+        "y": 1704,
         "w": 1875,
         "h": 496
     },
@@ -2389,7 +2043,7 @@
         "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
         "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `’`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname → alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias → `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
         "x": 680,
-        "y": 1027,
+        "y": 1753,
         "wires": []
     },
     {
@@ -2402,7 +2056,7 @@
             "drv_nhd_104"
         ],
         "x": 150,
-        "y": 1097,
+        "y": 1823,
         "wires": [
             [
                 "drv_nhd_079"
@@ -2428,7 +2082,7 @@
         "payload": "",
         "payloadType": "date",
         "x": 200,
-        "y": 1157,
+        "y": 1883,
         "wires": [
             [
                 "drv_nhd_079"
@@ -2454,7 +2108,7 @@
         "topic": "topic",
         "outputs": 1,
         "x": 520,
-        "y": 1127,
+        "y": 1853,
         "wires": [
             [
                 "drv_nhd_080"
@@ -2496,7 +2150,7 @@
         "to": "",
         "reg": false,
         "x": 900,
-        "y": 1127,
+        "y": 1853,
         "wires": [
             [
                 "drv_nhd_081"
@@ -2514,7 +2168,7 @@
             "drv_nhd_007"
         ],
         "x": 1230,
-        "y": 1127,
+        "y": 1853,
         "wires": []
     },
     {
@@ -2527,7 +2181,7 @@
             "drv_nhd_106"
         ],
         "x": 150,
-        "y": 1247,
+        "y": 1973,
         "wires": [
             [
                 "drv_nhd_083"
@@ -2569,7 +2223,7 @@
         "to": "",
         "reg": false,
         "x": 520,
-        "y": 1247,
+        "y": 1973,
         "wires": [
             [
                 "drv_nhd_084"
@@ -2595,7 +2249,7 @@
         "topic": "topic",
         "outputs": 1,
         "x": 900,
-        "y": 1247,
+        "y": 1973,
         "wires": [
             [
                 "drv_nhd_085"
@@ -2623,7 +2277,7 @@
         "to": "",
         "reg": false,
         "x": 200,
-        "y": 1347,
+        "y": 2073,
         "wires": [
             [
                 "drv_nhd_086"
@@ -2651,7 +2305,7 @@
         "to": "",
         "reg": false,
         "x": 530,
-        "y": 1347,
+        "y": 2073,
         "wires": [
             [
                 "drv_nhd_087"
@@ -2679,7 +2333,7 @@
         "to": "",
         "reg": false,
         "x": 860,
-        "y": 1347,
+        "y": 2073,
         "wires": [
             [
                 "drv_nhd_088"
@@ -2714,7 +2368,7 @@
         "to": "",
         "reg": false,
         "x": 1190,
-        "y": 1347,
+        "y": 2073,
         "wires": [
             [
                 "drv_nhd_089"
@@ -2742,7 +2396,7 @@
         "to": "",
         "reg": false,
         "x": 1520,
-        "y": 1347,
+        "y": 2073,
         "wires": [
             [
                 "drv_nhd_090"
@@ -2770,7 +2424,7 @@
         "to": "",
         "reg": false,
         "x": 200,
-        "y": 1437,
+        "y": 2163,
         "wires": [
             [
                 "drv_nhd_091"
@@ -2798,7 +2452,7 @@
         "to": "",
         "reg": false,
         "x": 530,
-        "y": 1437,
+        "y": 2163,
         "wires": [
             [
                 "drv_nhd_092"
@@ -2826,7 +2480,7 @@
         "to": "",
         "reg": false,
         "x": 860,
-        "y": 1437,
+        "y": 2163,
         "wires": [
             [
                 "drv_nhd_093"
@@ -2854,7 +2508,7 @@
         "to": "",
         "reg": false,
         "x": 1190,
-        "y": 1437,
+        "y": 2163,
         "wires": [
             [
                 "drv_nhd_094"
@@ -2896,7 +2550,7 @@
         "to": "",
         "reg": false,
         "x": 1520,
-        "y": 1437,
+        "y": 2163,
         "wires": [
             [
                 "drv_nhd_095"
@@ -2914,7 +2568,7 @@
             "drv_nhd_098"
         ],
         "x": 1790,
-        "y": 1437,
+        "y": 2163,
         "wires": []
     },
     {
@@ -2936,7 +2590,7 @@
             "drv_nhd_101"
         ],
         "x": 29,
-        "y": 1505,
+        "y": 2231,
         "w": 1107,
         "h": 156
     },
@@ -2948,7 +2602,7 @@
         "name": "The one debug node that stays on: it shows discovery problems and unknown endpoints",
         "info": "`global.nhd.problems` is a list of plain-text problems. Discovery replaces the whole list every run; the command group adds `no alias for IN3` when a room asks for an endpoint number that has no discovered alias (it clears at the next discovery that finds it, and returns the next time the command is tried).\n\n**NHD problems** is the only enabled debug node in the flow. Its sidebar output lists the problems, one per line (or `ok: ...`), and its node status turns **red** (`<n> problem(s)`) or green (`endpoints ok`). **Only when problems change** keeps the sidebar quiet between identical 5-minute discoveries.",
         "x": 400,
-        "y": 1554,
+        "y": 2280,
         "wires": []
     },
     {
@@ -2962,7 +2616,7 @@
             "drv_nhd_102"
         ],
         "x": 150,
-        "y": 1624,
+        "y": 2350,
         "wires": [
             [
                 "drv_nhd_099"
@@ -2997,7 +2651,7 @@
         "to": "",
         "reg": false,
         "x": 440,
-        "y": 1624,
+        "y": 2350,
         "wires": [
             [
                 "drv_nhd_100"
@@ -3018,7 +2672,7 @@
         "property": "payload",
         "topi": "topic",
         "x": 740,
-        "y": 1624,
+        "y": 2350,
         "wires": [
             [
                 "drv_nhd_101"
@@ -3040,7 +2694,7 @@
         "statusVal": "status",
         "statusType": "jsonata",
         "x": 1020,
-        "y": 1624,
+        "y": 2350,
         "wires": []
     },
     {
@@ -3054,7 +2708,7 @@
             "drv_nhd_098"
         ],
         "x": 1660,
-        "y": 440,
+        "y": 1166,
         "wires": []
     },
     {
@@ -3076,7 +2730,7 @@
         "repair": false,
         "outputs": 1,
         "x": 1610,
-        "y": 1947,
+        "y": 2673,
         "wires": [
             [
                 "drv_nhd_104"
@@ -3094,7 +2748,7 @@
             "drv_nhd_077"
         ],
         "x": 1850,
-        "y": 1947,
+        "y": 2673,
         "wires": []
     },
     {
@@ -3114,7 +2768,7 @@
         "repair": false,
         "outputs": 1,
         "x": 895,
-        "y": 1847,
+        "y": 2573,
         "wires": [
             [
                 "drv_nhd_008"
@@ -3132,7 +2786,7 @@
             "drv_nhd_082"
         ],
         "x": 330,
-        "y": 2543,
+        "y": 3269,
         "wires": []
     },
     {
@@ -3152,7 +2806,7 @@
         "repair": false,
         "outputs": 1,
         "x": 670,
-        "y": 2123,
+        "y": 2849,
         "wires": [
             [
                 "drv_nhd_042"
@@ -3199,7 +2853,7 @@
         "to": "",
         "reg": false,
         "x": 730,
-        "y": 640,
+        "y": 1366,
         "wires": [
             [
                 "drv_nhd_073"
@@ -3214,33 +2868,7 @@
         "name": "NHD: Clear USB n",
         "links": [],
         "x": 430,
-        "y": 640,
-        "wires": [
-            [
-                "drv_nhd_108"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_110",
-        "type": "inject",
-        "name": "Clear USB1",
-        "props": [
-            {
-                "p": "usb",
-                "v": "1",
-                "vt": "num"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 170,
-        "y": 640,
+        "y": 1366,
         "wires": [
             [
                 "drv_nhd_108"
@@ -3303,7 +2931,7 @@
         "to": "",
         "reg": false,
         "x": 730,
-        "y": 720,
+        "y": 1446,
         "wires": [
             [
                 "drv_nhd_073"
@@ -3318,69 +2946,7 @@
         "name": "NHD: Sink power output",
         "links": [],
         "x": 430,
-        "y": 720,
-        "wires": [
-            [
-                "drv_nhd_111"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_113",
-        "type": "inject",
-        "name": "Sink power on OUT1",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "power",
-                "v": "on",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 170,
-        "y": 700,
-        "wires": [
-            [
-                "drv_nhd_111"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_114",
-        "type": "inject",
-        "name": "Sink power off OUT1",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "power",
-                "v": "off",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 170,
-        "y": 740,
+        "y": 1446,
         "wires": [
             [
                 "drv_nhd_111"
@@ -3436,7 +3002,7 @@
         "to": "",
         "reg": false,
         "x": 730,
-        "y": 830,
+        "y": 1556,
         "wires": [
             [
                 "drv_nhd_073"
@@ -3451,268 +3017,10 @@
         "name": "NHD: Analog volume output",
         "links": [],
         "x": 430,
-        "y": 830,
+        "y": 1556,
         "wires": [
             [
                 "drv_nhd_115"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_117",
-        "type": "inject",
-        "name": "OUT1 Analog Vol Up",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "action",
-                "v": "up",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 170,
-        "y": 790,
-        "wires": [
-            [
-                "drv_nhd_115"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_118",
-        "type": "inject",
-        "name": "OUT1 Analog Vol Down",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "action",
-                "v": "down",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 170,
-        "y": 830,
-        "wires": [
-            [
-                "drv_nhd_115"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_119",
-        "type": "inject",
-        "name": "OUT1 Analog Mute",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "action",
-                "v": "mute",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 170,
-        "y": 870,
-        "wires": [
-            [
-                "drv_nhd_115"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_120",
-        "type": "inject",
-        "name": "OUT1 Analog Unmute",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "action",
-                "v": "unmute",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 310,
-        "y": 870,
-        "wires": [
-            [
-                "drv_nhd_115"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_121",
-        "type": "inject",
-        "name": "Route Video IN1 → OUT1",
-        "props": [
-            {
-                "p": "input",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "stream",
-                "v": "video",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 1330,
-        "y": 140,
-        "wires": [
-            [
-                "drv_nhd_065"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_122",
-        "type": "inject",
-        "name": "Route Audio IN2 → OUT1",
-        "props": [
-            {
-                "p": "input",
-                "v": "2",
-                "vt": "num"
-            },
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "stream",
-                "v": "audio",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 1330,
-        "y": 190,
-        "wires": [
-            [
-                "drv_nhd_065"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_123",
-        "type": "inject",
-        "name": "Clear Audio OUT1",
-        "props": [
-            {
-                "p": "output",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "stream",
-                "v": "audio",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 1330,
-        "y": 240,
-        "wires": [
-            [
-                "drv_nhd_066"
-            ]
-        ],
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_002"
-    },
-    {
-        "id": "drv_nhd_124",
-        "type": "inject",
-        "name": "Route IN1 → OUT1+OUT2",
-        "props": [
-            {
-                "p": "input",
-                "v": "1",
-                "vt": "num"
-            },
-            {
-                "p": "output",
-                "v": "[1,2]",
-                "vt": "json"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "x": 1330,
-        "y": 640,
-        "wires": [
-            [
-                "drv_nhd_065"
             ]
         ],
         "z": "drv_nhd_tab",
@@ -3751,7 +3059,7 @@
         "to": "",
         "reg": false,
         "x": 426,
-        "y": 1842,
+        "y": 2568,
         "wires": [
             [
                 "drv_nhd_035",
@@ -3780,7 +3088,7 @@
         "to": "",
         "reg": false,
         "x": 540,
-        "y": 2173,
+        "y": 2899,
         "wires": [
             []
         ],
@@ -3827,7 +3135,7 @@
         "to": "",
         "reg": false,
         "x": 760,
-        "y": 2428,
+        "y": 3154,
         "wires": [
             [
                 "drv_nhd_107"
@@ -3848,7 +3156,7 @@
         "addname": "",
         "property": "payload",
         "x": 580,
-        "y": 2428,
+        "y": 3154,
         "wires": [
             [
                 "drv_nhd_127"
@@ -3876,7 +3184,7 @@
         "to": "",
         "reg": false,
         "x": 410,
-        "y": 2428,
+        "y": 3154,
         "wires": [
             [
                 "drv_nhd_128"
@@ -3925,7 +3233,7 @@
         "to": "",
         "reg": false,
         "x": 540,
-        "y": 2483,
+        "y": 3209,
         "wires": [
             [
                 "drv_nhd_107"
@@ -3946,7 +3254,7 @@
         "addname": "",
         "property": "payload",
         "x": 580,
-        "y": 2538,
+        "y": 3264,
         "wires": [
             [
                 "drv_nhd_046"
@@ -3974,7 +3282,7 @@
         "to": "",
         "reg": false,
         "x": 410,
-        "y": 2538,
+        "y": 3264,
         "wires": [
             [
                 "drv_nhd_131"
@@ -3982,5 +3290,1702 @@
         ],
         "z": "drv_nhd_tab",
         "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_gen_0001",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Routing (2x2)",
+        "style": {
+            "stroke": "#198754",
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.5",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_gen_0002",
+            "drv_nhd_gen_0003",
+            "drv_nhd_gen_0004",
+            "drv_nhd_gen_0005",
+            "drv_nhd_gen_0006",
+            "drv_nhd_gen_0007",
+            "drv_nhd_gen_0008",
+            "drv_nhd_gen_0009",
+            "drv_nhd_gen_0010",
+            "drv_nhd_gen_0011",
+            "drv_nhd_gen_0012",
+            "drv_nhd_gen_0013"
+        ],
+        "x": 20,
+        "y": 20,
+        "w": 840,
+        "h": 236
+    },
+    {
+        "id": "drv_nhd_gen_0002",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Route IN1..IN2 (all streams) or clear OUT1..OUT2",
+        "info": "",
+        "x": 240,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0003",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "-> NHD: Route input → output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_059"
+        ],
+        "x": 810,
+        "y": 130,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0004",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "-> NHD: Clear output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_060"
+        ],
+        "x": 810,
+        "y": 190,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0005",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Route IN1 → OUT1",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 130,
+        "y": 110,
+        "wires": [
+            [
+                "drv_nhd_gen_0003"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0006",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Route IN2 → OUT1",
+        "props": [
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 330,
+        "y": 110,
+        "wires": [
+            [
+                "drv_nhd_gen_0003"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0007",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Clear OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 530,
+        "y": 110,
+        "wires": [
+            [
+                "drv_nhd_gen_0004"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0008",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Route IN1 → OUT2",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 130,
+        "y": 152,
+        "wires": [
+            [
+                "drv_nhd_gen_0003"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0009",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Route IN2 → OUT2",
+        "props": [
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 330,
+        "y": 152,
+        "wires": [
+            [
+                "drv_nhd_gen_0003"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0010",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Clear OUT2",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 530,
+        "y": 152,
+        "wires": [
+            [
+                "drv_nhd_gen_0004"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0011",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Route IN1 → All",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "[1, 2]",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 130,
+        "y": 194,
+        "wires": [
+            [
+                "drv_nhd_gen_0003"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0012",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Route IN2 → All",
+        "props": [
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "[1, 2]",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 330,
+        "y": 194,
+        "wires": [
+            [
+                "drv_nhd_gen_0003"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0013",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0001",
+        "name": "Clear All Outputs",
+        "props": [
+            {
+                "p": "output",
+                "v": "[1, 2]",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 530,
+        "y": 194,
+        "wires": [
+            [
+                "drv_nhd_gen_0004"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0014",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Audio Breakaway (2x2)",
+        "style": {
+            "stroke": "#0d6efd",
+            "fill": "#cfe2ff",
+            "fill-opacity": "0.5",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_gen_0015",
+            "drv_nhd_gen_0016",
+            "drv_nhd_gen_0017",
+            "drv_nhd_gen_0018",
+            "drv_nhd_gen_0019",
+            "drv_nhd_gen_0020",
+            "drv_nhd_gen_0021",
+            "drv_nhd_gen_0022",
+            "drv_nhd_gen_0023",
+            "drv_nhd_gen_0024"
+        ],
+        "x": 900,
+        "y": 20,
+        "w": 840,
+        "h": 236
+    },
+    {
+        "id": "drv_nhd_gen_0015",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "Route or clear audio stream independently on OUT1..OUT2",
+        "info": "",
+        "x": 1120,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0016",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "-> NHD: Route input → output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_059"
+        ],
+        "x": 1690,
+        "y": 130,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0017",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "-> NHD: Clear output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_060"
+        ],
+        "x": 1690,
+        "y": 190,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0018",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "Route Audio IN1 → OUT1",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "stream",
+                "v": "audio",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1010,
+        "y": 110,
+        "wires": [
+            [
+                "drv_nhd_gen_0016"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0019",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "Route Audio IN2 → OUT1",
+        "props": [
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "stream",
+                "v": "audio",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1210,
+        "y": 110,
+        "wires": [
+            [
+                "drv_nhd_gen_0016"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0020",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "Clear Audio OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "stream",
+                "v": "audio",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1410,
+        "y": 110,
+        "wires": [
+            [
+                "drv_nhd_gen_0017"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0021",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "Route Audio IN1 → OUT2",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "stream",
+                "v": "audio",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1010,
+        "y": 152,
+        "wires": [
+            [
+                "drv_nhd_gen_0016"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0022",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "Route Audio IN2 → OUT2",
+        "props": [
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "stream",
+                "v": "audio",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1210,
+        "y": 152,
+        "wires": [
+            [
+                "drv_nhd_gen_0016"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0023",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "Clear Audio OUT2",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "stream",
+                "v": "audio",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1410,
+        "y": 152,
+        "wires": [
+            [
+                "drv_nhd_gen_0017"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0024",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0014",
+        "name": "Clear Audio All",
+        "props": [
+            {
+                "p": "output",
+                "v": "[1, 2]",
+                "vt": "json"
+            },
+            {
+                "p": "stream",
+                "v": "audio",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1410,
+        "y": 194,
+        "wires": [
+            [
+                "drv_nhd_gen_0017"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0025",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Display Power (OUT1..OUT2)",
+        "style": {
+            "stroke": "#6c757d",
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.5",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_gen_0026",
+            "drv_nhd_gen_0027",
+            "drv_nhd_gen_0028",
+            "drv_nhd_gen_0029",
+            "drv_nhd_gen_0030",
+            "drv_nhd_gen_0031",
+            "drv_nhd_gen_0032",
+            "drv_nhd_gen_0033",
+            "drv_nhd_gen_0034",
+            "drv_nhd_gen_0035",
+            "drv_nhd_gen_0036",
+            "drv_nhd_gen_0037",
+            "drv_nhd_gen_0038",
+            "drv_nhd_gen_0039",
+            "drv_nhd_gen_0040",
+            "drv_nhd_gen_0041"
+        ],
+        "x": 20,
+        "y": 286,
+        "w": 960,
+        "h": 236
+    },
+    {
+        "id": "drv_nhd_gen_0026",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Control HDMI sink power and CEC power per output or all outputs",
+        "info": "",
+        "x": 240,
+        "y": 326,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0027",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "-> NHD: Sink power output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_112"
+        ],
+        "x": 930,
+        "y": 386,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0028",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "-> NHD: Display on output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_062"
+        ],
+        "x": 930,
+        "y": 446,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0029",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "-> NHD: Display standby output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_063"
+        ],
+        "x": 930,
+        "y": 506,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0030",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Sink power on OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "power",
+                "v": "on",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 140,
+        "y": 376,
+        "wires": [
+            [
+                "drv_nhd_gen_0027"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0031",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Sink power off OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "power",
+                "v": "off",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 340,
+        "y": 376,
+        "wires": [
+            [
+                "drv_nhd_gen_0027"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0032",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Display on OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 540,
+        "y": 376,
+        "wires": [
+            [
+                "drv_nhd_gen_0028"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0033",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Display standby OUT1",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 740,
+        "y": 376,
+        "wires": [
+            [
+                "drv_nhd_gen_0029"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0034",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Sink power on OUT2",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "power",
+                "v": "on",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 140,
+        "y": 418,
+        "wires": [
+            [
+                "drv_nhd_gen_0027"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0035",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Sink power off OUT2",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "power",
+                "v": "off",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 340,
+        "y": 418,
+        "wires": [
+            [
+                "drv_nhd_gen_0027"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0036",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Display on OUT2",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 540,
+        "y": 418,
+        "wires": [
+            [
+                "drv_nhd_gen_0028"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0037",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Display standby OUT2",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 740,
+        "y": 418,
+        "wires": [
+            [
+                "drv_nhd_gen_0029"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0038",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Sink power on All",
+        "props": [
+            {
+                "p": "output",
+                "v": "[1, 2]",
+                "vt": "json"
+            },
+            {
+                "p": "power",
+                "v": "on",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 140,
+        "y": 460,
+        "wires": [
+            [
+                "drv_nhd_gen_0027"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0039",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Sink power off All",
+        "props": [
+            {
+                "p": "output",
+                "v": "[1, 2]",
+                "vt": "json"
+            },
+            {
+                "p": "power",
+                "v": "off",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 340,
+        "y": 460,
+        "wires": [
+            [
+                "drv_nhd_gen_0027"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0040",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Display on All",
+        "props": [
+            {
+                "p": "output",
+                "v": "[1, 2]",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 540,
+        "y": 460,
+        "wires": [
+            [
+                "drv_nhd_gen_0028"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0041",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0025",
+        "name": "Display standby All",
+        "props": [
+            {
+                "p": "output",
+                "v": "[1, 2]",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 740,
+        "y": 460,
+        "wires": [
+            [
+                "drv_nhd_gen_0029"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0042",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Analog Audio (OUT1..OUT2)",
+        "style": {
+            "stroke": "#0d6efd",
+            "fill": "#cfe2ff",
+            "fill-opacity": "0.5",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_gen_0043",
+            "drv_nhd_gen_0044",
+            "drv_nhd_gen_0045",
+            "drv_nhd_gen_0046",
+            "drv_nhd_gen_0047",
+            "drv_nhd_gen_0048",
+            "drv_nhd_gen_0049",
+            "drv_nhd_gen_0050",
+            "drv_nhd_gen_0051",
+            "drv_nhd_gen_0052"
+        ],
+        "x": 1020,
+        "y": 286,
+        "w": 900,
+        "h": 194
+    },
+    {
+        "id": "drv_nhd_gen_0043",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "Step analog audio volume or mute/unmute each decoder",
+        "info": "",
+        "x": 1240,
+        "y": 326,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0044",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "-> NHD: Analog volume output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_116"
+        ],
+        "x": 1870,
+        "y": 396,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0045",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "OUT1 Analog Vol Up",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "up",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1140,
+        "y": 376,
+        "wires": [
+            [
+                "drv_nhd_gen_0044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0046",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "OUT1 Analog Vol Down",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "down",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1330,
+        "y": 376,
+        "wires": [
+            [
+                "drv_nhd_gen_0044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0047",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "OUT1 Analog Mute",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "mute",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1520,
+        "y": 376,
+        "wires": [
+            [
+                "drv_nhd_gen_0044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0048",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "OUT1 Analog Unmute",
+        "props": [
+            {
+                "p": "output",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "unmute",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1710,
+        "y": 376,
+        "wires": [
+            [
+                "drv_nhd_gen_0044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0049",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "OUT2 Analog Vol Up",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "up",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1140,
+        "y": 418,
+        "wires": [
+            [
+                "drv_nhd_gen_0044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0050",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "OUT2 Analog Vol Down",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "down",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1330,
+        "y": 418,
+        "wires": [
+            [
+                "drv_nhd_gen_0044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0051",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "OUT2 Analog Mute",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "mute",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1520,
+        "y": 418,
+        "wires": [
+            [
+                "drv_nhd_gen_0044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0052",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0042",
+        "name": "OUT2 Analog Unmute",
+        "props": [
+            {
+                "p": "output",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "action",
+                "v": "unmute",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1710,
+        "y": 418,
+        "wires": [
+            [
+                "drv_nhd_gen_0044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0053",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD TX Port Switch (IN1..IN2)",
+        "style": {
+            "stroke": "#ffc107",
+            "fill": "#fff3cd",
+            "fill-opacity": "0.5",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_gen_0054",
+            "drv_nhd_gen_0055",
+            "drv_nhd_gen_0056",
+            "drv_nhd_gen_0057",
+            "drv_nhd_gen_0058",
+            "drv_nhd_gen_0059"
+        ],
+        "x": 20,
+        "y": 552,
+        "w": 560,
+        "h": 194
+    },
+    {
+        "id": "drv_nhd_gen_0054",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0053",
+        "name": "Switch HDMI / USB-C input port on NHD-510-TX encoders",
+        "info": "",
+        "x": 240,
+        "y": 592,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0055",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0053",
+        "name": "-> NHD: Video source switch input",
+        "mode": "link",
+        "links": [
+            "drv_nhd_064"
+        ],
+        "x": 530,
+        "y": 652,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0056",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0053",
+        "name": "IN1 use HDMI",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "source",
+                "v": "hdmi",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 140,
+        "y": 642,
+        "wires": [
+            [
+                "drv_nhd_gen_0055"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0057",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0053",
+        "name": "IN1 use USB-C",
+        "props": [
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "source",
+                "v": "usb-c",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 340,
+        "y": 642,
+        "wires": [
+            [
+                "drv_nhd_gen_0055"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0058",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0053",
+        "name": "IN2 use HDMI",
+        "props": [
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "source",
+                "v": "hdmi",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 140,
+        "y": 684,
+        "wires": [
+            [
+                "drv_nhd_gen_0055"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0059",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0053",
+        "name": "IN2 use USB-C",
+        "props": [
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            },
+            {
+                "p": "source",
+                "v": "usb-c",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 340,
+        "y": 684,
+        "wires": [
+            [
+                "drv_nhd_gen_0055"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0060",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD USB Routing (USB1..USB1)",
+        "style": {
+            "stroke": "#198754",
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.5",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_gen_0061",
+            "drv_nhd_gen_0062",
+            "drv_nhd_gen_0063",
+            "drv_nhd_gen_0064",
+            "drv_nhd_gen_0065",
+            "drv_nhd_gen_0066"
+        ],
+        "x": 620,
+        "y": 552,
+        "w": 840,
+        "h": 152
+    },
+    {
+        "id": "drv_nhd_gen_0061",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0060",
+        "name": "Pair USB1..USB1 with IN1..IN2 or clear USB route",
+        "info": "",
+        "x": 840,
+        "y": 592,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0062",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0060",
+        "name": "-> NHD: USB n → input",
+        "mode": "link",
+        "links": [
+            "drv_nhd_061"
+        ],
+        "x": 1410,
+        "y": 652,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0063",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0060",
+        "name": "-> NHD: Clear USB n",
+        "mode": "link",
+        "links": [
+            "drv_nhd_109"
+        ],
+        "x": 1410,
+        "y": 712,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_gen_0064",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0060",
+        "name": "USB1 → IN1",
+        "props": [
+            {
+                "p": "usb",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "input",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 730,
+        "y": 642,
+        "wires": [
+            [
+                "drv_nhd_gen_0062"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0065",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0060",
+        "name": "USB1 → IN2",
+        "props": [
+            {
+                "p": "usb",
+                "v": "1",
+                "vt": "num"
+            },
+            {
+                "p": "input",
+                "v": "2",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 930,
+        "y": 642,
+        "wires": [
+            [
+                "drv_nhd_gen_0062"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_gen_0066",
+        "type": "inject",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_gen_0060",
+        "name": "Clear USB1",
+        "props": [
+            {
+                "p": "usb",
+                "v": "1",
+                "vt": "num"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 1130,
+        "y": 642,
+        "wires": [
+            [
+                "drv_nhd_gen_0063"
+            ]
+        ]
     }
 ]

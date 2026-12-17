@@ -51,6 +51,27 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
 | `config get devicelist`, `config get name` | Sec 13.1, 13.2 |
 | `matrix video get`, `matrix audio get`, `matrix usb get` | Sec 13.3 |
 
+## Sizing the Single Tab (`generate.py`)
+
+Node-RED cannot hide or show canvas nodes dynamically at runtime from environment variables. The driver's runtime logic (discovery, command builders, polling, parser) already handles any matrix size. To size the manual test control groups on the single `NHD-CTL-PROv2 Control` tab to your exact rack without adding a second tab, run `generate.py` (or the `just` recipes):
+
+```bash
+# Generate a 2x5 (no USB) single-tab flow file
+just nhd-generate 2 5 0 /tmp/nhd-2x5.json
+
+# Generate and deploy directly to local Node-RED for a live controller (git stays clean)
+just nhd-deploy 2 5 0 192.168.20.100 true
+
+# Regenerate the committed 2x2x1 baseline driver
+python3 drivers/networkhd/nhd-ctl/generate.py --inputs 2 --outputs 2 --usb 1 --out drivers/networkhd/nhd-ctl/nhd-ctl.json
+```
+
+When `--usb 0` is passed, the USB routing group is omitted completely.
+
+## Hardware Verification
+
+Verified v2.0.0 on live `NHD-500-TX`, `NHD-510-TX`, and `NHD-500-RX` hardware (`2x5` matrix): alias discovery, nested `routes.video` / `routes.audio` polling, multi-output All-Media routing, audio breakaway routing and clearing, `sinkpower on|off`, and analog audio `volume up` / `mute` / `unmute`.
+
 ## Multiple Units
 
 To control a second NetworkHD controller in the same Site flow, import a copy with fresh node IDs and rename the `NHD` prefix (`NHD2_IP`, `NHD2_INPUTS`, `NHD2_OUTPUTS`, `global.nhd2`, and all `NHD ...` link names).

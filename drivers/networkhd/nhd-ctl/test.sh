@@ -103,9 +103,9 @@ wait_nhd 'g.get("online") is True and g.get("endpoints",{}).get("inputs",{}).get
 printf 'PASS nhd-ctl discovery + nested startup poll\n'
 
 # 2. Multi-output All-Media route
-fire_inject "Route IN1 → OUT1+OUT2"
+fire_inject "Route IN1 → All"
 wait_nhd 'g.get("routes",{}).get("video",{}).get("out1") == "in1" and g.get("routes",{}).get("video",{}).get("out2") == "in1" and g.get("routes",{}).get("audio",{}).get("out1") == "in1" and g.get("routes",{}).get("audio",{}).get("out2") == "in1"'
-printf 'PASS nhd-ctl multi-output route IN1 -> OUT1+OUT2\n'
+printf 'PASS nhd-ctl multi-output route IN1 -> All\n'
 
 # 3. Audio breakaway route (video stays in1, audio switches to in2)
 fire_inject "Route Audio IN2 → OUT1"

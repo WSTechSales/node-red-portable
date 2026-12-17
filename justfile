@@ -319,6 +319,34 @@ driver-test-all:
     done
     [ "$found" -eq 1 ] || { echo "No driver tests found under drivers/*/*/test.sh" >&2; exit 1; }
 
+# Generate a single-tab NHD-CTL-PROv2 flow sized to <inputs> x <outputs> (and <usb> USB endpoints)
+[group('site')]
+nhd-generate inputs outputs usb="0" out="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    target={{quote(out)}}
+    [ -n "$target" ] || target="drivers/networkhd/nhd-ctl/nhd-ctl.json"
+    python3 drivers/networkhd/nhd-ctl/generate.py --inputs {{quote(inputs)}} --outputs {{quote(outputs)}} --usb {{quote(usb)}} --out "$target"
+    python3 tools/validate_flow.py --driver "$target"
+
+# Generate a sized single-tab NHD-CTL-PROv2 flow and deploy it to local Node-RED (git untouched)
+[group('site')]
+nhd-deploy inputs outputs usb="0" ip="NHD-IP-NOT-SET" debug_raw="false":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! {{nr}} status | grep -q '^HTTP: *ready'; then
+        {{nr}} start
+    fi
+    tmp=$(mktemp "${TMPDIR:-/tmp}/nhd-ctl-sized.XXXXXX.json")
+    trap 'rm -f "$tmp"' EXIT
+    args=(--inputs {{quote(inputs)}} --outputs {{quote(outputs)}} --usb {{quote(usb)}} --ip {{quote(ip)}} --out "$tmp")
+    if [ {{quote(debug_raw)}} = "true" ]; then
+        args+=(--debug-raw)
+    fi
+    python3 drivers/networkhd/nhd-ctl/generate.py "${args[@]}"
+    python3 tools/validate_flow.py --driver "$tmp"
+    {{nr}} deploy "$tmp"
+
 # Use the repo's git hooks (.githooks)
 [group('test')]
 enable-hooks:

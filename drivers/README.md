@@ -6,7 +6,7 @@ Reusable **Control drivers** (ready-to-load **Device tabs** with `components/wat
 
 | Category | Model | Driver | Transport | API Document | Simulator Profile | Hardware Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `networkhd` | NHD-CTL-PROv2 | [nhd-ctl](networkhd/nhd-ctl/) | TCP :23 (Telnet) | `api/NetworkHD_API_v6.7.pdf` | `nhd-ctl` | Verified on E4 Boston (alias discovery pending hardware check) |
+| `networkhd` | NHD-CTL-PROv2 | [nhd-ctl](networkhd/nhd-ctl/) | TCP :23 (Telnet) | `api/NetworkHD_API_v6.7.pdf` | `nhd-ctl` | Verified on real NHD-500/510 hardware (`2x5`, v2.0.0) |
 | `conferencing` | APO-VX20-UCv2 | [apo-vx20-ucv2](conferencing/apo-vx20-ucv2/) | TCP :23 (Telnet) | `api/APO-VX20-UC_v2_API_1.1.pdf` | `apo-vx20` | Verified on E4 Boston |
 | `media-players` | Kodi | [kodi](media-players/kodi/) | WebSocket :9090 (JSON-RPC) | External Kodi JSON-RPC API | `kodi` | Verified on E4 Boston |
 
