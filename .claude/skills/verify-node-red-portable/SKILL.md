@@ -1,6 +1,6 @@
 ---
 name: verify-node-red-portable
-description: "Verify node-red-portable end-to-end: launch an isolated Node-RED container, run doctor checks, validate/deploy flows, drive the /panel-standin/ UI and in-container device simulators, capture evidence, and clean up. Use when proving flow changes, runtime/nr changes, or palette/simulator changes."
+description: "Verify node-red-portable end-to-end: launch an isolated Node-RED container, run doctor checks, validate/deploy flows, drive the /panel-standin/ UI (including the lock screen), the /setup-wizard/, in-container device simulators, driver tests and panel build, capture evidence, and clean up. Use when proving flow changes, runtime/nr changes, or palette/simulator changes."
 disable-model-invocation: true
 ---
 
