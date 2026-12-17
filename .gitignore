@@ -2,6 +2,7 @@ vendor/*.zip
 sample-design/
 dist/
 runtime/data/
+runtime/data-*/
 runtime/exports/
 node_modules/
 __pycache__/

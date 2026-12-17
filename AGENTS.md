@@ -19,7 +19,7 @@ README.md                         human overview and quick start
 docs/style-guide.md               Node-RED AV Control Flow Style Guide (v4)
 skills/node-red-flows/SKILL.md    flow build and edit procedure
 api/                              official device API PDFs
-runtime/                          nr / nr.ps1 / nr.cmd, Containerfile, settings.js; runtime/data/ (gitignored)
+runtime/                          nr / nr.ps1 / nr.cmd, Containerfile, settings.js; runtime/data/ and runtime/data-<NR_CONTAINER>/ (gitignored)
 palette/node-red-panel-standin/   stand-in ui command / ui feedback nodes + /panel-standin/ page
 palette/node-red-device-sim/      in-container TCP device simulator plugin and profiles
 palette/node-red-setup-wizard/    /setup-wizard/ page: probe an NHD-CTL, set the tab env vars and deploy the stored NHD driver tab (no group sizing; that is generate.py)

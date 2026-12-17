@@ -4,7 +4,14 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 CONTAINERFILE="$REPO_ROOT/runtime/Containerfile"
-DATA_DIR="${NR_DATA:-$REPO_ROOT/runtime/data}"
+CONTAINER_NAME="${NR_CONTAINER:-node-red-portable}"
+if [[ -n "${NR_DATA:-}" ]]; then
+  DATA_DIR="$NR_DATA"
+elif [[ "$CONTAINER_NAME" == "node-red-portable" ]]; then
+  DATA_DIR="$REPO_ROOT/runtime/data"
+else
+  DATA_DIR="$REPO_ROOT/runtime/data-$CONTAINER_NAME"
+fi
 case "$DATA_DIR" in
   /*) ;;
   *) DATA_DIR="$PWD/$DATA_DIR" ;;
@@ -18,7 +25,6 @@ VENDOR_DIR="$REPO_ROOT/vendor"
 UNPACK_DIR="$VENDOR_DIR/unpacked"
 
 IMAGE_NAME="node-red-portable:4.0.9"
-CONTAINER_NAME="${NR_CONTAINER:-node-red-portable}"
 NR_PORT="${NR_PORT:-1880}"
 
 ENGINE=""
@@ -61,7 +67,7 @@ Environment variables:
   CONTAINER_ENGINE            Override engine detection (e.g. podman or docker)
   NR_PORT                     Host port mapped to 127.0.0.1:NR_PORT (default: 1880)
   NR_CONTAINER                Override container name (default: node-red-portable)
-  NR_DATA                     Override data directory bind-mounted to /data (default: runtime/data)
+  NR_DATA                     Override data directory bind-mounted to /data (default: runtime/data, or runtime/data-<NR_CONTAINER> when NR_CONTAINER is set)
   TZ                          Timezone passed through to the container if set
   NODE_RED_CREDENTIAL_SECRET  Credential secret passed through to the container if set
 EOF

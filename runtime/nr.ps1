@@ -5,10 +5,13 @@ $ScriptName = Split-Path -Leaf $PSCommandPath
 $ScriptDir = $PSScriptRoot
 $RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $ScriptDir '..'))
 $Containerfile = Join-Path (Join-Path $RepoRoot 'runtime') 'Containerfile'
+$ContainerName = if ($env:NR_CONTAINER) { $env:NR_CONTAINER } else { 'node-red-portable' }
 $DataDir = if ($env:NR_DATA) {
     $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:NR_DATA)
-} else {
+} elseif ($ContainerName -eq 'node-red-portable') {
     Join-Path (Join-Path $RepoRoot 'runtime') 'data'
+} else {
+    Join-Path (Join-Path $RepoRoot 'runtime') "data-$ContainerName"
 }
 if ($DataDir.Length -gt 1 -and $DataDir -notmatch '^[A-Za-z]:[\\/]$') {
     $DataDir = $DataDir.TrimEnd([char[]]@('\', '/'))
@@ -17,7 +20,6 @@ $PanelsDir = Join-Path $DataDir 'panels'
 $ExportsDir = Join-Path (Join-Path $RepoRoot 'runtime') 'exports'
 
 $ImageName = 'node-red-portable:4.0.9'
-$ContainerName = if ($env:NR_CONTAINER) { $env:NR_CONTAINER } else { 'node-red-portable' }
 $NrPort = if ($env:NR_PORT) { $env:NR_PORT } else { '1880' }
 
 $script:Engine = ''
@@ -60,7 +62,7 @@ Environment variables:
   CONTAINER_ENGINE            Override engine detection (e.g. podman or docker)
   NR_PORT                     Host port mapped to 127.0.0.1:NR_PORT (default: 1880)
   NR_CONTAINER                Override container name (default: node-red-portable)
-  NR_DATA                     Override data directory bind-mounted to /data (default: runtime\data)
+  NR_DATA                     Override data directory bind-mounted to /data (default: runtime\data, or runtime\data-<NR_CONTAINER> when NR_CONTAINER is set)
   TZ                          Timezone passed through to the container if set
   NODE_RED_CREDENTIAL_SECRET  Credential secret passed through to the container if set
 "@
