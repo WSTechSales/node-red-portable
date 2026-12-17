@@ -142,6 +142,9 @@ A versioned subflow in `components/`, the only place `function` nodes are allowe
 **Hold-press**:
 The **Component** that turns a button's push and release into tap, hold and released-after-hold.
 
+**Lock screen**:
+The **Component** and **Touch panel** keypad that require a four-digit PIN to open a protected **Page**. Each keypad has its own numbered **Panel paths**, entry, and count of wrong attempts.
+
 **Expect → confirm**:
 The **Component** that shows a press immediately and confirms it against device state, re-polling on timeout.
 _Avoid_: held feedback
