@@ -1,7 +1,7 @@
 # NHD-CTL-PROv2 Control Driver
 
 - **Category:** `networkhd`
-- **Flow:** `nhd-ctl.json` (`Driver version: 2.1.0`, node-ID prefix `drv_nhd_`)
+- **Flow:** `nhd-ctl.json` (`Driver version: 2.2.0`, node-ID prefix `drv_nhd_`)
 - **Transport:** TCP `:23` (raw Telnet, no login)
 - **API document:** `api/NetworkHD_API_v6.7.pdf`
 - **Simulator profile:** `nhd-ctl`
@@ -25,6 +25,10 @@ The four `NHD_VW_*` variables only feed the test buttons. With a blank value the
 ## Endpoint Alias Convention
 
 Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), and `USB<n>...` (TX/RX/TRX), e.g. `IN1-PRESENT`, `OUT1-MAIN`, `USB1-Camera`. Discovery (`config get name`) runs on connect, 0.5 s after deploy, and every 5 min, storing aliases in `global.nhd.endpoints`.
+
+**Combined TRX alias.** A TRX or TRXF endpoint that is both an encoder and a decoder is named `IN<n>OUT<m>-<in-name>-<out-name>` (the Q-SYS plugin convention, API 3.7; `-<in-name>`, `-<out-name>` and both names may be omitted, e.g. `IN3OUT6`, `IN3OUT6-BluRay-Lounge`). Discovery registers it as input `n` and output `m`, and `global.nhd.endpoints.inputs.<n>` and `.outputs.<m>` both hold the full alias, so commands send it unchanged. The TX and RX checks run per role: a combined alias on a TX or RX hostname is refused (both halves) and listed in `global.nhd.problems`. An alias that matches only in part (`IN3OUTx`, `IN3OUT-Lounge`, an en dash for the hyphen) is listed in `global.nhd.problems` as unrecognised and registers nothing.
+
+**How a reply resolves a combined alias.** `global.nhd.ids` still maps one key to one lowercase alias. A combined alias maps to `in<n>` (the TX side) and the extra key `<alias> rx` (the alias plus a space and `rx`, which no real alias can contain) maps to `out<m>`. Stores for a decoder position (route destination, sink power, CEC display power, analog mute) look up `<alias> rx` first and fall back to the plain alias; stores for an encoder position (route source, video wall sources, input port) use the plain alias. `devicelist` reports both keys. Aliases that are not combined have no `rx` key, so their lookups are unchanged.
 
 ## Link Contract
 
@@ -124,11 +128,11 @@ The `NHD Video Wall (test)` group (purple, below the generated test groups) has 
 
 ## Q-SYS parity
 
-What the Q-SYS NetworkHD plugin (1.2.1.0, `docs/reference/qsys-networkhd-1.2.1.0/`) covers that this driver does not yet. None of these is built.
+What the Q-SYS NetworkHD plugin (1.2.1.0, `docs/reference/qsys-networkhd-1.2.1.0/`) covers that this driver does not yet, with the feature built in 2.2.0 marked done. The rest is not built.
 
 | Feature | API section | Status |
 | --- | --- | --- |
-| Combined TRX alias `IN<n>OUT<m>-<in-name>-<out-name>`: discovery matches `^(in\|out\|usb)(\d+)` and registers only the first role, so the `OUT<m>` half is silently dropped | 3.7, 13.2 | planned (first; decided in ADR 0007) |
+| Combined TRX alias `IN<n>OUT<m>-<in-name>-<out-name>`: discovery registers one TRX or TRXF endpoint as both `IN<n>` and `OUT<m>` (2.2.0, decided in ADR 0007) | 3.7, 13.2 | done |
 | Analog audio routing (`matrix audio2 set`) | 6.3, 7.2 | planned |
 | Audio return, ARC (`matrix audio3 set`, ARC query) | 6.3, 13.3 | planned |
 | TX and RX audio settings: mute, volume, audio source (`config set device audiosource`) beyond the RX analog volume and mute already sent | 7.2, 9.1 | planned |
