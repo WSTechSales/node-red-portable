@@ -1,0 +1,228 @@
+*******************************************************************************
+CHANGE LOG
+===============================================================================
+
+
+Q-Sys driver for WyreStorm product models: NHD-100 Series, NHD-150 Series,
+NHD-200 Series, NHD-400 Series, NHD-500 Series, NHD-600 Series, NetworkHD Image
+Preview
+-------------------------------------------------------------------------------
+Date       29 Jan 2026
+Version    1.2.1.0
+
+ENHANCEMENTS
+- N/A
+
+BUG FIXES
+- Fixed issue with signals having gone missing
+
+TESTED WITH
+- Q-Sys Designer 10.1.0
+
+-------------------------------------------------------------------------------
+Date       20 Jan 2026
+Version    1.2.0.2
+
+ENHANCEMENTS
+- Added image preview plugin
+
+BUG FIXES
+- N/A
+
+TESTED WITH
+- Q-Sys Designer 10.1.0
+
+-------------------------------------------------------------------------------
+Date       17 Nov 2025
+Version    1.1.2.1
+
+ENHANCEMENTS
+- N/A
+
+BUG FIXES
+- Fix userguide formatting
+
+TESTED WITH
+- Q-Sys Designer 10.0
+
+-------------------------------------------------------------------------------
+Date       17 Nov 2025
+Version    1.1.2.0
+
+ENHANCEMENTS
+- Added support for NHD-150 including multiview
+
+BUG FIXES
+- N/A
+
+TESTED WITH
+- Q-Sys Designer 10.0
+-------------------------------------------------------------------------------
+Date       16 May 2024
+Version    1.1.0.0
+
+ENHANCEMENTS
+- Improved design-time loading speed
+
+BUG FIXES
+- Removed use of logging at design-time
+
+TESTED WITH
+- Q-Sys Designer 9.10.0
+- Device Firmware:
+-   NHD-CTL-PRO:    v1.1.9
+-   NHD-110-xx:     v2.7.4
+-   NHD-250-RX:     v3.0.5
+-   NHD-500-xx:     v1.2.5
+-   NHD-600-TRX:    v1.3.2.2
+-------------------------------------------------------------------------------
+Date       7 September 2023
+Version    1.0.1.0
+
+ENHANCEMENTS
+- N/A
+
+BUG FIXES
+- Ignore input to output selection toggle pins being set to false (don't switch)
+
+TESTED WITH
+- Q-Sys Designer 9.8.0
+- Device Firmware:
+-   NHD-CTL-PRO:    v1.1.9
+-   NHD-110-xx:     v2.7.4
+-   NHD-250-RX:     v3.0.5
+-   NHD-500-xx:     v1.2.5
+-   NHD-600-TRX:    v1.3.2.2
+-------------------------------------------------------------------------------
+Date       6 July 2023
+Version    1.0.0.0
+
+Version (re)set to 1.0.0.0 to follow Q-Sys guidelines for releasing as a
+Certified driver.
+
+ENHANCEMENTS
+- N/A
+
+BUG FIXES
+- N/A
+
+TESTED WITH
+- Q-Sys Designer 9.8.0
+- Device Firmware:
+-   NHD-CTL-PRO:    v1.1.9
+-   NHD-110-xx:     v2.7.4
+-   NHD-250-RX:     v3.0.5
+-   NHD-500-xx:     v1.2.5
+-   NHD-600-TRX:    v1.3.2.2
+-------------------------------------------------------------------------------
+Date       3 July 2023
+Version    1.2.2
+
+ENHANCEMENTS
+- Better handling of login authentication
+- Improved debug output and added print rolling trace control
+
+BUG FIXES
+- N/A
+
+TESTED WITH
+- Q-Sys Designer 9.8.0
+- Device Firmware:
+-   NHD-CTL-PRO:    v1.1.9
+-   NHD-110-xx:     v2.7.4
+-   NHD-250-RX:     v3.0.5
+-   NHD-500-xx:     v1.2.5
+-   NHD-600-TRX:    v1.3.2.2
+-------------------------------------------------------------------------------
+Date       27 June 2023
+Version    1.2.1
+
+ENHANCEMENTS
+- Sets correct PluginInfo header values to produce a certified driver
+
+BUG FIXES
+- N/A
+
+TESTED WITH
+- Q-Sys Designer 9.8.0
+- Device Firmware:
+-   NHD-CTL-PRO:    v1.1.9
+-   NHD-110-xx:     v2.7.4
+-   NHD-250-RX:     v3.0.5
+-   NHD-500-xx:     v1.2.5
+-   NHD-600-TRX:    v1.3.2.2
+-------------------------------------------------------------------------------
+Date       26 June 2023
+Version    1.2.0
+
+ENHANCEMENTS
+- Updates to improve conformance with QSC's certification standards
+
+BUG FIXES
+- N/A
+
+TESTED WITH
+- Q-Sys Designer 9.8.0
+- Device Firmware:
+-   NHD-CTL-PRO:    v1.1.9
+-   NHD-110-xx:     v2.7.4
+-   NHD-250-RX:     v3.0.5
+-   NHD-500-xx:     v1.2.5
+-   NHD-600-TRX:    v1.3.2.2
+-------------------------------------------------------------------------------
+Date       8 March 2023
+Version    1.1.1
+
+ENHANCEMENTS
+- Simplify a control example in the documentation
+- Update common libraries
+
+BUG FIXES
+- N/A
+
+TESTED WITH
+- Q-Sys Designer 9.6.0
+- Device Firmware:
+-   NHD-CTL-PRO:    v1.1.9
+-   NHD-110-xx:     v2.7.4
+-   NHD-250-RX:     v3.0.5
+-   NHD-500-xx:     v1.2.5
+-   NHD-600-TRX:    v1.3.2.2
+-------------------------------------------------------------------------------
+Date       1 March 2023
+Version    1.1.0
+
+ENHANCEMENTS
+- Removed confusing hidden controls
+- Updated documentation to explain alternative solutions
+
+BUG FIXES
+- N/A
+
+TESTED WITH
+- Q-Sys Designer 9.6.0
+- Device Firmware:
+-   NHD-CTL-PRO:    v1.1.9
+-   NHD-110-xx:     v2.7.4
+-   NHD-250-RX:     v3.0.5
+-   NHD-500-xx:     v1.2.5
+-   NHD-600-TRX:    v1.3.2.2
+-------------------------------------------------------------------------------
+Date       8 December 2022
+Version    1.0.0
+
+ENHANCEMENTS
+- Initial Version
+
+BUG FIXES
+- N/A
+
+TESTED WITH
+- Q-Sys Designer 9.5.0
+- Device Firmware:
+-   NHD-CTL-PRO:    v1.1.9
+-   NHD-110-xx:     v2.7.4
+-   NHD-250-RX:     v3.0.5
+-   NHD-500-xx:     v1.2.5
+-   NHD-600-TRX:    v1.3.2.2
+-------------------------------------------------------------------------------

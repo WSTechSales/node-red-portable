@@ -11,3 +11,6 @@ tests/evidence/
 vendor/unpacked/
 sites/*/env.json
 sites/*/panels/*.wtp
+
+# Encrypted Q-SYS plugin code: unreadable, kept local only
+*.qplugx
