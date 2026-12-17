@@ -1,0 +1,123 @@
+# AV room control on SYN-CTL
+
+Node-RED flows that control WyreStorm AV devices from a Synergy touch panel, built and tested locally, then imported into a SYN-CTL controller.
+
+## Hardware and runtime
+
+**SYN-CTL**:
+The WyreStorm controller that runs Node-RED in production and receives each **Site flow** by `Import > Replace`.
+
+**Touch panel**:
+The Synergy touch panel (for example SYN-TP10-B) whose `.wtp` design defines the **Panel paths** a flow drives.
+_Avoid_: Synergy (on its own; it also names Synergy Designer)
+
+**Stand-in**:
+The local palette and `/panel-standin/` page that fake the **Touch panel** for development, registering the vendor's `ui command` and `ui feedback` node types.
+_Avoid_: mock panel, fake panel
+
+**Simulator**:
+A local fake **Device** running inside the container on a loopback address with the device's real port, chosen by a simulator profile; not trusted for timing.
+
+## Devices and connections
+
+**Device**:
+One controlled unit with its own **Prefix**, **Device tab**, connection and `global.<prefix>` state object (NetworkHD, APO, Kodi).
+
+**Prefix**:
+The short uppercase code for a **Device** (`NHD`, `APO`, `KODI`) used in its node names, env vars and state key.
+
+**Endpoint**:
+A NetworkHD TX, RX or TRX unit, addressed in flows by **Endpoint number**.
+_Avoid_: software endpoint (Kodi is a **Device**)
+
+**Alias**:
+An **Endpoint**'s name set in NetworkHD Console, learned at runtime by **Discovery**.
+_Avoid_: hostname (that is the endpoint's network hostname)
+
+**Endpoint number**:
+The convention-based identifier `IN<n>`, `OUT<n>` or `USB<n>` that **Room tabs** use instead of an **Alias**.
+
+**Discovery**:
+The NHD tab's runtime step that maps each **Endpoint number** to its **Alias**.
+
+**Telnet**:
+The name used in a **Device**'s link in and `tcp request` node; the transport is raw TCP on the device's Telnet port.
+
+**Pace**:
+The fixed rate at which a **Device**'s command queue releases commands.
+
+**Poll pace**:
+The spacing between the GETs within one **Poll**.
+
+## State and feedback
+
+**Online**:
+A **Device** is online while it answers; set and cleared only by its **Watchdog**.
+_Avoid_: connected
+
+**Connection status**:
+The `<PREFIX> connection status` node's report of immediate socket loss; it never sets a **Device** back **Online**.
+
+**Poll**:
+The periodic cycle of GETs that refreshes a **Device**'s state.
+_Avoid_: re-sync
+
+**Re-query**:
+A GET sent after a reply that changes many things, instead of parsing that reply.
+
+**Recompute**:
+Rebuilding **Panel feedback** from `global.<prefix>` state, for example after deploy or reconnect.
+_Avoid_: refresh
+
+**Panel feedback**:
+The `ui feedback` messages that set what a **Touch panel** button shows, carrying every field it displays (replace semantics).
+_Avoid_: button feedback
+
+**Panel status**:
+One of a button's allowed status IDs in the **Panel manifest**.
+_Avoid_: status (on its own)
+
+**Offline fan-out**:
+Sending `"offline"` for each of a **Device**'s state keys on a page, so its buttons drop to their inactive **Panel status**.
+
+## Panel
+
+**Panel manifest**:
+The `sites/<site>/panels/*.json` file mapping `tpId` to buttons, **Panel paths** and **Panel status** IDs.
+
+**Panel path**:
+A button's address on the **Touch panel** (for example `BTN2-5`), frozen by the panel design.
+_Avoid_: path (on its own)
+
+**Page**:
+A **Touch panel** page (Home, Camera), each with one **Expect → confirm** instance.
+
+## Flow structure
+
+**Site**:
+One job's folder under `sites/`, holding its **Site flow**, **Panel manifest**s and notes.
+
+**Site flow**:
+The single importable flow file for a **Site**, embedding every **Component** it uses.
+
+**Device tab**:
+A reusable tab holding one **Device**'s connection, parsing, state and commands, with no site-specific values.
+
+**Room tab**:
+The site-specific tab (`AV Room Control`) holding modes, **Panel** wiring and site values in env vars.
+
+**Component**:
+A versioned subflow in `components/`, the only place `function` nodes are allowed.
+
+**Hold-press**:
+The **Component** that turns a button's push and release into tap, hold and released-after-hold.
+
+**Expect → confirm**:
+The **Component** that shows a press immediately and confirms it against device state, re-polling on timeout.
+_Avoid_: held feedback
+
+**Watchdog**:
+The **Component** that marks a **Device** offline after reply silence and back **Online** when replies return.
+
+**Quirk**:
+A field-tested deviation from a device's API, recorded in the style guide's quirks table; it overrides the API only once confirmed on hardware.

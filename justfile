@@ -292,3 +292,24 @@ package-workspace:
 [group('release')]
 package-skill:
     bash scripts/package-skill.sh
+
+# ---------------------------------------------------------------- maintenance
+
+# Show whether a maintenance grilling session is due (PRs landed on the main branch since the last one)
+[group('maintenance')]
+grill-due:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    read -r every branch last < <(python3 -c 'import json; c=json.load(open(".grilling/config.json")); print(c["every"], c.get("branch","main"), c.get("last",{}).get("commit") or "-")')
+    if [ "$last" = "-" ]; then echo "grill: DUE (no session recorded)"; exit 0; fi
+    landed=$(git rev-list --count --first-parent "$last..$branch" -- . ':(exclude).grilling')
+    if [ "$landed" -ge "$every" ]; then
+        echo "grill: DUE ($landed of every $every PRs on $branch since ${last:0:7})"
+    else
+        echo "grill: not due ($landed of every $every PRs on $branch since ${last:0:7})"
+    fi
+
+# Set how many PRs on the main branch between maintenance grilling sessions
+[group('maintenance')]
+grill-every n:
+    @python3 -c 'import json,sys; p=".grilling/config.json"; c=json.load(open(p)); c["every"]=int(sys.argv[1]); assert c["every"]>0, "must be at least 1"; json.dump(c,open(p,"w"),indent=2); open(p,"a").write("\n"); print("grill cadence: every", c["every"], "PRs")' {{quote(n)}}

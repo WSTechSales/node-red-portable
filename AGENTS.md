@@ -26,6 +26,8 @@ tools/validate_flow.py            flow validator (stdlib Python)
 sites/_template/                  copy to sites/<site-name>/ per job (flows/, panels/, notes.md); replace its README and delete panels/example-panel.json in the copy
 vendor/                           plugin_install_guide.pdf; the two WyreStorm zips are added in packaged copies only
 scripts/package.sh                builds dist/node-red-portable-<version>.zip
+GLOSSARY.md / docs/adr/           project terms and architecture decisions (from grilling sessions)
+.grilling/config.json             grill cadence (every N PRs on main) and the last session's commit
 ~~~
 
 ## Hard rules
@@ -40,13 +42,15 @@ scripts/package.sh                builds dist/node-red-portable-<version>.zip
 - Checks: run `tests/check.sh` before delivering; it must print `CHECK PASS`. The pre-commit hook runs `tests/check.sh --staged`; enable it once with `git config core.hooksPath .githooks`.
 - `justfile`: when adding or changing simulator profiles, scripts, `runtime/nr` commands or test commands, update the matching `justfile` recipe and its `# doc` comment.
 - Secrets: no secrets in files. Put device IPs in tab env vars only.
+- Decisions: use the terms in `GLOSSARY.md` and follow `docs/adr/`. Run `just grill-due` at the start of a session that lands work on `main` and after each merge; when it says DUE, follow the `grill-maintenance` skill (cadence in `.grilling/config.json`, change it with `just grill-every <n>`).
 
 ## Precedence
 When sources disagree, follow this order:
-1. Official device API document -> wins over everything for command strings and reply formats.
-2. `docs/style-guide.md` -> governs flow structure, device connections (core `tcp request`, one per device, address in tab env var), queueing/pacing, parsing, state, polling, layout, and naming.
-3. Vendor plugin (`vendor/wyrestorm-syn-ctl-1.9.3.zip`) -> governs touch panel design (`.wtp` files, styles, layouts), SYN-CTL REST deploy/projects, `touch-ctl-cli`, and end-to-end tests through Synergy Designer. Plugin flow-generation rules that conflict with the guide (`telnet-session`/`telnet in`/`telnet out`, global `cmd_queue` 0.1 s drain, function-node reply parsing, generate-from-scratch, band layout) do NOT apply here; use `docs/style-guide.md` instead.
-4. Plugin hook rule -> never load the vendor plugin's SessionStart hook in this workspace. If the plugin is used, load it per session only for panel design or SYN-CTL deploy tasks.
+1. A quirk confirmed on real hardware and recorded in the style guide's quirks table -> wins over the API for that device behavior. A quirk not yet confirmed on hardware does not override the API.
+2. Official device API document -> wins over everything below for command strings and reply formats.
+3. `docs/style-guide.md` -> governs flow structure, device connections (core `tcp request`, one per device, address in tab env var), queueing/pacing, parsing, state, polling, layout, and naming.
+4. Vendor plugin (`vendor/wyrestorm-syn-ctl-1.9.3.zip`) -> governs touch panel design (`.wtp` files, styles, layouts), SYN-CTL REST deploy/projects, `touch-ctl-cli`, and end-to-end tests through Synergy Designer. Plugin flow-generation rules that conflict with the guide (`telnet-session`/`telnet in`/`telnet out`, global `cmd_queue` 0.1 s drain, function-node reply parsing, generate-from-scratch, band layout) do NOT apply here; use `docs/style-guide.md` instead.
+5. Plugin hook rule -> never load the vendor plugin's SessionStart hook in this workspace. If the plugin is used, load it per session only for panel design or SYN-CTL deploy tasks.
 
 ## The local loop
 1. Start the local Node-RED container:
