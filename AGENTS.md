@@ -90,7 +90,7 @@ One route for every agent (Claude Code, Antigravity, Codex). The plugin is read 
 
 ## Panel source and manifests
 The committed **Panel source** `sites/<site>/panels/<panel>.panel.json` is the decrypted `.wtp` JSON with `device.ip`, `device.username` and `device.password` set to `""`. Everything else is verbatim. Never commit a `.wtp`, `sample-design/` or `sites/<site>/env.json`; the real SYN-CTL address and login live in the gitignored `env.json` (copy `sites/_template/env.example.json`).
-- `runtime/nr panel build <site>` (needs `runtime/nr vendor`): injects `env.json`, runs the plugin's `validate-wtp.py`, encrypts each `*.panel.json` to a gitignored `panels/<panel>.wtp`, and regenerates the manifest. Windows: `.\runtime\nr.cmd panel build <site>`.
+- `runtime/nr panel build <site>` (needs `runtime/nr vendor`): injects `env.json`, runs the plugin's `validate-wtp.py`, encrypts each `*.panel.json` to a gitignored `panels/<panel>.wtp`, and regenerates the manifest. When the SYN-CTL address is unknown, leave `nodeRed.host` at the template's `192.0.2.1` placeholder (a documentation-only address): the build then writes `panels/<panel>.preview.wtp` for Synergy Designer preview and warns. Deliver the preview, never invent an address, and list the missing SYN-CTL IP under "What needs the user". Windows: `.\runtime\nr.cmd panel build <site>`.
 - `runtime/nr panel import <file.wtp> <site>` (needs `runtime/nr vendor`): decrypts, blanks the three fields, writes `<panel>.panel.json`, and regenerates the manifest.
 - Edit the panel source (or re-import a redesigned `.wtp`), never the manifest. `tests/check.sh` fails on a manifest that differs from its panel source and on a panel source with a non-blank `device.ip`, `device.username` or `device.password`, or a password anywhere else (for example on a trigger; `build` cannot restore it, so `import` refuses it too).
 
@@ -113,4 +113,5 @@ Hand these back to the user:
 - Any step requiring real hardware (real-device tests, pacing/timing verification, undocumented command tests).
 - Importing the flow onto the production SYN-CTL controller (Import > Replace or plugin deploy).
 - Pushing a `.wtp` to a real panel and deploying to a SYN-CTL.
+- The SYN-CTL address for `env.json` when it was not given; then run `runtime/nr panel build <site>` to turn the `.preview.wtp` into the pushable `.wtp`.
 - Installing the vendor plugin or `touch-ctl-cli` on the host itself (the `runtime/nr vendor` route needs no install).

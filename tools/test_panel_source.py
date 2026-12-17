@@ -154,3 +154,14 @@ class StrayPasswordTest(unittest.TestCase):
         panel = _panel([_button("A")])
         panel["triggers"] = [{"password": ""}]
         self.assertEqual(panel_source.stray_passwords(panel), [])
+
+
+class WtpTargetTest(unittest.TestCase):
+    def test_placeholder_address_builds_a_preview_file(self) -> None:
+        src = Path("sites/x/panels/room.panel.json")
+        self.assertEqual(panel_source.wtp_target(src, "192.0.2.1").name, "room.preview.wtp")
+
+    def test_real_address_or_hostname_builds_the_pushable_file(self) -> None:
+        src = Path("sites/x/panels/room.panel.json")
+        self.assertEqual(panel_source.wtp_target(src, "192.168.1.254").name, "room.wtp")
+        self.assertEqual(panel_source.wtp_target(src, "synctl.local").name, "room.wtp")

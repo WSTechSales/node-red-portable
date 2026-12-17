@@ -8,7 +8,8 @@ device.ip, device.username and device.password blanked. The panel manifest
 Usage:
   panel_source.py manifest PANEL.panel.json [-o MANIFEST.json]
   panel_source.py check [SITES_DIR]          fail on a stale manifest or a non-blank credential
-  panel_source.py build SITE                 inject env.json, validate, encrypt to .wtp, write manifest
+  panel_source.py build SITE                 inject env.json, validate, encrypt to .wtp (.preview.wtp
+                                             while env.json holds the 192.0.2.x placeholder), write manifest
   panel_source.py import FILE.wtp SITE       decrypt, blank credentials, write panel source and manifest
 
 `build` and `import` need `runtime/nr vendor` to have run (plugin scripts and touch-ctl-cli).
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import ipaddress
 import json
 import os
 import subprocess
@@ -29,6 +31,8 @@ from typing import Any, Dict, List, Optional
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_SUFFIX = ".panel.json"
 CREDENTIAL_FIELDS = ("ip", "username", "password")
+# RFC 5737 documentation range: a placeholder SYN-CTL address that can never reach a real device.
+PLACEHOLDER_NET = ipaddress.ip_network("192.0.2.0/24")
 BUTTON_TYPES = {"setAndGet": "Button", "volume": "Slider"}
 
 
@@ -108,6 +112,19 @@ def inject_env(panel: Dict[str, Any], env: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def is_placeholder_host(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host) in PLACEHOLDER_NET
+    except ValueError:
+        return False
+
+
+def wtp_target(source: Path, host: str) -> Path:
+    """<panel>.wtp for a real SYN-CTL address, <panel>.preview.wtp for the placeholder."""
+    stem = source.name[: -len(SOURCE_SUFFIX)]
+    return source.with_name(stem + (".preview.wtp" if is_placeholder_host(host) else ".wtp"))
+
+
 def dump_json(data: Any) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
@@ -178,7 +195,8 @@ def build(site: Path) -> None:
         raise SystemExit(f"Error: no *{SOURCE_SUFFIX} files in {site / 'panels'}")
     for source in sources:
         panel = json.loads(source.read_text(encoding="utf-8"))
-        wtp = source.with_name(source.name[: -len(SOURCE_SUFFIX)] + ".wtp")
+        host = (env.get("nodeRed") or {}).get("host") or ""
+        wtp = wtp_target(source, host)
         with tempfile.TemporaryDirectory(prefix="panel-build.") as tmp:
             filled = Path(tmp) / (source.name[: -len(SOURCE_SUFFIX)] + ".json")
             filled.write_text(dump_json(inject_env(panel, env)), encoding="utf-8")
@@ -186,6 +204,16 @@ def build(site: Path) -> None:
             _run([cli, "encrypt", filled, "-o", wtp])
         _run([cli, "verify", wtp])
         print(f"Built {wtp}")
+        stale_preview = source.with_name(source.name[: -len(SOURCE_SUFFIX)] + ".preview.wtp")
+        if stale_preview != wtp and stale_preview.exists():
+            stale_preview.unlink()
+            print(f"Removed {stale_preview} (superseded by {wtp.name})")
+        if is_placeholder_host(host):
+            print(
+                f"WARNING: {env_path} nodeRed.host is the placeholder {host}. {wtp.name} is for Synergy Designer "
+                "preview only and must not be pushed to a panel. Set the real SYN-CTL address and run panel build again.",
+                file=sys.stderr,
+            )
         print(f"Wrote {_write_manifest(source, panel)}")
 
 
