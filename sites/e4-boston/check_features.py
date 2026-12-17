@@ -359,6 +359,40 @@ def counts_by_tab(flow):
     return counts, Counter(n.get("type") for n in flow)
 
 
+DEBUG_RAW_DEVICE_TABS = {"NHD-CTL-PROv2 Control": "NHD", "APO-VX20-UCv2 Control": "APO", "Kodi Control": "KODI"}
+DEBUG_RAW_EXPR = '$env("DEBUG_RAW") = true or $env("DEBUG_RAW") = "true"'
+
+
+def raw_reply_gates(flow):
+    """Each device tab has DEBUG_RAW (bool, false) and an active `<PREFIX> raw replies` debug fed only by a DEBUG_RAW switch."""
+    errors, gated = [], set()
+    tabs = {n["id"]: n for n in flow if n.get("type") == "tab"}
+    for tab in tabs.values():
+        prefix = DEBUG_RAW_DEVICE_TABS.get(tab.get("label"))
+        if not prefix:
+            continue
+        env = {e.get("name"): e for e in tab.get("env", [])}
+        if env.get("DEBUG_RAW") != {"name": "DEBUG_RAW", "value": "false", "type": "bool"}:
+            errors.append(f"{tab['label']} must have env DEBUG_RAW = false (bool), found {env.get('DEBUG_RAW')}")
+        dbg = next((n for n in flow if n.get("z") == tab["id"] and n.get("type") == "debug"
+                    and n.get("name") == f"{prefix} raw replies"), None)
+        if not dbg:
+            errors.append(f"{tab['label']} is missing debug '{prefix} raw replies'")
+            continue
+        feeders = [n for n in flow if any(dbg["id"] in port for port in n.get("wires") or [])]
+        if not (len(feeders) == 1 and feeders[0].get("type") == "switch"
+                and feeders[0].get("name") == "DEBUG_RAW enabled?"
+                and feeders[0].get("propertyType") == "jsonata"
+                and feeders[0].get("property") == DEBUG_RAW_EXPR
+                and feeders[0].get("rules") == [{"t": "true"}]):
+            errors.append(f"'{prefix} raw replies' must be fed only by a 'DEBUG_RAW enabled?' switch")
+            continue
+        if dbg.get("active") is not True:
+            errors.append(f"'{prefix} raw replies' must be active (gated by DEBUG_RAW)")
+        gated.add(dbg["id"])
+    return gated, errors
+
+
 def check_refactor_invariants(flow):
     errors = []
     tabs = {n["id"]: n.get("label", n["id"]) for n in flow if n.get("type") == "tab"}
@@ -367,6 +401,9 @@ def check_refactor_invariants(flow):
     for required in ("hold-press", "expect-confirm", "watchdog"):
         if required not in sf_names:
             errors.append(f"Missing embedded component subflow: {required}")
+
+    gated_raw, raw_errors = raw_reply_gates(flow)
+    errors += raw_errors
 
     room_tab_id = next((tid for tid, lbl in tabs.items() if lbl == "AV Room Control"), None)
     kodi_tab_id = next((tid for tid, lbl in tabs.items() if lbl == "Kodi Control"), None)
@@ -377,7 +414,7 @@ def check_refactor_invariants(flow):
         ntype = node.get("type", "")
         z = node.get("z")
         if ntype == "debug" and node.get("active") is not False:
-            if name != "NHD problems":
+            if name != "NHD problems" and nid not in gated_raw:
                 errors.append(f"Active debug node remains: {name} ({nid})")
         if ntype == "function" and z not in subflows:
             errors.append(f"Bare function node outside subflow: {name} ({nid})")
@@ -410,7 +447,9 @@ def check_numbered_endpoints(flow):
     for required in ("NHD_IP", "NHD_INPUTS", "NHD_OUTPUTS"):
         if required not in env_names:
             errors.append(f"NHD tab is missing env var {required}")
-    problems = [n for n in flow if n.get("type") == "debug" and n.get("active") is not False]
+    gated_raw, _ = raw_reply_gates(flow)
+    problems = [n for n in flow if n.get("type") == "debug" and n.get("active") is not False
+                and n["id"] not in gated_raw]
     if len(problems) != 1 or problems[0].get("name") != "NHD problems":
         errors.append(f"Exactly one debug node (NHD problems) must be active, found {[d.get('name') for d in problems]}")
     alias_names = set(ALLOWED_RENAMES) | {"camerausb"}

@@ -1,7 +1,7 @@
 # E4 Boston — Site Notes
 
 - Control flow refactored from v14 following `docs/style-guide.md` v4 and `sites/e4-boston/features.md` (F1–F90).
-- NHD endpoint aliases are no longer env vars. They are set on the endpoints in NetworkHD Console, follow the convention `IN<n>...` (input, TX hostname), `OUT<n>...` (output, RX hostname), `USB<n>...` (USB endpoint; TX, RX or TRX), and are discovered by the NHD tab with `config get name` (on connect, 0.5 s after deploy and every 5 min). The room tab refers to endpoints by number only. Tab env vars: `NHD_IP`, `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`) on `NHD-CTL-PROv2 Control`; `APO_IP` on `APO-VX20-UCv2 Control`; `KODI_URL`, `MEDIA_500_PATH`, `MEDIA_CONTROL_PATH` on `Kodi Control`.
+- NHD endpoint aliases are no longer env vars. They are set on the endpoints in NetworkHD Console, follow the convention `IN<n>...` (input, TX hostname), `OUT<n>...` (output, RX hostname), `USB<n>...` (USB endpoint; TX, RX or TRX), and are discovered by the NHD tab with `config get name` (on connect, 0.5 s after deploy and every 5 min). The room tab refers to endpoints by number only. Tab env vars: `NHD_IP`, `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`) on `NHD-CTL-PROv2 Control`; `APO_IP` on `APO-VX20-UCv2 Control`; `KODI_URL`, `MEDIA_500_PATH`, `MEDIA_CONTROL_PATH` on `Kodi Control`; and `DEBUG_RAW` (`bool`, default `false`) on all three device tabs, which gates that tab's `<PREFIX> raw replies` debug through a `DEBUG_RAW enabled?` switch (the debug node itself is active).
 - **E4 endpoint numbers** (aliases as they must be set on the NetworkHD endpoints; see the hardware checklist): `IN1` = `IN1-PRESENT` (NHD-510-TX presenter laptop), `IN2` = `IN2-COLLAB` (NHD-500-TXv2, APO HDMI out), `OUT1` = `OUT1-MAIN` (NHD-500-RXv2 main display), `OUT2` = `OUT2-COLLAB` (NHD-500-RXv2 into the APO), `USB1` = `USB1-Camera` (NHD-USB-TRX at the APO; **currently still named `CameraUSB` on the hardware**, see checklist item 6).
 - `global.nhd` holds `endpoints` (`{inputs:{"1":"IN1-PRESENT",...}, outputs, usb}`), `ids` (lowercase alias → `in1` / `out1` / `usb1`), `problems` (plain-text list), and the parsed state by number (`routes.out1 = "in1"`, `routes.usb1`, `displayPower.out1`, `inputPort.in1`, `endpointsOnline`). Discovery problems and unknown endpoint numbers show on the one always-active debug node `NHD problems` (red status on the NHD tab).
 
@@ -86,7 +86,7 @@
 ## Open Items
 
 - Confirm all items in the Hardware checklist for Ryan below on the physical E4 Boston rack (`NHD_IP`, `APO_IP`, `KODI_URL` configured in tab env vars before import/deploy).
-- Consider moving the manual test `Show global.*` / device `Poll Now` injects or enabling selected debug nodes temporarily during commissioning, then disabling all debug nodes before handoff.
+- Consider moving the manual test `Show global.*` / device `Poll Now` injects or enabling selected debug nodes temporarily during commissioning (for raw replies set the tab's `DEBUG_RAW` to `true`), then disabling them and setting every `DEBUG_RAW` back to `false` before handoff.
 
 ## Hardware checklist for Ryan
 

@@ -4,7 +4,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It is site-independent: it discovers the endpoint aliases from the controller and takes commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, the number is followed by `-` or ends the alias): `IN<n>...` input n (a TX or TRX hostname), `OUT<n>...` output n (an RX or TRX hostname), `USB<n>...` USB endpoint n (TX, RX or TRX). Example: `IN1-PRESENT`, `OUT2-COLLAB`, `USB1-Camera`.\n\n**IP / Env:** tab environment variables (double-click the tab > Environment variables): `NHD_IP` (default placeholder `NHD-IP-NOT-SET`), `NHD_INPUTS` and `NHD_OUTPUTS` (how many `IN<n>` / `OUT<n>` endpoints this system should have; E4 Boston: `2` and `2`). Discovery compares what it finds with these numbers.\n\n**Data path:** commands link in to `NHD Telnet` -> `Command to send?` -> `Append CR/LF` -> `Pace (2 msg/s)` -> `Telnet NHD-CTL-PROv2 :23`. Replies normalize CRLF, split into lines, strip `>` prompts, feed `NHD Watchdog` (60 s reply timeout), and link out `-> NHD Parser` -> `Store nhd.*` -> `Known endpoint?` -> `Only real changes` -> `-> NHD State Changed`. Socket loss (`Disconnected?`) and watchdog `Offline`/`Back online` link to `NHD Online Parser` -> `Store nhd.online`. A connected socket (`Connected?`) asks for a new discovery.\n\n**Link contract**\n- **Link in `NHD Telnet`:** expects `msg.payload` = string NetworkHD command without CR/LF. Empty payloads are dropped.\n- **Command link ins (by number):** `NHD: Route input → output` (`msg.input`, `msg.output`), `NHD: Clear output` (`msg.output`), `NHD: USB n → input` (`msg.usb`, `msg.input`), `NHD: Display on output` / `NHD: Display standby output` (`msg.output`), `NHD: Video source switch input` (`msg.input`, `msg.source` = `hdmi` or `usb-c`). Numbers are `1`, `2`, ...; the tab looks up the discovered alias and builds the command. An endpoint number with no alias sends nothing and adds `no alias for IN<n>` / `OUT<n>` / `USB<n>` to `global.nhd.problems`.\n- **Link in `NHD Poll Now`:** accepts any message; collapses requests over 3 s and sends `matrix video get <all outputs>`, `matrix usb get <all USB endpoints>` and `config get devicelist` (also called from `AV Room Control` Home `Expect → confirm` timeouts).\n- **Link in `NHD Discover`:** accepts any message; collapses requests over 3 s and sends `config get name` (runs on connect, 0.5 s after deploy and every 5 min).\n- **Link in `NHD Alias Line`, `NHD Problems Changed`, `NHD Parser`, `NHD Online Parser` (internal).**\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` for real state changes on `nhd.online` (boolean), `nhd.endpointsOnline` (string[] of `in<n>`/`out<n>`/`usb<n>`), `nhd.routes.<out<n>|usb<n>>` (`in<n>` or `\"null\"`), `nhd.inputPort.<in<n>>` (`\"hdmi\"` | `\"usb-c\"`), and `nhd.displayPower.<out<n>>` (`\"on\"` | `\"standby\"`, from acknowledged CEC commands).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs: {\"1\": \"IN1-PRESENT\"}, outputs: {...}, usb: {...} }, ids: { \"in1-present\": \"in1\", ... }, problems: [..text..], endpointsOnline: [\"in1\", ...], routes: { out1: \"in1\", out2: \"null\", usb1: \"in1\" }, inputPort: { in1 }, displayPower: { out1 } }`. Replies that carry aliases are stored by number (reverse lookup through `ids`); a reply about an alias that is not a discovered endpoint is ignored.\n\n**Debug:** every debug node on this tab is off except **NHD problems** (always on): it lists discovery problems and unknown endpoint numbers, and its node status turns red when there is any.",
+        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It is site-independent: it discovers the endpoint aliases from the controller and takes commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, the number is followed by `-` or ends the alias): `IN<n>...` input n (a TX or TRX hostname), `OUT<n>...` output n (an RX or TRX hostname), `USB<n>...` USB endpoint n (TX, RX or TRX). Example: `IN1-PRESENT`, `OUT2-COLLAB`, `USB1-Camera`.\n\n**IP / Env:** tab environment variables (double-click the tab > Environment variables): `NHD_IP` (default placeholder `NHD-IP-NOT-SET`), `NHD_INPUTS` and `NHD_OUTPUTS` (how many `IN<n>` / `OUT<n>` endpoints this system should have; E4 Boston: `2` and `2`). Discovery compares what it finds with these numbers.\n\n**Data path:** commands link in to `NHD Telnet` -> `Command to send?` -> `Append CR/LF` -> `Pace (2 msg/s)` -> `Telnet NHD-CTL-PROv2 :23`. Replies normalize CRLF, split into lines, strip `>` prompts, feed `NHD Watchdog` (60 s reply timeout), and link out `-> NHD Parser` -> `Store nhd.*` -> `Known endpoint?` -> `Only real changes` -> `-> NHD State Changed`. Socket loss (`Disconnected?`) and watchdog `Offline`/`Back online` link to `NHD Online Parser` -> `Store nhd.online`. A connected socket (`Connected?`) asks for a new discovery.\n\n**Link contract**\n- **Link in `NHD Telnet`:** expects `msg.payload` = string NetworkHD command without CR/LF. Empty payloads are dropped.\n- **Command link ins (by number):** `NHD: Route input → output` (`msg.input`, `msg.output`), `NHD: Clear output` (`msg.output`), `NHD: USB n → input` (`msg.usb`, `msg.input`), `NHD: Display on output` / `NHD: Display standby output` (`msg.output`), `NHD: Video source switch input` (`msg.input`, `msg.source` = `hdmi` or `usb-c`). Numbers are `1`, `2`, ...; the tab looks up the discovered alias and builds the command. An endpoint number with no alias sends nothing and adds `no alias for IN<n>` / `OUT<n>` / `USB<n>` to `global.nhd.problems`.\n- **Link in `NHD Poll Now`:** accepts any message; collapses requests over 3 s and sends `matrix video get <all outputs>`, `matrix usb get <all USB endpoints>` and `config get devicelist` (also called from `AV Room Control` Home `Expect → confirm` timeouts).\n- **Link in `NHD Discover`:** accepts any message; collapses requests over 3 s and sends `config get name` (runs on connect, 0.5 s after deploy and every 5 min).\n- **Link in `NHD Alias Line`, `NHD Problems Changed`, `NHD Parser`, `NHD Online Parser` (internal).**\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` for real state changes on `nhd.online` (boolean), `nhd.endpointsOnline` (string[] of `in<n>`/`out<n>`/`usb<n>`), `nhd.routes.<out<n>|usb<n>>` (`in<n>` or `\"null\"`), `nhd.inputPort.<in<n>>` (`\"hdmi\"` | `\"usb-c\"`), and `nhd.displayPower.<out<n>>` (`\"on\"` | `\"standby\"`, from acknowledged CEC commands).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs: {\"1\": \"IN1-PRESENT\"}, outputs: {...}, usb: {...} }, ids: { \"in1-present\": \"in1\", ... }, problems: [..text..], endpointsOnline: [\"in1\", ...], routes: { out1: \"in1\", out2: \"null\", usb1: \"in1\" }, inputPort: { in1 }, displayPower: { out1 } }`. Replies that carry aliases are stored by number (reverse lookup through `ids`); a reply about an alias that is not a discovered endpoint is ignored.\n\n**Debug:** every debug node on this tab is off except **NHD problems** (always on): it lists discovery problems and unknown endpoint numbers, and its node status turns red when there is any. **NHD raw replies** is active but gated by the `DEBUG_RAW enabled?` switch: set the tab env var `DEBUG_RAW` (bool, default `false`) to `true` and deploy to see raw controller replies.",
         "env": [
             {
                 "name": "NHD_IP",
@@ -20,6 +20,11 @@
                 "name": "NHD_OUTPUTS",
                 "value": "2",
                 "type": "num"
+            },
+            {
+                "name": "DEBUG_RAW",
+                "value": "false",
+                "type": "bool"
             }
         ]
     },
@@ -34,6 +39,11 @@
                 "name": "APO_IP",
                 "value": "APO-IP-NOT-SET",
                 "type": "str"
+            },
+            {
+                "name": "DEBUG_RAW",
+                "value": "false",
+                "type": "bool"
             }
         ]
     },
@@ -66,6 +76,11 @@
                 "name": "MEDIA_CONTROL_PATH",
                 "value": "/var/home/ryan/Videos/Control.mp4",
                 "type": "str"
+            },
+            {
+                "name": "DEBUG_RAW",
+                "value": "false",
+                "type": "bool"
             }
         ]
     },
@@ -449,6 +464,7 @@
             "4e488b7e613881fd",
             "4e48572c1e52b8f3",
             "4e48d5b7fa3de929",
+            "e4dbg_nhd_raw_sw",
             "4e48017f5b8ffd2e",
             "4e48b9bcbc7fa97a",
             "4e481b0a1a5dcf91",
@@ -613,6 +629,7 @@
             "5a48282d85c0934e",
             "9e86026a0349ddb6",
             "e721b0ba95077391",
+            "e4dbg_apo_raw_sw",
             "66f32466a8ecece4",
             "d08a2e60371767bd",
             "8c7a146c73b8b505",
@@ -1327,6 +1344,7 @@
             "21d36a748b4ec42c",
             "4f767bf3e615a4da",
             "e4r_kodi_wd",
+            "e4dbg_kodi_raw_sw",
             "87b634df40dc1aea",
             "7ecd5e55d0626817",
             "e4r_kodi_stat_sw",
@@ -1338,7 +1356,7 @@
         "x": 770,
         "y": 789,
         "w": 800,
-        "h": 332
+        "h": 382
     },
     {
         "id": "9f35d008e4797f82",
@@ -1391,7 +1409,7 @@
             "29bf3955cb2ab1dc"
         ],
         "x": 59,
-        "y": 1149,
+        "y": 1199,
         "w": 1002,
         "h": 432
     },
@@ -1414,7 +1432,7 @@
             "7d3ba4d737386d4e"
         ],
         "x": 1090,
-        "y": 1149,
+        "y": 1199,
         "w": 526,
         "h": 182
     },
@@ -1532,7 +1550,7 @@
         "wires": [
             [
                 "4e48f416e843ecb1",
-                "4e48017f5b8ffd2e"
+                "e4dbg_nhd_raw_sw"
             ]
         ]
     },
@@ -1653,12 +1671,36 @@
         ]
     },
     {
+        "id": "e4dbg_nhd_raw_sw",
+        "type": "switch",
+        "z": "4e48940c06ffb978",
+        "g": "4e48615c615745a2",
+        "name": "DEBUG_RAW enabled?",
+        "property": "$env(\"DEBUG_RAW\") = true or $env(\"DEBUG_RAW\") = \"true\"",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 1522,
+        "wires": [
+            [
+                "4e48017f5b8ffd2e"
+            ]
+        ]
+    },
+    {
         "id": "4e48017f5b8ffd2e",
         "type": "debug",
         "z": "4e48940c06ffb978",
         "g": "4e48615c615745a2",
         "name": "NHD raw replies",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -1666,7 +1708,7 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1610,
+        "x": 1810,
         "y": 1522,
         "wires": []
     },
@@ -2939,7 +2981,7 @@
         "wires": [
             [
                 "d9c8327e88a159bb",
-                "66f32466a8ecece4"
+                "e4dbg_apo_raw_sw"
             ]
         ]
     },
@@ -3060,12 +3102,36 @@
         ]
     },
     {
+        "id": "e4dbg_apo_raw_sw",
+        "type": "switch",
+        "z": "a2f4e5b58f433c67",
+        "g": "5058f7380b945763",
+        "name": "DEBUG_RAW enabled?",
+        "property": "$env(\"DEBUG_RAW\") = true or $env(\"DEBUG_RAW\") = \"true\"",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1610,
+        "y": 1110,
+        "wires": [
+            [
+                "66f32466a8ecece4"
+            ]
+        ]
+    },
+    {
         "id": "66f32466a8ecece4",
         "type": "debug",
         "z": "a2f4e5b58f433c67",
         "g": "5058f7380b945763",
         "name": "APO raw replies",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -3073,7 +3139,7 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1610,
+        "x": 1810,
         "y": 1110,
         "wires": []
     },
@@ -8806,7 +8872,7 @@
         "wires": [
             [
                 "05df0e91dcca436a",
-                "87b634df40dc1aea"
+                "e4dbg_kodi_raw_sw"
             ]
         ]
     },
@@ -8895,12 +8961,36 @@
         ]
     },
     {
+        "id": "e4dbg_kodi_raw_sw",
+        "type": "switch",
+        "z": "2de7012e3389c672",
+        "g": "7b4702e75d056eac",
+        "name": "DEBUG_RAW enabled?",
+        "property": "$env(\"DEBUG_RAW\") = true or $env(\"DEBUG_RAW\") = \"true\"",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1080,
+        "y": 980,
+        "wires": [
+            [
+                "87b634df40dc1aea"
+            ]
+        ]
+    },
+    {
         "id": "87b634df40dc1aea",
         "type": "debug",
         "z": "2de7012e3389c672",
         "g": "7b4702e75d056eac",
         "name": "KODI raw replies",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -8908,8 +8998,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1080,
-        "y": 980,
+        "x": 1300,
+        "y": 1030,
         "wires": []
     },
     {
@@ -8922,7 +9012,7 @@
             "3a0e4ae8066a3b31"
         ],
         "x": 896,
-        "y": 1030,
+        "y": 1080,
         "wires": [
             [
                 "e4r_kodi_stat_sw"
@@ -8948,7 +9038,7 @@
         "repair": false,
         "outputs": 1,
         "x": 1100,
-        "y": 1030,
+        "y": 1080,
         "wires": [
             [
                 "e4r_kodi_stat_off"
@@ -8976,7 +9066,7 @@
         "to": "",
         "reg": false,
         "x": 1300,
-        "y": 1030,
+        "y": 1080,
         "wires": [
             [
                 "0b32c18a75ec69cf"
@@ -9006,7 +9096,7 @@
         "scope": null,
         "uncaught": false,
         "x": 916,
-        "y": 1080,
+        "y": 1130,
         "wires": [
             [
                 "b28e0368899c5bfb"
@@ -9028,7 +9118,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1180,
-        "y": 1080,
+        "y": 1130,
         "wires": []
     },
     {
@@ -9178,7 +9268,7 @@
         "name": "Turn each Kodi reply and notification into state in global.kodi",
         "info": "`Route by keyword` checks `msg.key` and stops at the first match. Anything that reaches **KODI unparsed / errors** is a JSON-RPC error or a missing rule.\n\n**Rules, in order**\n\n1. Blank key: dropped.\n2. `error`: JSON-RPC error reply, shown in errors.\n3. `1`: ack for a button request (`\"result\":\"OK\"`), nothing stored.\n4. `poll_players`: stored as `kodi.player` (`none` when nothing plays).\n5. `poll_app`: stored as `kodi.volume` and `kodi.muted`.\n6. `Player.OnPlay|OnResume|OnPause|OnStop`: stored as `kodi.playback`, then re-query via `KODI Poll Now` so `kodi.player` follows.\n7. `Application.OnVolumeChanged`: stored as `kodi.volume` and `kodi.muted`.\n8. Other Kodi notifications (GUI, Input, library, other Player events): ignored, unwired.\n\nEvery store feeds `Only real changes` (per topic), so `-> KODI State Changed` only fires when a value really changes.",
         "x": 330,
-        "y": 1190,
+        "y": 1240,
         "wires": []
     },
     {
@@ -9191,7 +9281,7 @@
             "4f767bf3e615a4da"
         ],
         "x": 100,
-        "y": 1240,
+        "y": 1290,
         "wires": [
             [
                 "23107a7b37982c4b"
@@ -9263,7 +9353,7 @@
         "repair": false,
         "outputs": 9,
         "x": 250,
-        "y": 1300,
+        "y": 1350,
         "wires": [
             [],
             [
@@ -9305,7 +9395,7 @@
         "property": "payload",
         "topi": "topic",
         "x": 860,
-        "y": 1240,
+        "y": 1290,
         "wires": [
             [
                 "00a7d8a8f76cc29c"
@@ -9323,7 +9413,7 @@
             "4b10066878a39aa4"
         ],
         "x": 1020,
-        "y": 1240,
+        "y": 1290,
         "wires": []
     },
     {
@@ -9341,7 +9431,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 560,
-        "y": 1240,
+        "y": 1290,
         "wires": []
     },
     {
@@ -9379,7 +9469,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1290,
+        "y": 1340,
         "wires": [
             [
                 "9edfcf77b3378fe0"
@@ -9421,7 +9511,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1340,
+        "y": 1390,
         "wires": [
             [
                 "9edfcf77b3378fe0"
@@ -9463,7 +9553,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1390,
+        "y": 1440,
         "wires": [
             [
                 "9edfcf77b3378fe0"
@@ -9505,7 +9595,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1440,
+        "y": 1490,
         "wires": [
             [
                 "9edfcf77b3378fe0"
@@ -9523,7 +9613,7 @@
             "a125500d31f47965"
         ],
         "x": 560,
-        "y": 1490,
+        "y": 1540,
         "wires": []
     },
     {
@@ -9536,7 +9626,7 @@
             "0b32c18a75ec69cf"
         ],
         "x": 100,
-        "y": 1540,
+        "y": 1590,
         "wires": [
             [
                 "29bf3955cb2ab1dc"
@@ -9578,7 +9668,7 @@
         "to": "",
         "reg": false,
         "x": 560,
-        "y": 1540,
+        "y": 1590,
         "wires": [
             [
                 "9edfcf77b3378fe0"
@@ -9593,7 +9683,7 @@
         "name": "Wire touch panel and dashboard feedback here",
         "info": "**KODI State Changed** receives one message per real change: `msg.topic` names the state (e.g. `kodi.playback`) and `msg.payload` is its new value. Wire feedback from here.\n\n`Show global.kodi` prints the whole state object.",
         "x": 1320,
-        "y": 1190,
+        "y": 1240,
         "wires": []
     },
     {
@@ -9606,7 +9696,7 @@
             "00a7d8a8f76cc29c"
         ],
         "x": 1160,
-        "y": 1240,
+        "y": 1290,
         "wires": [
             [
                 "e56a783b8989e170"
@@ -9628,7 +9718,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1430,
-        "y": 1240,
+        "y": 1290,
         "wires": []
     },
     {
@@ -9650,7 +9740,7 @@
         "payload": "kodi",
         "payloadType": "global",
         "x": 1216,
-        "y": 1290,
+        "y": 1340,
         "wires": [
             [
                 "7d3ba4d737386d4e"
@@ -9672,7 +9762,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1480,
-        "y": 1290,
+        "y": 1340,
         "wires": []
     },
     {

@@ -20,7 +20,7 @@ python3 sites/e4-boston/check_features.py
 bash sites/e4-boston/test.sh
 ```
 
-Before deploying to the production SYN-CTL controller, set each tab's IP/URL environment variable in the tab properties (`NHD_IP`, `APO_IP`, `KODI_URL`) instead of leaving the `*-NOT-SET` placeholders, and check that `NHD_INPUTS` / `NHD_OUTPUTS` (`2` / `2`) match the system.
+Before deploying to the production SYN-CTL controller, set each tab's IP/URL environment variable in the tab properties (`NHD_IP`, `APO_IP`, `KODI_URL`) instead of leaving the `*-NOT-SET` placeholders, and check that `NHD_INPUTS` / `NHD_OUTPUTS` (`2` / `2`) match the system. Each device tab also has `DEBUG_RAW` (`bool`, default `false`); set it to `true` in that tab's properties and deploy to see the device's raw replies in the debug sidebar (`<PREFIX> raw replies`, gated by the `DEBUG_RAW enabled?` switch), and set it back to `false` before handoff.
 
 ## NHD endpoint naming
 

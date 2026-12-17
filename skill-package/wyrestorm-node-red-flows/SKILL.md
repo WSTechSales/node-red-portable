@@ -23,7 +23,7 @@ Use this whenever you create, edit, or review a Node-RED control flow for a Wyre
 - Every node in a group; every group starts with a comment node; colors per `reference/style-guide.md`.
 - Device tabs are reusable modules (documented link-in/link-out contract in tab info) carrying Polling, Connection, Reply Parser, State Changes, and one `Watchdog` component (`components/watchdog.json`) in Connection fed from the reply path after `Clean line` (or `Key reply` on WebSocket; `TIMEOUT_MS` `60000`, status `waiting` / `online` / `"offline – no reply <s> s"`). Watchdog `Offline` / `Back online` and socket-loss status (`<PREFIX> connection status`) both feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed` (recovery comes from watchdog `Back online`, not TCP status). Keep `GETs × poll pace < poll interval` (≥1 s between messages for devices needing settle time).
 - Room tabs hold everything site-specific (`Touch Panel Buttons`, `Touch Panel Feedback: <page>`, modes, site env vars) and link into `<PREFIX> Telnet` (or `<PREFIX> WebSocket`) and `<PREFIX> Poll Now` link ins.
-- All debug nodes stay wired in place and ship disabled (`active: false`), except the NHD tab's **NHD problems** debug node, which is always active (discovery problems and unknown endpoint numbers, with a red node status).
+- All debug nodes stay wired in place and ship disabled (`active: false`), with two exceptions. Each device tab's `<PREFIX> raw replies` debug ships active behind a core switch `DEBUG_RAW enabled?` (JSONata `$env("DEBUG_RAW") = true or $env("DEBUG_RAW") = "true"`, rule `is true`), gated by the tab env var `DEBUG_RAW` (type `bool`, default `false`); set it to `true` in the tab properties to see that device's raw replies. The NHD tab's **NHD problems** debug node is always active (discovery problems and unknown endpoint numbers, with a red node status).
 - No secrets in files.
 
 ## Touch panel and component rules (see `reference/style-guide.md` and `components/README.md`)
@@ -55,6 +55,6 @@ Windows: use `py -3` in place of `python3`.
 
 ## Delivering
 
-- Provide the validated flow JSON file ready for **Import > Replace** on the SYN-CTL controller (or plugin deploy), named so versions are distinguishable, with all debug nodes disabled (`active: false`) except **NHD problems** where an NHD tab is present.
+- Provide the validated flow JSON file ready for **Import > Replace** on the SYN-CTL controller (or plugin deploy), named so versions are distinguishable, with every `DEBUG_RAW` set to `false` and all debug nodes disabled (`active: false`) except the gated `<PREFIX> raw replies` nodes and **NHD problems** where an NHD tab is present.
 - List every device command the flow sends with its source (API document + section), summarize what changed and the new ID prefix, state assumptions to confirm on hardware, and list anything noticed in the flow that was not changed.
 - Pacing or timing changes are not done until tested on the real device.

@@ -11,7 +11,7 @@ Dec 16, 2026
 - **General poll pacing:** `GETs × poll pace` stays under the poll interval (for example, APO: 10 GETs × 2.5 s = 25 s < 30 s); devices needing settle time keep ≥1 s between messages.
 - **Modularity and site values:** device tabs are reusable modules with env vars for addresses and a documented link-in/link-out contract in tab info. The room tab holds everything site-specific; site values such as media paths live in env vars, never inside commands or JSONata. NetworkHD endpoint aliases no longer live in env vars (see the next bullet).
 - **NHD endpoint discovery and numbered endpoints:** the NHD tab reads the saved endpoint aliases with `config get name` (on connect, after deploy and every 5 minutes) and follows a naming convention set in NetworkHD Console: `IN<n>...` is input n (TX hostname), `OUT<n>...` is output n (RX hostname) and `USB<n>...` is USB endpoint n (TX, RX or TRX); TRX satisfies either role, matching is case-insensitive, and the number must be followed by `-` or end the alias (`IN1-PRESENT`, `out2`, `USB1-Camera`). It stores `global.nhd.endpoints` (`{inputs:{"1":"IN1-PRESENT"}, outputs:{...}, usb:{...}}`) and always sends the exact discovered alias. The tab env vars `NHD_INPUTS` and `NHD_OUTPUTS` declare the system size. Room tabs refer to endpoints by number only (`msg.input`, `msg.output`, `msg.usb`); one generic command group on the NHD tab turns numbers into aliases, and replies that carry aliases are stored back by number (`global.nhd.routes.out1 = "in1"`). An endpoint number that has no discovered alias sends nothing and raises a problem (`no alias for IN3`); the button feedback stays inactive and times out.
-- **Debug nodes:** all debug nodes ship disabled (`active: false`) but stay wired in place, with one exception: the NHD tab's **NHD problems** debug node is always active. It lists the discovery problems (count differs from `NHD_INPUTS` / `NHD_OUTPUTS`, gap in the numbering, duplicate number, TX/RX mismatch, unrecognised or `null` alias, unknown endpoint number) and turns its node status red.
+- **Debug nodes:** all debug nodes stay wired in place. Each device tab has a boolean env var `DEBUG_RAW` (type `bool`, default `false`), and its `<PREFIX> raw replies` debug node ships active (`active: true`) behind a core switch `DEBUG_RAW enabled?`, so setting `DEBUG_RAW` to `true` in that tab's properties and deploying turns on raw reply output for that one device. Every other troubleshooting and state debug node ships disabled (`active: false`), with one exception: the NHD tab's **NHD problems** debug node is always active. It lists the discovery problems (count differs from `NHD_INPUTS` / `NHD_OUTPUTS`, gap in the numbering, duplicate number, TX/RX mismatch, unrecognised or `null` alias, unknown endpoint number) and turns its node status red.
 
 ## Purpose and scope
 
@@ -322,7 +322,7 @@ Reply path, continuing on the same row:
 
 Second row:
 
-- **Debug `<PREFIX> raw replies`**, wired straight off the TCP node. All debug nodes ship disabled (`active: false`) but stay in place; turn this one on first when troubleshooting.
+- **Switch `DEBUG_RAW enabled?` -> debug `<PREFIX> raw replies`**, wired off the TCP node (the switch replaces a direct wire; the TCP node's other output wires are unchanged). The switch reads JSONata `$env("DEBUG_RAW") = true or $env("DEBUG_RAW") = "true"` with one rule `is true`, so it passes messages only when the tab env var `DEBUG_RAW` is `true` (as a `bool` or the string `"true"`). The debug node itself ships active (`active: true`); `DEBUG_RAW` ships `false`. Set `DEBUG_RAW` to `true` first when troubleshooting. A core debug node cannot read an env var in its on/off toggle, which is why the switch gates it.
 - **Watchdog `<PREFIX> Watchdog`** (`components/watchdog.json`), fed from the reply path after `Clean line (strip > prompt)` (step 7). Its `Offline` (`msg.payload = false`) and `Back online` (`msg.payload = true`) outputs wire to `-> <PREFIX> Online Parser`.
 - **Status node `<PREFIX> connection status`**, scoped to the TCP node, covering socket loss only (filter non-green/disconnect -> `msg.payload = false`) and wired to `-> <PREFIX> Online Parser`. Recovery (`true`) comes from the watchdog's `Back online`, not from the TCP status node.
 
@@ -347,7 +347,7 @@ Reply path, on the row below:
 | 6 | change | `Key reply (error, method or id)` | `msg.key` = the reply's `error`, else `method` (notifications), else `id` |
 | 7 | link out | `-> <PREFIX> Parser` | To the reply parser |
 
-Below those: raw replies debug, `<PREFIX> Watchdog` (`components/watchdog.json`, fed after `Key reply (error, method or id)`) wired to `-> <PREFIX> Online Parser`, the status node covering socket loss only to `-> <PREFIX> Online Parser`, and a catch node `Catch errors on this tab` to a debug `<PREFIX> node errors`. All debug nodes ship disabled (`active: false`) but stay in place.
+Below those: `DEBUG_RAW enabled?` switch -> raw replies debug (gated exactly as for Telnet), `<PREFIX> Watchdog` (`components/watchdog.json`, fed after `Key reply (error, method or id)`) wired to `-> <PREFIX> Online Parser`, the status node covering socket loss only to `-> <PREFIX> Online Parser`, and a catch node `Catch errors on this tab` to a debug `<PREFIX> node errors`. Apart from the `DEBUG_RAW`-gated raw replies debug, all debug nodes ship disabled (`active: false`) but stay in place.
 
 Rules for JSON-RPC devices:
 
@@ -478,6 +478,7 @@ Each device's address lives in one place: a device-tab environment variable.
 
 - **Telnet devices:** `<PREFIX>_IP`, for example `APO_IP = x.x.x.x`. The TCP node's server field is `${APO_IP}`.
 - **URL devices:** `<PREFIX>_URL`, for example `KODI_URL = ws://x.x.x.x:9090/jsonrpc`. Node-RED only substitutes `${VAR}` when it fills the **whole** field, so `ws://${KODI_IP}:9090/jsonrpc` stays literal. Env vars that reference other env vars don't work either.
+- **Raw reply debugging:** every device tab holds `DEBUG_RAW` (type `bool`, default `false`). It gates the `<PREFIX> raw replies` debug through the `DEBUG_RAW enabled?` switch; set it to `true` in the tab properties and deploy to see that device's raw replies, then set it back.
 - **NHD system size:** the NHD tab holds `NHD_INPUTS` and `NHD_OUTPUTS` (numbers, for example `2` and `2`): how many `IN<n>` / `OUT<n>` endpoints the system should have. Discovery compares them with what it finds and raises a problem when they differ.
 - **Site values live in env vars, never inside commands or JSONata.** Store site-specific values such as media paths in room-tab env vars (read with `$env("VAR")` in change rules or `${VAR}` when filling a whole node field), never hardcoded inside command strings or JSONata expressions. NetworkHD endpoint aliases are **not** site env vars: they are set on the endpoints with NetworkHD Console, follow the `IN<n>` / `OUT<n>` / `USB<n>` convention, and are discovered by the NHD tab. No tab or global env var holds an alias.
 
@@ -522,13 +523,13 @@ The connection group's title shows the variable, so readers know where the addre
 - [ ] Add one `Store <path>` change node (short, one-idea-per-rule JSONata steps), wired to `Only real changes`.
 - [ ] Add the GET to the Polling chain (keeping `GETs × poll pace < poll interval`, through `Poll pace <interval>` if paced at ≥1 s), or note in the comment that the device has no query for it.
 - [ ] Update the state shape and link-out contract in the tab info.
-- [ ] Test: turn `<PREFIX> raw replies` and `<PREFIX> unparsed / errors` on temporarily, press the control, confirm the reply stays out of `unparsed / errors` and appears under `Show global.<prefix>`, then turn the debug nodes back off.
+- [ ] Test: set the tab's `DEBUG_RAW` to `true` and turn `<PREFIX> unparsed / errors` on temporarily, press the control, confirm the reply stays out of `unparsed / errors` and appears under `Show global.<prefix>`, then set `DEBUG_RAW` back to `false` and turn the debug node back off.
 
 ### Add a new device
 
-- [ ] New tab `<Model> Control`, with `<PREFIX>_IP` (or `<PREFIX>_URL`) in its environment variables.
+- [ ] New tab `<Model> Control`, with `<PREFIX>_IP` (or `<PREFIX>_URL`) and `DEBUG_RAW` (`bool`, `false`) in its environment variables.
 - [ ] Build the four infrastructure groups plus `<PREFIX> Watchdog` (`components/watchdog.json`) in the Connection group (fed from the reply path after `Clean line` / `Key reply`), wiring `Offline`/`Back online` and socket-loss status through `Store <prefix>.online` into `Only real changes` -> `-> <PREFIX> State Changed`; then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
-- [ ] Leave all debug nodes wired in place and disabled (`active: false`); the only exception is **NHD problems** on the NHD tab, which stays active.
+- [ ] Leave all debug nodes wired in place and disabled (`active: false`), except `<PREFIX> raw replies` (active, gated by the `DEBUG_RAW enabled?` switch, `DEBUG_RAW` = `false`) and **NHD problems** on the NHD tab, which stays active.
 - [ ] Check the API for the reply format, prompt characters and line endings before writing parser rules.
 - [ ] Set the pace from a test on the real device (≥1 s between messages if settle time is needed), and keep `GETs × poll pace < poll interval` (add `Poll pace <interval>` when paced at ≥1 s).
 - [ ] Build control groups per the layout grid (no `function` nodes on tabs; no site-specific paths on device tabs; no NHD alias in any node field, env var or JSONata: use endpoint numbers).
@@ -596,8 +597,8 @@ An AI agent can't see the live Node-RED editor, so every change starts from the 
 4. **Deploy to the local container:** if panel manifests changed, run `runtime/nr panels sites/<site>`; then run `runtime/nr deploy sites/<site>/flows/<name>.json`.
 5. **Test against the stand-in:** press buttons on `http://127.0.0.1:1880/panel-standin/` (or run `runtime/nr press <tpId> <path>`) and inspect results with `runtime/nr state` and the Node-RED debug sidebar. Without hardware, start an in-container simulator (`runtime/nr sim start <profile>`), set `<PREFIX>_IP` to the printed `127.0.0.x` address (real port unchanged), deploy, and inspect state/traffic with `runtime/nr sim show <name>` (use `runtime/nr sim send <name> <line>` for unsolicited replies).
 6. **Check cross-tab links from the link out side.** Exports can drop a device tab's link-in references to the room tab. Node-RED runs from the link outs, so those are what must be linked.
-7. **Before delivering:** list every device command the flow sends with its API source (document + section), confirm all debug nodes are disabled (`active: false`) except **NHD problems**, and list anything noticed but not changed (label mismatches, orphaned nodes, API inconsistencies) so the user decides.
-8. **Deliver for `Import > Replace` on the SYN-CTL** (or WyreStorm's plugin deploy), then deploy and test with `<PREFIX> raw replies` and `<PREFIX> unparsed / errors` enabled temporarily (turning them back off afterward).
+7. **Before delivering:** list every device command the flow sends with its API source (document + section), confirm every tab's `DEBUG_RAW` is `false` and all debug nodes are disabled (`active: false`) except the gated `<PREFIX> raw replies` nodes and **NHD problems**, and list anything noticed but not changed (label mismatches, orphaned nodes, API inconsistencies) so the user decides.
+8. **Deliver for `Import > Replace` on the SYN-CTL** (or WyreStorm's plugin deploy), then deploy and test with `DEBUG_RAW` set to `true` and `<PREFIX> unparsed / errors` enabled temporarily (setting `DEBUG_RAW` back to `false` and turning the debug node back off afterward).
 9. **Pacing and timing changes get a hardware test** before they count as done; the simulator accepts rates the real device doesn't.
 
 ### Open questions
