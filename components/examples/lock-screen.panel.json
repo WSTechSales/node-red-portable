@@ -33687,8 +33687,8 @@
               "surname": "",
               "longPressInterval": 0,
               "allowingDynamicText": true,
-              "pageFlipEnabled": false,
-              "pageFlipToId": "",
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
               "showPressedState": false,
               "statuses": [
                 {
@@ -34406,8 +34406,8 @@
               "surname": "",
               "longPressInterval": 0,
               "allowingDynamicText": false,
-              "pageFlipEnabled": false,
-              "pageFlipToId": "",
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
               "showPressedState": true,
               "statuses": [
                 {
@@ -34607,8 +34607,8 @@
               "surname": "",
               "longPressInterval": 0,
               "allowingDynamicText": false,
-              "pageFlipEnabled": false,
-              "pageFlipToId": "",
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P2",
               "showPressedState": true,
               "statuses": [
                 {
@@ -35387,8 +35387,8 @@
               "surname": "",
               "longPressInterval": 0,
               "allowingDynamicText": false,
-              "pageFlipEnabled": false,
-              "pageFlipToId": "",
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P2",
               "showPressedState": true,
               "statuses": [
                 {

@@ -35,7 +35,7 @@ Wire outputs 1 (display) and 2 (page) to feedback for **`LOCK<n>_PIN`**. Provide
 
 `PROMPT` defaults to Enter PIN. After `CLEAR_MS` (20000, zero disables), idle entries and errors clear without resetting strikes. A successful PIN resets strikes. At `MAX_TRIES` (3), called keypads return to the caller and home keypads stay put. Both ignore keys and count down for `LOCKOUT_MS` (30000), then reset strikes.
 
-The flow validator warns about feedback-only displays. The vendor validator requires an address and a local page flip on every page. Flow-controlled keypads conflict with that navigation check. Never add a local shortcut to a protected page.
+The flow validator warns about feedback-only displays. The vendor validator requires an address and a local page flip on every page. Back and Lock flip locally to the same page the component sends. Keep their paths so Push still reaches the flow. On the home keypad, the PIN display targets its own page and the component ignores display presses. Keep unlock destinations behind the PIN.
 
 ## Component rules
 

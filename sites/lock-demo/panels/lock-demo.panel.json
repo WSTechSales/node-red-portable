@@ -33827,8 +33827,8 @@
               "surname": "",
               "longPressInterval": 0,
               "allowingDynamicText": false,
-              "pageFlipEnabled": false,
-              "pageFlipToId": "",
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
               "showPressedState": true,
               "statuses": [
                 {
@@ -34607,8 +34607,8 @@
               "surname": "",
               "longPressInterval": 0,
               "allowingDynamicText": false,
-              "pageFlipEnabled": false,
-              "pageFlipToId": "",
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
               "showPressedState": true,
               "statuses": [
                 {

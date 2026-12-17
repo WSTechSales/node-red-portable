@@ -38,7 +38,7 @@ Pages and paths:
 - **P3 Routing:** `P3B1`..`P3B5` are IN1 to OUT1..OUT5 (Media), `P3B6`..`P3B10` are IN2 to OUT1..OUT5 (BYOD). Status 1 = not routed, 2 = routed. `LOCK1_RELOCK` returns to P1 through `LOCK1_PIN` feedback. New command IDs use `lux_`.
 - Nothing on P1 or P2 flips to P3. Only the Lock screen component sends `P3`.
 
-Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware. The vendor validator requires local page flips even on pages controlled by Node-RED, blocking panel builds.
+Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware. Back and Lock also flip locally to P1. Verify that their Push events still reach the component and restore the prompt.
 
 ## Commands
 

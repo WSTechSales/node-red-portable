@@ -78,6 +78,18 @@ describe("lock-screen component subflow", function () {
     assert.deepEqual(last(lock), error("Wrong PIN, 2 left"));
   });
 
+  it("ignores the home display self-flip without disturbing a partial PIN", async () => {
+    const [lock] = await loadLocks([{ RETURN_PAGE: "", LOCK_PAGE: "P1" }]);
+    await press("K1");
+    const count = lock.display.length;
+    await press("PIN");
+    assert.equal(lock.display.length, count);
+    assert.deepEqual(lock.page, []);
+    assert.deepEqual(lock.event, []);
+    await press("K2", "K3", "K4");
+    assert.deepEqual(lock.event, ["unlocked"]);
+  });
+
   it("ignores payload-only presses, unknown keys and digit releases", async () => {
     const [lock] = await loadLocks();
     helper.getNode("input").send({ payload: { path: "LOCK1_K1", event: "Push" } });
