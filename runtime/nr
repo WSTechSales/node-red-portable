@@ -42,7 +42,9 @@ Commands:
   press TPID PATH [HOLD_MS]       Trigger a panel button press (default HOLD_MS: 100)
   event TPID PATH EVENT [VALUE]   Send a panel event (EVENT: Push, Release, or Slide)
   state                           GET /panel-standin/state and pretty-print recorded panel state
-  panels SITE_DIR                 Copy SITE_DIR/panels/*.json into NR_DATA/panels/ and reload
+  panels SITE_DIR                 Copy SITE_DIR/panels/*.json manifests into NR_DATA/panels/ and reload
+  panel build SITE                Inject sites/SITE/env.json into each *.panel.json, validate, encrypt to .wtp, regenerate manifests
+  panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
@@ -708,7 +710,7 @@ cmd_panels() {
   local -a json_files=()
   local f
   for f in "${src_panels_dir}/"*.json; do
-    if [[ -e "$f" ]]; then
+    if [[ -e "$f" && "$f" != *.panel.json ]]; then
       json_files+=("$f")
     fi
   done
@@ -722,6 +724,39 @@ cmd_panels() {
   cp "${json_files[@]+"${json_files[@]}"}" "$PANELS_DIR/"
   echo "Copied ${#json_files[@]} manifest(s) to $PANELS_DIR."
   standin_request GET "/panel-standin/reload" "" 1
+}
+
+run_panel_tool() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "Error: python3 is required for 'panel'." >&2
+    exit 1
+  fi
+  python3 "$REPO_ROOT/tools/panel_source.py" "$@"
+}
+
+cmd_panel() {
+  local sub="${1:-}"
+  [[ $# -eq 0 ]] || shift
+  case "$sub" in
+    build)
+      if [[ $# -ne 1 ]]; then
+        echo "Error: Usage: $(basename -- "$0") panel build SITE" >&2
+        exit 1
+      fi
+      run_panel_tool build "$1"
+      ;;
+    import)
+      if [[ $# -ne 2 ]]; then
+        echo "Error: Usage: $(basename -- "$0") panel import FILE.wtp SITE" >&2
+        exit 1
+      fi
+      run_panel_tool import "$1" "$2"
+      ;;
+    *)
+      echo "Error: Usage: $(basename -- "$0") panel build SITE | panel import FILE.wtp SITE" >&2
+      exit 1
+      ;;
+  esac
 }
 
 cmd_vendor() {
@@ -978,6 +1013,7 @@ main() {
     reset)   cmd_reset "$@" ;;
     sim)     cmd_sim "$@" ;;
     vendor)  cmd_vendor "$@" ;;
+    panel)   cmd_panel "$@" ;;
     help|-h|--help) usage ;;
     *)
       echo "Error: Unknown subcommand '$subcommand'." >&2

@@ -41,7 +41,9 @@ Commands:
   press TPID PATH [HOLD_MS]       Trigger a panel stand-in press (default holdMs: 100)
   event TPID PATH EVENT [VALUE]   Send a panel stand-in event (Push, Release, or Slide)
   state                           GET and pretty-print /panel-standin/state
-  panels SITE_DIR                 Copy SITE_DIR\panels\*.json to NR_DATA\panels and reload
+  panels SITE_DIR                 Copy SITE_DIR\panels\*.json manifests to NR_DATA\panels and reload
+  panel build SITE                Inject sites\SITE\env.json into each *.panel.json, validate, encrypt to .wtp, regenerate manifests
+  panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
@@ -730,7 +732,7 @@ function Invoke-Panels {
     }
 
     New-Item -ItemType Directory -Force -Path $PanelsDir | Out-Null
-    $jsonFiles = @(Get-ChildItem -LiteralPath $sitePanelsDir -Filter '*.json' -File)
+    $jsonFiles = @(Get-ChildItem -LiteralPath $sitePanelsDir -Filter '*.json' -File | Where-Object { $_.Name -notlike '*.panel.json' })
     foreach ($file in $jsonFiles) {
         Copy-Item -LiteralPath $file.FullName -Destination $PanelsDir -Force
     }
@@ -751,6 +753,28 @@ function Invoke-Panels {
             Write-Output $content
         }
     }
+}
+
+function Invoke-Panel {
+    param([string[]]$ExtraArgs)
+    $usage = "Error: Usage: $ScriptName panel build SITE | panel import FILE.wtp SITE"
+    $sub = if ($ExtraArgs -and $ExtraArgs.Count -gt 0) { $ExtraArgs[0] } else { '' }
+    $rest = @(if ($ExtraArgs -and $ExtraArgs.Count -gt 1) { $ExtraArgs[1..($ExtraArgs.Count - 1)] })
+    $expected = switch ($sub) { 'build' { 1 } 'import' { 2 } default { -1 } }
+    if ($expected -lt 0 -or $rest.Count -ne $expected) {
+        Write-Stderr $usage
+        exit 1
+    }
+
+    $python = @('py', 'python3', 'python') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+    if (-not $python) {
+        Write-Stderr "Error: Python 3 is required for 'panel'."
+        exit 1
+    }
+    $pythonArgs = if ($python -eq 'py') { @('-3') } else { @() }
+    $tool = Join-Path (Join-Path $RepoRoot 'tools') 'panel_source.py'
+    & $python @pythonArgs $tool $sub @rest
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 function Invoke-Vendor {
@@ -1067,6 +1091,7 @@ function Main {
         'reset'   { Invoke-Reset -ExtraArgs $rest }
         'sim'     { Invoke-Sim -ExtraArgs $rest }
         'vendor'  { Invoke-Vendor -ExtraArgs $rest }
+        'panel'   { Invoke-Panel -ExtraArgs $rest }
         'help'    { Show-Usage }
         '-h'      { Show-Usage }
         '--help'  { Show-Usage }

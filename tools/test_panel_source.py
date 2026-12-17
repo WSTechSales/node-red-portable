@@ -1,0 +1,144 @@
+"""Unit tests for tools/panel_source.py (Python 3.9+ stdlib only)."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import panel_source
+
+
+def _button(path: Optional[str], kind: str = "setAndGet", statuses: Any = None) -> Dict[str, Any]:
+    ids = [1, 2] if statuses is None else statuses
+    return {"button": {"type": kind, "path": path, "statuses": [{"id": i} for i in ids] if isinstance(ids, list) else ids}}
+
+
+def _panel(*pages: List[Dict[str, Any]], tp_id: str = "7") -> Dict[str, Any]:
+    return {
+        "fileVersion": 0,
+        "pages": [{"tab": {"name": f"P{n}"}, "layout": {"elements": els}} for n, els in enumerate(pages, 1)],
+        "device": {"uuid": "", "ip": "192.0.2.1", "port": 8899, "tpID": tp_id, "username": "admin", "password": "secret"},
+    }
+
+
+class ManifestFromPanelTests(unittest.TestCase):
+    def test_maps_button_types_and_status_ids(self) -> None:
+        panel = _panel([_button("BTN1-1"), _button("VOL", "volume", [1]), _button("BTN1-2", statuses=[1, 2, 3])])
+        self.assertEqual(
+            panel_source.manifest_from_panel(panel),
+            {
+                "tpId": "7",
+                "buttons": {
+                    "BTN1-1": {"type": "Button", "statuses": [1, 2]},
+                    "VOL": {"type": "Slider", "statuses": [1]},
+                    "BTN1-2": {"type": "Button", "statuses": [1, 2, 3]},
+                },
+            },
+        )
+
+    def test_collects_buttons_across_pages_and_skips_elements_without_a_path(self) -> None:
+        panel = _panel([_button("A"), {"button": None}, _button("")], [_button("B")])
+        self.assertEqual(list(panel_source.manifest_from_panel(panel)["buttons"]), ["A", "B"])
+
+    def test_empty_string_statuses_become_an_empty_list(self) -> None:
+        panel = _panel([_button("A", statuses="")])
+        self.assertEqual(panel_source.manifest_from_panel(panel)["buttons"]["A"]["statuses"], [])
+
+    def test_same_path_on_two_pages_is_fine_when_identical(self) -> None:
+        panel = _panel([_button("NAV")], [_button("NAV")])
+        self.assertEqual(list(panel_source.manifest_from_panel(panel)["buttons"]), ["NAV"])
+
+    def test_same_path_with_different_statuses_is_rejected(self) -> None:
+        panel = _panel([_button("NAV", statuses=[1, 2])], [_button("NAV", statuses=[1])])
+        with self.assertRaisesRegex(ValueError, "NAV"):
+            panel_source.manifest_from_panel(panel)
+
+    def test_unsupported_button_type_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "dragLayout"):
+            panel_source.manifest_from_panel(_panel([_button("A", "dragLayout")]))
+
+    def test_empty_tp_id_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "tpID"):
+            panel_source.manifest_from_panel(_panel([_button("A")], tp_id=""))
+
+    def test_rendered_manifest_is_json_with_one_button_per_line(self) -> None:
+        manifest = panel_source.manifest_from_panel(_panel([_button("A"), _button("B", "volume", [1])]))
+        text = panel_source.render_manifest(manifest)
+        self.assertEqual(json.loads(text), manifest)
+        self.assertIn('    "A": { "type": "Button", "statuses": [1, 2] },\n', text)
+        self.assertEqual(json.loads(panel_source.render_manifest({"tpId": "1", "buttons": {}})), {"tpId": "1", "buttons": {}})
+
+
+class CredentialTests(unittest.TestCase):
+    def test_blank_credentials_clears_only_ip_username_password(self) -> None:
+        panel = _panel([_button("A")])
+        blanked = panel_source.blank_credentials(panel)
+        self.assertEqual(
+            blanked["device"], {"uuid": "", "ip": "", "port": 8899, "tpID": "7", "username": "", "password": ""}
+        )
+        self.assertEqual(panel["device"]["password"], "secret")
+        self.assertEqual(blanked["pages"], panel["pages"])
+
+    def test_inject_env_uses_plugin_env_convention(self) -> None:
+        env = {"nodeRed": {"host": "10.0.0.5"}, "devices": {"touch-panel": {"username": "u", "password": "p"}}}
+        device = panel_source.inject_env(panel_source.blank_credentials(_panel([_button("A")])), env)["device"]
+        self.assertEqual((device["ip"], device["username"], device["password"]), ("10.0.0.5", "u", "p"))
+
+    def test_inject_env_requires_the_syn_ctl_host(self) -> None:
+        with self.assertRaisesRegex(ValueError, "nodeRed.host"):
+            panel_source.inject_env(_panel([_button("A")]), {"nodeRed": {"host": ""}})
+
+
+class CheckPanelsDirTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = Path(self._tmp.name)
+        self.panel = panel_source.blank_credentials(_panel([_button("A"), _button("B")]))
+        self.write_source(self.panel)
+        self.write_manifest(panel_source.manifest_from_panel(self.panel))
+
+    def write_source(self, panel: Dict[str, Any]) -> None:
+        (self.dir / "main.panel.json").write_text(panel_source.dump_json(panel), encoding="utf-8")
+
+    def write_manifest(self, manifest: Dict[str, Any]) -> None:
+        (self.dir / "main.json").write_text(panel_source.render_manifest(manifest), encoding="utf-8")
+
+    def test_matching_manifest_and_blank_source_pass(self) -> None:
+        self.assertEqual(panel_source.check_panels_dir(self.dir), [])
+
+    def test_hand_edited_manifest_fails(self) -> None:
+        manifest = panel_source.manifest_from_panel(self.panel)
+        manifest["buttons"]["A"]["statuses"].append(3)
+        self.write_manifest(manifest)
+        errors = panel_source.check_panels_dir(self.dir)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("main.json", errors[0])
+
+    def test_missing_manifest_fails(self) -> None:
+        (self.dir / "main.json").unlink()
+        self.assertEqual(len(panel_source.check_panels_dir(self.dir)), 1)
+
+    def test_source_with_a_password_fails_without_printing_it(self) -> None:
+        self.panel["device"]["password"] = "hunter2"
+        self.write_source(self.panel)
+        errors = panel_source.check_panels_dir(self.dir)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("device.password", errors[0])
+        self.assertNotIn("hunter2", errors[0])
+
+    def test_manifests_without_a_source_are_ignored(self) -> None:
+        (self.dir / "hand-written.json").write_text('{"tpId": "2", "buttons": {}}', encoding="utf-8")
+        self.assertEqual(panel_source.check_panels_dir(self.dir), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

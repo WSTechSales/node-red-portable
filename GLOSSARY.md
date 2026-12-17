@@ -85,8 +85,12 @@ Sending `"offline"` for each of a **Device**'s state keys on a page, so its butt
 
 ## Panel
 
+**Panel source**:
+The committed `sites/<site>/panels/<panel>.panel.json`: a **Touch panel** design (decrypted `.wtp`) with its SYN-CTL address and login blanked, from which the **Panel manifest** is generated.
+_Avoid_: panel file, wtp (the encrypted `.wtp` is a build output and is never committed)
+
 **Panel manifest**:
-The `sites/<site>/panels/*.json` file mapping `tpId` to buttons, **Panel paths** and **Panel status** IDs.
+The `sites/<site>/panels/<panel>.json` file mapping `tpId` to buttons, **Panel paths** and **Panel status** IDs, generated from the **Panel source** (hand-written only before a source exists).
 
 **Panel path**:
 A button's address on the **Touch panel** (for example `BTN2-5`), frozen by the panel design.

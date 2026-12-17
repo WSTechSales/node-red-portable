@@ -8,7 +8,8 @@ cd "$REPO_ROOT"
 # name|space-separated path prefixes (globs allowed) that trigger the row|command
 CHECKS=(
   "flows|sites/ components/ tools/validate_flow.py tests/fixtures/|check_flows"
-  "validator-tests|tools/|run_pytest tools/test_validate_flow.py"
+  "validator-tests|tools/|run_pytest tools/test_validate_flow.py tools/test_panel_source.py"
+  "panel-sources|sites/ tools/panel_source.py|python3 tools/panel_source.py check"
   "components-npm|components/|run_npm components"
   "device-sim-npm|palette/node-red-device-sim/|run_npm palette/node-red-device-sim"
   "panel-standin-npm|palette/node-red-panel-standin/|run_npm palette/node-red-panel-standin"

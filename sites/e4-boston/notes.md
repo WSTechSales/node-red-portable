@@ -85,6 +85,7 @@
 
 ## Open Items
 
+- The sample `.wtp` (`sample-design/E4-Boston/E4Boston.wtp`) is stale (ESC/Media/USR layout; the manifest has BTN1-3/BTN1-4/Context). Redesign the panel, then import it with `runtime/nr panel import` once the real panel layout is final; until then E4 keeps its hand-written manifest (flow-first).
 - Confirm all items in the Hardware checklist for Ryan below on the physical E4 Boston rack (`NHD_IP`, `APO_IP`, `KODI_URL` configured in tab env vars before import/deploy).
 - Consider moving the manual test `Show global.*` / device `Poll Now` injects or enabling selected debug nodes temporarily during commissioning (for raw replies set the tab's `DEBUG_RAW` to `true`), then disabling them and setting every `DEBUG_RAW` back to `false` before handoff.
 

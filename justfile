@@ -177,6 +177,16 @@ vendor:
 panel-load site="e4-boston":
     {{nr}} panels {{quote("sites/" + site)}}
 
+# Build a site's panel sources into .wtp (needs sites/<site>/env.json and `just vendor`) and regenerate manifests
+[group('panel')]
+panel-build site:
+    {{nr}} panel build {{quote(site)}}
+
+# Import a .wtp into a site's panel source (credentials blanked) and regenerate its manifest (needs `just vendor`)
+[group('panel')]
+panel-import wtp site:
+    {{nr}} panel import {{quote(wtp)}} {{quote(site)}}
+
 # Print recorded panel state
 [group('panel')]
 panel-state:
