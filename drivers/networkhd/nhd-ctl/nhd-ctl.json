@@ -109,7 +109,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "Driver version: 2.1.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX).\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input → output`:** `msg.input`, `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n → input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number or array).\n- **Link in `NHD: Sink power output`:** `msg.output` (number or array), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 3 s-collapsed poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, windows } } }`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`.",
+        "info": "Driver version: 2.2.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input → output`:** `msg.input`, `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n → input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number or array).\n- **Link in `NHD: Sink power output`:** `msg.output` (number or array), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 3 s-collapsed poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, windows } } }`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`.",
         "env": [
             {
                 "name": "NHD_IP",
@@ -1205,7 +1205,7 @@
                 "t": "set",
                 "p": "key",
                 "pt": "msg",
-                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase(payload.alias))",
+                "to": "($i := $globalContext(\"nhd.ids\"); $a := $lowercase(payload.alias); $lookup($i, $a & \" rx\") ? $lookup($i, $a & \" rx\") : $lookup($i, $a))",
                 "tot": "jsonata"
             },
             {
@@ -1303,7 +1303,7 @@
                 "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "[$split($trim($substringAfter($$.payload, \"devicelist is\")), /\\s+/)[$ != \"\"].$lookup($globalContext(\"nhd.ids\"), $lowercase($))]",
+                "to": "[$split($trim($substringAfter($$.payload, \"devicelist is\")), /\\s+/)[$ != \"\"].($a := $lowercase($); [$lookup($globalContext(\"nhd.ids\"), $a), $lookup($globalContext(\"nhd.ids\"), $a & \" rx\")])]",
                 "tot": "jsonata"
             },
             {
@@ -1352,7 +1352,7 @@
                 "t": "set",
                 "p": "key",
                 "pt": "msg",
-                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase($split($trim($$.payload), /\\s+/)[1]))",
+                "to": "($i := $globalContext(\"nhd.ids\"); $a := $lowercase($split($trim($$.payload), /\\s+/)[1]); $lookup($i, $a & \" rx\") ? $lookup($i, $a & \" rx\") : $lookup($i, $a))",
                 "tot": "jsonata"
             },
             {
@@ -2151,7 +2151,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_075",
         "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
-        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `’`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname → alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias → `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
+        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `’`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. The combined form `IN<n>OUT<m>[-<in-name>[-<out-name>]]` registers one TRX or TRXF endpoint as both input n and output m. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`, `IN3OUT3-Huddle-Lounge`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname → alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias → `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers. A combined alias maps to its `in<n>` (TX side) and the key `<alias> rx` maps to its `out<m>`, so a decoder position in a reply is looked up with the `rx` key first) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, a combined alias on a TX or RX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
         "x": 680,
         "y": 2849,
         "wires": []
@@ -2379,7 +2379,7 @@
                 "t": "set",
                 "p": "items",
                 "pt": "msg",
-                "to": "[$each($globalContext(\"nhd.discovered\"), function($alias, $host) {(\n  $m := $match($alias, /^(in|out|usb)(\\d+)(?:-|$)/i);\n  $k := $match($host, /-(TRXF?|TX|RX)(?:v\\d+)?-/i);\n  $role := $lowercase($m[0].groups[0]);\n  $kind := $uppercase($k[0].groups[0]);\n  {\n    \"host\": $host,\n    \"alias\": $alias,\n    \"role\": $role,\n    \"n\": $number($m[0].groups[1]),\n    \"kind\": $kind,\n    \"ok\": $role = \"usb\" or ($role = \"in\" and $kind in [\"TX\", \"TRX\", \"TRXF\"]) or ($role = \"out\" and $kind in [\"RX\", \"TRX\", \"TRXF\"])\n  }\n)})]",
+                "to": "$reduce($each($globalContext(\"nhd.discovered\"), function($alias, $host) {(\n  $m := $match($alias, /^(in|out|usb)(\\d+)(?:-|$)/i);\n  $c := $match($alias, /^in(\\d+)out(\\d+)(?:-|$)/i);\n  $k := $match($host, /-(TRXF?|TX|RX)(?:v\\d+)?-/i);\n  $kind := $uppercase($k[0].groups[0]);\n  $combo := $exists($c[0]);\n  $roles := $combo ? [{\"role\": \"in\", \"n\": $number($c[0].groups[0])}, {\"role\": \"out\", \"n\": $number($c[0].groups[1])}] : $exists($m[0]) ? [{\"role\": $lowercase($m[0].groups[0]), \"n\": $number($m[0].groups[1])}] : [{}];\n  $roles.{\n    \"host\": $host,\n    \"alias\": $alias,\n    \"role\": role,\n    \"n\": n,\n    \"kind\": $kind,\n    \"combo\": $combo,\n    \"ok\": role = \"usb\" or ($combo ? $kind in [\"TRX\", \"TRXF\"] : (role = \"in\" and $kind in [\"TX\", \"TRX\", \"TRXF\"]) or (role = \"out\" and $kind in [\"RX\", \"TRX\", \"TRXF\"]))\n  }\n)}), $append, [])",
                 "tot": "jsonata"
             }
         ],
@@ -2435,7 +2435,7 @@
                 "t": "set",
                 "p": "pMismatch",
                 "pt": "msg",
-                "to": "[items[$exists(role) and $not(ok)].(alias & \": \" & $uppercase(role) & \" needs \" & (role = \"in\" ? \"a TX or TRX\" : \"an RX or TRX\") & \" endpoint, \" & host & \" is \" & ($exists(kind) ? kind : \"of unknown type\"))]",
+                "to": "[items[$exists(role) and $not(ok) and (role = \"in\" or $not(combo))].(alias & \": \" & (combo ? \"IN and OUT need a TRX endpoint\" : $uppercase(role) & \" needs \" & (role = \"in\" ? \"a TX or TRX\" : \"an RX or TRX\") & \" endpoint\") & \", \" & host & \" is \" & ($exists(kind) ? kind : \"of unknown type\"))]",
                 "tot": "jsonata"
             }
         ],
@@ -2582,7 +2582,7 @@
                 "t": "set",
                 "p": "ids",
                 "pt": "msg",
-                "to": "$merge($append([{}], [\n  $each(endpoints.inputs, function($v, $k) {{$lowercase($v): \"in\" & $k}}),\n  $each(endpoints.outputs, function($v, $k) {{$lowercase($v): \"out\" & $k}}),\n  $each(endpoints.usb, function($v, $k) {{$lowercase($v): \"usb\" & $k}})\n]))",
+                "to": "$merge($append([{}], [\n  $each(endpoints.outputs, function($v, $k) {{$lowercase($v): \"out\" & $k}}),\n  $each(endpoints.inputs, function($v, $k) {{$lowercase($v): \"in\" & $k}}),\n  $each(endpoints.usb, function($v, $k) {{$lowercase($v): \"usb\" & $k}}),\n  $each(endpoints.outputs, function($v, $k) {$v in $$.endpoints.inputs.* ? {$lowercase($v) & \" rx\": \"out\" & $k}})\n]))",
                 "tot": "jsonata"
             }
         ],
@@ -3225,7 +3225,7 @@
                 "t": "set",
                 "p": "key",
                 "pt": "msg",
-                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase(payload.alias))",
+                "to": "($i := $globalContext(\"nhd.ids\"); $a := $lowercase(payload.alias); $lookup($i, $a & \" rx\") ? $lookup($i, $a & \" rx\") : $lookup($i, $a))",
                 "tot": "jsonata"
             },
             {
@@ -3323,7 +3323,7 @@
                 "t": "set",
                 "p": "key",
                 "pt": "msg",
-                "to": "$lookup($globalContext(\"nhd.ids\"), $lowercase($split($trim($$.payload), /\\s+/)[7]))",
+                "to": "($i := $globalContext(\"nhd.ids\"); $a := $lowercase($split($trim($$.payload), /\\s+/)[7]); $lookup($i, $a & \" rx\") ? $lookup($i, $a & \" rx\") : $lookup($i, $a))",
                 "tot": "jsonata"
             },
             {

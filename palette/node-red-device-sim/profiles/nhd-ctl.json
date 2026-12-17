@@ -31,19 +31,22 @@
       "DISPLAY1": "NULL",
       "DISPLAY2": "NULL",
       "DISPLAY3": "NULL",
-      "DISPLAY4": "NULL"
+      "DISPLAY4": "NULL",
+      "IN5OUT5-LAPTOP-LOUNGE": "NULL"
     },
     "video": {
       "DISPLAY1": "NULL",
       "DISPLAY2": "NULL",
       "DISPLAY3": "NULL",
-      "DISPLAY4": "NULL"
+      "DISPLAY4": "NULL",
+      "IN5OUT5-LAPTOP-LOUNGE": "NULL"
     },
     "audio": {
       "DISPLAY1": "NULL",
       "DISPLAY2": "NULL",
       "DISPLAY3": "NULL",
-      "DISPLAY4": "NULL"
+      "DISPLAY4": "NULL",
+      "IN5OUT5-LAPTOP-LOUNGE": "NULL"
     },
     "usb": {
       "DISPLAY1": "NULL",
@@ -76,7 +79,8 @@
       "NHD-500-RX-000000000001": "DISPLAY1",
       "NHD-500-RX-000000000002": "DISPLAY2",
       "NHD-500-RX-000000000003": "DISPLAY3",
-      "NHD-500-RX-000000000004": "DISPLAY4"
+      "NHD-500-RX-000000000004": "DISPLAY4",
+      "NHD-500-TRX-000000000005": "IN5OUT5-LAPTOP-LOUNGE"
     },
     "videoSourceSwitch": {
       "SOURCE1": "hdmi",

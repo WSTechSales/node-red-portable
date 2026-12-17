@@ -38,10 +38,10 @@ STARTED=1
 "$NR" sim start nhd-ctl >/dev/null
 
 # Seed standard IN1/IN2/OUT1/OUT2/USB1 aliases
-"$NR" sim set nhd-ctl aliases '{"NHD-510-TX-00000001":"IN1-PRESENT","NHD-500-TXv2-00000002":"IN2-COLLAB","NHD-500-RXv2-00000003":"OUT1-MAIN","NHD-500-RXv2-00000004":"OUT2-COLLAB","NHD-USB-TRX-00000005":"USB1-Camera"}' >/dev/null
-"$NR" sim set nhd-ctl all '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","USB1-Camera":"NULL"}' >/dev/null
-"$NR" sim set nhd-ctl video '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL"}' >/dev/null
-"$NR" sim set nhd-ctl audio '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL"}' >/dev/null
+"$NR" sim set nhd-ctl aliases '{"NHD-510-TX-00000001":"IN1-PRESENT","NHD-500-TXv2-00000002":"IN2-COLLAB","NHD-500-RXv2-00000003":"OUT1-MAIN","NHD-500-RXv2-00000004":"OUT2-COLLAB","NHD-USB-TRX-00000005":"USB1-Camera","NHD-500-TRX-00000006":"IN3OUT3-HUDDLE-LOUNGE","NHD-500-TRX-00000007":"IN4OUTx","NHD-510-TX-00000008":"IN5OUT5-BAD"}' >/dev/null
+"$NR" sim set nhd-ctl all '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL","USB1-Camera":"NULL"}' >/dev/null
+"$NR" sim set nhd-ctl video '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL"}' >/dev/null
+"$NR" sim set nhd-ctl audio '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL"}' >/dev/null
 "$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
 "$NR" sim set nhd-ctl sinkpower '{"OUT1-MAIN":"off","OUT2-COLLAB":"off"}' >/dev/null
 "$NR" sim set nhd-ctl cec '{"OUT1-MAIN":"standby","OUT2-COLLAB":"standby"}' >/dev/null
@@ -69,6 +69,13 @@ tap = {"id": "test_tap", "type": "function", "z": tab["id"], "name": "test tap",
        "outputs": 1, "x": 100, "y": 100, "wires": [[]]}
 next(n for n in flow if n.get("name") == "NHD State Changed" and n.get("type") == "link in")["wires"][0].append("test_tap")
 flow.append(tap)
+# test-only injects for the combined TRX (IN3OUT3-HUDDLE-LOUNGE): route to it as an output, and from it as an input
+route_in = next(n["id"] for n in flow if n.get("type") == "link in" and n.get("name") == "NHD: Route input \u2192 output")
+for tid, name, i, o in (("test_trx_to", "Route IN1 -> OUT3 (TRX)", 1, 3), ("test_trx_from", "Route IN3 (TRX) -> OUT1", 3, 1)):
+    flow.append({"id": tid, "type": "inject", "z": tab["id"], "name": name, "props": [
+        {"p": "input", "v": str(i), "vt": "num"}, {"p": "output", "v": str(o), "vt": "num"}],
+        "repeat": "", "crontab": "", "once": False, "onceDelay": 0.1, "topic": "", "x": 100, "y": 200, "wires": [[tid + "_out"]]})
+    flow.append({"id": tid + "_out", "type": "link out", "z": tab["id"], "name": tid, "mode": "link", "links": [route_in], "x": 200, "y": 200, "wires": []})
 # second test-only tap: every line that reaches the "NHD unparsed / errors" debug node
 by_id = {n["id"]: n for n in flow}
 dbg = next(n["id"] for n in flow if n.get("type") == "debug" and n.get("name") == "NHD unparsed / errors")
@@ -125,9 +132,40 @@ fire_inject() {
   python3 -c 'import sys,urllib.request; urllib.request.urlopen(urllib.request.Request(sys.argv[1], data=b"", method="POST"), timeout=5)' "http://127.0.0.1:${NR_PORT}/inject/${inj_id}"
 }
 
+# sim_in prints the commands the simulator received (one per line); sim_state prints one state key as JSON.
+sim_in() {
+  "$NR" sim show nhd-ctl | python3 -c 'import json,sys; [print(e["text"]) for e in json.load(sys.stdin)["log"] if e["dir"] == "in"]'
+}
+assert_sent() {
+  sim_in | grep -Fxq -- "$1" || { printf 'FAIL nhd-ctl: simulator never received: %s\n' "$1" >&2; exit 1; }
+}
+assert_not_sent() {
+  if sim_in | grep -Eq -- "$1"; then printf 'FAIL nhd-ctl: simulator received a command matching: %s\n' "$1" >&2; exit 1; fi
+}
+sim_state() {
+  "$NR" sim show nhd-ctl | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["state"][sys.argv[1]]))' "$1"
+}
+# fire a test-only inject by node id (the injects added by deploy_flow are not in the stored driver)
+fire_inject_id() {
+  python3 -c 'import sys,urllib.request; urllib.request.urlopen(urllib.request.Request(sys.argv[1], data=b"", method="POST"), timeout=5)' "http://127.0.0.1:${NR_PORT}/inject/$1"
+}
+
 # 1. Discovery + startup nested routes poll
 wait_nhd 'g.get("online") is True and g.get("endpoints",{}).get("inputs",{}).get("1") == "IN1-PRESENT" and g.get("routes",{}).get("video",{}).get("out1") == "null" and g.get("routes",{}).get("audio",{}).get("out1") == "null" and g.get("routes",{}).get("usb",{}).get("usb1") == "null"'
 printf 'PASS nhd-ctl discovery + nested startup poll\n'
+
+# 1b. Combined TRX alias IN3OUT3-HUDDLE-LOUNGE registers as both IN3 and OUT3; IN4OUTx matches only in part, and a combined alias on a TX is refused once
+wait_nhd 'g["endpoints"]["inputs"].get("3") == "IN3OUT3-HUDDLE-LOUNGE" and g["endpoints"]["outputs"].get("3") == "IN3OUT3-HUDDLE-LOUNGE" and g["ids"].get("in3out3-huddle-lounge") == "in3" and g["ids"].get("in3out3-huddle-lounge rx") == "out3" and "4" not in g["endpoints"]["inputs"] and any("IN4OUTx" in p for p in g["problems"]) and "5" not in g["endpoints"]["inputs"] and "5" not in g["endpoints"]["outputs"] and [p for p in g["problems"] if "IN5OUT5-BAD" in p] == ["IN5OUT5-BAD: IN and OUT need a TRX endpoint, NHD-510-TX-00000008 is TX"]'
+printf 'PASS nhd-ctl combined TRX alias registers IN3 and OUT3; partial alias goes to problems\n'
+
+# 1c. Route to the TRX as a decoder (RX side -> out3) and from it as an encoder (TX side -> in3)
+fire_inject_id test_trx_to
+wait_nhd 'g.get("routes",{}).get("video",{}).get("out3") == "in1"'
+fire_inject_id test_trx_from
+wait_nhd 'g.get("routes",{}).get("video",{}).get("out1") == "in3"'
+assert_sent 'matrix set IN1-PRESENT IN3OUT3-HUDDLE-LOUNGE'
+assert_sent 'matrix set IN3OUT3-HUDDLE-LOUNGE OUT1-MAIN'
+printf 'PASS nhd-ctl route to and from the combined TRX\n'
 
 # 2. Multi-output All-Media route
 fire_inject "Route IN1 → All"
@@ -176,19 +214,6 @@ printf 'PASS nhd-ctl analog volume up + mute/unmute\n'
 # Video walls (API Sections 10 and 13.4). The simulator profile seeds wall OfficeVW with scenes
 # Splitmode and Combined, logical screen Combined_TopTwo and wscene windowscene.
 # ---------------------------------------------------------------------------
-# sim_in prints the commands the simulator received (one per line); sim_state prints one state key as JSON.
-sim_in() {
-  "$NR" sim show nhd-ctl | python3 -c 'import json,sys; [print(e["text"]) for e in json.load(sys.stdin)["log"] if e["dir"] == "in"]'
-}
-assert_sent() {
-  sim_in | grep -Fxq -- "$1" || { printf 'FAIL nhd-ctl: simulator never received: %s\n' "$1" >&2; exit 1; }
-}
-assert_not_sent() {
-  if sim_in | grep -Eq -- "$1"; then printf 'FAIL nhd-ctl: simulator received a command matching: %s\n' "$1" >&2; exit 1; fi
-}
-sim_state() {
-  "$NR" sim show nhd-ctl | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["state"][sys.argv[1]]))' "$1"
-}
 WALLS='g.get("videowalls",{}).get("OfficeVW",{})'
 
 # V1. Discovery reads the lists (names line has a leading space) and the poll reads the logical screens
