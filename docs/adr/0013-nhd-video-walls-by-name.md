@@ -10,4 +10,4 @@ Positions pass through as the API defines them for each command, with no convers
 
 - **Numbered walls and scenes (`WALL1`, `SCENE2`) mapped by Discovery:** rejected, because Console already names them, a number would need a convention nobody has set, and a renamed scene would silently change meaning.
 - **Poll the active scene:** rejected, because no query exists; guessing it from `vw get` would report a logical screen's source as a scene.
-- **Convert positions to one-indexed or zero-indexed for every command:** rejected, because the `scene set` base is unconfirmed and a wrong conversion would move sources on a real wall without any error.
+- **Convert positions to one-indexed or zero-indexed for every command:** rejected, because the two commands differ on the device (windows zero-indexed, `scene set` one-indexed, confirmed on hardware) and a silent conversion would hide which convention a caller is using.

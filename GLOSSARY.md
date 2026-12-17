@@ -18,6 +18,10 @@ _Avoid_: mock panel, fake panel
 **Vendor tools**:
 WyreStorm's plugin and `touch-ctl-cli`, shipped as zips in packaged copies of the workspace and read or run from an unpacked copy, never installed.
 
+**Setup wizard**:
+The `/setup-wizard/` page that probes an NHD-CTL, sets the NHD **Device tab**'s env vars, and deploys the stored **Control driver**.
+_Avoid_: generator, configurator
+
 **Simulator**:
 A local fake **Device** running inside the container on a loopback address with the device's real port, chosen by a simulator profile; not trusted for timing.
 
@@ -93,7 +97,7 @@ _Avoid_: panel file, wtp (the encrypted `.wtp` is a build output and is never co
 The `sites/<site>/panels/<panel>.json` file mapping `tpId` to buttons, **Panel paths** and **Panel status** IDs, generated from the **Panel source** (hand-written only before a source exists).
 
 **Panel path**:
-A button or slider's address on the **Touch panel** (for example `P1B1`, `KODI_UP`, or legacy `BTN2-5`), frozen by the panel design. Synergy Designer calls this field *Component ID* (`button.path` on controls; `tab.componentID` on **Page**s).
+A button or slider's address on the **Touch panel** (for example `P1B1`, `KODI_UP`, `LOCK1_ENTER`, or legacy `BTN2-5`), frozen by the panel design. Each copy of a repeated reusable **Component** numbers its scope (`LOCK1_`, `LOCK2_`). Synergy Designer calls this field *Component ID* (`button.path` on controls; `tab.componentID` on **Page**s).
 _Avoid_: path (on its own)
 
 **Page**:

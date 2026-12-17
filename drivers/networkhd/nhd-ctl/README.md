@@ -128,7 +128,7 @@ What the Q-SYS NetworkHD plugin (1.2.1.0, `docs/reference/qsys-networkhd-1.2.1.0
 
 | Feature | API section | Status |
 | --- | --- | --- |
-| Combined TRX alias `IN<n>OUT<m>-<in-name>-<out-name>`: discovery matches `^(in\|out\|usb)(\d+)` and registers only the first role, so the `OUT<m>` half is silently dropped | 3.7, 13.2 | planned (first) |
+| Combined TRX alias `IN<n>OUT<m>-<in-name>-<out-name>`: discovery matches `^(in\|out\|usb)(\d+)` and registers only the first role, so the `OUT<m>` half is silently dropped | 3.7, 13.2 | planned (first; decided in ADR 0007) |
 | Analog audio routing (`matrix audio2 set`) | 6.3, 7.2 | planned |
 | Audio return, ARC (`matrix audio3 set`, ARC query) | 6.3, 13.3 | planned |
 | TX and RX audio settings: mute, volume, audio source (`config set device audiosource`) beyond the RX analog volume and mute already sent | 7.2, 9.1 | planned |

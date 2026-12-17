@@ -44,7 +44,7 @@ GLOSSARY.md / docs/adr/           project terms and architecture decisions (from
 - Checks: run `tests/check.sh` before delivering; it must print `CHECK PASS`. The pre-commit hook runs `tests/check.sh --staged`; enable it once with `git config core.hooksPath .githooks`.
 - `justfile`: when adding or changing simulator profiles, scripts, `runtime/nr` commands or test commands, update the matching `justfile` recipe and its `# doc` comment.
 - System requirements: when adding or changing any host tool, runtime, or dependency, update the **System requirements** section in `README.md`.
-- Secrets: no secrets in files. Put device IPs in tab env vars only.
+- Secrets: no secrets in files. Put device IPs in tab env vars only. Exception: a **Lock screen** PIN is an access code and lives in a tab env var (`LOCK<n>_PIN`), so it travels with the flow file.
 - Decisions: use the terms in `GLOSSARY.md` and follow `docs/adr/`. Run `just grill-due` at the start of a session that lands work on `main` and after each merge; when it says DUE, follow the `grill-maintenance` skill (cadence in `.grilling/config.json`, change it with `just grill-every <n>`).
 
 ## Precedence
@@ -61,6 +61,7 @@ When sources disagree, follow this order:
    - Windows: `.\runtime\nr.cmd start` (PowerShell) or `runtime\nr start` (cmd.exe). Other `nr` commands below follow the same pattern.
    -> Editor: `http://127.0.0.1:1880`
    -> Stand-in control page: `http://127.0.0.1:1880/panel-standin/`
+   - Any second container (tests, live checks, parallel agents) sets its own `NR_CONTAINER` and `NR_PORT` and gets its own data folder (`runtime/data-<NR_CONTAINER>/`). Deploy to the main `node-red-portable` container only when the user asks.
 2. Write or edit the flow in `sites/<site>/flows/<name>.json`.
 3. Validate the flow (must exit 0):
    - bash: `python3 tools/validate_flow.py sites/<site>/flows/<name>.json --panel sites/<site>/panels/<panel>.json [--base <previous export>]`

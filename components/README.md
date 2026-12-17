@@ -18,7 +18,7 @@ The [example flow](examples/lock-screen-example.json) embeds two instances for p
 | Room 1 | P2 | `1234` | P4 | P1 |
 | Room 2 | P3 | `5678` | P5 | P1 |
 
-Replace the sample PINs before use. A tab variable such as `LOCK1_PIN` stores the PIN in the flow file. To keep the PIN out of exports, remove the tab variable and set `LOCK<n>_PIN` in the container or Node-RED process environment. Node-RED resolves the instance's `${LOCK1_PIN}` reference through the global environment when the tab has no override.
+Replace the sample PINs before use. The PIN lives in a tab variable such as `LOCK1_PIN`, so it is stored in the flow file and travels with every export. This is deliberate: a PIN is an access code, not a device secret (see the Secrets rule in `AGENTS.md`).
 
 1. Copy the keypad page into your panel. Give each keypad a unique number in all its `LOCK<n>_` paths. Point local navigation at the keypad. A local `pageFlip` to the protected page would bypass the PIN.
 2. Set `LOCK` to that number (default `1`). The instance checks the prefix on every press so a stray first press cannot select another keypad.
