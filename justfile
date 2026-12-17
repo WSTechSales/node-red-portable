@@ -1,0 +1,294 @@
+# Developer catalog for node-red-portable. Run `just` to list recipes by group.
+# Every recipe wraps ./runtime/nr, tests/, tools/ or scripts/; keep this file in step with them.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+nr := "./runtime/nr"
+
+# Print the grouped recipe catalog
+default:
+    @just --list --unsorted
+
+# ---------------------------------------------------------------- runtime
+
+# Build the image if needed, start Node-RED, wait until ready
+[group('runtime')]
+start:
+    {{nr}} start
+
+# Stop the Node-RED container
+[group('runtime')]
+stop:
+    {{nr}} stop
+
+# Stop and start the Node-RED container
+[group('runtime')]
+restart:
+    {{nr}} restart
+
+# Build the container image
+[group('runtime')]
+build:
+    {{nr}} build
+
+# Show engine, image, container and HTTP readiness
+[group('runtime')]
+status:
+    {{nr}} status
+
+# Show container logs (pass -f to follow)
+[group('runtime')]
+[positional-arguments]
+logs *args:
+    {{nr}} logs "$@"
+
+# Open the Node-RED editor in the browser
+[group('runtime')]
+open:
+    {{nr}} open
+
+# Export live flows (default: runtime/exports/flows-<timestamp>.json)
+[group('runtime')]
+export out="":
+    {{nr}} export {{ if out == "" { "" } else { quote(out) } }}
+
+# ---------------------------------------------------------------- sim
+
+# List available device simulator profiles
+[group('sim')]
+sim-profiles:
+    {{nr}} sim profiles
+
+# List running device simulators
+[group('sim')]
+sim-list:
+    {{nr}} sim list
+
+# Start a simulator (prompts for the profile when omitted)
+[group('sim')]
+sim-start profile="" name="" host="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    profile={{quote(profile)}}
+    if [ -z "$profile" ]; then
+        choices=$({{nr}} sim profiles | python3 -c 'import json,sys; print("\n".join(p["id"] for p in json.load(sys.stdin)))')
+        PS3="Profile #: "
+        select profile in $choices; do [ -n "$profile" ] && break; done
+        [ -n "$profile" ] || { echo "no profile chosen" >&2; exit 1; }
+    fi
+    args=("$profile")
+    [ -n {{quote(name)}} ] && args+=({{quote(name)}})
+    if [ -n {{quote(host)}} ]; then
+        [ ${#args[@]} -eq 1 ] && args+=("$profile")
+        args+=({{quote(host)}})
+    fi
+    {{nr}} sim start "${args[@]}"
+
+# Stop a simulator by name or `all` (prompts when omitted)
+[group('sim')]
+sim-stop name="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name={{quote(name)}}
+    if [ -z "$name" ]; then
+        choices=$({{nr}} sim list | python3 -c 'import json,sys; print("\n".join(s["name"] for s in json.load(sys.stdin)))')
+        [ -n "$choices" ] || { echo "no simulators running"; exit 0; }
+        PS3="Simulator #: "
+        select name in $choices all; do [ -n "$name" ] && break; done
+        [ -n "$name" ] || { echo "no simulator chosen" >&2; exit 1; }
+    fi
+    {{nr}} sim stop "$name"
+
+# Start the simulator if stopped, stop it if running (name defaults to profile)
+[group('sim')]
+sim-toggle profile name="" host="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    profile={{quote(profile)}}
+    name={{quote(name)}}
+    host={{quote(host)}}
+    [ -n "$name" ] || name="$profile"
+    if {{nr}} sim list | python3 -c 'import json,sys; sys.exit(0 if sys.argv[1] in [s["name"] for s in json.load(sys.stdin)] else 1)' "$name"; then
+        {{nr}} sim stop "$name"
+    elif [ -n "$host" ]; then
+        {{nr}} sim start "$profile" "$name" "$host"
+    else
+        {{nr}} sim start "$profile" "$name"
+    fi
+
+# Show a simulator's state and recent log (prompts when omitted)
+[group('sim')]
+sim-show name="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name={{quote(name)}}
+    if [ -z "$name" ]; then
+        choices=$({{nr}} sim list | python3 -c 'import json,sys; print("\n".join(s["name"] for s in json.load(sys.stdin)))')
+        [ -n "$choices" ] || { echo "no simulators running" >&2; exit 1; }
+        PS3="Simulator #: "
+        select name in $choices; do [ -n "$name" ] && break; done
+        [ -n "$name" ] || { echo "no simulator chosen" >&2; exit 1; }
+    fi
+    {{nr}} sim show "$name"
+
+# Replace one top-level simulator state key with a JSON value
+[group('sim')]
+sim-set name key json_val:
+    {{nr}} sim set {{quote(name)}} {{quote(key)}} {{quote(json_val)}}
+
+# Send unsolicited line(s) to a simulator's connected clients
+[group('sim')]
+[positional-arguments]
+sim-send name +lines:
+    {{nr}} sim send "$@"
+
+# Reset a simulator's state and clear its log
+[group('sim')]
+sim-reset name:
+    {{nr}} sim reset {{quote(name)}}
+
+# Ensure the E4 Boston sims run (nhd-ctl .11, apo-vx20 .12, kodi .13) and seed NHD aliases
+[group('sim')]
+sim-e4:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    running=$({{nr}} sim list | python3 -c 'import json,sys; print(" ".join(s["name"] for s in json.load(sys.stdin)))')
+    for spec in nhd-ctl:127.0.0.11 apo-vx20:127.0.0.12 kodi:127.0.0.13; do
+        sim="${spec%%:*}"
+        case " $running " in
+            *" $sim "*) echo "$sim already running" ;;
+            *) {{nr}} sim start "$sim" "$sim" "${spec#*:}" ;;
+        esac
+    done
+    {{nr}} sim set nhd-ctl aliases '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TXv2-E4A000000002":"IN2-COLLAB","NHD-500-RXv2-E4A000000003":"OUT1-MAIN","NHD-500-RXv2-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' >/dev/null
+    echo "E4 Boston NHD aliases seeded"
+
+# ---------------------------------------------------------------- panel
+
+# Load a site's panel manifests into /panel-standin/
+[group('panel')]
+panel-load site="e4-boston":
+    {{nr}} panels {{quote("sites/" + site)}}
+
+# Print recorded panel state
+[group('panel')]
+panel-state:
+    {{nr}} state
+
+# Clear recorded panel feedback
+[group('panel')]
+panel-reset:
+    {{nr}} reset
+
+# Press a panel button (e.g. `just panel-press 1 BTN1-1`)
+[group('panel')]
+panel-press tpid path hold_ms="100":
+    {{nr}} press {{quote(tpid)}} {{quote(path)}} {{quote(hold_ms)}}
+
+# Send a panel event: Push, Release or Slide
+[group('panel')]
+panel-event tpid path event value="":
+    {{nr}} event {{quote(tpid)}} {{quote(path)}} {{quote(event)}} {{ if value == "" { "" } else { quote(value) } }}
+
+# ---------------------------------------------------------------- site
+
+# Validate a flow (auto-adds the matching sites/<site>/panels/<name>.json)
+[group('site')]
+validate flow panel="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    flow={{quote(flow)}}
+    panel={{quote(panel)}}
+    if [ -z "$panel" ]; then
+        case "$flow" in
+            sites/*/flows/*.json)
+                site_dir="${flow%/flows/*}"
+                candidate="$site_dir/panels/${flow##*/}"
+                [ -f "$candidate" ] && panel="$candidate"
+                ;;
+        esac
+    fi
+    if [ -n "$panel" ]; then
+        python3 tools/validate_flow.py --panel "$panel" "$flow"
+    else
+        python3 tools/validate_flow.py "$flow"
+    fi
+
+# Validate, then full-deploy a flow to local Node-RED
+[group('site')]
+deploy flow:
+    just validate {{quote(flow)}}
+    {{nr}} deploy {{quote(flow)}}
+
+# Bring up E4 Boston locally: Node-RED, panels, sims, sim-patched flow (git file untouched)
+[group('site')]
+dev-e4 debug_raw="false":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! {{nr}} status | grep -q '^HTTP: *ready'; then
+        {{nr}} start
+    fi
+    just panel-load e4-boston
+    just sim-e4
+    tmp=$(mktemp "${TMPDIR:-/tmp}/e4-boston-dev.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    python3 - sites/e4-boston/flows/e4-boston.json "$tmp" {{quote(debug_raw)}} <<'PY'
+    import json, sys
+    src, dst, debug_raw = sys.argv[1:4]
+    values = {
+        "NHD_IP": "127.0.0.11",
+        "APO_IP": "127.0.0.12",
+        "KODI_URL": "ws://127.0.0.13:9090/jsonrpc",
+        "DEBUG_RAW": debug_raw,
+    }
+    with open(src) as f:
+        flow = json.load(f)
+    for node in flow:
+        for env in node.get("env") or []:
+            if env.get("name") in values:
+                env["value"] = values[env["name"]]
+    with open(dst, "w") as f:
+        json.dump(flow, f, indent=4)
+    PY
+    {{nr}} deploy "$tmp"
+    {{nr}} reset
+
+# ---------------------------------------------------------------- test
+
+# Fast offline checks (lint, validators, unit tests)
+[group('test')]
+check:
+    bash tests/check.sh
+
+# Fast checks limited to staged files
+[group('test')]
+check-staged:
+    bash tests/check.sh --staged
+
+# Full end-to-end verify against a container
+[group('test')]
+[positional-arguments]
+test-verify *args:
+    bash tests/verify.sh "$@"
+
+# E4 Boston end-to-end test (restarts its sims)
+[group('test')]
+test-e4:
+    bash sites/e4-boston/test.sh
+
+# Use the repo's git hooks (.githooks)
+[group('test')]
+enable-hooks:
+    git config core.hooksPath .githooks
+
+# ---------------------------------------------------------------- release
+
+# Build the workspace release zip
+[group('release')]
+package-workspace:
+    bash scripts/package.sh
+
+# Build the claude.ai skill package
+[group('release')]
+package-skill:
+    bash scripts/package-skill.sh

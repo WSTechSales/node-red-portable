@@ -23,6 +23,14 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
    - Test buttons on `/panel-standin/`, or `runtime/nr press 1 BTN1-1` then `runtime/nr state`. If you edit in the Node-RED editor, run `runtime/nr export` (Windows: `.\runtime\nr.cmd export`) so your agent works from the latest copy.
 5. **Load onto the controller**: Import the final flow file onto your SYN-CTL controller using **Import -> Replace**, set the device IP environment variables on each device tab, and test on hardware.
 
+## Developer shortcuts (`just`)
+With [`just`](https://github.com/casey/just) installed, run `just` in the repo root to print the grouped recipe catalog (runtime, sim, panel, site, test, release). Common examples:
+- `just dev-e4`: start Node-RED, load E4 Boston panels, start its simulators and deploy a sim-patched copy of the flow.
+- `just sim-toggle cam-420 cam1 127.0.0.20`: start a simulator, or stop it if it is already running.
+- `just sim-start`: pick a simulator profile from a menu.
+- `just validate sites/e4-boston/flows/e4-boston.json`: validate a flow (the matching panel manifest is added automatically).
+- `just check`: run the fast offline checks.
+
 ## How to ask the agent for a flow
 - "Build a flow in `sites/boardroom/flows/room.json` matching `sites/boardroom/panels/tp1.json` to switch inputs on an MX-0404-SCL and control volume on an APO-VX20-UCv2."
 - "Run `runtime/nr export`, then add button feedback on `BTN1-1` for our SW-640L-TX-W following `docs/style-guide.md`."
