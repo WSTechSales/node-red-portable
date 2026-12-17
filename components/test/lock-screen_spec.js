@@ -64,68 +64,94 @@ describe("lock-screen component subflow", function () {
   after(() => helper.stopServer());
   afterEach(() => helper.unload());
 
-  it("masks each digit and clears the display on unlock", async function () {
-    const [lock] = await loadLocks([{ UNLOCK_PAGE: "P4" }]);
-    await press("K1", "K2", "K3", "K4", "ENTER");
-    assert.deepEqual(lock.display, ["•", "••", "•••", "••••", ""].map(text => display(text)));
-    assert.deepEqual(lock.page, [{ ...display(), page: "P4" }]);
+  const wrong = Array(4).fill("K9");
+  const correct = ["K1", "K2", "K3", "K4"];
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const last = lock => lock.display.at(-1);
+  const error = text1 => ({ ...display(text1), status: 2 });
+
+  it("submits digit four, restores the prompt and resets strikes", async () => {
+    const [lock] = await loadLocks([{ PROMPT: "Code" }]);
+    await press(...wrong, ...correct, ...wrong);
+    assert.deepEqual(lock.display.slice(-8, -4), ["•", "••", "•••", "Code"].map(t => display(t)));
+    assert.deepEqual(lock.page, [{ ...display("Code"), page: "P3" }]);
+    assert.deepEqual(last(lock), error("Wrong PIN, 2 left"));
+  });
+
+  it("ignores the home display self-flip without disturbing a partial PIN", async () => {
+    const [lock] = await loadLocks([{ RETURN_PAGE: "", LOCK_PAGE: "P1" }]);
+    await press("K1");
+    const count = lock.display.length;
+    await press("PIN");
+    assert.equal(lock.display.length, count);
+    assert.deepEqual(lock.page, []);
+    assert.deepEqual(lock.event, []);
+    await press("K2", "K3", "K4");
     assert.deepEqual(lock.event, ["unlocked"]);
   });
 
-  it("ignores a press that carries its path and event only in msg.payload", async function () {
+  it("ignores payload-only presses, unknown keys and digit releases", async () => {
     const [lock] = await loadLocks();
     helper.getNode("input").send({ payload: { path: "LOCK1_K1", event: "Push" } });
-    await new Promise(resolve => setTimeout(resolve, 20));
-    assert.deepEqual(lock.display, []);
+    key("LOCK1_K2", "Release");
+    await press("K0", "ENTER", "K1");
+    assert.deepEqual(last(lock), display("•"));
   });
 
-  const wrong = ["K9", "K9", "K9", "K9", "ENTER"];
-
-  it("counts wrong entries and resets strikes on unlock", async function () {
-    const [lock] = await loadLocks();
-    await press(...wrong, ...wrong);
-    assert.deepEqual(lock.display[4], display("", "Wrong PIN, 2 left"));
-    assert.deepEqual(lock.display[5], display("•"));
-    assert.deepEqual(lock.display[9], display("", "Wrong PIN, 1 left"));
-    assert.deepEqual(lock.page, []);
-    await press("K1", "K2", "K3", "K4", "ENTER", ...wrong);
-    assert.deepEqual(lock.event, ["wrong", "wrong", "unlocked", "wrong"]);
-    assert.deepEqual(lock.display.at(-1), display("", "Wrong PIN, 2 left"));
+  it("deletes on tap and clears before release on hold", async () => {
+    const [lock] = await loadLocks([{ MASK: false, HOLD_MS: 90 }]);
+    await press("K1", "K2", "K3", "DEL");
+    assert.equal(last(lock).text1, "123");
+    key("LOCK1_DEL", "Release");
+    await wait(20);
+    assert.equal(last(lock).text1, "12");
+    await press("DEL");
+    await wait(110);
+    assert.equal(last(lock).text1, "Enter PIN");
+    key("LOCK1_DEL", "Release");
+    await press("K1", "DEL");
+    key("LOCK1_DEL", "Release");
+    await wait(20);
+    assert.deepEqual(last(lock), display("Enter PIN"));
   });
 
-  it("returns home after three strikes and starts a fresh count", async function () {
-    const [lock] = await loadLocks([{ RETURN_PAGE: "P6" }]);
-    await press(...wrong, ...wrong, ...wrong, ...wrong);
-    assert.deepEqual(lock.event, ["wrong", "wrong", "lockout", "wrong"]);
-    assert.deepEqual(lock.display[14], display());
-    assert.deepEqual(lock.page, [{ ...display(), page: "P6" }]);
-    assert.deepEqual(lock.display.at(-1), display("", "Wrong PIN, 2 left"));
+  it("clears idle errors and entries while retaining strikes", async () => {
+    const [lock] = await loadLocks([{ CLEAR_MS: 60 }]);
+    for (const keys of [wrong, ["K1"]]) {
+      await press(...keys);
+      await wait(70);
+      assert.deepEqual(last(lock), display("Enter PIN"));
+    }
+    await press(...wrong);
+    assert.deepEqual(last(lock), error("Wrong PIN, 1 left"));
   });
 
-  it("deletes the last digit and shows digits only with MASK=false", async function () {
-    const [lock] = await loadLocks([{ MASK: false }]);
-    await press("K1", "K7", "DEL", "K2", "K3", "K4", "ENTER");
-    assert.deepEqual(lock.display.slice(0, 3), [display("1"), display("17"), display("1")]);
-    assert.deepEqual(lock.event, ["unlocked"]);
-  });
+  for (const parent of ["", "P7"]) {
+    it("handles Back and Relock with RETURN_PAGE=" + parent, async () => {
+      const [lock] = await loadLocks([{ RETURN_PAGE: parent, LOCK_PAGE: "P6", CLEAR_MS: 0 }]);
+      await press("K1", "BACK");
+      assert.equal(last(lock).text1, parent ? "Enter PIN" : "•");
+      await press("RELOCK");
+      assert.deepEqual(lock.event, parent ? ["back", "relock"] : ["relock"]);
+      assert.deepEqual(lock.page.map(p => p.page), parent ? [parent, parent] : ["P6"]);
+      assert.deepEqual(last(lock), display("Enter PIN"));
+    });
 
-  it("ignores short Enter and any digit past the fourth", async function () {
-    const [lock] = await loadLocks([{ MAX_TRIES: 1 }]);
-    await press("K1", "ENTER", "K2", "K3", "K4", "K9", "ENTER", ...wrong);
-    assert.equal(lock.display.length, 10);
-    assert.deepEqual(lock.event, ["unlocked", "lockout"]);
-  });
-
-  it("ignores releases, other prefixes, and unknown keys", async function () {
-    const [lock] = await loadLocks();
-    key("LOCK2_K9");
-    key("LOCK1_K1", "Release");
-    await press("K0", "K11", "PIN", "K1", "K2", "K3", "K4", "ENTER");
-    assert.equal(lock.display.length, 5);
-    assert.deepEqual(lock.event, ["unlocked"]);
-  });
-
-  it("reports invalid PIN configuration and refuses Enter", async function () {
+    it("counts down, ignores keys and resets strikes with RETURN_PAGE=" + parent, async () => {
+      const [lock] = await loadLocks([{ RETURN_PAGE: parent, LOCKOUT_MS: 1400 }]);
+      await press(...wrong, ...wrong, ...wrong, ...correct, "BACK", "RELOCK");
+      assert.deepEqual(last(lock), error("Too many tries, wait 2 s"));
+      assert.deepEqual(lock.event, ["wrong", "wrong", "lockout"]);
+      assert.deepEqual(lock.page.map(p => p.page), parent ? [parent] : []);
+      await wait(1050);
+      assert.deepEqual(last(lock), error("Too many tries, wait 1 s"));
+      await wait(400);
+      assert.deepEqual(last(lock), display("Enter PIN"));
+      await press(...wrong);
+      assert.deepEqual(last(lock), error("Wrong PIN, 2 left"));
+    });
+  }
+  it("reports invalid PIN configuration and blocks input", async function () {
     const [lock] = await loadLocks([{}], { LOCK1_PIN: "1230" });
     await press(...wrong, ...wrong, ...wrong);
     assert.ok(lock.status.includes("PIN config error"));
@@ -150,13 +176,13 @@ describe("lock-screen component subflow", function () {
       { LOCK: "2", PIN: "${LOCK2_PIN}", UNLOCK_PAGE: "P5" },
     ], { LOCK1_PIN: "1234", LOCK2_PIN: "5678" });
     await press(...wrong, "K1", "K2");
-    for (const k of [...wrong, "K5", "K6", "K7", "K8", "ENTER"]) key("LOCK2_" + k);
-    await press("K3", "K4", "ENTER");
+    for (const k of [...wrong, "K5", "K6", "K7", "K8"]) key("LOCK2_" + k);
+    await press("K3", "K4");
     for (const lock of [one, two]) {
-      assert.deepEqual(lock.display[4], display("", "Wrong PIN, 2 left"));
+      assert.deepEqual(lock.display.find(d => d.status === 2), error("Wrong PIN, 2 left"));
       assert.deepEqual(lock.event, ["wrong", "unlocked"]);
     }
-    assert.deepEqual(one.page, [{ ...display(), page: "P4" }]);
-    assert.deepEqual(two.page, [{ ...display(), page: "P5" }]);
+    assert.deepEqual(one.page, [{ ...display("Enter PIN"), page: "P4" }]);
+    assert.deepEqual(two.page, [{ ...display("Enter PIN"), page: "P5" }]);
   });
 });

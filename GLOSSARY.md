@@ -97,7 +97,7 @@ _Avoid_: panel file, wtp (the encrypted `.wtp` is a build output and is never co
 The `sites/<site>/panels/<panel>.json` file mapping `tpId` to buttons, **Panel paths** and **Panel status** IDs, generated from the **Panel source** (hand-written only before a source exists).
 
 **Panel path**:
-A button or slider's address on the **Touch panel** (for example `P1B1`, `KODI_UP`, `LOCK1_ENTER`, or legacy `BTN2-5`), frozen by the panel design. Each copy of a repeated reusable **Component** numbers its scope (`LOCK1_`, `LOCK2_`). Synergy Designer calls this field *Component ID* (`button.path` on controls; `tab.componentID` on **Page**s).
+A button or slider's address on the **Touch panel** (for example `P1B1`, `KODI_UP`, `LOCK1_RELOCK`, or legacy `BTN2-5`), frozen by the panel design. Each copy of a repeated reusable **Component** numbers its scope (`LOCK1_`, `LOCK2_`). Synergy Designer calls this field *Component ID* (`button.path` on controls; `tab.componentID` on **Page**s).
 _Avoid_: path (on its own)
 
 **Page**:
@@ -147,7 +147,7 @@ A versioned subflow in `components/`, the only place `function` nodes are allowe
 The **Component** that turns a button's push and release into tap, hold and released-after-hold.
 
 **Lock screen**:
-The **Component** and **Touch panel** keypad that require a four-digit PIN to open a protected **Page**. Each keypad has its own numbered **Panel paths**, entry, and count of wrong attempts.
+The **Component** and **Touch panel** keypad that require a four-digit PIN to open a protected **Page**. Each keypad has its own numbered **Panel paths**, entry, strike count and cooldown. In home mode the keypad is the starting page. In called mode Back and Lock return to the calling page.
 
 **Expect → confirm**:
 The **Component** that shows a press immediately and confirms it against device state, re-polling on timeout.

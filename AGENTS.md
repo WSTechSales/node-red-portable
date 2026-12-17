@@ -93,6 +93,7 @@ One route for every agent (Claude Code, Antigravity, Codex). The plugin is read 
 5. Hand back to the user: pushing a `.wtp` to a real panel and deploying anything to a SYN-CTL.
 
 ## Panel source and manifests
+New panel designs use `assets/panel-backgrounds/wyrestorm-dark.jpg` as the project background.
 The committed **Panel source** `sites/<site>/panels/<panel>.panel.json` is the decrypted `.wtp` JSON with `device.ip`, `device.username` and `device.password` set to `""`. Everything else is verbatim. Never commit a `.wtp`, `sample-design/` or `sites/<site>/env.json`; the real SYN-CTL address and login live in the gitignored `env.json` (copy `sites/_template/env.example.json`).
 - `runtime/nr panel build <site>` (needs `runtime/nr vendor`): injects `env.json`, runs the plugin's `validate-wtp.py`, encrypts each `*.panel.json` to a gitignored `panels/<panel>.wtp`, and regenerates the manifest. When the SYN-CTL address is unknown, leave `nodeRed.host` at the template's `192.0.2.1` placeholder (a documentation-only address): the build then writes `panels/<panel>.preview.wtp` for Synergy Designer preview and warns. Deliver the preview, never invent an address, and list the missing SYN-CTL IP under "What needs the user". Windows: `.\runtime\nr.cmd panel build <site>`.
 - `runtime/nr panel import <file.wtp> <site>` (needs `runtime/nr vendor`): decrypts, blanks the three fields, writes `<panel>.panel.json`, and regenerates the manifest.

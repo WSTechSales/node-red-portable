@@ -1,7 +1,8 @@
 {
   "tpId": "1",
   "buttons": {
-    "LOCK1_PIN": { "type": "Button", "statuses": [1] },
+    "LOCK1_BACK": { "type": "Button", "statuses": [1] },
+    "LOCK1_PIN": { "type": "Button", "statuses": [1, 2] },
     "LOCK1_K1": { "type": "Button", "statuses": [1] },
     "LOCK1_K2": { "type": "Button", "statuses": [1] },
     "LOCK1_K3": { "type": "Button", "statuses": [1] },
@@ -12,7 +13,7 @@
     "LOCK1_K8": { "type": "Button", "statuses": [1] },
     "LOCK1_K9": { "type": "Button", "statuses": [1] },
     "LOCK1_DEL": { "type": "Button", "statuses": [1] },
-    "LOCK1_ENTER": { "type": "Button", "statuses": [1] },
+    "LOCK1_RELOCK": { "type": "Button", "statuses": [1] },
     "P3B1": { "type": "Button", "statuses": [1, 2] },
     "P3B2": { "type": "Button", "statuses": [1, 2] },
     "P3B3": { "type": "Button", "statuses": [1, 2] },
