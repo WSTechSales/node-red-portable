@@ -13,10 +13,17 @@ CHECKS=(
   "device-sim-npm|palette/node-red-device-sim/|run_npm palette/node-red-device-sim"
   "panel-standin-npm|palette/node-red-panel-standin/|run_npm palette/node-red-panel-standin"
   "portability-lint|runtime/nr scripts/ tests/ sites/*/test.sh|run_portability_lint"
-  "e4-features|sites/e4-boston/|python3 sites/e4-boston/check_features.py"
   "expect-confirm-formal|components/expect-confirm.json .claude/skills/verify-expect-confirm-formal/|node .claude/skills/verify-expect-confirm-formal/scripts/verify_expect_confirm.mjs"
 )
 ALWAYS_ALL_PREFIXES="tests/check.sh .githooks/"
+
+# One row per site that ships a check_features.py (the shipped package keeps only _template).
+for f in sites/*/check_features.py; do
+  [[ -e "$f" ]] || continue
+  site="${f#sites/}"
+  site="${site%%/*}"
+  CHECKS+=("$site-features|sites/$site/|python3 $f")
+done
 
 validate() {
   local out
