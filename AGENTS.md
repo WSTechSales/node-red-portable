@@ -24,7 +24,7 @@ palette/node-red-panel-standin/   stand-in ui command / ui feedback nodes + /pan
 palette/node-red-device-sim/      in-container TCP device simulator plugin and profiles
 tools/validate_flow.py            flow validator (stdlib Python)
 sites/_template/                  copy to sites/<site-name>/ per job (flows/, panels/, notes.md); replace its README and delete panels/example-panel.json in the copy
-vendor/                           plugin_install_guide.pdf; the two WyreStorm zips are added in packaged copies only
+vendor/                           plugin_install_guide.pdf; the two WyreStorm zips are added in packaged copies only; vendor/unpacked/ (gitignored) is made by `runtime/nr vendor`
 scripts/package.sh                builds dist/node-red-portable-<version>.zip
 GLOSSARY.md / docs/adr/           project terms and architecture decisions (from grilling sessions)
 .grilling/config.json             grill cadence (every N PRs on main) and the last session's commit
@@ -49,8 +49,8 @@ When sources disagree, follow this order:
 1. A quirk confirmed on real hardware and recorded in the style guide's quirks table -> wins over the API for that device behavior. A quirk not yet confirmed on hardware does not override the API.
 2. Official device API document -> wins over everything below for command strings and reply formats.
 3. `docs/style-guide.md` -> governs flow structure, device connections (core `tcp request`, one per device, address in tab env var), queueing/pacing, parsing, state, polling, layout, and naming.
-4. Vendor plugin (`vendor/wyrestorm-syn-ctl-1.9.3.zip`) -> governs touch panel design (`.wtp` files, styles, layouts), SYN-CTL REST deploy/projects, `touch-ctl-cli`, and end-to-end tests through Synergy Designer. Plugin flow-generation rules that conflict with the guide (`telnet-session`/`telnet in`/`telnet out`, global `cmd_queue` 0.1 s drain, function-node reply parsing, generate-from-scratch, band layout) do NOT apply here; use `docs/style-guide.md` instead.
-5. Plugin hook rule -> never load the vendor plugin's SessionStart hook in this workspace. If the plugin is used, load it per session only for panel design or SYN-CTL deploy tasks.
+4. Vendor plugin skills (`vendor/wyrestorm-syn-ctl-1.9.3.zip`, read by path per "Panel design (.wtp)") -> govern touch panel design (`.wtp` files, styles, layouts) and `touch-ctl-cli`. Plugin flow-generation rules that conflict with the guide (`telnet-session`/`telnet in`/`telnet out`, global `cmd_queue` 0.1 s drain, function-node reply parsing, generate-from-scratch, band layout) do NOT apply here; use `docs/style-guide.md` instead.
+5. Plugin hook rule -> never install or load the vendor plugin (no `claude plugin install`, no `agy plugin install`, no `--plugin-dir`), so its SessionStart hook never runs.
 
 ## The local loop
 1. Start the local Node-RED container:
@@ -80,6 +80,14 @@ When sources disagree, follow this order:
    - bash: `runtime/nr export`
    - Windows: `runtime\nr export`
 
+## Panel design (.wtp)
+One route for every agent (Claude Code, Antigravity, Codex). The plugin is read by path, never installed.
+1. Run `runtime/nr vendor` (Windows: `.\runtime\nr.cmd vendor`; or `just vendor`). It unpacks the plugin and this host's `touch-ctl-cli` into gitignored `vendor/unpacked/` and prints both paths. It does nothing on a second run. It fails when the `vendor/*.zip` files are missing; git checkouts do not carry them, packaged copies do.
+2. Set `WYRESTORM_PLUGIN_ROOT` to the printed plugin path (the command prints the line to use). Plugin scripts find their root through `scripts/plugin-root.sh`, which honours it. Call `touch-ctl-cli` by its printed path.
+3. Read these plugin skills by path, `$WYRESTORM_PLUGIN_ROOT/skills/<name>/SKILL.md`: `using-wyrestorm-syn-ctl`, `setup` (env.json), `panel-design-workflow`, `panel-design`, `panel-config`. Open `syn-ctl-platform` only for reference data one of them points to.
+4. The plugin's `panel-sync`, `flow-mapping`, `flow-deploy` and `manifest` skills do NOT apply here. They generate `telnet-session` flows that conflict with the style guide.
+5. Hand back to the user: pushing a `.wtp` to a real panel and deploying anything to a SYN-CTL.
+
 ## Panel manifests
 Store manifests at `sites/<site>/panels/<panel>.json` (written by hand or from the `.wtp` panel design's button `statuses`). Used by `validate_flow.py --panel` and the stand-in status check:
 ~~~json
@@ -99,4 +107,5 @@ Always include:
 Hand these back to the user:
 - Any step requiring real hardware (real-device tests, pacing/timing verification, undocumented command tests).
 - Importing the flow onto the production SYN-CTL controller (Import > Replace or plugin deploy).
-- Installing any tools or plugins from `vendor/`.
+- Pushing a `.wtp` to a real panel and deploying to a SYN-CTL.
+- Installing the vendor plugin or `touch-ctl-cli` on the host itself (the `runtime/nr vendor` route needs no install).

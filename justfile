@@ -163,6 +163,13 @@ sim-e4:
     {{nr}} sim set nhd-ctl aliases '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TXv2-E4A000000002":"IN2-COLLAB","NHD-500-RXv2-E4A000000003":"OUT1-MAIN","NHD-500-RXv2-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' >/dev/null
     echo "E4 Boston NHD aliases seeded"
 
+# ---------------------------------------------------------------- vendor
+
+# Unpack the WyreStorm plugin and this host's touch-ctl-cli into vendor/unpacked/ (idempotent)
+[group('vendor')]
+vendor:
+    {{nr}} vendor
+
 # ---------------------------------------------------------------- panel
 
 # Load a site's panel manifests into /panel-standin/

@@ -15,6 +15,9 @@ _Avoid_: Synergy (on its own; it also names Synergy Designer)
 The local palette and `/panel-standin/` page that fake the **Touch panel** for development, registering the vendor's `ui command` and `ui feedback` node types.
 _Avoid_: mock panel, fake panel
 
+**Vendor tools**:
+WyreStorm's plugin and `touch-ctl-cli`, shipped as zips in packaged copies of the workspace and read or run from an unpacked copy, never installed.
+
 **Simulator**:
 A local fake **Device** running inside the container on a loopback address with the device's real port, chosen by a simulator profile; not trusted for timing.
 

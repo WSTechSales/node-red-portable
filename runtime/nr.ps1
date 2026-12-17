@@ -51,6 +51,7 @@ Commands:
   sim send NAME LINE...           Send raw line(s) to all connected simulator clients
   sim reset NAME                  Reset simulator state and clear its log
   sim set NAME KEY JSON           Replace one top-level state key with a JSON value
+  vendor                          Unpack the WyreStorm plugin and this host's touch-ctl-cli into vendor\unpacked\
   help                            Show this help message
 
 Environment variables:
@@ -752,6 +753,84 @@ function Invoke-Panels {
     }
 }
 
+function Invoke-Vendor {
+    param([string[]]$ExtraArgs)
+    Assert-NoArgs -ExtraArgs $ExtraArgs
+
+    $vendorDir = Join-Path $RepoRoot 'vendor'
+    $unpackDir = Join-Path $vendorDir 'unpacked'
+    $pluginZip = Get-ChildItem -LiteralPath $vendorDir -Filter 'wyrestorm-syn-ctl-*.zip' -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+    $cliZip = Get-ChildItem -LiteralPath $vendorDir -Filter 'touch-ctl-cli-*-all-platforms.zip' -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+    if (-not $pluginZip -or -not $cliZip) {
+        Write-Stderr "Error: vendor zips missing in $vendorDir (need wyrestorm-syn-ctl-*.zip and touch-ctl-cli-*-all-platforms.zip)."
+        Write-Stderr 'Git checkouts do not carry them; use a packaged copy or copy the zips into vendor\.'
+        exit 1
+    }
+
+    if ([System.Environment]::OSVersion.Platform -eq 'Win32NT') {
+        $platform = 'win32-x64'
+        $archiveExt = '.zip'
+        $binName = 'touch-ctl-cli.exe'
+    } else {
+        $os = if ((& uname -s) -eq 'Darwin') { 'darwin' } else { 'linux' }
+        $arch = if ((& uname -m) -match 'arm64|aarch64') { 'arm64' } else { 'x64' }
+        $platform = "$os-$arch"
+        $archiveExt = '.tar.gz'
+        $binName = 'touch-ctl-cli'
+    }
+
+    $pluginDir = Join-Path $unpackDir 'wyrestorm-syn-ctl'
+    $cliDir = Join-Path $unpackDir 'touch-ctl-cli'
+    $cliBin = Join-Path $cliDir $binName
+    $stampFile = Join-Path $unpackDir '.unpacked'
+    $stamp = "$($pluginZip.Name) $($cliZip.Name) $platform"
+    $unpacked = (Test-Path -LiteralPath (Join-Path $pluginDir 'scripts\plugin-root.sh')) -and
+        (Test-Path -LiteralPath $cliBin) -and
+        (Test-Path -LiteralPath $stampFile) -and
+        ((Get-Content -LiteralPath $stampFile -Raw).Trim() -eq $stamp)
+
+    if ($unpacked) {
+        Write-Output 'Vendor tools already unpacked.'
+    } else {
+        New-Item -ItemType Directory -Force -Path $unpackDir | Out-Null
+        $tmp = Join-Path $unpackDir ('tmp.' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-Item -ItemType Directory -Path $tmp | Out-Null
+        try {
+            Expand-Archive -LiteralPath $pluginZip.FullName -DestinationPath (Join-Path $tmp 'plugin') -Force
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($cliZip.FullName)
+            try {
+                $entries = @($zip.Entries | Where-Object { $_.FullName.EndsWith("-$platform$archiveExt") })
+                if ($entries.Count -ne 1) { throw "no touch-ctl-cli build for $platform in $($cliZip.Name)" }
+                $archive = Join-Path $tmp $entries[0].Name
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $archive, $true)
+            } finally {
+                $zip.Dispose()
+            }
+            $cliTmp = Join-Path $tmp 'cli'
+            New-Item -ItemType Directory -Path $cliTmp | Out-Null
+            if ($archiveExt -eq '.zip') {
+                Expand-Archive -LiteralPath $archive -DestinationPath $cliTmp -Force
+            } else {
+                & tar -xzf $archive -C $cliTmp --strip-components=1
+                if ($LASTEXITCODE -ne 0) { throw 'tar failed to unpack touch-ctl-cli' }
+                & chmod +x (Join-Path $cliTmp $binName)
+            }
+            Remove-Item -LiteralPath $pluginDir, $cliDir -Recurse -Force -ErrorAction SilentlyContinue
+            Move-Item -LiteralPath (Join-Path $tmp 'plugin\wyrestorm-syn-ctl') -Destination $pluginDir
+            Move-Item -LiteralPath $cliTmp -Destination $cliDir
+            Set-Content -LiteralPath $stampFile -Value $stamp
+        } finally {
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        Write-Output "Unpacked $($pluginZip.Name) and touch-ctl-cli ($platform) into $unpackDir."
+    }
+
+    Write-Output "Plugin:        $pluginDir"
+    Write-Output "touch-ctl-cli: $cliBin"
+    Write-Output "Set before reading the plugin skills: `$env:WYRESTORM_PLUGIN_ROOT = '$pluginDir'"
+}
+
 function Invoke-Reset {
     param([string[]]$ExtraArgs)
     Assert-NoArgs -ExtraArgs $ExtraArgs
@@ -987,6 +1066,7 @@ function Main {
         'panels'  { Invoke-Panels -ExtraArgs $rest }
         'reset'   { Invoke-Reset -ExtraArgs $rest }
         'sim'     { Invoke-Sim -ExtraArgs $rest }
+        'vendor'  { Invoke-Vendor -ExtraArgs $rest }
         'help'    { Show-Usage }
         '-h'      { Show-Usage }
         '--help'  { Show-Usage }

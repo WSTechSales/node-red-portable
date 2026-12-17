@@ -14,6 +14,8 @@ if [[ "$DATA_DIR" != "/" ]]; then
 fi
 PANELS_DIR="$DATA_DIR/panels"
 EXPORTS_DIR="$REPO_ROOT/runtime/exports"
+VENDOR_DIR="$REPO_ROOT/vendor"
+UNPACK_DIR="$VENDOR_DIR/unpacked"
 
 IMAGE_NAME="node-red-portable:4.0.9"
 CONTAINER_NAME="${NR_CONTAINER:-node-red-portable}"
@@ -50,6 +52,7 @@ Commands:
   sim send NAME LINE...           Send line(s) to all connected simulator clients
   sim reset NAME                  Reset simulator state and clear its log
   sim set NAME KEY JSON           Replace one top-level state key with a JSON value
+  vendor                          Unpack the WyreStorm plugin and this host's touch-ctl-cli into vendor/unpacked/
   help                            Show this help message
 
 Environment variables:
@@ -721,6 +724,82 @@ cmd_panels() {
   standin_request GET "/panel-standin/reload" "" 1
 }
 
+cmd_vendor() {
+  require_no_args "$@"
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "Error: python3 is required for 'vendor'." >&2
+    exit 1
+  fi
+
+  local plugin_zip="" cli_zip="" f
+  for f in "$VENDOR_DIR"/wyrestorm-syn-ctl-*.zip; do
+    [[ -f "$f" ]] && plugin_zip="$f"
+  done
+  for f in "$VENDOR_DIR"/touch-ctl-cli-*-all-platforms.zip; do
+    [[ -f "$f" ]] && cli_zip="$f"
+  done
+  if [[ -z "$plugin_zip" || -z "$cli_zip" ]]; then
+    echo "Error: vendor zips missing in $VENDOR_DIR (need wyrestorm-syn-ctl-*.zip and touch-ctl-cli-*-all-platforms.zip)." >&2
+    echo "Git checkouts do not carry them; use a packaged copy or copy the zips into vendor/." >&2
+    exit 1
+  fi
+
+  local os arch
+  case "$(uname -s)" in
+    Linux) os="linux" ;;
+    Darwin) os="darwin" ;;
+    *) echo "Error: unsupported host OS '$(uname -s)'; on Windows run runtime\\nr.cmd vendor." >&2; exit 1 ;;
+  esac
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x64" ;;
+    arm64|aarch64) arch="arm64" ;;
+    *) echo "Error: unsupported CPU '$(uname -m)'." >&2; exit 1 ;;
+  esac
+  local platform="$os-$arch"
+
+  local plugin_dir="$UNPACK_DIR/wyrestorm-syn-ctl"
+  local cli_bin="$UNPACK_DIR/touch-ctl-cli/touch-ctl-cli"
+  local stamp_file="$UNPACK_DIR/.unpacked"
+  local stamp
+  stamp="$(basename -- "$plugin_zip") $(basename -- "$cli_zip") $platform"
+
+  if [[ -f "$plugin_dir/scripts/plugin-root.sh" && -x "$cli_bin" && "$(cat "$stamp_file" 2>/dev/null || true)" == "$stamp" ]]; then
+    echo "Vendor tools already unpacked."
+  else
+    mkdir -p "$UNPACK_DIR"
+    VENDOR_TMP="$(mktemp -d "$UNPACK_DIR/tmp.XXXXXX")"
+    trap 'rm -rf "$VENDOR_TMP"' EXIT
+    local member
+    member="$(python3 -I - "$plugin_zip" "$cli_zip" "$platform" "$VENDOR_TMP" <<'PY'
+import sys, zipfile
+plugin_zip, cli_zip, platform, tmp = sys.argv[1:5]
+zipfile.ZipFile(plugin_zip).extractall(tmp + "/plugin")
+with zipfile.ZipFile(cli_zip) as z:
+    names = [n for n in z.namelist() if n.endswith("-" + platform + ".tar.gz")]
+    if len(names) != 1:
+        sys.exit("no touch-ctl-cli build for " + platform + " in " + cli_zip)
+    z.extract(names[0], tmp)
+print(names[0])
+PY
+)"
+    mkdir "$VENDOR_TMP/cli"
+    tar -xzf "$VENDOR_TMP/$member" -C "$VENDOR_TMP/cli" --strip-components=1
+    chmod +x "$VENDOR_TMP/cli/touch-ctl-cli"
+    if [[ "$os" == "darwin" ]] && command -v xattr >/dev/null 2>&1; then
+      xattr -cr "$VENDOR_TMP/cli/touch-ctl-cli" || true
+    fi
+    rm -rf "$plugin_dir" "$UNPACK_DIR/touch-ctl-cli"
+    mv "$VENDOR_TMP/plugin/wyrestorm-syn-ctl" "$plugin_dir"
+    mv "$VENDOR_TMP/cli" "$UNPACK_DIR/touch-ctl-cli"
+    printf '%s\n' "$stamp" > "$stamp_file"
+    echo "Unpacked $(basename -- "$plugin_zip") and touch-ctl-cli ($platform) into $UNPACK_DIR."
+  fi
+
+  echo "Plugin:        $plugin_dir"
+  echo "touch-ctl-cli: $cli_bin"
+  echo "Set before reading the plugin skills: export WYRESTORM_PLUGIN_ROOT=\"$plugin_dir\""
+}
+
 cmd_reset() {
   require_no_args "$@"
   standin_request DELETE "/panel-standin/state"
@@ -898,6 +977,7 @@ main() {
     panels)  cmd_panels "$@" ;;
     reset)   cmd_reset "$@" ;;
     sim)     cmd_sim "$@" ;;
+    vendor)  cmd_vendor "$@" ;;
     help|-h|--help) usage ;;
     *)
       echo "Error: Unknown subcommand '$subcommand'." >&2

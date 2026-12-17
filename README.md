@@ -56,9 +56,10 @@ See [tests/PLATFORM-TESTING.md](tests/PLATFORM-TESTING.md) for cross-platform ve
 
 ## Optional WyreStorm tools in `vendor/`
 The two zips are included in the shared zip of this workspace, not in its git repository.
-- `vendor/wyrestorm-syn-ctl-1.9.3.zip` -> WyreStorm's official plugin for Synergy `.wtp` touch panel design, SYN-CTL REST deploy/projects, and Synergy Designer end-to-end tests. Do not install it globally here; unzip it and load it per session with `claude --plugin-dir <unzipped>/wyrestorm-syn-ctl` only when working on panel design or SYN-CTL deploy.
-- `vendor/touch-ctl-cli-0.5.1-all-platforms.zip` -> WyreStorm's cross-platform touch panel CLI (`touch-ctl-cli`). Unzip the archive to use the CLI for panel tasks.
-- `vendor/plugin_install_guide.pdf` -> WyreStorm's plugin installation guide (written in Chinese).
+- `vendor/wyrestorm-syn-ctl-1.9.3.zip` -> WyreStorm's official plugin for Synergy `.wtp` touch panel design, SYN-CTL REST deploy/projects, and Synergy Designer end-to-end tests. Never install it; the agent reads its skills by path.
+- `vendor/touch-ctl-cli-0.5.1-all-platforms.zip` -> WyreStorm's cross-platform touch panel CLI (`touch-ctl-cli`) for `.wtp` encrypt, decrypt and verify.
+- `runtime/nr vendor` (Windows: `runtime\nr vendor`; or `just vendor`) unpacks the plugin and this computer's `touch-ctl-cli` build into `vendor/unpacked/` and prints the paths. The zips come with the packaged workspace. Agents (Claude Code, Antigravity, Codex) then follow "Panel design (.wtp)" in `AGENTS.md`.
+- `vendor/plugin_install_guide.pdf` -> WyreStorm's plugin installation guide (written in Chinese); it describes installing the plugin, which this workspace never does.
 
 ## claude.ai skill package
 To build a self-contained `wyrestorm-node-red-flows` skill package for claude.ai:

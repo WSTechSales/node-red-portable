@@ -8,3 +8,6 @@ __pycache__/
 *_cred.json
 .env*
 tests/evidence/
+vendor/unpacked/
+sites/*/env.json
+sites/*/panels/*.wtp
