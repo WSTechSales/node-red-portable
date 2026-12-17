@@ -59,7 +59,7 @@ A **Device** is online while it answers; set and cleared only by its **Watchdog*
 _Avoid_: connected
 
 **Connection status**:
-The `<PREFIX> connection status` node's report of immediate socket loss; it never sets a **Device** back **Online**.
+The `<PREFIX> connection status` node's report of immediate socket loss; it feeds the **Watchdog** (`msg.topic = "socket lost"`) and never sets a **Device** back **Online** itself.
 
 **Poll**:
 The periodic cycle of GETs that refreshes a **Device**'s state.

@@ -10,7 +10,7 @@ Current file (`sites/e4-boston/flows/e4-boston.json`, 545 entries):
 | Entry / Node type | Count |
 | --- | --- |
 | `tab` | 4 |
-| `subflow` | 3 (`hold-press`, `expect-confirm`, `watchdog` `1.0.0`) |
+| `subflow` | 3 (`hold-press`, `expect-confirm`, `watchdog` `1.1.0`) |
 | `function` (inside subflows only) | 3 |
 | `group` | 40 |
 | `comment` | 43 |
@@ -237,4 +237,4 @@ All `ui command` nodes on `Kodi Control` have `tpId: "1"`, `buttonType: "Button"
 - **67 `inject` nodes:** 13 NHD (F2, F3, F62–F66, F86) + 23 APO (F5, F6, F67–F73) + 17 AV Room (F45–F61) + 14 Kodi (F8, F9, F74–F85) = 67/67 mapped.
 - **3 poll chains:** NHD (F2), APO (F5), Kodi (F8) = 3/3 mapped.
 - **37 parser switch rules + 3 online parsers:** NHD 13+1 (F10–F20, F86), APO 15+1 (F21–F35), Kodi 9+1 (F36–F44) = 100% mapped.
-- **3 embedded component subflows (`1.0.0`):** `hold-press` x5 (F50–F51, F56–F59, F81–F82), `expect-confirm` x2 (F60, F61), `watchdog` x3 (F1, F4, F7).
+- **3 embedded component subflows (`hold-press` and `expect-confirm` `1.0.0`, `watchdog` `1.1.0`):** `hold-press` x5 (F50–F51, F56–F59, F81–F82), `expect-confirm` x2 (F60, F61), `watchdog` x3 (F1, F4, F7).
