@@ -7,7 +7,7 @@ Dec 16, 2026
 - **Reader and no-JS tabs:** written for a dealer/integrator tech who knows Node-RED but does not write JavaScript. Tabs carry no `function` nodes, and long JSONata expressions are split into named steps (one idea per change rule).
 - **Component exception:** replaces the volume slider function-node exception. `function` nodes are allowed only inside reusable component subflows in `components/` (`Hold-press`, `Expect → confirm`, and `Watchdog`; volume slider and lock screen are future components under the same rules). Hold-to-repeat and tap/hold move to `Hold-press` (the trigger-node pattern stays documented as the legacy form).
 - **Optimistic panel feedback:** panel feedback runs through `Expect → confirm`, one instance per panel page in a `Touch Panel Feedback: <page>` group. Pending expectations live in the component (flow context is for legacy button timing only), clear early on a matching device reply, and re-poll once on timeout before showing device truth.
-- **Device health (watchdog) and retries:** every device tab has a `Watchdog` component (`components/watchdog.json`) in the Connection group, fed from the reply path after `Clean line` (or `Key reply` on WebSocket). No reply for `TIMEOUT_MS` (60000 ms, 2 poll cycles at 30 s polling) emits `Offline` (`msg.payload = false`) and sets the component's own status `"offline – no reply <s> s"`. Watchdog `Offline` / `Back online` and socket-loss status both feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed`. On panels with frozen paths, offline drops that device's buttons to their inactive/off status (no new paths). No per-command Telnet retries.
+- **Device health (watchdog) and retries:** every device tab has a `Watchdog` component (`components/watchdog.json`) in the Connection group, fed from the reply path after `Clean line` (or `Key reply` on WebSocket) and, for socket loss, from `<PREFIX> connection status` as a message with `msg.topic = "socket lost"`. The Watchdog is the only owner of online state: it goes offline once after `TIMEOUT_MS` (60000 ms, 2 poll cycles at 30 s polling) without a reply or on `socket lost` (`Offline`, `msg.payload = false`), and back online on the next reply (`Back online`, `msg.payload = true`), so a short socket drop recovers on the next poll. Its own status reads `"offline – no reply <s> s"` or `"offline – socket lost"`. Only the Watchdog's `Offline` / `Back online` feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed`. On panels with frozen paths, offline drops that device's buttons to their inactive/off status (no new paths). No per-command Telnet retries.
 - **General poll pacing:** `GETs × poll pace` stays under the poll interval (for example, APO: 10 GETs × 2.5 s = 25 s < 30 s); devices needing settle time keep ≥1 s between messages.
 - **Modularity and site values:** device tabs are reusable modules with env vars for addresses and a documented link-in/link-out contract in tab info. The room tab holds everything site-specific; site values such as media paths live in env vars, never inside commands or JSONata. NetworkHD endpoint aliases no longer live in env vars (see the next bullet).
 - **NHD endpoint discovery and numbered endpoints:** the NHD tab reads the saved endpoint aliases with `config get name` (on connect, after deploy and every 5 minutes) and follows a naming convention set in NetworkHD Console: `IN<n>...` is input n (TX hostname), `OUT<n>...` is output n (RX hostname) and `USB<n>...` is USB endpoint n (TX, RX or TRX); TRX satisfies either role, matching is case-insensitive, and the number must be followed by `-` or end the alias (`IN1-PRESENT`, `out2`, `USB1-Camera`). It stores `global.nhd.endpoints` (`{inputs:{"1":"IN1-PRESENT"}, outputs:{...}, usb:{...}}`) and always sends the exact discovered alias. The tab env vars `NHD_INPUTS` and `NHD_OUTPUTS` declare the system size. Room tabs refer to endpoints by number only (`msg.input`, `msg.output`, `msg.usb`); one generic command group on the NHD tab turns numbers into aliases, and replies that carry aliases are stored back by number (`global.nhd.routes.out1 = "in1"`). An endpoint number that has no discovered alias sends nothing and raises a problem (`no alias for IN3`); the button feedback stays inactive and times out.
@@ -186,7 +186,7 @@ Integrators should never have to read or write JavaScript on a flow tab. Any log
 
 ### Current components
 
-All three ship under category `AV components`, colour `#d1c4e9`, and semver `meta.version` `1.0.0`:
+All three ship under category `AV components`, colour `#d1c4e9`, and semver `meta.version` (`Hold-press` and `Expect → confirm` `1.0.0`, `Watchdog` `1.1.0`):
 
 - **Hold-press** (`components/hold-press.json`):
   - **Input:** `ui command` push/release (`eventType: "push_release"`, 2 outputs).
@@ -199,10 +199,10 @@ All three ship under category `AV components`, colour `#d1c4e9`, and semver `met
   - **Outputs:** output 1 `Show` `{key, value, pending}`; output 2 `Timed out` `{key, expected, actual}`, then output 1 emits last real value `pending: false`. On multi-device pages, route `Timed out` through a `switch` on `msg.payload.key` prefix (e.g. `apo.` / `nhd.` / `kodi.`) -> each device's `<PREFIX> Poll Now` link out.
   - **Defaults:** `DEFAULT_TIMEOUT_MS` `8000`.
   - **Status:** `"<n> pending"`.
-- **Watchdog** (`components/watchdog.json`): monitors device replies in the Connection group and drives `global.<prefix>.online`.
-  - **Input:** every device reply (resets it), wired from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket).
-  - **Outputs:** output 1 `Offline` `msg.payload = false` once after `TIMEOUT_MS` (`60000`) silence; output 2 `Back online` `msg.payload = true` on first reply after deploy or after offline.
-  - **Status:** `waiting` / `online` / `"offline – no reply <s> s"` (set by the component itself).
+- **Watchdog** (`components/watchdog.json`, `1.1.0`): the only owner of `global.<prefix>.online`, in the Connection group. A three-state machine (`waiting` after deploy, `online`, `offline`).
+  - **Input:** every device reply (resets the timer), wired from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket), and socket loss: a message with `msg.topic = "socket lost"` from `<PREFIX> connection status`.
+  - **Outputs:** output 1 `Offline` `msg.payload = false` once when it goes offline (`TIMEOUT_MS` (`60000`) of silence, or `socket lost` while waiting or online; repeated `socket lost` while offline does nothing); output 2 `Back online` `msg.payload = true` on the first reply after deploy or after offline.
+  - **Status:** `waiting` / `online` / `"offline – no reply <s> s"` / `"offline – socket lost"` (set by the component itself).
 
 ### Future components
 
@@ -323,8 +323,8 @@ Reply path, continuing on the same row:
 Second row:
 
 - **Switch `DEBUG_RAW enabled?` -> debug `<PREFIX> raw replies`**, wired off the TCP node (the switch replaces a direct wire; the TCP node's other output wires are unchanged). The switch reads JSONata `$env("DEBUG_RAW") = true or $env("DEBUG_RAW") = "true"` with one rule `is true`, so it passes messages only when the tab env var `DEBUG_RAW` is `true` (as a `bool` or the string `"true"`). The debug node itself ships active (`active: true`); `DEBUG_RAW` ships `false`. Set `DEBUG_RAW` to `true` first when troubleshooting. A core debug node cannot read an env var in its on/off toggle, which is why the switch gates it.
-- **Watchdog `<PREFIX> Watchdog`** (`components/watchdog.json`), fed from the reply path after `Clean line (strip > prompt)` (step 7). Its `Offline` (`msg.payload = false`) and `Back online` (`msg.payload = true`) outputs wire to `-> <PREFIX> Online Parser`.
-- **Status node `<PREFIX> connection status`**, scoped to the TCP node, covering socket loss only (filter non-green/disconnect -> `msg.payload = false`) and wired to `-> <PREFIX> Online Parser`. Recovery (`true`) comes from the watchdog's `Back online`, not from the TCP status node.
+- **Watchdog `<PREFIX> Watchdog`** (`components/watchdog.json`), fed from the reply path after `Clean line (strip > prompt)` (step 7) and from the connection status node below. It is the only owner of online state. Its `Offline` (`msg.payload = false`) and `Back online` (`msg.payload = true`) outputs wire to `-> <PREFIX> Online Parser`.
+- **Status node `<PREFIX> connection status`**, scoped to the TCP node, covering socket loss only: a switch `Disconnected?` (non-green) -> change `Socket lost` (`msg.topic = "socket lost"`) -> the Watchdog input. It never feeds the Online Parser. The Watchdog emits `Offline` at once and `Back online` on the next reply, so a short socket drop recovers within one poll (a status node alone cannot restore online, because a socket that reconnects says nothing about whether the device answers).
 
 Steps 5 to 7 are not optional. WyreStorm devices prefix replies with a `>` or `>>` Telnet prompt, end lines with CRLF, and pack several lines into one TCP chunk. Without these three steps every parser rule fails silently.
 
@@ -347,7 +347,7 @@ Reply path, on the row below:
 | 6 | change | `Key reply (error, method or id)` | `msg.key` = the reply's `error`, else `method` (notifications), else `id` |
 | 7 | link out | `-> <PREFIX> Parser` | To the reply parser |
 
-Below those: `DEBUG_RAW enabled?` switch -> raw replies debug (gated exactly as for Telnet), `<PREFIX> Watchdog` (`components/watchdog.json`, fed after `Key reply (error, method or id)`) wired to `-> <PREFIX> Online Parser`, the status node covering socket loss only to `-> <PREFIX> Online Parser`, and a catch node `Catch errors on this tab` to a debug `<PREFIX> node errors`. Apart from the `DEBUG_RAW`-gated raw replies debug, all debug nodes ship disabled (`active: false`) but stay in place.
+Below those: `DEBUG_RAW enabled?` switch -> raw replies debug (gated exactly as for Telnet), `<PREFIX> Watchdog` (`components/watchdog.json`, fed after `Key reply (error, method or id)`) wired to `-> <PREFIX> Online Parser`, the status node covering socket loss (`Disconnected?` -> `Socket lost`, `msg.topic = "socket lost"`) into the Watchdog input (not the Online Parser), and a catch node `Catch errors on this tab` to a debug `<PREFIX> node errors`. Apart from the `DEBUG_RAW`-gated raw replies debug, all debug nodes ship disabled (`active: false`) but stay in place.
 
 Rules for JSON-RPC devices:
 
@@ -357,9 +357,9 @@ Rules for JSON-RPC devices:
 
 ### Device health (watchdog)
 
-- **One `Watchdog` component per device tab (`components/watchdog.json`):** placed in the Device connection group and fed from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket). Every device reply resets it.
-- **Outputs and status:** after `TIMEOUT_MS` (`60000` ms, 2 poll cycles at 30 s polling) of silence, output 1 (`Offline`) emits `msg.payload = false` once; on the first reply after deploy or after offline, output 2 (`Back online`) emits `msg.payload = true`. The component sets its own status: `waiting` / `online` / `"offline – no reply <s> s"`.
-- **`Store <prefix>.online` and recovery:** watchdog `Offline` / `Back online` and `<PREFIX> connection status` (socket loss -> `false`) both feed `Store <prefix>.online` (via `-> <PREFIX> Online Parser`), which writes `global.<prefix>.online` and `msg.topic = "<prefix>.online"` into the normal `Only real changes` → `-> <PREFIX> State Changed` path so deploy recompute and switches see it. Recovery (`true`) comes from the watchdog's `Back online` (a reply arrived), not from the TCP/WebSocket status node; the status node still covers immediate socket loss.
+- **One `Watchdog` component per device tab (`components/watchdog.json`):** placed in the Device connection group and fed from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket). Every device reply resets it, and the connection status node's `msg.topic = "socket lost"` message takes it offline at once.
+- **Outputs and status:** after `TIMEOUT_MS` (`60000` ms, 2 poll cycles at 30 s polling) of silence, output 1 (`Offline`) emits `msg.payload = false` once; on the first reply after deploy or after offline, output 2 (`Back online`) emits `msg.payload = true`. The component sets its own status: `waiting` / `online` / `"offline – no reply <s> s"` / `"offline – socket lost"`. Repeated `socket lost` messages while offline do nothing.
+- **`Store <prefix>.online` and recovery:** only the watchdog's `Offline` / `Back online` feed `Store <prefix>.online` (via `-> <PREFIX> Online Parser`), which writes `global.<prefix>.online` and `msg.topic = "<prefix>.online"` into the normal `Only real changes` → `-> <PREFIX> State Changed` path so deploy recompute and switches see it. The watchdog is the only owner of online state: `<PREFIX> connection status` sends socket loss into the watchdog (`msg.topic = "socket lost"`) rather than to the Online Parser, and recovery (`true`) is the watchdog's `Back online` on the next reply, so a short socket drop does not leave the device offline.
 - **No per-command Telnet retries:** commands set absolute states; the next poll (or an `Expect → confirm` timeout re-poll) corrects any missed command.
 
 ### Pacing
@@ -401,7 +401,7 @@ Use one change node per keyword, named `Store <path>`. Keep JSONata expressions 
 | 3 | `msg.topic` | `"mx.avMute." & key` → `mx.avMute.out1` |
 | 4 | `global.<path>` | `$merge([$globalContext("mx.avMute"), {key: payload}])` |
 
-A single-value store (power, online) skips rule 1 and sets `msg.topic` and the global path directly from `msg.payload`. In particular, `Store <prefix>.online` receives `false` / `true` from both the watchdog (`Offline` / `Back online`) and `<PREFIX> connection status` (socket loss -> `false`), writes `global.<prefix>.online` and `msg.topic = "<prefix>.online"`, and feeds `Only real changes` -> `-> <PREFIX> State Changed`.
+A single-value store (power, online) skips rule 1 and sets `msg.topic` and the global path directly from `msg.payload`. In particular, `Store <prefix>.online` receives `false` / `true` from the watchdog alone (`Offline` / `Back online`, including socket loss that the watchdog turns into `Offline`), writes `global.<prefix>.online` and `msg.topic = "<prefix>.online"`, and feeds `Only real changes` -> `-> <PREFIX> State Changed`.
 
 Normalize values that devices spell inconsistently inside rule 2: lowercase or uppercase them, and strip prefixes like `hdmi` from `hdmiin2`.
 
@@ -528,7 +528,7 @@ The connection group's title shows the variable, so readers know where the addre
 ### Add a new device
 
 - [ ] New tab `<Model> Control`, with `<PREFIX>_IP` (or `<PREFIX>_URL`) and `DEBUG_RAW` (`bool`, `false`) in its environment variables.
-- [ ] Build the four infrastructure groups plus `<PREFIX> Watchdog` (`components/watchdog.json`) in the Connection group (fed from the reply path after `Clean line` / `Key reply`), wiring `Offline`/`Back online` and socket-loss status through `Store <prefix>.online` into `Only real changes` -> `-> <PREFIX> State Changed`; then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
+- [ ] Build the four infrastructure groups plus `<PREFIX> Watchdog` (`components/watchdog.json`) in the Connection group (fed from the reply path after `Clean line` / `Key reply`), wiring the connection status node (`Socket lost`, `msg.topic = "socket lost"`) into the Watchdog, and the Watchdog's `Offline`/`Back online` through `Store <prefix>.online` into `Only real changes` -> `-> <PREFIX> State Changed`; then rename the prefix everywhere: groups, link names, store paths, `global.<prefix>`.
 - [ ] Leave all debug nodes wired in place and disabled (`active: false`), except `<PREFIX> raw replies` (active, gated by the `DEBUG_RAW enabled?` switch, `DEBUG_RAW` = `false`) and **NHD problems** on the NHD tab, which stays active.
 - [ ] Check the API for the reply format, prompt characters and line endings before writing parser rules.
 - [ ] Set the pace from a test on the real device (≥1 s between messages if settle time is needed), and keep `GETs × poll pace < poll interval` (add `Poll pace <interval>` when paced at ≥1 s).

@@ -4,7 +4,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It is site-independent: it discovers the endpoint aliases from the controller and takes commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, the number is followed by `-` or ends the alias): `IN<n>...` input n (a TX or TRX hostname), `OUT<n>...` output n (an RX or TRX hostname), `USB<n>...` USB endpoint n (TX, RX or TRX). Example: `IN1-PRESENT`, `OUT2-COLLAB`, `USB1-Camera`.\n\n**IP / Env:** tab environment variables (double-click the tab > Environment variables): `NHD_IP` (default placeholder `NHD-IP-NOT-SET`), `NHD_INPUTS` and `NHD_OUTPUTS` (how many `IN<n>` / `OUT<n>` endpoints this system should have; E4 Boston: `2` and `2`). Discovery compares what it finds with these numbers.\n\n**Data path:** commands link in to `NHD Telnet` -> `Command to send?` -> `Append CR/LF` -> `Pace (2 msg/s)` -> `Telnet NHD-CTL-PROv2 :23`. Replies normalize CRLF, split into lines, strip `>` prompts, feed `NHD Watchdog` (60 s reply timeout), and link out `-> NHD Parser` -> `Store nhd.*` -> `Known endpoint?` -> `Only real changes` -> `-> NHD State Changed`. Socket loss (`Disconnected?`) and watchdog `Offline`/`Back online` link to `NHD Online Parser` -> `Store nhd.online`. A connected socket (`Connected?`) asks for a new discovery.\n\n**Link contract**\n- **Link in `NHD Telnet`:** expects `msg.payload` = string NetworkHD command without CR/LF. Empty payloads are dropped.\n- **Command link ins (by number):** `NHD: Route input → output` (`msg.input`, `msg.output`), `NHD: Clear output` (`msg.output`), `NHD: USB n → input` (`msg.usb`, `msg.input`), `NHD: Display on output` / `NHD: Display standby output` (`msg.output`), `NHD: Video source switch input` (`msg.input`, `msg.source` = `hdmi` or `usb-c`). Numbers are `1`, `2`, ...; the tab looks up the discovered alias and builds the command. An endpoint number with no alias sends nothing and adds `no alias for IN<n>` / `OUT<n>` / `USB<n>` to `global.nhd.problems`.\n- **Link in `NHD Poll Now`:** accepts any message; collapses requests over 3 s and sends `matrix video get <all outputs>`, `matrix usb get <all USB endpoints>` and `config get devicelist` (also called from `AV Room Control` Home `Expect → confirm` timeouts).\n- **Link in `NHD Discover`:** accepts any message; collapses requests over 3 s and sends `config get name` (runs on connect, 0.5 s after deploy and every 5 min).\n- **Link in `NHD Alias Line`, `NHD Problems Changed`, `NHD Parser`, `NHD Online Parser` (internal).**\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` for real state changes on `nhd.online` (boolean), `nhd.endpointsOnline` (string[] of `in<n>`/`out<n>`/`usb<n>`), `nhd.routes.<out<n>|usb<n>>` (`in<n>` or `\"null\"`), `nhd.inputPort.<in<n>>` (`\"hdmi\"` | `\"usb-c\"`), and `nhd.displayPower.<out<n>>` (`\"on\"` | `\"standby\"`, from acknowledged CEC commands).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs: {\"1\": \"IN1-PRESENT\"}, outputs: {...}, usb: {...} }, ids: { \"in1-present\": \"in1\", ... }, problems: [..text..], endpointsOnline: [\"in1\", ...], routes: { out1: \"in1\", out2: \"null\", usb1: \"in1\" }, inputPort: { in1 }, displayPower: { out1 } }`. Replies that carry aliases are stored by number (reverse lookup through `ids`); a reply about an alias that is not a discovered endpoint is ignored.\n\n**Debug:** every debug node on this tab is off except **NHD problems** (always on): it lists discovery problems and unknown endpoint numbers, and its node status turns red when there is any. **NHD raw replies** is active but gated by the `DEBUG_RAW enabled?` switch: set the tab env var `DEBUG_RAW` (bool, default `false`) to `true` and deploy to see raw controller replies.",
+        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It is site-independent: it discovers the endpoint aliases from the controller and takes commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, the number is followed by `-` or ends the alias): `IN<n>...` input n (a TX or TRX hostname), `OUT<n>...` output n (an RX or TRX hostname), `USB<n>...` USB endpoint n (TX, RX or TRX). Example: `IN1-PRESENT`, `OUT2-COLLAB`, `USB1-Camera`.\n\n**IP / Env:** tab environment variables (double-click the tab > Environment variables): `NHD_IP` (default placeholder `NHD-IP-NOT-SET`), `NHD_INPUTS` and `NHD_OUTPUTS` (how many `IN<n>` / `OUT<n>` endpoints this system should have; E4 Boston: `2` and `2`). Discovery compares what it finds with these numbers.\n\n**Data path:** commands link in to `NHD Telnet` -> `Command to send?` -> `Append CR/LF` -> `Pace (2 msg/s)` -> `Telnet NHD-CTL-PROv2 :23`. Replies normalize CRLF, split into lines, strip `>` prompts, feed `NHD Watchdog` (60 s reply timeout), and link out `-> NHD Parser` -> `Store nhd.*` -> `Known endpoint?` -> `Only real changes` -> `-> NHD State Changed`. Socket loss (`Disconnected?` -> `Socket lost`) goes into `NHD Watchdog`, which owns the online state; its `Offline`/`Back online` link to `NHD Online Parser` -> `Store nhd.online`. A connected socket (`Connected?`) asks for a new discovery.\n\n**Link contract**\n- **Link in `NHD Telnet`:** expects `msg.payload` = string NetworkHD command without CR/LF. Empty payloads are dropped.\n- **Command link ins (by number):** `NHD: Route input \u2192 output` (`msg.input`, `msg.output`), `NHD: Clear output` (`msg.output`), `NHD: USB n \u2192 input` (`msg.usb`, `msg.input`), `NHD: Display on output` / `NHD: Display standby output` (`msg.output`), `NHD: Video source switch input` (`msg.input`, `msg.source` = `hdmi` or `usb-c`). Numbers are `1`, `2`, ...; the tab looks up the discovered alias and builds the command. An endpoint number with no alias sends nothing and adds `no alias for IN<n>` / `OUT<n>` / `USB<n>` to `global.nhd.problems`.\n- **Link in `NHD Poll Now`:** accepts any message; collapses requests over 3 s and sends `matrix video get <all outputs>`, `matrix usb get <all USB endpoints>` and `config get devicelist` (also called from `AV Room Control` Home `Expect \u2192 confirm` timeouts).\n- **Link in `NHD Discover`:** accepts any message; collapses requests over 3 s and sends `config get name` (runs on connect, 0.5 s after deploy and every 5 min).\n- **Link in `NHD Alias Line`, `NHD Problems Changed`, `NHD Parser`, `NHD Online Parser` (internal).**\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` for real state changes on `nhd.online` (boolean), `nhd.endpointsOnline` (string[] of `in<n>`/`out<n>`/`usb<n>`), `nhd.routes.<out<n>|usb<n>>` (`in<n>` or `\"null\"`), `nhd.inputPort.<in<n>>` (`\"hdmi\"` | `\"usb-c\"`), and `nhd.displayPower.<out<n>>` (`\"on\"` | `\"standby\"`, from acknowledged CEC commands).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs: {\"1\": \"IN1-PRESENT\"}, outputs: {...}, usb: {...} }, ids: { \"in1-present\": \"in1\", ... }, problems: [..text..], endpointsOnline: [\"in1\", ...], routes: { out1: \"in1\", out2: \"null\", usb1: \"in1\" }, inputPort: { in1 }, displayPower: { out1 } }`. Replies that carry aliases are stored by number (reverse lookup through `ids`); a reply about an alias that is not a discovered endpoint is ignored.\n\n**Debug:** every debug node on this tab is off except **NHD problems** (always on): it lists discovery problems and unknown endpoint numbers, and its node status turns red when there is any. **NHD raw replies** is active but gated by the `DEBUG_RAW enabled?` switch: set the tab env var `DEBUG_RAW` (bool, default `false`) to `true` and deploy to see raw controller replies.",
         "env": [
             {
                 "name": "NHD_IP",
@@ -33,7 +33,7 @@
         "type": "tab",
         "label": "APO-VX20-UCv2 Control",
         "disabled": false,
-        "info": "**What this tab controls:** the APO-VX20-UCv2 video bar (Telnet :23): camera mode and presets, speaker volume, audio output, microphone source, BYOD casting and the Guide screen OSD.\n\n**IP / Env:** tab environment variable `APO_IP` (double-click the tab > Environment variables), set to `x.x.x.x` (reserved or static IP; ships on DHCP). Default placeholder is `APO-IP-NOT-SET`.\n\n**Data path:** commands link in to `APO Telnet` -> `Append CR/LF` -> `Pace (1 msg/s)` -> `Telnet APO-VX20-UCv2 :23`. Replies normalize CRLF, split lines, strip `>` prompts, feed `APO Watchdog` (60 s reply timeout), and link out `-> APO Parser` -> `Store apo.*` -> `Only real changes` -> `-> APO State Changed`. Leaving `NORMAL` mode resets `apo.preset` to `\"none\"` through `Only real changes` so re-recalling the same preset passes. Socket loss (`Disconnected?`) and watchdog `Offline`/`Back online` link to `APO Online Parser`.\n\n**Link contract**\n- **Link in `APO Telnet`:** expects `msg.payload` = string APO command without CR/LF.\n- **Link in `APO Poll Now`:** accepts any message; runs all 10 GETs through `Poll pace 2.5s` (called by `AV Room Control` Camera `Expect → confirm` timeouts).\n- **Room-control link ins:** `Camera: Manual Framing (APO)`, `Camera: Auto Framing (APO)`, `Camera: Speaker Tracking (APO)`, `Camera: Presenter Tracking (APO)`, `Camera: Gallery (APO)`, `Camera: Preset 1 (APO)`, `Volume: Up (APO)`, `Volume: Down (APO)` (accept any trigger message from `AV Room Control`).\n- **Link in `APO Parser` / `APO Online Parser` (internal):** cleaned reply lines (`string`) and online status (`boolean`).\n- **Link out `-> APO State Changed`:** emits `{ topic, payload }` on `apo.online` (boolean), `apo.power` (\"ON\" | \"STANDBY\"), `apo.cameraMode`, `apo.preset` (\"1\"..\"4\" | \"none\"), `apo.volume` (0-100), `apo.audioOutput`, `apo.micSource`, `apo.inputSignal.<in>`, `apo.outputConnected.<out>`, `apo.byodEnabled` (boolean), `apo.osd.<elem>` (boolean), `apo.autoStandby`, `apo.output.<out>`.\n\n**State (`global.apo`):** `{ online, power, autoStandby, output, preset, cameraMode, volume, audioOutput, micSource, inputSignal, outputConnected, byodEnabled, osd }`.",
+        "info": "**What this tab controls:** the APO-VX20-UCv2 video bar (Telnet :23): camera mode and presets, speaker volume, audio output, microphone source, BYOD casting and the Guide screen OSD.\n\n**IP / Env:** tab environment variable `APO_IP` (double-click the tab > Environment variables), set to `x.x.x.x` (reserved or static IP; ships on DHCP). Default placeholder is `APO-IP-NOT-SET`.\n\n**Data path:** commands link in to `APO Telnet` -> `Append CR/LF` -> `Pace (1 msg/s)` -> `Telnet APO-VX20-UCv2 :23`. Replies normalize CRLF, split lines, strip `>` prompts, feed `APO Watchdog` (60 s reply timeout), and link out `-> APO Parser` -> `Store apo.*` -> `Only real changes` -> `-> APO State Changed`. Leaving `NORMAL` mode resets `apo.preset` to `\"none\"` through `Only real changes` so re-recalling the same preset passes. Socket loss (`Disconnected?` -> `Socket lost`) goes into `APO Watchdog`, which owns the online state; its `Offline`/`Back online` link to `APO Online Parser`.\n\n**Link contract**\n- **Link in `APO Telnet`:** expects `msg.payload` = string APO command without CR/LF.\n- **Link in `APO Poll Now`:** accepts any message; runs all 10 GETs through `Poll pace 2.5s` (called by `AV Room Control` Camera `Expect \u2192 confirm` timeouts).\n- **Room-control link ins:** `Camera: Manual Framing (APO)`, `Camera: Auto Framing (APO)`, `Camera: Speaker Tracking (APO)`, `Camera: Presenter Tracking (APO)`, `Camera: Gallery (APO)`, `Camera: Preset 1 (APO)`, `Volume: Up (APO)`, `Volume: Down (APO)` (accept any trigger message from `AV Room Control`).\n- **Link in `APO Parser` / `APO Online Parser` (internal):** cleaned reply lines (`string`) and online status (`boolean`).\n- **Link out `-> APO State Changed`:** emits `{ topic, payload }` on `apo.online` (boolean), `apo.power` (\"ON\" | \"STANDBY\"), `apo.cameraMode`, `apo.preset` (\"1\"..\"4\" | \"none\"), `apo.volume` (0-100), `apo.audioOutput`, `apo.micSource`, `apo.inputSignal.<in>`, `apo.outputConnected.<out>`, `apo.byodEnabled` (boolean), `apo.osd.<elem>` (boolean), `apo.autoStandby`, `apo.output.<out>`.\n\n**State (`global.apo`):** `{ online, power, autoStandby, output, preset, cameraMode, volume, audioOutput, micSource, inputSignal, outputConnected, byodEnabled, osd }`.",
         "env": [
             {
                 "name": "APO_IP",
@@ -52,7 +52,7 @@
         "type": "tab",
         "label": "AV Room Control",
         "disabled": false,
-        "info": "**What this tab controls:** the room's touch panel (`tpId: \"1\"`, Home BTN1 and Camera/Volume BTN2), room modes (Wake, Sleep, Presentation Mode, Collaboration Mode, APO), and `Expect → confirm` panel feedback.\n\n**Endpoints by number:** this tab never names an NHD endpoint. It sends `msg.input`, `msg.output` and `msg.usb` (numbers) to the `NHD: ...` link ins on `NHD-CTL-PROv2 Control`, which look up the discovered alias (`IN<n>`, `OUT<n>`, `USB<n>` naming convention). Replies and state are also by number (`global.nhd.routes.out1` = `\"in1\"`). E4 Boston numbers:\n\n| Number | Alias set on the NHD | Device | Role |\n| --- | --- | --- | --- |\n| IN1 | `IN1-PRESENT` | NHD-510-TX | Presenter laptop, single USB-C cable (video + USB) |\n| IN2 | `IN2-COLLAB` | NHD-500-TXv2 | APO-VX20-UCv2 HDMI out (BYOD / dual-view) |\n| OUT1 | `OUT1-MAIN` | NHD-500-RXv2 | Main room display |\n| OUT2 | `OUT2-COLLAB` | NHD-500-RXv2 | Feeds the APO-VX20-UCv2 (IN1 only, never IN2) |\n| USB1 | `USB1-Camera` | NHD-USB-TRX | APO-VX20-UCv2 USB (camera, mic, speaker) |\n\nAn endpoint number that has not been discovered sends nothing, adds a problem to `global.nhd.problems` (shown red by **NHD problems** on the NHD tab) and the button feedback stays inactive until `Expect → confirm` times out. There are no alias env vars on this tab.\n\nDevice IPs stay on the device tabs (`NHD_IP`, `APO_IP`).\n\n**Control & device links:** button `ui command` (using `Hold-press` for `BTN1-6`, `BTN2-5`, `BTN2-6`, `BTN2-7`) and test injects link out to `Mode: <name>`, `Camera: <mode>`, or `Volume: <step>` -> device groups -> `-> NHD: Route input → output`, `-> NHD: Clear output`, `-> NHD: USB n → input`, `-> NHD: Display on output`, `-> NHD: Display standby output`, `-> APO Telnet`, `Camera: * (APO)`, `Camera: Preset 1 (APO)`, `Volume: * (APO)`.\n**Wake/Sleep toggle (BTN1-5):** `Room awake?` requires `global.nhd.displayPower.out1 = \"on\"` (from acknowledged CEC commands; NHD has no power query) AND `global.nhd.routes.out1` routed (`!= \"null\"`).\n**Feedback:** `Touch Panel Feedback: Home` and `Touch Panel Feedback: Camera` each run one `Expect → confirm` (`DEFAULT_TIMEOUT_MS = 8000`; Wake `15000`; APO with Reboot `80000`) fed from `NHD State Changed` / `APO State Changed` via `To expect/confirm state` plus offline fan-out (`online = false` -> `\"offline\"`, dropping buttons to `\"1\"`). `Timed out` output routes `nhd.*` -> `-> NHD Poll Now` and `apo.*` -> `-> APO Poll Now`. No flow context used.",
+        "info": "**What this tab controls:** the room's touch panel (`tpId: \"1\"`, Home BTN1 and Camera/Volume BTN2), room modes (Wake, Sleep, Presentation Mode, Collaboration Mode, APO), and `Expect \u2192 confirm` panel feedback.\n\n**Endpoints by number:** this tab never names an NHD endpoint. It sends `msg.input`, `msg.output` and `msg.usb` (numbers) to the `NHD: ...` link ins on `NHD-CTL-PROv2 Control`, which look up the discovered alias (`IN<n>`, `OUT<n>`, `USB<n>` naming convention). Replies and state are also by number (`global.nhd.routes.out1` = `\"in1\"`). E4 Boston numbers:\n\n| Number | Alias set on the NHD | Device | Role |\n| --- | --- | --- | --- |\n| IN1 | `IN1-PRESENT` | NHD-510-TX | Presenter laptop, single USB-C cable (video + USB) |\n| IN2 | `IN2-COLLAB` | NHD-500-TXv2 | APO-VX20-UCv2 HDMI out (BYOD / dual-view) |\n| OUT1 | `OUT1-MAIN` | NHD-500-RXv2 | Main room display |\n| OUT2 | `OUT2-COLLAB` | NHD-500-RXv2 | Feeds the APO-VX20-UCv2 (IN1 only, never IN2) |\n| USB1 | `USB1-Camera` | NHD-USB-TRX | APO-VX20-UCv2 USB (camera, mic, speaker) |\n\nAn endpoint number that has not been discovered sends nothing, adds a problem to `global.nhd.problems` (shown red by **NHD problems** on the NHD tab) and the button feedback stays inactive until `Expect \u2192 confirm` times out. There are no alias env vars on this tab.\n\nDevice IPs stay on the device tabs (`NHD_IP`, `APO_IP`).\n\n**Control & device links:** button `ui command` (using `Hold-press` for `BTN1-6`, `BTN2-5`, `BTN2-6`, `BTN2-7`) and test injects link out to `Mode: <name>`, `Camera: <mode>`, or `Volume: <step>` -> device groups -> `-> NHD: Route input \u2192 output`, `-> NHD: Clear output`, `-> NHD: USB n \u2192 input`, `-> NHD: Display on output`, `-> NHD: Display standby output`, `-> APO Telnet`, `Camera: * (APO)`, `Camera: Preset 1 (APO)`, `Volume: * (APO)`.\n**Wake/Sleep toggle (BTN1-5):** `Room awake?` requires `global.nhd.displayPower.out1 = \"on\"` (from acknowledged CEC commands; NHD has no power query) AND `global.nhd.routes.out1` routed (`!= \"null\"`).\n**Feedback:** `Touch Panel Feedback: Home` and `Touch Panel Feedback: Camera` each run one `Expect \u2192 confirm` (`DEFAULT_TIMEOUT_MS = 8000`; Wake `15000`; APO with Reboot `80000`) fed from `NHD State Changed` / `APO State Changed` via `To expect/confirm state` plus offline fan-out (`online = false` -> `\"offline\"`, dropping buttons to `\"1\"`). `Timed out` output routes `nhd.*` -> `-> NHD Poll Now` and `apo.*` -> `-> APO Poll Now`. No flow context used.",
         "env": []
     },
     {
@@ -60,7 +60,7 @@
         "type": "tab",
         "label": "Kodi Control",
         "disabled": false,
-        "info": "**What this tab controls:** the Kodi media player (JSON-RPC over WebSocket :9090): remote navigation (`Up`, `Down`, `Left`, `Right`), menus (`Context`, `Back`, `OSD`), tap/hold `Select` (`Select: tap Select, hold 600 ms Context` via `Hold-press`), direct media playback (`500`, `Control`), a test notification, and playback/volume state.\n\n**Env vars:**\n- `KODI_URL`: full WebSocket URL (`ws://x.x.x.x:9090/jsonrpc`; default placeholder `ws://DEVICE-IP-NOT-SET:9090/jsonrpc`) bound to the tab-scoped `websocket-client` config (`${KODI_URL}`). Node-RED requires the whole URL in one env var.\n- `MEDIA_500_PATH`: `/var/home/ryan/Videos/500.mp4` (read by `KODI: Play 500`).\n- `MEDIA_CONTROL_PATH`: `/var/home/ryan/Videos/Control.mp4` (read by `KODI: Play Control`).\n\nIn Kodi, *Settings > Services > Control* must allow remote control.\n\n**Data path:** commands link into `KODI WebSocket` -> `Clear WS session` (strips `msg._session` so notification-triggered polls broadcast) -> `Pace (10 msg/s)` -> `WebSocket Kodi :9090`. Incoming frames pass through `Parse JSON` -> `Key reply` -> `KODI Watchdog` (60 s reply timeout) and `-> KODI Parser` -> `Store kodi.*` -> `Only real changes` -> `-> KODI State Changed`.\n\n**Link contract**\n- **Link in `KODI WebSocket`:** expects `msg.payload` = JSON-RPC request string without CR/LF.\n- **Link in `KODI Poll Now`:** runs `Player.GetActivePlayers` (`id: \"poll_players\"`) then `Application.GetProperties` (`id: \"poll_app\"`); triggered by `Player.OnPlay|Resume|Pause|Stop`.\n- **Link in `KODI Parser` / `KODI Online Parser` (internal):** parsed keyed reply object and online boolean (`false` on disconnect / 60 s watchdog silence, `true` on watchdog `Back online`).\n- **Link out `-> KODI State Changed`:** emits `{ topic, payload }` on `kodi.online` (boolean), `kodi.player` (\"video\" | \"audio\" | \"picture\" | \"none\"), `kodi.playback` (\"playing\" | \"paused\" | \"stopped\"), `kodi.volume` (0-100), `kodi.muted` (boolean).\n\n**State (`global.kodi`):** `{ online, player, playback, volume, muted }`.",
+        "info": "**What this tab controls:** the Kodi media player (JSON-RPC over WebSocket :9090): remote navigation (`Up`, `Down`, `Left`, `Right`), menus (`Context`, `Back`, `OSD`), tap/hold `Select` (`Select: tap Select, hold 600 ms Context` via `Hold-press`), direct media playback (`500`, `Control`), a test notification, and playback/volume state.\n\n**Env vars:**\n- `KODI_URL`: full WebSocket URL (`ws://x.x.x.x:9090/jsonrpc`; default placeholder `ws://DEVICE-IP-NOT-SET:9090/jsonrpc`) bound to the tab-scoped `websocket-client` config (`${KODI_URL}`). Node-RED requires the whole URL in one env var.\n- `MEDIA_500_PATH`: `/var/home/ryan/Videos/500.mp4` (read by `KODI: Play 500`).\n- `MEDIA_CONTROL_PATH`: `/var/home/ryan/Videos/Control.mp4` (read by `KODI: Play Control`).\n\nIn Kodi, *Settings > Services > Control* must allow remote control.\n\n**Data path:** commands link into `KODI WebSocket` -> `Clear WS session` (strips `msg._session` so notification-triggered polls broadcast) -> `Pace (10 msg/s)` -> `WebSocket Kodi :9090`. Incoming frames pass through `Parse JSON` -> `Key reply` -> `KODI Watchdog` (60 s reply timeout) and `-> KODI Parser` -> `Store kodi.*` -> `Only real changes` -> `-> KODI State Changed`.\n\n**Link contract**\n- **Link in `KODI WebSocket`:** expects `msg.payload` = JSON-RPC request string without CR/LF.\n- **Link in `KODI Poll Now`:** runs `Player.GetActivePlayers` (`id: \"poll_players\"`) then `Application.GetProperties` (`id: \"poll_app\"`); triggered by `Player.OnPlay|Resume|Pause|Stop`.\n- **Link in `KODI Parser` / `KODI Online Parser` (internal):** parsed keyed reply object and online boolean (`false` on socket loss / 60 s watchdog silence, `true` on watchdog `Back online`, the first reply after either).\n- **Link out `-> KODI State Changed`:** emits `{ topic, payload }` on `kodi.online` (boolean), `kodi.player` (\"video\" | \"audio\" | \"picture\" | \"none\"), `kodi.playback` (\"playing\" | \"paused\" | \"stopped\"), `kodi.volume` (0-100), `kodi.muted` (boolean).\n\n**State (`global.kodi`):** `{ online, player, playback, volume, muted }`.",
         "env": [
             {
                 "name": "KODI_URL",
@@ -342,7 +342,7 @@
         "id": "avcomp_watchdog",
         "type": "subflow",
         "name": "watchdog",
-        "info": "Monitors device replies and detects when a device stops responding within `TIMEOUT_MS`.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when `TIMEOUT_MS` passes with no input.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the very first input after deploy, and on the first input after going offline.\n- **Status:** `\"waiting\"` (grey ring) before first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, or `\"offline – no reply <TIMEOUT_MS/1000> s\"` (red ring) after timeout.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "info": "Owns a device's online state. Fed by every device reply and by socket loss, it emits `Offline` / `Back online` only when the state changes.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer), and socket loss: a message with `msg.topic = \"socket lost\"` (from the tab's `<PREFIX> connection status` node).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when the state goes offline: `TIMEOUT_MS` passes with no reply, or a `socket lost` message arrives while waiting or online. Further `socket lost` messages while offline do nothing.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the first reply after deploy, and on the first reply after going offline (whether from timeout or socket loss), so a short socket drop recovers on the next reply.\n- **Status:** `\"waiting\"` (grey ring) before the first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, `\"offline \u2013 socket lost\"` (red ring) after socket loss, or `\"offline \u2013 no reply <TIMEOUT_MS/1000> s\"` (red ring) after a timeout.\n\n**States**\n- `waiting` (after deploy): reply -> online (emit Back online); socket lost or timeout -> offline (emit Offline).\n- `online`: reply -> stay online, reset timer; socket lost or timeout -> offline (emit Offline).\n- `offline`: reply -> online (emit Back online); socket lost -> no-op.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.1.0`: Watchdog is the only owner of online state: new `socket lost` input event (immediate Offline, idempotent), recovery on the next reply after a short socket drop, new offline status text `offline \u2013 socket lost`. Fixes devices staying offline after a socket drop shorter than `TIMEOUT_MS`.\n- `1.0.0`: Initial release.",
         "category": "AV components",
         "in": [
             {
@@ -398,13 +398,13 @@
         "meta": {
             "module": "av-components-watchdog",
             "type": "watchdog",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "author": "WyreStorm AV Control",
-            "desc": "Device reply watchdog emitting Offline (false) on silence timeout and Back online (true) on first/recovered reply (TIMEOUT_MS <= 0 or invalid falls back to 60000). Input: 1 (device reply). Outputs: Offline, Back online. Changelog: 1.0.0 initial release."
+            "desc": "Device online-state watchdog (waiting/online/offline). Emits Offline (false) on reply silence for TIMEOUT_MS or on a 'socket lost' message (msg.topic), and Back online (true) on the first reply after deploy or after going offline (TIMEOUT_MS <= 0 or invalid falls back to 60000). Input: 1 (device reply, or msg.topic 'socket lost'). Outputs: Offline, Back online. Changelog: 1.1.0 socket lost input, recovery on next reply after short socket drop; 1.0.0 initial release."
         },
         "color": "#d1c4e9",
         "inputLabels": [
-            "Device reply"
+            "Device reply or socket lost"
         ],
         "outputLabels": [
             "Offline",
@@ -427,12 +427,12 @@
         "type": "function",
         "z": "avcomp_watchdog",
         "name": "Watchdog timer",
-        "info": "Tracks device reply silence in node context because core rbe is not in @node-red/nodes, inject onceDelay enforces >=100 ms, and core nodes cannot cleanly start a deploy-time timeout with waiting/online/offline status formatting.",
-        "func": "function readTimeoutMs() {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n}\n\nfunction setStatus(fill, shape, text) {\n    const statusObj = { fill, shape, text };\n    node.status(statusObj);\n    return { payload: statusObj };\n}\n\nfunction offlineText(timeoutMs) {\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    return `offline \\u2013 no reply ${secs} s`;\n}\n\nfunction armTimer() {\n    const prev = context.get(\"timer\");\n    if (prev) {\n        clearTimeout(prev);\n        context.set(\"timer\", null);\n    }\n    const timeoutMs = readTimeoutMs();\n    const timer = setTimeout(() => {\n        if (context.get(\"timer\") !== timer) return;\n        context.set(\"timer\", null);\n        if (context.get(\"state\") === \"offline\") return;\n        context.set(\"state\", \"offline\");\n        const statusMsg = setStatus(\"red\", \"ring\", offlineText(timeoutMs));\n        node.send([{ payload: false }, null, statusMsg]);\n    }, timeoutMs);\n    context.set(\"timer\", timer);\n}\n\nconst prevState = context.get(\"state\") || \"waiting\";\narmTimer();\nif (prevState !== \"online\") {\n    context.set(\"state\", \"online\");\n    const statusMsg = setStatus(\"green\", \"dot\", \"online\");\n    const onlineMsg = msg && typeof msg === \"object\" ? RED.util.cloneMessage(msg) : {};\n    onlineMsg.payload = true;\n    node.send([null, onlineMsg, statusMsg]);\n}\nreturn null;",
+        "info": "Holds the device's online state as a three-state machine (waiting, online, offline), because core rbe is not in @node-red/nodes, inject onceDelay enforces >=100 ms, and core nodes cannot cleanly run a deploy-time timeout with waiting/online/offline status formatting. Events: a reply (any msg without topic `socket lost`), `socket lost`, and timer expiry. Transitions are the NEXT table at the top of the function; each entry is [next state, what to emit].",
+        "func": "const SOCKET_LOST = \"socket lost\";\n\n// state machine: waiting | online | offline\n// event: \"reply\" | \"lost\" | \"timeout\"  ->  next state, and what to emit (if anything)\nconst NEXT = {\n    reply:   { waiting: [\"online\", \"online\"], offline: [\"online\", \"online\"], online: [\"online\", null] },\n    lost:    { waiting: [\"offline\", \"offline\"], online: [\"offline\", \"offline\"], offline: [\"offline\", null] },\n    timeout: { waiting: [\"offline\", \"offline\"], online: [\"offline\", \"offline\"], offline: [\"offline\", null] }\n};\n\nfunction readTimeoutMs() {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n}\n\nfunction statusFor(state, why, timeoutMs) {\n    if (state === \"online\") return { fill: \"green\", shape: \"dot\", text: \"online\" };\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const text = why === \"lost\" ? \"offline \\u2013 socket lost\" : `offline \\u2013 no reply ${secs} s`;\n    return { fill: \"red\", shape: \"ring\", text };\n}\n\nfunction clearTimer() {\n    const prev = context.get(\"timer\");\n    if (prev) clearTimeout(prev);\n    context.set(\"timer\", null);\n}\n\nfunction armTimer() {\n    clearTimer();\n    const timeoutMs = readTimeoutMs();\n    const timer = setTimeout(() => {\n        if (context.get(\"timer\") !== timer) return;\n        context.set(\"timer\", null);\n        apply(\"timeout\", null, timeoutMs);\n    }, timeoutMs);\n    context.set(\"timer\", timer);\n}\n\nfunction apply(event, inMsg, timeoutMs) {\n    const state = context.get(\"state\") || \"waiting\";\n    const [next, emit] = NEXT[event][state];\n    context.set(\"state\", next);\n    if (next === \"online\") armTimer(); else clearTimer();\n    if (!emit) return;\n    const statusObj = statusFor(next, event, timeoutMs);\n    node.status(statusObj);\n    const statusMsg = { payload: statusObj };\n    if (next === \"online\") {\n        const out = inMsg && typeof inMsg === \"object\" ? RED.util.cloneMessage(inMsg) : {};\n        out.payload = true;\n        node.send([null, out, statusMsg]);\n    } else {\n        node.send([{ payload: false }, null, statusMsg]);\n    }\n}\n\nconst event = msg && msg.topic === SOCKET_LOST ? \"lost\" : \"reply\";\napply(event, msg, readTimeoutMs());\nreturn null;",
         "outputs": 3,
         "timeout": 0,
         "noerr": 0,
-        "initialize": "context.set(\"state\", \"waiting\");\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"waiting\" });\nconst timeoutMs = (() => {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n})();\nconst timer = setTimeout(() => {\n    if (context.get(\"timer\") !== timer) return;\n    context.set(\"timer\", null);\n    if (context.get(\"state\") === \"offline\") return;\n    context.set(\"state\", \"offline\");\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const statusObj = { fill: \"red\", shape: \"ring\", text: `offline \\u2013 no reply ${secs} s` };\n    node.status(statusObj);\n    node.send([{ payload: false }, null, { payload: statusObj }]);\n}, timeoutMs);\ncontext.set(\"timer\", timer);\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    if (context.get(\"state\") === \"waiting\") {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"waiting\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
+        "initialize": "context.set(\"state\", \"waiting\");\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"waiting\" });\nconst timeoutMs = (() => {\n    const raw = env.get(\"TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 60000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : 60000;\n})();\nconst timer = setTimeout(() => {\n    if (context.get(\"timer\") !== timer) return;\n    context.set(\"timer\", null);\n    if (context.get(\"state\") !== \"waiting\") return;\n    context.set(\"state\", \"offline\");\n    const secs = Number((timeoutMs / 1000).toPrecision(12));\n    const statusObj = { fill: \"red\", shape: \"ring\", text: `offline \\u2013 no reply ${secs} s` };\n    node.status(statusObj);\n    node.send([{ payload: false }, null, { payload: statusObj }]);\n}, timeoutMs);\ncontext.set(\"timer\", timer);\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    if (context.get(\"state\") === \"waiting\") {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"waiting\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
         "finalize": "for (const key of [\"initStatusTimer\", \"timer\"]) {\n    const t = context.get(key);\n    if (t) {\n        clearTimeout(t);\n        context.set(key, null);\n    }\n}\ncontext.set(\"state\", \"waiting\");",
         "libs": [],
         "x": 240,
@@ -1453,7 +1453,7 @@
         "z": "4e48940c06ffb978",
         "g": "4e48615c615745a2",
         "name": "One paced Telnet session to the NHD-CTL-PROv2; every command for it enters here",
-        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the NHD-CTL-PROv2, from any tab, links into **NHD Telnet**.\n\n- `Command to send?` drops empty payloads (for example a poll with no discovered endpoints).\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (2 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${NHD_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `NHD Watchdog` marks `nhd.online = false` after 60 s of silence and `true` on recovery; `Disconnected?` reports immediate non-green socket loss (`false`).\n- `Connected?` asks **NHD Discovery** for a fresh `config get name` whenever the socket (re)connects.\n- Turn on **NHD raw replies** first when troubleshooting.",
+        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the NHD-CTL-PROv2, from any tab, links into **NHD Telnet**.\n\n- `Command to send?` drops empty payloads (for example a poll with no discovered endpoints).\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (2 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${NHD_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `NHD Watchdog` owns `nhd.online`: `false` after 60 s of silence or on socket loss (`Disconnected?` -> `Socket lost`), `true` on the next reply.\n- `Connected?` asks **NHD Discovery** for a fresh `config get name` whenever the socket (re)connects.\n- Turn on **NHD raw replies** first when troubleshooting.",
         "x": 1110,
         "y": 1422,
         "wires": []
@@ -1761,14 +1761,14 @@
         "type": "change",
         "z": "4e48940c06ffb978",
         "g": "4e48615c615745a2",
-        "name": "Mark offline",
+        "name": "Socket lost",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "topic",
                 "pt": "msg",
-                "to": "false",
-                "tot": "bool"
+                "to": "socket lost",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -1780,7 +1780,7 @@
         "y": 1572,
         "wires": [
             [
-                "4e481b0a1a5dcf91"
+                "e4r_nhd_wd"
             ]
         ]
     },
@@ -1803,7 +1803,7 @@
         "type": "inject",
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
-        "name": "Route IN1 → OUT1",
+        "name": "Route IN1 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -1836,7 +1836,7 @@
         "type": "inject",
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
-        "name": "Route IN2 → OUT1",
+        "name": "Route IN2 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -1897,7 +1897,7 @@
         "type": "inject",
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
-        "name": "USB1 → IN1",
+        "name": "USB1 \u2192 IN1",
         "props": [
             {
                 "p": "usb",
@@ -2052,7 +2052,7 @@
         "type": "inject",
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
-        "name": "Route IN1 → OUT2",
+        "name": "Route IN1 \u2192 OUT2",
         "props": [
             {
                 "p": "input",
@@ -2304,7 +2304,7 @@
         "z": "4e48940c06ffb978",
         "g": "4e48d950f04fa810",
         "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
-        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `’`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
+        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `\u2019`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
         "x": 320,
         "y": 1753,
         "wires": []
@@ -2397,7 +2397,7 @@
             },
             {
                 "t": "regex",
-                "v": "^\\S+['’]s alias is\\s",
+                "v": "^\\S+['\u2019]s alias is\\s",
                 "vt": "str",
                 "case": true
             },
@@ -2876,7 +2876,7 @@
         "z": "a2f4e5b58f433c67",
         "g": "5058f7380b945763",
         "name": "One paced Telnet session to the APO-VX20-UCv2; every command for it enters here",
-        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the APO-VX20-UCv2, from any tab, links into **APO Telnet**.\n\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (1 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${APO_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `APO Watchdog` marks `apo.online = false` after 60 s of silence and `true` on recovery; `Disconnected?` reports immediate non-green socket loss (`false`).\n- Turn on **APO raw replies** first when troubleshooting.",
+        "info": "The only TCP connection to this device in the whole workspace. Anything that needs to talk to the APO-VX20-UCv2, from any tab, links into **APO Telnet**.\n\n- `Append CR/LF` adds the line ending (commands never carry it).\n- `Pace (1 msg/s)` queues, never drops.\n- The TCP node keeps the connection open; server is `${APO_IP}` from the tab environment.\n- Replies arrive with a `>` prompt, CRLF endings and several lines per chunk, so they are normalized, split and cleaned before the parser.\n- `APO Watchdog` owns `apo.online`: `false` after 60 s of silence or on socket loss (`Disconnected?` -> `Socket lost`), `true` on the next reply.\n- Turn on **APO raw replies** first when troubleshooting.",
         "x": 1110,
         "y": 1010,
         "wires": []
@@ -3191,14 +3191,14 @@
         "type": "change",
         "z": "a2f4e5b58f433c67",
         "g": "5058f7380b945763",
-        "name": "Mark offline",
+        "name": "Socket lost",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "topic",
                 "pt": "msg",
-                "to": "false",
-                "tot": "bool"
+                "to": "socket lost",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -3210,7 +3210,7 @@
         "y": 1160,
         "wires": [
             [
-                "8c7a146c73b8b505"
+                "e4r_apo_wd"
             ]
         ]
     },
@@ -6409,7 +6409,7 @@
         "type": "link out",
         "z": "36b325cbeb3db091",
         "g": "aeac7da1abbef7e4",
-        "name": "-> NHD: Route input → output",
+        "name": "-> NHD: Route input \u2192 output",
         "mode": "link",
         "links": [
             "e4d2e5e1b776a4d9"
@@ -6674,7 +6674,7 @@
         "type": "link out",
         "z": "36b325cbeb3db091",
         "g": "f7a3acbcdcc615c1",
-        "name": "-> NHD: Route input → output",
+        "name": "-> NHD: Route input \u2192 output",
         "mode": "link",
         "links": [
             "e4d2e5e1b776a4d9"
@@ -8768,7 +8768,7 @@
         "z": "2de7012e3389c672",
         "g": "7b4702e75d056eac",
         "name": "One paced WebSocket to Kodi; every request for it enters here",
-        "info": "The only connection to Kodi in the whole workspace (one `websocket-client` config node, scoped to this tab). Anything that needs to talk to Kodi, from any tab, links into **KODI WebSocket**.\n\n- `Clear WS session` deletes `msg._session` so requests triggered by incoming WebSocket notifications (such as `KODI Poll Now`) broadcast instead of failing `reply()`.\n- `Pace (10 msg/s)` queues, never drops. Kodi handles navigation quickly, so this only smooths bursts.\n- Requests are JSON strings with no line ending (WebSocket frames, not Telnet lines).\n- Replies and Kodi's own notifications arrive on `Kodi replies`, are parsed from JSON, get `msg.key`, feed `KODI Watchdog` (60 s reply timeout), and link to `-> KODI Parser`.\n- `Disconnected?` reports non-green socket loss (`false`) to `-> KODI Online Parser`; recovery (`true`) comes from `KODI Watchdog`.\n- Turn on **KODI raw replies** first when troubleshooting. `Catch errors on this tab` shows node errors (for example a refused connection).",
+        "info": "The only connection to Kodi in the whole workspace (one `websocket-client` config node, scoped to this tab). Anything that needs to talk to Kodi, from any tab, links into **KODI WebSocket**.\n\n- `Clear WS session` deletes `msg._session` so requests triggered by incoming WebSocket notifications (such as `KODI Poll Now`) broadcast instead of failing `reply()`.\n- `Pace (10 msg/s)` queues, never drops. Kodi handles navigation quickly, so this only smooths bursts.\n- Requests are JSON strings with no line ending (WebSocket frames, not Telnet lines).\n- Replies and Kodi's own notifications arrive on `Kodi replies`, are parsed from JSON, get `msg.key`, feed `KODI Watchdog` (60 s reply timeout), and link to `-> KODI Parser`.\n- `Disconnected?` -> `Socket lost` sends non-green socket loss into `KODI Watchdog`, which owns the online state and emits `false` / `true` to `-> KODI Online Parser`.\n- Turn on **KODI raw replies** first when troubleshooting. `Catch errors on this tab` shows node errors (for example a refused connection).",
         "x": 1060,
         "y": 830,
         "wires": []
@@ -9050,14 +9050,14 @@
         "type": "change",
         "z": "2de7012e3389c672",
         "g": "7b4702e75d056eac",
-        "name": "Mark offline",
+        "name": "Socket lost",
         "rules": [
             {
                 "t": "set",
-                "p": "payload",
+                "p": "topic",
                 "pt": "msg",
-                "to": "false",
-                "tot": "bool"
+                "to": "socket lost",
+                "tot": "str"
             }
         ],
         "action": "",
@@ -9069,7 +9069,7 @@
         "y": 1080,
         "wires": [
             [
-                "0b32c18a75ec69cf"
+                "e4r_kodi_wd"
             ]
         ]
     },
@@ -10021,7 +10021,7 @@
         "id": "544589fc214fe5b5",
         "type": "comment",
         "name": "Light the Home page buttons from what the devices report",
-        "info": "Sets the Home page buttons from `global.nhd.routes` (numbers only: `out1`, `out2`, `in1`, `in2`) and `global.nhd.online` through `Home Expect → confirm` (`key: \"nhd.home\"`).\n\n| Button | Status 1 | Status 2 | Derived `nhd.home` for Status 2 |\n| --- | --- | --- | --- |\n| BTN1-1 Presentation Mode | Normal | Active | `presentation` (`out1` = `in1`) |\n| BTN1-2 Collaboration Mode | Normal | Active | `collaboration` (`out1` = `in2` and `out2` = `in1`) |\n| BTN1-6 APO | Normal | Active | `apo` (`out1` = `in2` and `out2` != `in1`) |\n| BTN1-5 Power | Off | On | `presentation`, `collaboration`, or `apo` (drops to Off on `sleep` or `offline`) |\n\n`NHD State Changed` updates `To expect/confirm state` (offline becomes `\"offline\"`; otherwise `Home: Read NHD state` -> `Home: Derive room mode`). `Refresh Home feedback` fires 3 s after deploy. Mode presses send `topic: \"expect\"` (`8000` ms default, Wake `15000` ms, APO with Reboot `80000` ms via `msg.delay`). Matching replies clear early; pending holds mismatched/`\"offline\"` states until timeout -> `-> NHD Poll Now`.",
+        "info": "Sets the Home page buttons from `global.nhd.routes` (numbers only: `out1`, `out2`, `in1`, `in2`) and `global.nhd.online` through `Home Expect \u2192 confirm` (`key: \"nhd.home\"`).\n\n| Button | Status 1 | Status 2 | Derived `nhd.home` for Status 2 |\n| --- | --- | --- | --- |\n| BTN1-1 Presentation Mode | Normal | Active | `presentation` (`out1` = `in1`) |\n| BTN1-2 Collaboration Mode | Normal | Active | `collaboration` (`out1` = `in2` and `out2` = `in1`) |\n| BTN1-6 APO | Normal | Active | `apo` (`out1` = `in2` and `out2` != `in1`) |\n| BTN1-5 Power | Off | On | `presentation`, `collaboration`, or `apo` (drops to Off on `sleep` or `offline`) |\n\n`NHD State Changed` updates `To expect/confirm state` (offline becomes `\"offline\"`; otherwise `Home: Read NHD state` -> `Home: Derive room mode`). `Refresh Home feedback` fires 3 s after deploy. Mode presses send `topic: \"expect\"` (`8000` ms default, Wake `15000` ms, APO with Reboot `80000` ms via `msg.delay`). Matching replies clear early; pending holds mismatched/`\"offline\"` states until timeout -> `-> NHD Poll Now`.",
         "x": 340,
         "y": 2510,
         "wires": [],
@@ -10296,7 +10296,7 @@
     {
         "id": "e4r_ec_home",
         "type": "subflow:avcomp_expect_confirm",
-        "name": "Home Expect → confirm",
+        "name": "Home Expect \u2192 confirm",
         "env": [
             {
                 "name": "DEFAULT_TIMEOUT_MS",
@@ -10896,7 +10896,7 @@
         "id": "5447044d331bc609",
         "type": "comment",
         "name": "Light the camera buttons from the camera mode the bar reports",
-        "info": "Sets the camera buttons' status from `global.apo.cameraMode`, `global.apo.preset`, and `global.apo.online` through `Camera Expect → confirm` (`key: \"apo.camera\"`).\n\n| Button | Status 2 when | Status 3 when |\n| --- | --- | --- |\n| BTN2-1 Auto Framing | `AUTO_FRAMING` | |\n| BTN2-2 Presenter Tracking | `PRESENTER_TRACKING` | |\n| BTN2-3 Gallery | `INDIVIDUALS_GALLERY` | |\n| BTN2-4 Speaker Tracking | `SPEAKER_TRACKING` | |\n| BTN2-7 Manual | `NORMAL` | `PRESET1` (`NORMAL` and `apo.preset = \"1\"`) |\n\nStatus 1 (normal) otherwise (including `\"offline\"`). `APO State Changed` feeds `To expect/confirm state` (`apo.online = false` -> `\"offline\"`; otherwise `Camera: Read APO state` -> `Camera: Derive camera view`). Camera presses and room modes that set the camera send `topic: \"expect\"` (`8000` ms default, Wake `15000` ms). Matching replies clear early (including skipping transient `NORMAL` before `PRESET1`); mismatches wait until timeout -> `-> APO Poll Now`.",
+        "info": "Sets the camera buttons' status from `global.apo.cameraMode`, `global.apo.preset`, and `global.apo.online` through `Camera Expect \u2192 confirm` (`key: \"apo.camera\"`).\n\n| Button | Status 2 when | Status 3 when |\n| --- | --- | --- |\n| BTN2-1 Auto Framing | `AUTO_FRAMING` | |\n| BTN2-2 Presenter Tracking | `PRESENTER_TRACKING` | |\n| BTN2-3 Gallery | `INDIVIDUALS_GALLERY` | |\n| BTN2-4 Speaker Tracking | `SPEAKER_TRACKING` | |\n| BTN2-7 Manual | `NORMAL` | `PRESET1` (`NORMAL` and `apo.preset = \"1\"`) |\n\nStatus 1 (normal) otherwise (including `\"offline\"`). `APO State Changed` feeds `To expect/confirm state` (`apo.online = false` -> `\"offline\"`; otherwise `Camera: Read APO state` -> `Camera: Derive camera view`). Camera presses and room modes that set the camera send `topic: \"expect\"` (`8000` ms default, Wake `15000` ms). Matching replies clear early (including skipping transient `NORMAL` before `PRESET1`); mismatches wait until timeout -> `-> APO Poll Now`.",
         "x": 2400,
         "y": 2510,
         "wires": [],
@@ -11430,7 +11430,7 @@
     {
         "id": "e4r_ec_camera",
         "type": "subflow:avcomp_expect_confirm",
-        "name": "Camera Expect → confirm",
+        "name": "Camera Expect \u2192 confirm",
         "env": [
             {
                 "name": "DEFAULT_TIMEOUT_MS",
@@ -13064,7 +13064,7 @@
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
         "name": "Send commands by endpoint number; this group turns numbers into the discovered aliases",
-        "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect → confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input → output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n → input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
+        "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect \u2192 confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input \u2192 output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n \u2192 input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
         "x": 600,
         "y": 90,
         "wires": []
@@ -13074,7 +13074,7 @@
         "type": "link in",
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
-        "name": "NHD: Route input → output",
+        "name": "NHD: Route input \u2192 output",
         "links": [
             "015665acc7501e91",
             "7b0096465cdacc76",
@@ -13111,7 +13111,7 @@
         "type": "link in",
         "z": "4e48940c06ffb978",
         "g": "4e482bac0270eec9",
-        "name": "NHD: USB n → input",
+        "name": "NHD: USB n \u2192 input",
         "links": [
             "e4d168ed760ca653",
             "e4d59a8409ec1af3"
@@ -13614,7 +13614,7 @@
         "z": "4e48940c06ffb978",
         "g": "e4dcee8cfd7ae01c",
         "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
-        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `’`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname → alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias → `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
+        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `\u2019`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname \u2192 alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias \u2192 `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
         "x": 680,
         "y": 707,
         "wires": []
@@ -13766,20 +13766,20 @@
         "type": "change",
         "z": "4e48940c06ffb978",
         "g": "e4dcee8cfd7ae01c",
-        "name": "Collect hostname → alias",
+        "name": "Collect hostname \u2192 alias",
         "rules": [
             {
                 "t": "set",
                 "p": "host",
                 "pt": "msg",
-                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S+)\\s*$/).groups[0]",
+                "to": "$match(payload, /^(\\S+)['\u2019]s alias is\\s+(\\S+)\\s*$/).groups[0]",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "alias",
                 "pt": "msg",
-                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S+)\\s*$/).groups[1]",
+                "to": "$match(payload, /^(\\S+)['\u2019]s alias is\\s+(\\S+)\\s*$/).groups[1]",
                 "tot": "jsonata"
             },
             {
@@ -14037,7 +14037,7 @@
         "type": "change",
         "z": "4e48940c06ffb978",
         "g": "e4dcee8cfd7ae01c",
-        "name": "Build the alias → number lookup",
+        "name": "Build the alias \u2192 number lookup",
         "rules": [
             {
                 "t": "set",
@@ -14391,7 +14391,7 @@
         "type": "link out",
         "z": "36b325cbeb3db091",
         "g": "aeac7da1abbef7e4",
-        "name": "-> NHD: USB n → input",
+        "name": "-> NHD: USB n \u2192 input",
         "mode": "link",
         "links": [
             "e4dfed713219b0bb"
@@ -14405,7 +14405,7 @@
         "type": "link out",
         "z": "36b325cbeb3db091",
         "g": "f7a3acbcdcc615c1",
-        "name": "-> NHD: USB n → input",
+        "name": "-> NHD: USB n \u2192 input",
         "mode": "link",
         "links": [
             "e4dfed713219b0bb"
@@ -14433,7 +14433,7 @@
         "type": "link out",
         "z": "36b325cbeb3db091",
         "g": "5448cdb44b41efdc",
-        "name": "-> NHD: Route input → output",
+        "name": "-> NHD: Route input \u2192 output",
         "mode": "link",
         "links": [
             "e4d2e5e1b776a4d9"
