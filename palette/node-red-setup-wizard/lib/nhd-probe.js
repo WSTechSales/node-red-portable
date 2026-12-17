@@ -25,6 +25,12 @@ function parseAliasLines(text) {
       unrecognized.push({ hostname, alias });
       continue;
     }
+    const combined = alias.match(/^in(\d+)out(\d+)(?:-|$)/i);
+    if (combined) {
+      inputs[String(parseInt(combined[1], 10))] = alias;
+      outputs[String(parseInt(combined[2], 10))] = alias;
+      continue;
+    }
     const am = alias.match(/^(in|out|usb)(\d+)(?:-|$)/i);
     if (!am) {
       unrecognized.push({ hostname, alias });
