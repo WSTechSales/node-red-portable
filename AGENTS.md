@@ -42,6 +42,7 @@ GLOSSARY.md / docs/adr/           project terms and architecture decisions (from
 - Validation: `tools/validate_flow.py` must exit 0 before delivering.
 - Checks: run `tests/check.sh` before delivering; it must print `CHECK PASS`. The pre-commit hook runs `tests/check.sh --staged`; enable it once with `git config core.hooksPath .githooks`.
 - `justfile`: when adding or changing simulator profiles, scripts, `runtime/nr` commands or test commands, update the matching `justfile` recipe and its `# doc` comment.
+- System requirements: when adding or changing any host tool, runtime, or dependency, update the **System requirements** section in `README.md`.
 - Secrets: no secrets in files. Put device IPs in tab env vars only.
 - Decisions: use the terms in `GLOSSARY.md` and follow `docs/adr/`. Run `just grill-due` at the start of a session that lands work on `main` and after each merge; when it says DUE, follow the `grill-maintenance` skill (cadence in `.grilling/config.json`, change it with `just grill-every <n>`).
 

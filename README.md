@@ -4,10 +4,36 @@
 This folder is a self-contained workspace for building and testing Node-RED control flows for WyreStorm AV systems with an AI coding agent.
 It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui feedback` nodes) so you can build and test flows before moving them unchanged to a WyreStorm SYN-CTL controller and SYN-TP10-B touch panel.
 
-## What you need
-- Podman or Docker (to run the local Node-RED container)
-- Python 3 (to run the flow validator)
-- An AI coding agent (such as Claude Code, Codex, or Antigravity/Gemini)
+## System requirements
+
+### Required (build, validate, and test flows or Control drivers)
+| Requirement | Purpose |
+| --- | --- |
+| **OS:** Linux, macOS, or Windows | Linux/macOS use `runtime/nr` (Bash 3.2+); Windows uses `runtime\nr.cmd` / `nr.ps1`. |
+| **Podman or Docker** | Runs the local Node-RED 4.0.9 container (`127.0.0.1:1880`), `/panel-standin/`, and in-container device simulators. |
+| **Python 3.9+** (stdlib only) | Runs `tools/validate_flow.py`, `tools/panel_source.py`, and `drivers/networkhd/nhd-ctl/generate.py`. |
+| **Device API PDF** | Official command/reply reference in `api/` (or user-supplied docs) for every device in the flow. |
+| **AI coding agent** | Claude Code, Codex, or Antigravity/Gemini opened at the workspace root. |
+
+### Required for the full offline check suite (`tests/check.sh`)
+| Requirement | Purpose |
+| --- | --- |
+| **Node.js + npm** | Runs unit tests in `components/`, `palette/node-red-device-sim/`, and `palette/node-red-panel-standin/` (run `npm ci` once in each) plus the `expect-confirm` formal verifier. |
+| **`pytest`** (or `uvx`) | Runs `tools/test_validate_flow.py` and `tools/test_panel_source.py`. |
+| **Git** | Pre-commit staged checks (`tests/check.sh --staged`) and release packaging. |
+
+### Optional (workflow-dependent)
+| Requirement | Purpose |
+| --- | --- |
+| **[`just`](https://github.com/casey/just)** | Shortcut recipes (`just check`, `just driver-test`, `just nhd-generate`, `just nhd-deploy`, `just dev-e4`). |
+| **WyreStorm zips in `vendor/`** | Included in packaged copies (`runtime/nr vendor`); needed only for `.wtp` panel design, `runtime/nr panel build`, and `runtime/nr panel import`. |
+| **Synergy Designer** | Native Windows (or Bottles/Wine on Linux); needed only to visually edit or preview `.wtp` / `.preview.wtp` panel files. |
+| **`zip`** | Needed only for `scripts/package.sh` and `scripts/package-skill.sh`. |
+
+### Production & hardware handoff
+- **WyreStorm SYN-CTL controller** running Node-RED with WyreStorm's `ui command` / `ui feedback` nodes (receives the final flow via `Import -> Replace`).
+- **Real AV hardware on the LAN** to verify command pacing, timeouts, and device quirks.
+- **Synergy touch panel** (e.g., SYN-TP10-B) when deploying a `.wtp` panel design.
 
 ## Quick start (5 steps)
 1. **Set up a site folder**: Unzip this workspace, copy `sites/_template/` to `sites/<site-name>/`, and open the workspace root in your AI coding agent.
@@ -45,6 +71,7 @@ api/                               official WyreStorm device API PDFs
 runtime/                           local Node-RED container scripts and data/
 palette/                           stand-in touch panel nodes, test page, and in-container device simulators
 tools/                             flow validator (validate_flow.py)
+drivers/                           reusable Control drivers sorted by product category (<category>/<model>/)
 tests/                             end-to-end verification and platform testing guide
 sites/                             your site folders (copy sites/_template/)
 vendor/                            optional WyreStorm tools and plugins
