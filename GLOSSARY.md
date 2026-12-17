@@ -103,6 +103,10 @@ The single importable flow file for a **Site**, embedding every **Component** it
 **Device tab**:
 A reusable tab holding one **Device**'s connection, parsing, state and commands, with no site-specific values.
 
+**Control driver**:
+A ready-to-load **Device tab** for one product, with its **Component**s embedded, that works on a **SYN-CTL** after setting only its env vars.
+_Avoid_: driver (on its own), plugin
+
 **Room tab**:
 The site-specific tab (`AV Room Control`) holding modes, **Panel** wiring and site values in env vars.
 
