@@ -13,28 +13,29 @@ Reusable Node-RED subflows for WyreStorm AV control flows. Each component lives 
 
 The [example flow](examples/lock-screen-example.json) embeds two instances for panel `1`. The [panel source](examples/lock-screen.panel.json) and [generated manifest](examples/lock-screen.json) use the same paths.
 
-| Home button | Keypad | Sample PIN | Protected page | After three wrong entries |
+| Mode | Keypad | Sample PIN | Protected page | Lock destination |
 | --- | --- | --- | --- | --- |
-| Room 1 | P2 | `1234` | P4 | P1 |
-| Room 2 | P3 | `5678` | P5 | P1 |
+| Home | P1 | `1234` | P2 Menu | P1 |
+| Called from Menu | P3 | `5678` | P4 Room 2 | P2 |
 
 Replace the sample PINs before use. The PIN lives in a tab variable such as `LOCK1_PIN`, so it is stored in the flow file and travels with every export. This is deliberate: a PIN is an access code, not a device secret (see the Secrets rule in `AGENTS.md`).
 
 1. Copy the keypad page into your panel. Give each keypad a unique number in all its `LOCK<n>_` paths. Point local navigation at the keypad. A local `pageFlip` to the protected page would bypass the PIN.
 2. Set `LOCK` to that number (default `1`). The instance checks the prefix on every press so a stray first press cannot select another keypad.
 3. Set `PIN` to an environment variable reference (default `${LOCK1_PIN}`). For the second instance use `${LOCK2_PIN}`. Use exactly four digits from 1 through 9. An invalid PIN shows `PIN config error` and blocks entry.
-4. Set `UNLOCK_PAGE` (default `P3`) and `RETURN_PAGE` (default `P1`). The panel cannot report the previous page.
-5. Wire Push from the nine digit buttons (`K1` through `K9`), `DEL`, and `ENTER` to the instance. The input reads `msg.path` and `msg.websocket.originalData.event`, the fields the SYN-CTL `ui command` node fills.
+4. Set `UNLOCK_PAGE` (default `P3`). In home mode leave `RETURN_PAGE` blank and set `LOCK_PAGE` (default `P2`) to the keypad. In called mode set `RETURN_PAGE` (default `P1`) to the calling page.
 
-| Output | Destination | Behavior |
-| --- | --- | --- |
-| 1 | `ui feedback` for `LOCK<n>_PIN` | Shows one `•` per digit in `text1`. Set `MASK=false` to show digits. A wrong PIN clears the entry and shows attempts left in `text2`. |
-| 2 | `ui feedback` for `LOCK<n>_ENTER` | Opens `UNLOCK_PAGE` on success or `RETURN_PAGE` after `MAX_TRIES` wrong entries (default `3`). Both reset the count and clear the entry. |
-| 3 | Room logic | Sets `msg.topic` to `unlocked`, `wrong`, or `lockout`. |
+### Migrating from 1.x to 2.0.0
 
-Delete removes the last digit. The keypad ignores extra digits and early Enter presses. Local page changes leave partial entries and strikes intact. Lockout returns to the configured page immediately and allows a fresh attempt.
+Remove `LOCK<n>_ENTER`. Push on digits K1–K9 submits automatically on digit four. Connect both outputs of `LOCK<n>_DEL` (`push_release`) directly to the lock. Release deletes one digit. Holding for `HOLD_MS` (600) clears all digits. Inputs use `msg.path` and `msg.websocket.originalData.event`.
 
-To build the example panel, copy the panel source to `sites/<site>/panels/` and run `runtime/nr panel build <site>` with the site's `env.json`. The vendor validator needs the SYN-CTL address that the build supplies. It warns about P4 and P5 because only Node-RED can open them. The flow validator warns about both PIN displays because they only receive feedback.
+Add Push on `LOCK<n>_RELOCK` to the protected page and `LOCK<n>_BACK` to called keypads. Both restore the prompt and return to the caller, except home mode Lock goes to `LOCK_PAGE` and ignores Back.
+
+Wire outputs 1 (display) and 2 (page) to feedback for **`LOCK<n>_PIN`**. Provide status 1 for normal text and status 2 with a red background for errors and cooldown. Both use `text1`. Set `MASK=false` to show digits. Output 3 reports `unlocked`, `wrong`, `lockout`, `back` or `relock` in `msg.topic`.
+
+`PROMPT` defaults to Enter PIN. After `CLEAR_MS` (20000, zero disables), idle entries and errors clear without resetting strikes. A successful PIN resets strikes. At `MAX_TRIES` (3), called keypads return to the caller and home keypads stay put. Both ignore keys and count down for `LOCKOUT_MS` (30000), then reset strikes.
+
+The flow validator warns about feedback-only displays. The vendor validator requires an address and a local page flip on every page. Flow-controlled keypads conflict with that navigation check. Never add a local shortcut to a protected page.
 
 ## Component rules
 

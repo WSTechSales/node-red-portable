@@ -186,7 +186,7 @@ Integrators should never have to read or write JavaScript on a flow tab. Any log
 
 ### Current components
 
-All four ship under category `AV components`, colour `#d1c4e9`, and semver `meta.version` (`Hold-press` and `Expect → confirm` `1.0.0`, `Watchdog` `1.1.0`, `Lock screen` `1.0.0`):
+All four ship under category `AV components`, colour `#d1c4e9`, and semver `meta.version` (`Hold-press` and `Expect → confirm` `1.0.0`, `Watchdog` `1.1.0`, `Lock screen` `2.0.0`):
 
 - **Hold-press** (`components/hold-press.json`):
   - **Input:** `ui command` push/release (`eventType: "push_release"`, 2 outputs).
@@ -203,9 +203,9 @@ All four ship under category `AV components`, colour `#d1c4e9`, and semver `meta
   - **Input:** every device reply (resets the timer), wired from the reply path after `Clean line (strip > prompt)` (or `Key reply` on WebSocket), and socket loss: a message with `msg.topic = "socket lost"` from `<PREFIX> connection status`.
   - **Outputs:** output 1 `Offline` `msg.payload = false` once when it goes offline (`TIMEOUT_MS` (`60000`) of silence, or `socket lost` while waiting or online; repeated `socket lost` while offline does nothing); output 2 `Back online` `msg.payload = true` on the first reply after deploy or after offline.
   - **Status:** `waiting` / `online` / `"offline – no reply <s> s"` / `"offline – socket lost"` (set by the component itself).
-- **Lock screen** (`components/lock-screen.json`, `1.0.0`) checks a four-digit PIN before opening a protected page.
-  - Wire Push from `LOCK<n>_K1` through `LOCK<n>_K9`, `LOCK<n>_DEL`, and `LOCK<n>_ENTER` to one instance per keypad. Set `LOCK` to the keypad number and `PIN` to an environment reference such as `${LOCK1_PIN}`.
-  - Output 1 updates the display-only `LOCK<n>_PIN`. Output 2 sends `UNLOCK_PAGE` or `RETURN_PAGE` to `LOCK<n>_ENTER`. Output 3 reports `unlocked`, `wrong`, or `lockout` in `msg.topic`.
+- **Lock screen** (`components/lock-screen.json`, `2.0.0`) submits the fourth digit automatically. Set `LOCK` to the keypad number and `PIN` to a tab reference such as `${LOCK1_PIN}`.
+  - Wire Push for `LOCK<n>_K1` through `K9`, `RELOCK` and called-mode `BACK`. Wire both `push_release` outputs for `DEL` directly to the lock. The component times Delete and idle clearing.
+  - Wire display and page outputs to `LOCK<n>_PIN` (status 1 normal, 2 red for errors and cooldown). Leave `RETURN_PAGE` blank for home mode and set `LOCK_PAGE` for relocking. In called mode set `RETURN_PAGE` to the caller.
   - Use local navigation to open the keypad. Only the component should send the protected page ID. See the [two-keypad example](../components/README.md#lock-screen).
 
 ### Future components
@@ -239,7 +239,7 @@ Synergy Designer calls a page or control's identifier **Component ID** (serializ
 | Multi-page, site-specific control | `P0B<n>` / `P0S<n>` | `P0B1`, `P0S1` | Shared across pages in one `.wtp`; all occurrences must have identical `type` and `statuses`. |
 | Reusable button (across `.wtp` files) | `<SCOPE>_<ACTION>` | `KODI_UP`, `APO_CAM_AUTO`, `ROOM_POWER` | Uppercase with underscores; prefix with the device's uppercase **Prefix** (`KODI`, `APO`, `NHD`) or `ROOM` / `NAV` so reusable components never collide. |
 | Reusable slider (across `.wtp` files) | `<SCOPE>_<NAME>_SLD` | `APO_VOL_SLD`, `ROOM_VOL_SLD` | Same uppercase `<SCOPE>_...` rule, ending in `_SLD`. |
-| Repeated reusable component | `<SCOPE><n>_<ACTION>` | `LOCK1_ENTER`, `LOCK2_PIN` | Several copies of one component in a `.wtp`; number every copy, even when there is only one. |
+| Repeated reusable component | `<SCOPE><n>_<ACTION>` | `LOCK1_RELOCK`, `LOCK2_PIN` | Several copies of one component in a `.wtp`; number every copy, even when there is only one. |
 | Local-only `pageFlip` button | *(blank)* | `""` | Pure page navigation that never talks to Node-RED; skipped by `tools/panel_source.py`. |
 
 - **Style-guide convention only:** this naming rule is not a hard validator error, so imported dealer `.wtp` files with frozen paths still pass `tests/check.sh`. Existing sites keep their frozen paths until their panel is redesigned.
