@@ -1036,7 +1036,7 @@
             },
             {
                 "t": "regex",
-                "v": "^(scene|videowall|wscene2)\\s",
+                "v": "^(scene|videowall|wscene2)\\s|\\sdoes not exist$",
                 "vt": "str",
                 "case": true
             },
@@ -4592,7 +4592,7 @@
                 "t": "set",
                 "p": "m",
                 "pt": "msg",
-                "to": "$match(payload, /^(?:scene|videowall change|wscene2 active|wscene2 window \\w+)\\s+(\\S+)\\s*(.*)$/i)",
+                "to": "$match(payload, /^(?:scene active|scene|videowall|wscene2 active|wscene2 window \\w+)\\s+(\\S+)\\s*(.*)$/i)",
                 "tot": "jsonata"
             },
             {
@@ -4648,13 +4648,13 @@
         "rules": [
             {
                 "t": "regex",
-                "v": "^(scene \\S+ active|wscene2 active \\S+|wscene2 window .+) failure$",
+                "v": "^(scene active \\S+|wscene2 active \\S+|wscene2 window .+) failure\\b|\\sdoes not exist$",
                 "vt": "str",
                 "case": true
             },
             {
                 "t": "regex",
-                "v": "^scene \\S+ active success$",
+                "v": "^scene active \\S+ success$",
                 "vt": "str",
                 "case": true
             },
@@ -4666,7 +4666,7 @@
             },
             {
                 "t": "regex",
-                "v": "^videowall change\\s",
+                "v": "^videowall\\s",
                 "vt": "str",
                 "case": true
             },

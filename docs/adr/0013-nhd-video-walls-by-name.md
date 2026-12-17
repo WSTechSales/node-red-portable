@@ -4,7 +4,7 @@ The NHD-CTL-PROv2 driver (2.1.0) takes video wall commands by **name**, not by n
 
 `global.nhd.videowalls.<wall>.active` comes only from success acks, because the API has no active-scene query. It is therefore unknown until the flow itself activates a scene, and a scene recalled by another controller is not seen. Logical screens come from `vw get` and the `vw change` ack; windows come from the `wscene2 window` acks only (there is no window query), and activating a wscene clears them. After `scene active` succeeds the flow re-queries, because activation resets the logical screens.
 
-Positions pass through as the API defines them for each command, with no conversion: windows are zero-indexed, and the base of `scene set` is not stated, so it is recorded as to be confirmed on hardware instead of guessed.
+Positions pass through as the API defines them for each command, with no conversion: windows are zero-indexed, and `scene set` is one-indexed (confirmed on hardware, NHD-500-RX, 2026-12-17).
 
 ## Considered Options
 

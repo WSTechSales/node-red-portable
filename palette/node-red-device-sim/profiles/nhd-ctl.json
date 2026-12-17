@@ -1000,22 +1000,22 @@
         "videowall.lscreens.OfficeVW-Combined_TopTwo": "SOURCE1"
       },
       "reply": [
-        "scene $1-$2 active success"
+        "scene active $1-$2 success"
       ]
     },
     {
       "match": "^scene active (\\S+)$",
       "reply": [
-        "scene $1 active failure"
+        "$1 does not exist"
       ]
     },
     {
-      "match": "^scene set (OfficeVW)-(Splitmode|Combined) (\\d+) (\\d+) (\\S+)$",
+      "match": "^scene set (OfficeVW)-(Splitmode|Combined) ([12]) ([12]) (\\S+)$",
       "set": {
         "videowall.sceneSources.$2.x$3y$4": "$5"
       },
       "reply": [
-        "scene $1-$2’s source in [$3,$4] change to $5"
+        "scene $1-$2's source in [$3,$4] change to $5"
       ]
     },
     {
@@ -1024,7 +1024,7 @@
         "videowall.lscreens.$1-$2_$3": "$4"
       },
       "reply": [
-        "videowall change $1-$2_$3 tx connect to $4"
+        "videowall $1-$2_$3 tx connect to $4"
       ]
     },
     {
@@ -1040,7 +1040,7 @@
     {
       "match": "^wscene2 active (\\S+)$",
       "reply": [
-        "wscene2 active $1 failure"
+        "wscene2 active $1 failure: $1 does not exist"
       ]
     },
     {
@@ -1147,8 +1147,8 @@
     "NHD-USB-TRX (quirks.md) uses the standard matrix usb set/get rules.",
     "replyPrefix '>' set by Opus from the style guide's field-tested quirk 'All WyreStorm Telnet: replies start with a > or >> prompt' (the API text does not describe it); flows strip it in 'Clean line (strip > prompt)'.",
     "Video walls (Sections 10.1, 10.2, 13.4): one wall 'OfficeVW' with scenes Splitmode and Combined, logical screen Combined_TopTwo and wscene 'windowscene' are built into the rules; TX names are echoed as sent (the flow sends discovered aliases).",
-    "scene active, wscene2 active and wscene2 window ... reply 'failure' for an unknown wall/scene (fallback rules); the API format has no failure form for scene set or vw change, so those fall through to 'unknown command' for unknown names.",
-    "scene set acks with a curly apostrophe (U+2019) before 's source, as the API example prints it.",
+    "Real NHD-500 firmware replies, measured Dec 2026 (they differ from the API text): scene active acks 'scene active <wall>-<scene> success' and answers an unknown name '<name> does not exist' (no scene prefix, no failure); wscene2 active answers 'wscene2 active <name> failure: <name> does not exist'; wscene2 window ... echoes the command followed by 'success' or 'failure'; scene set and vw change fall through to 'unknown command' for unknown names.",
+    "scene set is 1-based (positions 0 and past the wall size, here 1-2, answer 'unknown command') and acks with a straight apostrophe before 's source; vw change acks 'videowall <wall>-<scene>_<lscreen> tx connect to <TX>' (no word 'change'). Windows stay 0-based.",
     "scene active resets Combined_TopTwo to SOURCE1 (Section 10.1 vw change note); wscene2 active clears all windows. The sim does not check that a window is open before change/adjust/move/close (Section 10.2 says it must be); it always acks success for a known wall and wscene.",
     "scene get / wscene2 get / vw get answer a header line, the names on one line, then a blank line, as measured on a live controller (header and names are separate lines); state.videowall.sceneList / wsceneList hold the names line INCLUDING its leading space, as the live controller sends it (' TestVW-Split TestVW-Combined'); an empty string reproduces the live empty reply 'scene list:' plus two blank lines. vw get ends with two blank lines and is static: one logical screen with a 'Row 1:' line."
   ]

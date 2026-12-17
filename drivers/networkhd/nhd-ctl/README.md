@@ -84,7 +84,7 @@ Walls, scenes, logical screens and windows are addressed by **name** (set in Net
 - **Names:** `msg.wall`, `msg.scene`, plus `msg.lscreen` or `msg.window`. The flow reads `<wall>-<scene>` on the first `-` and `<scene>_<lscreen>` on the last `_`, so **wall names must not contain `-`**.
 - **Sources:** `msg.input` is the `n` of `IN<n>`.
 - **Unknown names:** a wall or scene missing from the lists the controller reported (`scene get`, `wscene2 get`), a blank logical screen or window name, or an input with no alias goes to `global.nhd.problems` (shown on `NHD problems`) and nothing is sent.
-- **Failures:** a `failure` ack goes to `global.nhd.problems`.
+- **Failures:** a `failure` ack, `failure: <reason>`, or `<name> does not exist` goes to `global.nhd.problems` with the reason.
 
 ### State
 
@@ -111,7 +111,7 @@ global.nhd.videowalls = {
 Positions pass through exactly as the API defines them for each command. Nothing is converted.
 
 - **Windows** (`wscene2 window open` and `adjust`: `msg.x`, `msg.y`, `msg.h`, `msg.v`) are **zero-indexed**: the top-left display is `x = 0`, `y = 0`; `h` and `v` are the window size in displays (Sec 10.2).
-- **`scene set`** (`msg.x`, `msg.y`) does not state its base: the API example is `scene set OfficeVW-Splitmode 1 2 source1`. **To confirm on hardware** whether `1 2` is one-indexed or zero-indexed. `scene set` saves to the scene only and does not apply until the scene is activated; it only works for decoders outside a logical screen (Sec 10.1).
+- **`scene set`** (`msg.x`, `msg.y`) is **1-based (confirmed on hardware)**, unlike windows (the API example is `scene set OfficeVW-Splitmode 1 2 source1`); `0` or a position past the wall answers `unknown command`. `scene set` saves to the scene only and does not apply until the scene is activated; it only works for decoders outside a logical screen (Sec 10.1).
 
 ### Test controls
 
@@ -119,9 +119,8 @@ The `NHD Video Wall (test)` group (purple, below the generated test groups) has 
 
 ### Hardware to confirm
 
-- The `scene set` position base (above).
 - `wscene2 window adjust`: the API lists the size as `<H> <W>` and calls `W` the vertical size; the driver sends `<H> <V>` in that order.
-- The failure ack text for each command (the API shows `[success|failure]` but no failure example); the simulator assumes the success text with `failure`.
+- Confirmed on hardware (NHD-500-RX, 2026-12-17): `scene active` acks `scene active <w>-<s> success`; an unknown name answers `<name> does not exist`; `wscene2 active` failure is `failure: <reason>`; `wscene2 window ...` echoes the command plus `success` or `failure`; `vw change` acks `videowall <w>-<s>_<l> tx connect to <TX>`. See the style guide's quirks table.
 
 ## Q-SYS parity
 
@@ -162,7 +161,7 @@ The setup wizard at `/setup-wizard/` does not size groups. It deploys the stored
 
 Verified v2.0.0 on live `NHD-500-TX`, `NHD-510-TX`, and `NHD-500-RX` hardware (`2x5` matrix): alias discovery, nested `routes.video` / `routes.audio` polling, multi-output All-Media routing, audio breakaway routing and clearing, `sinkpower on|off`, and analog audio `volume up` / `mute` / `unmute`.
 
-Video wall support (2.1.0) is proven on the simulator only (`just driver-test nhd-ctl`, wall `OfficeVW`); the command acks have not been run against a live controller. The list replies (`scene get`, `wscene2 get`, `vw get`, including the empty ones and the leading space on the names line) were measured on one, and the simulator reproduces them. See "Hardware to confirm" under Video Walls.
+Video wall support (2.1.0) is proven on the simulator only (`just driver-test nhd-ctl`, wall `OfficeVW`); the command acks follow the replies measured on an NHD-500 (2026-12-17); a full live run of every command is pending. The list replies (`scene get`, `wscene2 get`, `vw get`, including the empty ones and the leading space on the names line) were measured on one, and the simulator reproduces them. See "Hardware to confirm" under Video Walls.
 
 ## Multiple Units
 

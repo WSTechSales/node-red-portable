@@ -235,7 +235,7 @@ sleep 3
 assert_sent 'scene set OfficeVW-Combined 1 1 IN1-PRESENT'
 [ "$(sim_state videowall | python3 -c 'import json,sys; print(json.load(sys.stdin)["sceneSources"]["Combined"]["x1y1"])')" = "IN1-PRESENT" ] || { echo "FAIL nhd-ctl: scene set not stored by the simulator" >&2; exit 1; }
 wait_nhd "not any('scene' in p and 'failed' in p for p in g.get('problems', []))"
-printf 'PASS nhd-ctl scene set 1 1 -> IN1 (curly apostrophe ack ignored)\n'
+printf 'PASS nhd-ctl scene set 1 1 -> IN1 (1-based, straight apostrophe ack ignored)\n'
 
 # V6. wscene active clears windows; window open, change, adjust, move, close
 fire_inject "Activate wscene"
@@ -270,10 +270,13 @@ sleep 2
 assert_not_sent '^scene active OfficeVW-Nope|^vw change OfficeVW-Nope'
 printf 'PASS nhd-ctl unknown scene: problem reported, nothing sent\n'
 
-# V8. A failure ack goes to problems (the flow never sends an unknown name, so the simulator pushes one)
-"$NR" sim send nhd-ctl 'scene OfficeVW-Nope active failure' >/dev/null
-wait_nhd "'video wall command failed: scene OfficeVW-Nope active failure' in g.get('problems', [])"
-printf 'PASS nhd-ctl failure ack -> problems\n'
+# V8. Real failure texts go to problems with the reason (the flow never sends an unknown name, so the
+# simulator pushes the lines it would answer: no 'scene' prefix for scene active, 'failure: <reason>' for wscene2)
+"$NR" sim send nhd-ctl 'OfficeVW-Nope does not exist' >/dev/null
+wait_nhd "'video wall command failed: OfficeVW-Nope does not exist' in g.get('problems', [])"
+"$NR" sim send nhd-ctl 'wscene2 active OfficeVW-Nope failure: OfficeVW-Nope does not exist' >/dev/null
+wait_nhd "'video wall command failed: wscene2 active OfficeVW-Nope failure: OfficeVW-Nope does not exist' in g.get('problems', [])"
+printf 'PASS nhd-ctl does not exist and failure: <reason> acks -> problems\n'
 
 # V9. Empty lists (live controller replies: header plus blank lines only) empty the stored lists.
 # Discovery and Poll Now collapse requests within 3 s, so wait that long before each re-query.
