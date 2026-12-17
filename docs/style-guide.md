@@ -223,6 +223,22 @@ Where a button lives depends on what it controls:
 - **Room actions** (modes, camera modes, volume) go in the room tab's Touch Panel Buttons group.
 - **Device-only remotes** (Kodi navigation) go in that device tab's control groups.
 
+### Component IDs and panel paths
+
+Synergy Designer calls a page or control's identifier **Component ID** (serialized as `tab.componentID` on pages and `button.path` on controls). Because `ui command` and `ui feedback` match only on `(tpId, path)` and ignore `pagePath`, follow this hybrid naming convention on new panels and `.wtp` redesigns:
+
+| Element | Format | Examples | Notes |
+| --- | --- | --- | --- |
+| Page (`tab.componentID` / `pagePath`) | `P<page>` | `P1`, `P2`, `P3` | Short IDs for Synergy Designer thumbnails and `pageFlipToId`. |
+| Single-page, site-specific button | `P<page>B<n>` | `P1B1`, `P2B3` | Positional; never reuse a page-numbered ID on a different page. |
+| Single-page, site-specific slider | `P<page>S<n>` | `P2S1` | Positional; `S` separates sliders from buttons. |
+| Multi-page, site-specific control | `P0B<n>` / `P0S<n>` | `P0B1`, `P0S1` | Shared across pages in one `.wtp`; all occurrences must have identical `type` and `statuses`. |
+| Reusable button (across `.wtp` files) | `<SCOPE>_<ACTION>` | `KODI_UP`, `APO_CAM_AUTO`, `ROOM_POWER` | Uppercase with underscores; prefix with the device's uppercase **Prefix** (`KODI`, `APO`, `NHD`) or `ROOM` / `NAV` so reusable components never collide. |
+| Reusable slider (across `.wtp` files) | `<SCOPE>_<NAME>_SLD` | `APO_VOL_SLD`, `ROOM_VOL_SLD` | Same uppercase `<SCOPE>_...` rule, ending in `_SLD`. |
+| Local-only `pageFlip` button | *(blank)* | `""` | Pure page navigation that never talks to Node-RED; skipped by `tools/panel_source.py`. |
+
+- **Style-guide convention only:** this naming rule is not a hard validator error, so imported dealer `.wtp` files with frozen paths still pass `tests/check.sh`. Existing sites keep their frozen paths until their panel is redesigned.
+
 ### ui command fields
 
 - `tpId` is the panel ID as a **string** (a short number such as `"1"`; a number type is silently ignored by the controller).

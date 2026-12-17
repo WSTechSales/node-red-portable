@@ -93,7 +93,7 @@ _Avoid_: panel file, wtp (the encrypted `.wtp` is a build output and is never co
 The `sites/<site>/panels/<panel>.json` file mapping `tpId` to buttons, **Panel paths** and **Panel status** IDs, generated from the **Panel source** (hand-written only before a source exists).
 
 **Panel path**:
-A button's address on the **Touch panel** (for example `BTN2-5`), frozen by the panel design.
+A button or slider's address on the **Touch panel** (for example `P1B1`, `KODI_UP`, or legacy `BTN2-5`), frozen by the panel design. Synergy Designer calls this field *Component ID* (`button.path` on controls; `tab.componentID` on **Page**s).
 _Avoid_: path (on its own)
 
 **Page**:
