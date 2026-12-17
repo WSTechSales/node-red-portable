@@ -5,7 +5,7 @@ Dec 16, 2026
 ## What changed from v3
 
 - **Reader and no-JS tabs:** written for a dealer/integrator tech who knows Node-RED but does not write JavaScript. Tabs carry no `function` nodes, and long JSONata expressions are split into named steps (one idea per change rule).
-- **Component exception** replaces the volume slider function-node exception. Only reusable subflows in `components/` can contain `function` nodes. Use `Hold-press` for hold-to-repeat and tap/hold. The trigger-node pattern remains documented for legacy flows.
+- **Component exception:** replaces the volume slider function-node exception. `function` nodes are allowed only inside reusable component subflows in `components/` (`Hold-press`, `Expect → confirm`, `Watchdog` and `Lock screen`; the volume slider is a future component under the same rules). Hold-to-repeat and tap/hold move to `Hold-press` (the trigger-node pattern stays documented as the legacy form).
 - **Optimistic panel feedback:** panel feedback runs through `Expect → confirm`, one instance per panel page in a `Touch Panel Feedback: <page>` group. Pending expectations live in the component (flow context is for legacy button timing only), clear early on a matching device reply, and re-poll once on timeout before showing device truth.
 - **Device health (watchdog) and retries:** every device tab has a `Watchdog` component (`components/watchdog.json`) in the Connection group, fed from the reply path after `Clean line` (or `Key reply` on WebSocket) and, for socket loss, from `<PREFIX> connection status` as a message with `msg.topic = "socket lost"`. The Watchdog is the only owner of online state: it goes offline once after `TIMEOUT_MS` (60000 ms, 2 poll cycles at 30 s polling) without a reply or on `socket lost` (`Offline`, `msg.payload = false`), and back online on the next reply (`Back online`, `msg.payload = true`), so a short socket drop recovers on the next poll. Its own status reads `"offline – no reply <s> s"` or `"offline – socket lost"`. Only the Watchdog's `Offline` / `Back online` feed `Store <prefix>.online` into `Only real changes` → `<PREFIX> State Changed`. On panels with frozen paths, offline drops that device's buttons to their inactive/off status (no new paths). No per-command Telnet retries.
 - **General poll pacing:** `GETs × poll pace` stays under the poll interval (for example, APO: 10 GETs × 2.5 s = 25 s < 30 s); devices needing settle time keep ≥1 s between messages.
@@ -186,7 +186,7 @@ Integrators should never have to read or write JavaScript on a flow tab. Any log
 
 ### Current components
 
-All components use the category `AV components`, colour `#d1c4e9`, and semver `meta.version`. Hold-press and Expect → confirm use version `1.0.0`.
+All four ship under category `AV components`, colour `#d1c4e9`, and semver `meta.version` (`Hold-press` and `Expect → confirm` `1.0.0`, `Watchdog` `1.1.0`, `Lock screen` `1.0.0`):
 
 - **Hold-press** (`components/hold-press.json`):
   - **Input:** `ui command` push/release (`eventType: "push_release"`, 2 outputs).
@@ -210,7 +210,7 @@ All components use the category `AV components`, colour `#d1c4e9`, and semver `m
 
 ### Future components
 
-- **Volume slider** will show local changes while the user drags or holds the control. It will keep the latest device value and write it back about 1.2 seconds after the last interaction.
+- **Volume slider** (local echo while dragging or holding, park the latest device value, write back once ~1.2 s after the last interaction) will be added to `components/` under the same component rules.
 
 ## Touch panel buttons
 
@@ -497,7 +497,7 @@ Device tabs are **reusable modules**; the room tab holds everything **site-speci
 Each device's address lives in one place: a device-tab environment variable.
 
 - **Telnet devices:** `<PREFIX>_IP`, for example `APO_IP = x.x.x.x`. The TCP node's server field is `${APO_IP}`.
-- **URL devices:** `<PREFIX>_URL`, for example `KODI_URL = ws://x.x.x.x:9090/jsonrpc`. Node-RED only substitutes `${VAR}` when it fills the **whole** field, so `ws://${KODI_IP}:9090/jsonrpc` stays literal. To reference a tab variable in a subflow property such as `PIN`, use the environment variable type (`env`).
+- **URL devices:** `<PREFIX>_URL`, for example `KODI_URL = ws://x.x.x.x:9090/jsonrpc`. Node-RED only substitutes `${VAR}` when it fills the **whole** field, so `ws://${KODI_IP}:9090/jsonrpc` stays literal. Env vars that reference other env vars don't work either.
 - **Raw reply debugging:** every device tab holds `DEBUG_RAW` (type `bool`, default `false`). It gates the `<PREFIX> raw replies` debug through the `DEBUG_RAW enabled?` switch; set it to `true` in the tab properties and deploy to see that device's raw replies, then set it back.
 - **NHD system size:** the NHD tab holds `NHD_INPUTS` and `NHD_OUTPUTS` (numbers, for example `2` and `2`): how many `IN<n>` / `OUT<n>` endpoints the system should have. Discovery compares them with what it finds and raises a problem when they differ.
 - **Site values live in env vars, never inside commands or JSONata.** Store site-specific values such as media paths in room-tab env vars (read with `$env("VAR")` in change rules or `${VAR}` when filling a whole node field), never hardcoded inside command strings or JSONata expressions. NetworkHD endpoint aliases are **not** site env vars: they are set on the endpoints with NetworkHD Console, follow the `IN<n>` / `OUT<n>` / `USB<n>` convention, and are discovered by the NHD tab. No tab or global env var holds an alias.
