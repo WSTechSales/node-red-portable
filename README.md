@@ -31,7 +31,9 @@ open http://127.0.0.1:1880/panel-standin/
 claude
 ~~~
 
-Press `LOCK1_K1` through `LOCK1_K4` in order. The stand-in should show `P3` as the last page. The keypad works offline. Routing needs a NetworkHD controller or simulator.
+In the stand-in, press `LOCK1_K1` through `LOCK1_K4` in order. Look for `lastPage: P3`. The keypad works offline. Routing needs a NetworkHD controller or simulator.
+
+Claude Code asks you to trust the checkout before using its [local command permissions](.claude/settings.json).
 
 **Docker Desktop option** — omit `podman` and both machine commands. Run `brew install --cask docker-desktop`, then `open -a Docker` and wait for startup. If both engines are installed, run `export CONTAINER_ENGINE=docker` in each shell.
 

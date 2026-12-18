@@ -338,14 +338,16 @@ ensure_image() {
 
 check_setup_engine() {
   detect_engine
-  local machines
+  local machines machine
   if [[ "$(uname -s)" == Darwin ]] && is_podman; then
     machines="$("$ENGINE" machine list --format '{{.Name}} {{.Running}}')"
     if [[ -z "$machines" ]]; then
       echo "Error: run 'podman machine init' and 'podman machine start', then retry setup." >&2
       exit 1
     elif [[ "$machines" != *" true"* ]]; then
-      echo "Error: run 'podman machine start ${machines%% *}', then retry setup." >&2
+      # Podman marks the default machine with a trailing asterisk.
+      machine="${machines%% *}"
+      echo "Error: run 'podman machine start ${machine%\*}', then retry setup." >&2
       exit 1
     fi
   fi
@@ -374,11 +376,11 @@ setup_npm() (
 cmd_setup() {
   require_no_args "$@"
   check_setup_engine
-  if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
+  if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
     echo "Error: setup needs Python 3.9+ on PATH as python3 (brew install python)." >&2
     exit 1
   fi
-  if ! node -e 'process.exit(parseInt(process.versions.node) >= 18 ? 0 : 1)' || ! npm --version >/dev/null; then
+  if ! node -e 'process.exit(parseInt(process.versions.node) >= 18 ? 0 : 1)' 2>/dev/null || ! npm --version >/dev/null 2>&1; then
     echo "Error: setup needs Node.js 18+ and npm (brew install node)." >&2
     exit 1
   fi
