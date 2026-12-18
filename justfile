@@ -371,7 +371,7 @@ nhd-generate inputs outputs usb="0" out="":
     python3 drivers/networkhd/nhd-ctl/generate.py --inputs {{quote(inputs)}} --outputs {{quote(outputs)}} --usb {{quote(usb)}} --out "$target"
     python3 tools/validate_flow.py --driver "$target"
 
-# Generate a sized single-tab NHD-CTL-PROv2 flow and deploy it to local Node-RED (git untouched)
+# Generate a sized single-tab NHD-CTL-PROv2 flow in a temporary file and deploy it to local Node-RED (git untouched)
 [group('site')]
 nhd-deploy inputs outputs usb="0" ip="NHD-IP-NOT-SET" debug_raw="false":
     #!/usr/bin/env bash
@@ -379,7 +379,7 @@ nhd-deploy inputs outputs usb="0" ip="NHD-IP-NOT-SET" debug_raw="false":
     if ! {{nr}} status | grep -q '^HTTP: *ready'; then
         {{nr}} start
     fi
-    tmp=$(mktemp "${TMPDIR:-/tmp}/nhd-ctl-sized.XXXXXX.json")
+    tmp=$(mktemp "${TMPDIR:-/tmp}/nhd-ctl-sized.XXXXXX")
     trap 'rm -f "$tmp"' EXIT
     args=(--inputs {{quote(inputs)}} --outputs {{quote(outputs)}} --usb {{quote(usb)}} --ip {{quote(ip)}} --out "$tmp")
     if [ {{quote(debug_raw)}} = "true" ]; then

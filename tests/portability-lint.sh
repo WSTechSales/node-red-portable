@@ -9,6 +9,7 @@ if [[ $# -gt 0 ]]; then
   targets=("$@")
 else
   targets=("$REPO_ROOT/runtime/nr" "$REPO_ROOT/tests/verify.sh" "$REPO_ROOT/tests/check.sh" "$REPO_ROOT/.githooks/pre-commit")
+  targets+=("$REPO_ROOT/justfile" "$REPO_ROOT/tests/hooks/validate-edited-flow.sh")
   for f in "$REPO_ROOT/sites/"*/test.sh "$REPO_ROOT/scripts/"*.sh; do
     if [[ -e "$f" ]]; then
       targets+=("$f")
@@ -46,6 +47,7 @@ check_pattern() {
 }
 
 check_mktemp() {
+  local template_end="XXX['\"]?([[:space:]);|&<>]|$)"
   local file="$1"
   local match line_no line_text
 
@@ -60,11 +62,9 @@ check_mktemp() {
     if [[ "$line_text" =~ \#[[:space:]]*portable:[[:space:]]+[^[:space:]] ]]; then
       continue
     fi
-    case "$line_text" in
-      *XXX*) continue ;;
-    esac
+    [[ "$line_text" =~ $template_end ]] && continue
 
-    printf '%s:%s: %s: %s\n' "$file" "$line_no" "mktemp without XXX template" "$line_text"
+    printf '%s:%s: %s: %s\n' "$file" "$line_no" "mktemp requires a template ending in XXX" "$line_text"
     hits=$((hits + 1))
   done < <(grep -En '(^|[^A-Za-z0-9_.-])mktemp([^A-Za-z0-9_.-]|$)' "$file" || true)
 }
@@ -85,6 +85,10 @@ check_empty_array() {
       continue
     fi
 
+    # Both justfile recipes seed args with a required argument.
+    case "${file##*/}:$line_text" in
+      justfile:*'{{nr}} sim start "${args[@]}"'|justfile:*'python3 drivers/networkhd/nhd-ctl/generate.py "${args[@]}"') continue ;;
+    esac
     stripped="$(printf '%s' "$line_text" | sed -E 's/\$\{[A-Za-z_][A-Za-z0-9_]*\[[@*]\]\+"?\$\{[A-Za-z_][A-Za-z0-9_]*\[[@*]\]\}"?\}//g')"
     if [[ "$stripped" =~ \$\{[A-Za-z_][A-Za-z0-9_]*\[[@*]\]\} ]]; then
       printf '%s:%s: %s: %s\n' "$file" "$line_no" 'bash3.2 set -u empty-array hazard (${arr[@]} without + guard)' "$line_text"
