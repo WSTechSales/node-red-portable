@@ -1053,5 +1053,116 @@ class ValidateFlowTests(unittest.TestCase):
         self.assertIn("driver-tab-count", {f.code for f in drv_tabs})
 
 
+
+REPO_ROOT = TOOLS_DIR.parent
+LOCK_EXAMPLE_FLOW = REPO_ROOT / "components" / "examples" / "lock-screen-example.json"
+LOCK_EXAMPLE_PANEL = REPO_ROOT / "components" / "examples" / "lock-screen.panel.json"
+
+
+def _page_buttons(panel: Dict[str, Any], page_id: str) -> List[Dict[str, Any]]:
+    page = next(p for p in panel["pages"] if p["tab"]["componentID"] == page_id)
+    return [el["button"] for el in page["layout"]["elements"] if el.get("button")]
+
+
+def _add_flip(panel: Dict[str, Any], page_id: str, target: str, path: str = "") -> None:
+    page = next(p for p in panel["pages"] if p["tab"]["componentID"] == page_id)
+    page["layout"]["elements"].append({"button": {"path": path, "pageFlipEnabled": True, "pageFlipToId": target}})
+
+
+class LockGateTests(unittest.TestCase):
+    """ADR 0015: a Lock screen's UNLOCK_PAGE opens only with its own PIN."""
+
+    def setUp(self) -> None:
+        self.flow = json.loads(LOCK_EXAMPLE_FLOW.read_text(encoding="utf-8"))
+        self.panel = json.loads(LOCK_EXAMPLE_PANEL.read_text(encoding="utf-8"))
+
+    def _gate_findings(self) -> List[validate_flow.Finding]:
+        tabs = validate_flow._tab_map(self.flow)
+        return validate_flow.check_lock_gates(self.flow, [("lock-screen.panel.json", self.panel)], tabs)
+
+    def _env(self, lock_id: str, name: str, value: str) -> None:
+        node = next(n for n in self.flow if n.get("id") == lock_id)
+        next(e for e in node["env"] if e["name"] == name)["value"] = value
+
+    def test_example_panel_has_no_bypass(self) -> None:
+        self.assertEqual(self._gate_findings(), [])
+
+    def test_direct_local_flip_into_protected_page(self) -> None:
+        _add_flip(self.panel, "P1", "P2")
+        findings = self._gate_findings()
+        self.assertEqual([(f.code, f.id) for f in findings], [("lock-page-bypass", "ex_ls_1_lock")])
+        self.assertIn("P1 (start page) -> P2 (local flip blank path)", findings[0].message)
+
+    def test_back_on_a_reachable_called_keypad_bypasses_the_outer_lock(self) -> None:
+        # Home can now reach keypad 2 (P3); its Back flips to P2, LOCK1's protected Menu.
+        _add_flip(self.panel, "P1", "P3")
+        findings = self._gate_findings()
+        self.assertEqual([(f.code, f.id) for f in findings], [("lock-page-bypass", "ex_ls_1_lock")])
+        self.assertIn("P2 (local flip LOCK2_BACK)", findings[0].message)
+
+    def test_another_keypads_pin_must_not_open_this_page(self) -> None:
+        # Keypad 2 reachable from Home, and its protected page flips into LOCK1's page.
+        _add_flip(self.panel, "P1", "P3")
+        for button in _page_buttons(self.panel, "P3"):
+            if button.get("path") == "LOCK2_BACK":
+                button["pageFlipToId"] = "P3"
+        self._env("ex_ls_2_lock", "RETURN_PAGE", "P1")
+        for button in _page_buttons(self.panel, "P4"):
+            if button.get("path") == "LOCK2_RELOCK":
+                button["pageFlipToId"] = "P2"
+        findings = self._gate_findings()
+        self.assertEqual([f.id for f in findings if f.code == "lock-page-bypass"], ["ex_ls_1_lock"])
+        self.assertIn("P4 (LOCK2_PIN unlock)", findings[0].message)
+
+    def test_component_page_change_into_protected_page_counts(self) -> None:
+        # A called keypad returns to its caller on Back and on lockout, so it must sit behind that page.
+        _add_flip(self.panel, "P1", "P3")
+        for button in _page_buttons(self.panel, "P3"):
+            if button.get("path") == "LOCK2_BACK":
+                button["pageFlipEnabled"] = False
+        findings = self._gate_findings()
+        self.assertEqual([f.id for f in findings if f.code == "lock-page-bypass"], ["ex_ls_1_lock"])
+        # Three wrong PINs on a called keypad also return to its caller.
+        self.assertIn("P3 (local flip blank path) -> P2 (LOCK2_PIN lockout)", findings[0].message)
+
+    def test_start_page_is_the_protected_page(self) -> None:
+        self._env("ex_ls_1_lock", "UNLOCK_PAGE", "P1")
+        findings = self._gate_findings()
+        self.assertIn(("lock-page-bypass", "ex_ls_1_lock"), [(f.code, f.id) for f in findings])
+
+    def test_missing_page_and_unresolved_env_warn(self) -> None:
+        self._env("ex_ls_1_lock", "UNLOCK_PAGE", "P9")
+        self._env("ex_ls_2_lock", "UNLOCK_PAGE", "${NOPE}")
+        found = {(f.level, f.code, f.id) for f in self._gate_findings()}
+        self.assertEqual(
+            found,
+            {("WARN", "lock-page-missing", "ex_ls_1_lock"), ("WARN", "lock-env-unresolved", "ex_ls_2_lock")},
+        )
+
+    def test_tab_env_reference_is_resolved(self) -> None:
+        self._env("ex_ls_1_lock", "UNLOCK_PAGE", "${MENU_PAGE}")
+        tab = next(n for n in self.flow if n.get("id") == next(x for x in self.flow if x.get("id") == "ex_ls_1_lock")["z"])
+        tab.setdefault("env", []).append({"name": "MENU_PAGE", "value": "P2", "type": "str"})
+        _add_flip(self.panel, "P1", "P2")
+        self.assertEqual([f.code for f in self._gate_findings()], ["lock-page-bypass"])
+
+    def test_cli_loads_panel_source_beside_manifest(self) -> None:
+        _add_flip(self.panel, "P1", "P2")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            flow_path = Path(tmpdir) / "flow.json"
+            manifest = Path(tmpdir) / "lock.json"
+            flow_path.write_text(json.dumps(self.flow), encoding="utf-8")
+            manifest.write_text((REPO_ROOT / "components" / "examples" / "lock-screen.json").read_text(encoding="utf-8"), encoding="utf-8")
+            (Path(tmpdir) / "lock.panel.json").write_text(json.dumps(self.panel), encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = validate_flow.main([str(flow_path), "--panel", str(manifest)])
+            self.assertEqual(code, 1, stdout.getvalue())
+            self.assertIn("lock-page-bypass", validate_flow.format_json(
+                validate_flow.check_lock_gates(self.flow, [("lock.panel.json", self.panel)], validate_flow._tab_map(self.flow))
+            ))
+            self.assertIn("opens without this keypad's PIN", stdout.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
