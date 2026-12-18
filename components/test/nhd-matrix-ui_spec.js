@@ -108,10 +108,10 @@ describe("nhd-matrix-ui component subflow", function () {
     assert.deepEqual(received.byPath.NHD_OUT3, { status: 1, text1: "Lounge", text2: "Unrouted", value: "" });
     assert.deepEqual(received.byPath.NHD_OUT4, { status: 3, text1: "", text2: "", value: "" });
 
-    assert.deepEqual(received.byPath.NHD_IN_UP, { status: 2, text1: "▲", text2: "1/1", value: "" });
-    assert.deepEqual(received.byPath.NHD_IN_DN, { status: 2, text1: "▼", text2: "1/1", value: "" });
-    assert.deepEqual(received.byPath.NHD_OUT_PREV, { status: 2, text1: "◀", text2: "1/1", value: "" });
-    assert.deepEqual(received.byPath.NHD_OUT_NEXT, { status: 2, text1: "▶", text2: "1/1", value: "" });
+    assert.deepEqual(received.byPath.NHD_IN_UP, { status: 2, text1: "", text2: "1/1", value: "" });
+    assert.deepEqual(received.byPath.NHD_IN_DN, { status: 2, text1: "", text2: "1/1", value: "" });
+    assert.deepEqual(received.byPath.NHD_OUT_PREV, { status: 2, text1: "", text2: "1/1", value: "" });
+    assert.deepEqual(received.byPath.NHD_OUT_NEXT, { status: 2, text1: "", text2: "1/1", value: "" });
     assert.deepEqual(received.status.at(-1), { fill: "green", shape: "dot", text: "IN1 | in 1/1 | out 1/1" });
   });
 
@@ -262,5 +262,22 @@ describe("nhd-matrix-ui component subflow", function () {
     await helper.unload();
     await wait(110);
     assert.deepEqual(received.clear, []);
+  });
+
+  it("excludes video wall outputs automatically and honors EXCLUDE_OUTPUTS", async () => {
+    const { received } = await loadMatrix({ EXCLUDE_OUTPUTS: "4" }, {
+      online: true,
+      endpoints: {
+        inputs: { "1": "IN1-Media" },
+        outputs: { "1": "OUT1-TL", "2": "OUT2-TR", "3": "OUT3-BL", "4": "OUT4-BR", "5": "OUT5" },
+      },
+      routes: { video: {} },
+      videowallOutputs: { "1": true, "2": true },
+    });
+    sendRefresh();
+    await wait(30);
+    assert.equal(received.byPath.NHD_OUT1.text1, "BL");
+    assert.equal(received.byPath.NHD_OUT2.text1, "OUT5");
+    assert.equal(received.byPath.NHD_OUT3.status, 3);
   });
 });

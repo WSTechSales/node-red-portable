@@ -109,6 +109,7 @@ global.nhd.videowalls = {
 
 - **`active`** comes only from success acks, because the controller has no active-scene query. It is empty until the flow itself activates a scene, and it does not notice a scene recalled from elsewhere.
 - **`lscreens`** is refreshed by `vw get` in every poll. After `scene active` succeeds the flow re-queries through `NHD Poll Now`, because activation resets the logical screens to the scene's defaults.
+- **`global.nhd.videowallOutputs`** maps output numbers (`"1": true`, ...) discovered from `Row n:` lines in `vw get` (resolved through `global.nhd.ids`, including combined TRX `<alias> rx` keys) and emits `nhd.videowallOutputs` on `-> NHD State Changed`. Matrix UI components use it to hide video wall decoders from standard output routing.
 - **`windows`** is only meaningful while `active.type` is `"wscene"`. Activating a wscene clears the wall's windows without per-window messages. Windows opened elsewhere are not visible: there is no window query.
 - **TX aliases** in replies are stored as `in<n>` through `global.nhd.ids`; an alias the discovery does not know is stored as sent.
 - **State-changed topics** (through `Only real changes`): `nhd.videowall.<wall>.active` (`{type, name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`"in<n>"` or the alias) and `nhd.videowall.<wall>.window.<window>` (the window object, `null` when closed).

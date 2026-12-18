@@ -62,10 +62,10 @@ function verify({ func, initialize }, quick = false) {
       fn();
     }
   }
-  function reset(entry, strikes) {
+  function reset(entry, strikes, unlocked = false) {
     now = 100;
     timers.clear();
-    state = { entry, strikes };
+    state = { entry, strikes, unlocked };
   }
   function expect(entry, strikes, topic, page, error) {
     checks++;
@@ -84,8 +84,10 @@ function verify({ func, initialize }, quick = false) {
     press("K" + d);
     const attempt = entry + d;
     if (attempt.length < 4) expect(attempt, strikes);
-    else if (attempt === cfg.PIN) expect("", 0, "unlocked", "P3");
-    else if (strikes + 1 === cfg.MAX_TRIES)
+    else if (attempt === cfg.PIN) {
+      expect("", 0, "unlocked", "P3");
+      assert.equal(state.unlocked, true);
+    } else if (strikes + 1 === cfg.MAX_TRIES)
       expect("", strikes + 1, "lockout", cfg.RETURN_PAGE || undefined, "Too many tries, wait 30 s");
     else expect("", strikes + 1, "wrong", undefined, "Wrong PIN, " + (cfg.MAX_TRIES - strikes - 1) + " left");
   }
@@ -99,19 +101,25 @@ function verify({ func, initialize }, quick = false) {
   cfg.PIN = "0120";
   init();
   assert.ok(state);
+  assert.equal(state.unlocked, false);
   expect("", 0);
   cfg.PIN = "1234";
   init();
+  assert.equal(state.unlocked, false);
   expect("", 0);
   const prefixes = ["", ...new Set(allPins().flatMap(p => [p[0], p.slice(0, 2), p.slice(0, 3)]))];
   for (const parent of ["", "P1"]) {
     cfg.RETURN_PAGE = parent;
     digit("999", 2, 9);
     for (let seconds = 30; seconds > 0; seconds--) {
-      for (const key of ["K1", "DEL", "BACK", "RELOCK"]) {
+      for (const key of ["K1", "DEL", "BACK", "RELOCK", "OPEN"]) {
         press(key);
         assert.equal(result, null);
       }
+      state.unlocked = true;
+      press("OPEN");
+      assert.equal(result, null);
+      state.unlocked = false;
       tick(1000);
       if (seconds > 1) expect("", 3, undefined, undefined, "Too many tries, wait " + (seconds - 1) + " s");
       else expect("", 0);
@@ -129,12 +137,26 @@ function verify({ func, initialize }, quick = false) {
         press("DEL");
         tick(600);
         expect("", s);
-        reset(entry, s);
+        reset(entry, s, false);
+        press("OPEN");
+        assert.equal(result, null);
+        assert.equal(state.unlocked, false);
+        reset(entry, s, true);
+        press("OPEN", "Release");
+        assert.equal(result, null);
+        press("OPEN");
+        expect("", s, "opened", "P3");
+        assert.equal(state.unlocked, true);
+        reset(entry, s, true);
         press("BACK");
         if (parent) expect("", s, "back", parent);
         else assert.equal(result, null);
+        assert.equal(state.unlocked, true);
         press("RELOCK");
         expect("", s, "relock", parent || "P2");
+        assert.equal(state.unlocked, false);
+        press("OPEN");
+        assert.equal(result, null);
         press("K1", "Push", "2");
         assert.equal(result, null);
         if (entry.length < 3) {
@@ -181,6 +203,10 @@ if (args.includes("--self-test")) {
     ["idle > 0", "false"],
     ["error ? 2", "error ? 1"],
     ["key[1] !==", "key[1] ==="],
+    ["state.unlocked = true", "state.unlocked = false"],
+    ["state.unlocked = false", "state.unlocked = true"],
+    ['action === "OPEN" && !state.unlocked', "false"],
+    ["unlocked: false", "unlocked: true", "initialize"],
     ["[0-9]{4}", "[1-9]{4}", "initialize"],
   ];
   for (const [from, to, part = "func"] of breaks) {

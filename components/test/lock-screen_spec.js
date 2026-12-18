@@ -192,4 +192,35 @@ describe("lock-screen component subflow", function () {
     assert.deepEqual(one.page, [{ ...display("Enter PIN"), page: "P4" }]);
     assert.deepEqual(two.page, [{ ...display("Enter PIN"), page: "P5" }]);
   });
+
+  it("reopens UNLOCK_PAGE on OPEN while unlocked and stops after RELOCK", async () => {
+    const [lock] = await loadLocks([{ RETURN_PAGE: "P1", LOCK_PAGE: "P2", UNLOCK_PAGE: "P3" }]);
+    await press("OPEN");
+    assert.deepEqual(lock.event, []);
+    assert.deepEqual(lock.page, []);
+
+    await press(...correct);
+    assert.deepEqual(lock.event, ["unlocked"]);
+    assert.deepEqual(lock.page.map(p => p.page), ["P3"]);
+
+    await press("BACK");
+    assert.deepEqual(lock.event, ["unlocked", "back"]);
+    assert.deepEqual(lock.page.map(p => p.page), ["P3", "P1"]);
+
+    key("LOCK1_OPEN", "Release");
+    await wait(20);
+    assert.deepEqual(lock.event, ["unlocked", "back"]);
+
+    await press("OPEN");
+    assert.deepEqual(lock.event, ["unlocked", "back", "opened"]);
+    assert.deepEqual(lock.page.map(p => p.page), ["P3", "P1", "P3"]);
+
+    await press("RELOCK");
+    assert.deepEqual(lock.event, ["unlocked", "back", "opened", "relock"]);
+    assert.deepEqual(lock.page.map(p => p.page), ["P3", "P1", "P3", "P1"]);
+
+    await press("OPEN");
+    assert.deepEqual(lock.event, ["unlocked", "back", "opened", "relock"]);
+    assert.deepEqual(lock.page.map(p => p.page), ["P3", "P1", "P3", "P1"]);
+  });
 });
