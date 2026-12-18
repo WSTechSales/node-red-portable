@@ -183,6 +183,11 @@ vendor:
 
 # ---------------------------------------------------------------- synctl
 
+# Create a site, prompt for controller and panel details, and check SYN-CTL status
+[group('synctl')]
+site-new site:
+    {{nr}} site new {{quote(site)}}
+
 # Show a real SYN-CTL's runtime, projects and live tabs vs the site flow (read-only; needs a web interface account in sites/<site>/env.json)
 [group('synctl')]
 synctl-status site:
@@ -374,6 +379,11 @@ dev-e4 debug_raw="false":
 [group('test')]
 check:
     bash tests/check.sh
+
+# Test site creation and terminal prompts with a stub SYN-CTL
+[group('test')]
+test-site-new:
+    bash tests/site-new-selftest.sh
 
 # Run checks for staged files, including example panels when components change
 [group('test')]
