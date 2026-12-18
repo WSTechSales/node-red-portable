@@ -329,6 +329,11 @@ dev-e4 debug_raw="false":
 check:
     bash tests/check.sh
 
+# Test site creation and terminal prompts with a stub SYN-CTL
+[group('test')]
+test-site-new:
+    bash tests/site-new-selftest.sh
+
 # Run checks for staged files, including example panels when components change
 [group('test')]
 check-staged:

@@ -873,6 +873,12 @@ parser.add_argument("--bench", choices=["yes", "no"], help="allow agent deployme
 args = parser.parse_args(sys.argv[2:])
 if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", args.name):
     parser.error("start the site name with a letter or number and use only letters, numbers, dots, underscores and hyphens")
+if not sys.stdin.isatty() and not args.password_stdin:
+    parser.error(
+        f"Ask the user to run runtime/nr site new {args.name} in their own Terminal window. "
+        "It prompts for the password and the Bench controller answer. "
+        "Agents must never pass --bench, --password-stdin or credentials themselves."
+    )
 sites = root / "sites"
 site = sites / args.name
 if site.exists() or site.is_symlink():
@@ -896,10 +902,8 @@ host = field(args.host, "SYN-CTL address: ")
 username = field(args.username, "Web interface username: ")
 if sys.stdin.isatty():
     password = getpass.getpass("Web interface password: ")
-elif args.password_stdin:
-    password = sys.stdin.readline().rstrip("\r\n")
 else:
-    parser.error("pipe the web interface password with --password-stdin")
+    password = sys.stdin.readline().rstrip("\r\n")
 if not password:
     parser.error("a web interface password is required")
 tls = confirm(args.tls, "Use TLS? [Y/n] ", "yes")
