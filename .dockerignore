@@ -1,5 +1,7 @@
 **/node_modules
 runtime/data
+runtime/data-*/
+sites/
 runtime/exports
 dist
 vendor

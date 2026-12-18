@@ -58,6 +58,7 @@ check_bad "sort-Vr" 'sort -Vr versions.txt'
 check_bad "base64-w0" 'base64 -w0 file.bin'
 check_bad "mktemp-parens" 'tmp="$(mktemp)"'
 check_bad "mktemp-semicolon" 'mktemp;'
+check_bad "mktemp-suffix" 'tmp="$(mktemp "/tmp/selftest.XXXXXX.json")"'
 
 good_file="${WORK_DIR}/good.sh"
 cat >"$good_file" <<'EOF'
