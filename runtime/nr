@@ -42,6 +42,7 @@ Manage the local Node-RED portable container ($IMAGE_NAME).
 Commands:
   setup [--yes] [--demo]          Prepare tools and deploy the demo once (--demo redeploys it)
   update [--yes]                  Fast-forward and refresh tools without deploying the demo
+  check-update                    Check origin/main for newer commits (read-only, silent offline)
   uninstall [--all] [--yes]       Remove local Node-RED and setup additions (--all also asks to delete data and exports)
   report [--kind KIND] [--log FILE] [--label test] MESSAGE  File a private diagnostic issue
   build                           Build the container image ($IMAGE_NAME)
@@ -84,6 +85,7 @@ Commands:
 Environment variables:
   CONTAINER_ENGINE            Override engine detection (e.g. podman or docker)
   NR_NO_REPORT                Set to 1 to disable automatic reports
+  NR_NO_UPDATE_CHECK          Set to 1 to disable automatic update checks on start and SessionStart
   NR_PORT                     Host port mapped to 127.0.0.1:NR_PORT (default: 1880)
   NR_CONTAINER                Override container name (default: node-red-portable)
   NR_DATA                     Override data directory bind-mounted to /data (default: runtime/data, or runtime/data-<NR_CONTAINER> when NR_CONTAINER is set)
@@ -589,6 +591,74 @@ cmd_setup() (
   fi
 )
 
+cmd_check_update() {
+  require_no_args "$@"
+  if [[ "${NR_NO_UPDATE_CHECK:-}" == 1 || -n "${CI:-}" ]]; then
+    return 0
+  fi
+  command -v git >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 || return 0
+  python3 - "$REPO_ROOT" <<'PY'
+import os, subprocess, sys
+
+repo = sys.argv[1]
+env = dict(os.environ)
+env["GIT_TERMINAL_PROMPT"] = "0"
+
+def run(args, timeout=5):
+    return subprocess.run(
+        ["git", "-C", repo, *args],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=env,
+    )
+
+try:
+    if run(["rev-parse", "--is-inside-work-tree"]).returncode != 0:
+        sys.exit(0)
+    branch = run(["symbolic-ref", "--short", "-q", "HEAD"])
+    if branch.returncode != 0 or branch.stdout.strip() != "main":
+        sys.exit(0)
+    local_res = run(["rev-parse", "HEAD"])
+    if local_res.returncode != 0:
+        sys.exit(0)
+    local_sha = local_res.stdout.strip()
+    remote_res = run(["ls-remote", "--heads", "origin", "main"], timeout=3)
+    if remote_res.returncode != 0 or not remote_res.stdout.strip():
+        sys.exit(0)
+    remote_sha = remote_res.stdout.strip().splitlines()[0].split()[0]
+    if not remote_sha or remote_sha == local_sha:
+        sys.exit(0)
+    if run(["merge-base", "--is-ancestor", remote_sha, "HEAD"]).returncode == 0:
+        sys.exit(0)
+    print(
+        f"Update available for node-red-portable "
+        f"(local {local_sha[:7]}, origin/main {remote_sha[:7]}). "
+        f"Run 'runtime/nr update' to update."
+    )
+except (subprocess.TimeoutExpired, OSError):
+    sys.exit(0)
+PY
+}
+
+prompt_update_if_available() {
+  if [[ ! -t 0 || ! -t 1 || "${NR_NO_UPDATE_CHECK:-}" == 1 || -n "${CI:-}" ]]; then
+    return 0
+  fi
+  local notice reply=""
+  notice="$(cmd_check_update 2>/dev/null || true)"
+  [[ -n "$notice" ]] || return 0
+  echo "$notice"
+  printf 'Update now? [y/N] '
+  read -r reply || reply=""
+  case "$reply" in
+    y|Y|yes|YES)
+      "$SCRIPT_DIR/nr" update
+      NR_NO_UPDATE_CHECK=1 exec "$SCRIPT_DIR/nr" start
+      ;;
+  esac
+}
+
 cmd_update() {
   if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --yes ) ]]; then
     echo "Usage: runtime/nr update [--yes]" >&2
@@ -713,6 +783,7 @@ cmd_uninstall() {
 
 cmd_start() {
   require_no_args "$@"
+  prompt_update_if_available
   detect_engine
   if is_podman && [[ "$(uname -s)" == Darwin ]]; then
     local machines
@@ -1670,6 +1741,7 @@ main() {
     auto-report) auto_report "$@" ;;
     setup)   cmd_setup "$@" ;;
     update)  cmd_update "$@" ;;
+    check-update) cmd_check_update "$@" ;;
     uninstall) cmd_uninstall "$@" ;;
     build)   cmd_build "$@" ;;
     start)   cmd_start "$@" ;;

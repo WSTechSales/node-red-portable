@@ -20,6 +20,7 @@ When the container is running on the default port (`1880`):
 | --- | --- |
 | `runtime/nr setup [--yes] [--demo]` | Install missing tools (macOS), start Podman, fetch `vendor/`, build image, verify, and deploy `lock-demo` once (`--demo` redeploys it). |
 | `runtime/nr update [--yes]` | Fast-forward the repo (`git pull --ff-only`) and refresh tools without replacing deployed local flows. |
+| `runtime/nr check-update` | Read-only check against `origin/main`; prints a one-line notice if newer commits exist (silent offline or on non-`main` branches). |
 | `runtime/nr uninstall [--all] [--yes]` | Remove local Node-RED containers, images, vendor downloads, test deps, and macOS setup additions (`--all` also asks before deleting data and exports). |
 | `runtime/nr report [--kind KIND] [--log FILE] [--label test] MESSAGE` | File a sanitized diagnostic issue in `WSTechSales/node-red-portable-reports`. |
 | `runtime/nr site new SITE [options]` | Create `sites/SITE/` from `_template`, save credentials to `env.json`, and check SYN-CTL status (`site new --help`). |
@@ -90,6 +91,7 @@ Available profiles: `nhd-ctl`, `apo-vx20`, `cam-420`, `mx-0404`, `sw-640l`, and 
 | `NR_CONTAINER` | `node-red-portable` | Container name. |
 | `NR_DATA` | `runtime/data` (or `runtime/data-<NR_CONTAINER>` when `NR_CONTAINER` is set) | Host folder bind-mounted to `/data`. |
 | `NR_NO_REPORT` | Unset | Set to `1` to disable automatic reports during `setup`. |
+| `NR_NO_UPDATE_CHECK` | Unset | Set to `1` to disable automatic update checks on `start` and Claude Code `SessionStart`. |
 | `TZ` | Unset | Timezone passed into the container. |
 | `NODE_RED_CREDENTIAL_SECRET` | Unset | Node-RED credential secret passed into the container. |
 

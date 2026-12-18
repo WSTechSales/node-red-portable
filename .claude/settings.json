@@ -3,6 +3,7 @@
     "allow": [
       "Bash(runtime/nr setup)",
       "Bash(runtime/nr update)",
+      "Bash(runtime/nr check-update)",
       "Bash(runtime/nr report *)",
       "Bash(runtime/nr site new *)",
       "Bash(just dev-lock)",
@@ -29,6 +30,16 @@
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/runtime/nr\" check-update"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit",

@@ -27,6 +27,11 @@ setup *args:
 update *args:
     {{nr}} update {{args}}
 
+# Check origin/main for newer commits (read-only, silent when offline)
+[group('runtime')]
+check-update:
+    {{nr}} check-update
+
 # Remove Node-RED and setup additions (--yes skips the first prompt, --all also asks to delete data)
 [group('runtime')]
 uninstall *args:

@@ -38,7 +38,7 @@ Windows has no `setup` command. Install Podman or Docker Desktop, Python 3.9+, a
 
 ## Updating and uninstalling
 
-- **Update:** Run `runtime/nr update` to fast-forward the checkout (`git pull --ff-only`) and refresh tools. Updates and repeat `runtime/nr setup` runs preserve your deployed local flows. Run `runtime/nr setup --demo` to redeploy `lock-demo`.
+- **Update:** `runtime/nr start` (in an interactive terminal) and Claude Code's `SessionStart` hook check `origin/main` for newer commits, notify you when an update is available, and offer to run `runtime/nr update`. Run `runtime/nr update` anytime to fast-forward the checkout (`git pull --ff-only`) and refresh tools. Updates and repeat `runtime/nr setup` runs preserve your deployed local flows. Set `NR_NO_UPDATE_CHECK=1` to silence automatic update checks. Run `runtime/nr setup --demo` to redeploy `lock-demo`.
 - **Uninstall:** Run `runtime/nr uninstall` to remove local Node-RED containers and images, vendor downloads, test dependencies, and macOS tools installed by setup. The checkout and `sites/` stay untouched. Pass `--all` to also remove runtime data and exports after confirmation.
 
 ## Automatic diagnostic reports
