@@ -26,7 +26,8 @@ palette/node-red-setup-wizard/    /setup-wizard/ page: probe an NHD-CTL, set the
 tools/validate_flow.py            flow validator (stdlib Python)
 drivers/                          reusable Control drivers sorted by product category (<category>/<model>/)
 sites/_template/                  copy to sites/<site-name>/ per job (flows/, panels/, notes.md); replace its README and delete panels/example-panel.json in the copy
-vendor/                           plugin_install_guide.pdf; the two WyreStorm zips are added in packaged copies only; vendor/unpacked/ (gitignored) is made by `runtime/nr vendor`
+Brewfile                          Homebrew packages installed by `runtime/nr setup` on macOS
+vendor/                           `assets.tsv` (SHA-256 manifest for private `WSTechSales/node-red-portable-vendor` release v1); fetched zips/PDFs/dmg and `vendor/unpacked/` are gitignored and managed by `runtime/nr vendor`
 scripts/package.sh                builds dist/node-red-portable-<version>.zip
 GLOSSARY.md / docs/adr/           project terms and architecture decisions (from grilling sessions)
 .grilling/config.json             grill cadence (every N PRs on main) and the last session's commit
@@ -44,6 +45,7 @@ GLOSSARY.md / docs/adr/           project terms and architecture decisions (from
 - Validation: `tools/validate_flow.py` must exit 0 before delivering.
 - Checks: run `tests/check.sh` before delivering; it must print `CHECK PASS`. Repository maintainers who commit changes enable the pre-commit hook once with `git config core.hooksPath .githooks`. The hook runs `tests/check.sh --staged`.
 - `justfile`: when adding or changing simulator profiles, scripts, `runtime/nr` commands or test commands, update the matching `justfile` recipe and its `# doc` comment.
+- Windows CLI parity: `runtime/nr.ps1` covers the core local loop, `vendor`, `panel`, and `synctl`. Day-one onboarding commands (`setup`, `update`, `uninstall`, `site new`, `report`) are bash-first in `runtime/nr` until a Windows user needs them.
 - System requirements: when adding or changing any host tool, runtime, or dependency, update the **System requirements** section in `README.md`.
 - `touch-ctl-cli`: never modify or patch it; it comes from WyreStorm engineering. Work around its behaviour in our tools (ADR 0017) and hand CLI bugs to the user to raise with engineering.
 - Live hardware: delegated workers (subagents, Orca workers) test against fakes, simulators or a scratch container only. Only the agent talking with the user runs anything against a real SYN-CTL, touch panel or device.

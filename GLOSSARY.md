@@ -32,7 +32,7 @@ The local palette and `/panel-standin/` page that fake the **Touch panel** for d
 _Avoid_: mock panel, fake panel
 
 **Vendor tools**:
-WyreStorm's plugin and `touch-ctl-cli`, shipped as zips in packaged copies of the workspace and read or run from an unpacked copy, never installed.
+WyreStorm's plugin, `touch-ctl-cli`, **Synergy Designer** installer, and internal manuals, fetched from the private vendor release against `vendor/assets.tsv` and read or run from an unpacked copy, never installed as an agent plugin.
 
 **Setup wizard**:
 The `/setup-wizard/` page that probes an NHD-CTL, sets the NHD **Device tab**'s env vars, and deploys the stored **Control driver**.
