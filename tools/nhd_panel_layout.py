@@ -52,11 +52,15 @@ def _color(name: str, r: int, g: int, b: int) -> Dict[str, Any]:
 # Official WyreStorm Support Hub (--ws-*) color palette.
 WS_SURFACE_DARK = _color("WsSurfaceDark", 0x16, 0x18, 0x1C)        # #16181c
 WS_SURFACE_ELEVATED = _color("WsSurfaceElevated", 0x20, 0x23, 0x2A)  # #20232a
+WS_SURFACE_ACTION = _color("WsSurfaceAction", 0x36, 0x3E, 0x4B)    # #363e4b
 WS_TEAL_DEEP = _color("WsTealDeep", 0x0B, 0x35, 0x30)              # #0b3530
+WS_TEAL_ACTION = _color("WsTealAction", 0x20, 0x66, 0x5A)          # #20665a
 WS_MINT = _color("WsMint", 0x2D, 0xFF, 0xD8)                       # #2dffd8
+WS_TEXT_WHITE = _color("WsTextWhite", 0xFF, 0xFF, 0xFF)            # #ffffff
 WS_TEXT_PRIMARY = _color("WsTextPrimary", 0xE3, 0xE3, 0xE3)        # #e3e3e3
-WS_TEXT_SECONDARY = _color("WsTextSecondary", 0x98, 0x98, 0x98)    # #989898
-WS_TEXT_DISABLED = _color("WsTextDisabled", 0x73, 0x73, 0x73)      # #737373
+WS_TEXT_SUBTLE = _color("WsTextSubtle", 0xD0, 0xD7, 0xE2)          # #d0d7e2
+WS_TEXT_SECONDARY = _color("WsTextSecondary", 0xC8, 0xD0, 0xDA)    # #c8d0da
+WS_TEXT_DISABLED = _color("WsTextDisabled", 0x9E, 0xA8, 0xB6)      # #9ea8b6
 WS_ERROR_BG = _color("WsErrorBg", 0x3B, 0x16, 0x1A)                # #3b161a
 WS_ERROR_FG = _color("WsErrorFg", 0xFF, 0x6B, 0x6B)                # #ff6b6b
 
@@ -186,7 +190,7 @@ def _pager_statuses(
         _status(
             2,
             bg=WS_SURFACE_DARK,
-            opacity=40,
+            opacity=45,
             icon=_icon(icon_name, WS_TEXT_DISABLED, icon_size),
             text1="",
             text1_size=24,
@@ -255,7 +259,7 @@ def _build_home_page(title: str, subtitle: str) -> Dict[str, Any]:
         _element(
             [SAFE_LEFT, 48, SAFE_RIGHT, 320],
             page_path="P1",
-            path="",
+            path="P1_TITLE",
             name="Title",
             show_pressed=False,
             statuses=[
@@ -448,10 +452,10 @@ def _build_lock_page() -> Dict[str, Any]:
 
 
 def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
-    # Top bar: y=24..100 (height 76).
+    # Top bar: y=24..108 (height 84).
     elements: List[Dict[str, Any]] = [
         _element(
-            [92, 24, 292, 100],
+            [92, 24, 292, 108],
             page_path="P3",
             path="NHD_BACK",
             name="Back",
@@ -459,22 +463,22 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
             statuses=[
                 _status(
                     1,
-                    bg=WS_SURFACE_ELEVATED,
-                    opacity=88,
-                    icon=_icon("btn-left-arrow", WS_TEXT_SECONDARY, 24),
+                    bg=WS_SURFACE_ACTION,
+                    opacity=98,
+                    icon=_icon("btn-left-arrow", WS_TEXT_WHITE, 24),
                     text1="Back",
-                    text1_size=26,
-                    text1_color=WS_TEXT_PRIMARY,
+                    text1_size=24,
+                    text1_color=WS_TEXT_WHITE,
                     text2="Hold to lock",
                     text2_size=15,
-                    text2_color=WS_TEXT_SECONDARY,
+                    text2_color=WS_TEXT_SUBTLE,
                 )
             ],
         ),
         _element(
-            [314, 24, 768 if include_videowall else SAFE_RIGHT, 100],
+            [314, 24, 768 if include_videowall else SAFE_RIGHT, 108],
             page_path="P3",
-            path="",
+            path="P3_MODE_DISP",
             name="Displays",
             show_pressed=False,
             statuses=[
@@ -482,11 +486,11 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
                     1,
                     bg=WS_MINT,
                     opacity=100,
-                    icon=_icon("btn-all-display", WS_SURFACE_DARK, 28),
+                    icon=_icon("btn-all-display", WS_SURFACE_DARK, 26),
                     text1="Displays",
-                    text1_size=28,
+                    text1_size=26,
                     text1_color=WS_SURFACE_DARK,
-                    text2="Individual screens",
+                    text2="",
                     text2_size=16,
                     text2_color=WS_SURFACE_DARK,
                     disable=True,
@@ -498,9 +502,9 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
     if include_videowall:
         elements.append(
             _element(
-                [790, 24, SAFE_RIGHT, 100],
+                [790, 24, SAFE_RIGHT, 108],
                 page_path="P3",
-                path="",
+                path="P3_MODE_VW",
                 name="Video Wall",
                 page_flip_to="P4",
                 statuses=[
@@ -508,11 +512,11 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
                         1,
                         bg=WS_SURFACE_ELEVATED,
                         opacity=88,
-                        icon=_icon("btn-multiview", WS_TEXT_SECONDARY, 28),
+                        icon=_icon("btn-multiview", WS_TEXT_SECONDARY, 26),
                         text1="Video Wall",
-                        text1_size=28,
+                        text1_size=26,
                         text1_color=WS_TEXT_PRIMARY,
-                        text2="Scenes & screens",
+                        text2="",
                         text2_size=16,
                         text2_color=WS_TEXT_SECONDARY,
                     )
@@ -520,10 +524,10 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
             )
         )
 
-    # Left column Inputs: x=92..424 (width 332), y=118..732 (height 614).
+    # Left column Inputs: x=92..424 (width 332), y=124..732 (height 608).
     elements.append(
         _element(
-            [92, 118, 424, 174],
+            [92, 124, 424, 179],
             page_path="P3",
             path="NHD_IN_UP",
             name="Inputs Up",
@@ -532,10 +536,10 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
         )
     )
     for idx in range(4):
-        top = 184 + idx * (113 + 10)
+        top = 189 + idx * (112 + 10)
         elements.append(
             _element(
-                [92, top, 424, top + 113],
+                [92, top, 424, top + 112],
                 page_path="P3",
                 path=f"NHD_IN{idx + 1}",
                 name=f"Input {idx + 1}",
@@ -551,7 +555,7 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
         )
     elements.append(
         _element(
-            [92, 676, 424, 732],
+            [92, 677, 424, 732],
             page_path="P3",
             path="NHD_IN_DN",
             name="Inputs Down",
@@ -560,10 +564,10 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
         )
     )
 
-    # Right area Outputs: x=448..1244, y=118..732.
+    # Right area Outputs: x=448..1244, y=124..732.
     elements.append(
         _element(
-            [448, 118, 520, 732],
+            [448, 124, 520, 732],
             page_path="P3",
             path="NHD_OUT_PREV",
             name="Outputs Prev",
@@ -572,13 +576,13 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
         )
     )
     out_cols = (534, 853)
-    out_rows = (118, 327, 536)
+    out_rows = (124, 331, 538)
     out_num = 1
     for y0 in out_rows:
         for x0 in out_cols:
             elements.append(
                 _element(
-                    [x0, y0, x0 + 305, y0 + 196],
+                    [x0, y0, x0 + 305, y0 + 194],
                     page_path="P3",
                     path=f"NHD_OUT{out_num}",
                     name=f"Output {out_num}",
@@ -595,7 +599,7 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
             out_num += 1
     elements.append(
         _element(
-            [1172, 118, SAFE_RIGHT, 732],
+            [1172, 124, SAFE_RIGHT, 732],
             page_path="P3",
             path="NHD_OUT_NEXT",
             name="Outputs Next",
@@ -608,10 +612,10 @@ def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
 
 
 def _build_videowall_page() -> Dict[str, Any]:
-    # Top bar: y=24..100 (height 76), 4 elements.
+    # Top bar: y=24..108 (height 84), 4 elements.
     elements: List[Dict[str, Any]] = [
         _element(
-            [92, 24, 262, 100],
+            [92, 24, 262, 108],
             page_path="P4",
             path="NHD_VW_BACK",
             name="Back",
@@ -619,22 +623,22 @@ def _build_videowall_page() -> Dict[str, Any]:
             statuses=[
                 _status(
                     1,
-                    bg=WS_SURFACE_ELEVATED,
-                    opacity=88,
-                    icon=_icon("btn-left-arrow", WS_TEXT_SECONDARY, 24),
+                    bg=WS_SURFACE_ACTION,
+                    opacity=98,
+                    icon=_icon("btn-left-arrow", WS_TEXT_WHITE, 24),
                     text1="Back",
-                    text1_size=26,
-                    text1_color=WS_TEXT_PRIMARY,
+                    text1_size=24,
+                    text1_color=WS_TEXT_WHITE,
                     text2="Hold to lock",
                     text2_size=15,
-                    text2_color=WS_TEXT_SECONDARY,
+                    text2_color=WS_TEXT_SUBTLE,
                 )
             ],
         ),
         _element(
-            [280, 24, 580, 100],
+            [280, 24, 580, 108],
             page_path="P4",
-            path="",
+            path="P4_MODE_DISP",
             name="Displays",
             page_flip_to="P3",
             statuses=[
@@ -653,9 +657,9 @@ def _build_videowall_page() -> Dict[str, Any]:
             ],
         ),
         _element(
-            [598, 24, 898, 100],
+            [598, 24, 898, 108],
             page_path="P4",
-            path="",
+            path="P4_MODE_VW",
             name="Video Wall",
             show_pressed=False,
             statuses=[
@@ -675,7 +679,7 @@ def _build_videowall_page() -> Dict[str, Any]:
             ],
         ),
         _element(
-            [916, 24, SAFE_RIGHT, 100],
+            [916, 24, SAFE_RIGHT, 108],
             page_path="P4",
             path="NHD_VW_WALL",
             name="Video Wall Selector",
@@ -683,27 +687,27 @@ def _build_videowall_page() -> Dict[str, Any]:
             statuses=[
                 _status(
                     1,
-                    bg=WS_SURFACE_ELEVATED,
-                    opacity=88,
+                    bg=WS_TEAL_ACTION,
+                    opacity=95,
                     icon=_icon("btn-multiview", WS_MINT, 26),
                     text1="Video Wall",
-                    text1_size=24,
-                    text1_color=WS_TEXT_PRIMARY,
-                    text2="Wall",
-                    text2_size=16,
-                    text2_color=WS_TEXT_SECONDARY,
+                    text1_size=22,
+                    text1_color=WS_TEXT_WHITE,
+                    text2="Switch wall",
+                    text2_size=15,
+                    text2_color=WS_TEXT_SUBTLE,
                     disable=False,
                 ),
                 _status(
                     2,
-                    bg=WS_SURFACE_DARK,
-                    opacity=80,
+                    bg=WS_SURFACE_ELEVATED,
+                    opacity=88,
                     icon=_icon("btn-multiview", WS_TEXT_SECONDARY, 26),
                     text1="Video Wall",
-                    text1_size=24,
+                    text1_size=22,
                     text1_color=WS_TEXT_SECONDARY,
-                    text2="Wall",
-                    text2_size=16,
+                    text2="Video Wall",
+                    text2_size=15,
                     text2_color=WS_TEXT_DISABLED,
                     disable=True,
                 ),
@@ -711,20 +715,20 @@ def _build_videowall_page() -> Dict[str, Any]:
         ),
     ]
 
-    # Three equal columns across [92..1244], y=118..732 (width 372 each, 18px gap).
+    # Three equal columns across [92..1244], y=124..732 (width 372 each, 18px gap).
     col_w = 372
     columns: List[Tuple[int, str, str, str, int, Sequence[int], int, int]] = [
         # (x0, prefix, label, icon_name, icon_size, slot_ys, slot_h, text2_size)
-        (92, "NHD_VW_SC", "Scene", "btn-multiview", 32, (186, 431), 233, 18),
-        (482, "NHD_VW_IN", "Input", "btn-hdmi", 28, (184, 348, 512), 154, 18),
-        (872, "NHD_VW_LS", "Screen", "btn-full-screen", 28, (184, 348, 512), 154, 20),
+        (92, "NHD_VW_SC", "Scene", "btn-multiview", 32, (191, 434), 231, 18),
+        (482, "NHD_VW_IN", "Input", "btn-hdmi", 28, (188, 351, 514), 154, 18),
+        (872, "NHD_VW_LS", "Screen", "btn-full-screen", 28, (188, 351, 514), 154, 20),
     ]
 
     for x0, prefix, label, icon_name, icon_size, slot_ys, slot_h, text2_size in columns:
         x1 = x0 + col_w
         elements.append(
             _element(
-                [x0, 118, x1, 174],
+                [x0, 124, x1, 179],
                 page_path="P4",
                 path=f"{prefix}_UP",
                 name=f"{label}s Up",
@@ -751,7 +755,7 @@ def _build_videowall_page() -> Dict[str, Any]:
             )
         elements.append(
             _element(
-                [x0, 676, x1, 732],
+                [x0, 677, x1, 732],
                 page_path="P4",
                 path=f"{prefix}_DN",
                 name=f"{label}s Down",
