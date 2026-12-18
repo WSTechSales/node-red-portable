@@ -2,7 +2,7 @@
 
 - Site: lock-demo
 - Rooms: Lock Demo Room (one touch panel, one NetworkHD system)
-- Node ID prefix for the room tab: `ldm_` (existing lock keypad), `nhdui_` (paged P3 Matrix UI, P4 Video Wall UI, and `LOCK1_K0`). The NHD tab keeps the generator's `drv_nhd_` IDs.
+- Node ID prefix for the room tab: `ldm_` (existing lock keypad), `nhdui_` (paged P3 Matrix UI, P4 Video Wall UI, `LOCK1_K0`), `nhdui2_` (`LOCK1_OPEN`, `NHD_BACK` / `NHD_VW_BACK` tap-Back / hold-Lock). The NHD tab keeps the generator's `drv_nhd_` IDs.
 
 ## Devices
 
@@ -33,10 +33,10 @@ Endpoint numbers and the aliases the NHD must carry (set in NetworkHD Console):
 
 Pages and paths:
 
-- **P1 Home:** a title banner and a large `Routing` button (PIN required). `Routing` is a local `pageFlip` to P2 with a blank path.
-- **P2 Lock:** full-canvas 10-inch keypad: `LOCK1_PIN` display banner (48 pt), `LOCK1_K1`..`LOCK1_K9` and `LOCK1_K0` (386×136 px, 72 pt digits), `LOCK1_BACK` (flips to P1), and `LOCK1_DEL` (tap deletes one digit, hold 600 ms clears all). Digit four submits. Status 2 shows errors and the 30 s lockout after three strikes. Back and lockout return to P1.
-- **P3 Routing:** scalable paged matrix layout (`nhd-matrix-ui`, 16 buttons): `LOCK1_RELOCK` (returns to P1), local `pageFlip` to `P4` Video Wall, left column Inputs (`NHD_IN_UP`, `NHD_IN1`..`NHD_IN4`, `NHD_IN_DN`), right 2×3 grid Outputs (`NHD_OUT_PREV`, `NHD_OUT1`..`NHD_OUT6`, `NHD_OUT_NEXT`). Tap input to select, tap output to route selected input, hold output 800 ms to clear (`matrix set null`). Empty slots use status 3 (`disableComponent: true`).
-- **P4 Video Wall:** scalable paged video wall layout (`nhd-videowall-ui`, 18 buttons): top bar (`LOCK1_RELOCK`, local `pageFlip` to `P3` Routing, `NHD_VW_WALL` wall switcher) over three columns: Scenes (`NHD_VW_SC_UP`, `NHD_VW_SC1`..`3`, `NHD_VW_SC_DN`), Inputs (`NHD_VW_IN_UP`, `NHD_VW_IN1`..`3`, `NHD_VW_IN_DN`), and Logical Screens (`NHD_VW_LS_UP`, `NHD_VW_LS1`..`3`, `NHD_VW_LS_DN`).
+- **P1 Home:** a title banner and a large `Routing` button (`LOCK1_OPEN`, local `pageFlip` to P2). When locked, opens P2 PIN keypad; when unlocked, `lock-screen` v2.2.0 jumps straight to P3.
+- **P2 Lock:** full safe-frame 10-inch keypad (`[92, 24, 1244, 732]`): `LOCK1_PIN` display banner, `LOCK1_K1`..`LOCK1_K9` and `LOCK1_K0` (372×130 px, 68 pt digits), `LOCK1_BACK` (flips to P1), and `LOCK1_DEL` (tap deletes one digit, hold 600 ms clears all). Styled with WyreStorm Support Hub `--ws-*` tokens and Synergy Designer SVG icons.
+- **P3 Displays (Individual Screens):** 17 buttons inside the background-safe frame. Shared top bar: `NHD_BACK` (tap returns to P1 without locking; hold 600 ms sends `LOCK1_RELOCK` to lock and return to P1), active `Displays` mode tab (`#2dffd8` mint), inactive `Video Wall` mode tab (local flip to P4). Left column Inputs (`NHD_IN_UP`, `NHD_IN1`..`NHD_IN4`, `NHD_IN_DN`), right 2×3 grid Outputs (`NHD_OUT_PREV`, `NHD_OUT1`..`NHD_OUT6`, `NHD_OUT_NEXT`). Automatically excludes decoders reported in `global.nhd.videowallOutputs` (`vw get` `Row n:` lines). Tap output to route, hold 800 ms to clear (`matrix set null`).
+- **P4 Video Wall:** 18 buttons inside the background-safe frame. Shared top bar: `NHD_VW_BACK` (tap returns to P3 Displays; hold 600 ms locks to P1), inactive `Displays` mode tab (local flip to P3), active `Video Wall` mode tab (`#2dffd8` mint), and `NHD_VW_WALL` wall switcher. Three columns: Scenes (`NHD_VW_SC_UP`, `NHD_VW_SC1`..`2`, `NHD_VW_SC_DN`), Inputs (`NHD_VW_IN_UP`, `NHD_VW_IN1`..`3`, `NHD_VW_IN_DN`), and Logical Screens (`NHD_VW_LS_UP`, `NHD_VW_LS1`..`3`, `NHD_VW_LS_DN`).
 - Nothing on P1 or P2 flips to P3 or P4. Only the Lock screen component sends `P3`.
 
 Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware. Back and Lock also flip locally to P1. Verify that their Push events still reach the component and restore the prompt.
