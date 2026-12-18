@@ -1,0 +1,234 @@
+"""Unit tests for tools/nhd_panel_layout.py (stdlib only; runs under unittest and pytest)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any, Dict, List, Set
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import nhd_panel_layout  # noqa: E402
+import panel_source  # noqa: E402
+
+BASE_PANEL_PATH = REPO_ROOT / "sites/lock-demo/panels/lock-demo.panel.json"
+VALIDATE_WTP_PATH = REPO_ROOT / "vendor/unpacked/wyrestorm-syn-ctl/scripts/validate-wtp.py"
+
+
+def _rects_overlap(a: List[float], b: List[float]) -> bool:
+    ax0, ay0, ax1, ay1 = a
+    bx0, by0, bx1, by1 = b
+    return ax0 < bx1 and bx0 < ax1 and ay0 < by1 and by0 < ay1
+
+
+class NhdPanelLayoutTest(unittest.TestCase):
+    base_panel: Dict[str, Any]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.base_panel = json.loads(BASE_PANEL_PATH.read_text(encoding="utf-8"))
+
+    def test_geometry_and_element_counts(self) -> None:
+        for include_videowall in (True, False):
+            with self.subTest(include_videowall=include_videowall):
+                panel = nhd_panel_layout.build_nhd_panel(
+                    self.base_panel, include_videowall=include_videowall
+                )
+                pages = panel["pages"]
+                self.assertEqual(len(pages), 4 if include_videowall else 3)
+
+                expected_counts = {"P1": 2, "P2": 13, "P3": 16 if include_videowall else 15}
+                if include_videowall:
+                    expected_counts["P4"] = 18
+
+                for page in pages:
+                    cid = page["tab"]["componentID"]
+                    elements = page["layout"]["elements"]
+                    self.assertLessEqual(len(elements), 18)
+                    self.assertEqual(len(elements), expected_counts[cid])
+
+                    rects: List[List[float]] = []
+                    has_flip = False
+                    for el in elements:
+                        pos = el["position"]
+                        out_rect = el["outRect"]
+                        self.assertEqual(pos, out_rect)
+                        self.assertEqual(len(pos), 4)
+                        self.assertTrue(all(isinstance(v, float) for v in pos))
+                        left, top, right, bottom = pos
+                        self.assertTrue(0.0 <= left < right <= 1280.001, f"Bad X on {cid}: {pos}")
+                        self.assertTrue(0.0 <= top < bottom <= 800.001, f"Bad Y on {cid}: {pos}")
+                        for prev in rects:
+                            self.assertFalse(
+                                _rects_overlap(prev, pos),
+                                f"Overlap on {cid}: {prev} vs {pos}",
+                            )
+                        rects.append(pos)
+
+                        btn = el["button"]
+                        if btn.get("pageFlipEnabled") and btn.get("pageFlipToId"):
+                            has_flip = True
+                    self.assertTrue(has_flip, f"Page {cid} has no pageFlipEnabled button")
+
+    def test_preserves_base_metadata_and_blanks_credentials(self) -> None:
+        dirty = json.loads(json.dumps(self.base_panel))
+        dirty["device"]["ip"] = "10.0.0.50"
+        dirty["device"]["username"] = "admin"
+        dirty["device"]["password"] = "secret"
+        dirty["device"]["uuid"] = "11111111-2222-3333-4444-555555555555"
+
+        panel = nhd_panel_layout.build_nhd_panel(
+            dirty, title="Boardroom", subtitle="Tap Routing"
+        )
+        self.assertEqual(panel["device"]["ip"], "")
+        self.assertEqual(panel["device"]["username"], "")
+        self.assertEqual(panel["device"]["password"], "")
+        self.assertEqual(panel["device"]["uuid"], "11111111-2222-3333-4444-555555555555")
+        self.assertEqual(panel["device"]["tpID"], self.base_panel["device"]["tpID"])
+        self.assertEqual(panel["background"], self.base_panel["background"])
+        self.assertEqual(panel["theme"], self.base_panel["theme"])
+        self.assertEqual(panel["fileVersion"], self.base_panel["fileVersion"])
+        self.assertEqual(
+            panel["pages"][0]["layout"]["elements"][0]["button"]["statuses"][0]["text1"],
+            "Boardroom",
+        )
+        self.assertEqual(
+            panel["pages"][0]["layout"]["elements"][0]["button"]["statuses"][0]["text2"],
+            "Tap Routing",
+        )
+        # Base panel must not be mutated.
+        self.assertEqual(dirty["device"]["ip"], "10.0.0.50")
+
+    def test_manifest_from_panel_full(self) -> None:
+        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=True)
+        manifest = panel_source.manifest_from_panel(panel)
+        self.assertEqual(manifest["tpId"], "1")
+
+        expected_statuses: Dict[str, List[int]] = {
+            "LOCK1_PIN": [1, 2],
+            "LOCK1_BACK": [1],
+            "LOCK1_DEL": [1],
+            "LOCK1_RELOCK": [1],
+            **{f"LOCK1_K{d}": [1] for d in range(10)},
+            "NHD_IN_UP": [1, 2],
+            "NHD_IN_DN": [1, 2],
+            **{f"NHD_IN{i}": [1, 2, 3] for i in range(1, 5)},
+            "NHD_OUT_PREV": [1, 2],
+            "NHD_OUT_NEXT": [1, 2],
+            **{f"NHD_OUT{i}": [1, 2, 3] for i in range(1, 7)},
+            "NHD_VW_WALL": [1, 2],
+            "NHD_VW_SC_UP": [1, 2],
+            "NHD_VW_SC_DN": [1, 2],
+            **{f"NHD_VW_SC{i}": [1, 2, 3] for i in range(1, 4)},
+            "NHD_VW_IN_UP": [1, 2],
+            "NHD_VW_IN_DN": [1, 2],
+            **{f"NHD_VW_IN{i}": [1, 2, 3] for i in range(1, 4)},
+            "NHD_VW_LS_UP": [1, 2],
+            "NHD_VW_LS_DN": [1, 2],
+            **{f"NHD_VW_LS{i}": [1, 2, 3] for i in range(1, 4)},
+        }
+
+        self.assertEqual(set(manifest["buttons"].keys()), set(expected_statuses.keys()))
+        for path, statuses in expected_statuses.items():
+            self.assertEqual(
+                manifest["buttons"][path],
+                {"type": "Button", "statuses": statuses},
+                f"Mismatch for {path}",
+            )
+
+    def test_manifest_from_panel_without_videowall(self) -> None:
+        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=False)
+        manifest = panel_source.manifest_from_panel(panel)
+        self.assertFalse(any(path.startswith("NHD_VW_") for path in manifest["buttons"]))
+        self.assertIn("NHD_IN1", manifest["buttons"])
+        self.assertIn("LOCK1_RELOCK", manifest["buttons"])
+
+    def test_no_lock_bypass_via_local_page_flip(self) -> None:
+        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=True)
+        edges: Dict[str, Set[str]] = {}
+        for page in panel["pages"]:
+            cid = page["tab"]["componentID"]
+            targets: Set[str] = set()
+            for el in page["layout"]["elements"]:
+                btn = el["button"]
+                if btn.get("pageFlipEnabled") and btn.get("pageFlipToId"):
+                    targets.add(btn["pageFlipToId"])
+            edges[cid] = targets
+
+        # BFS from P1: neither P1 nor P2 may locally pageFlip to P3 or P4.
+        visited: Set[str] = set()
+        stack = ["P1"]
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited.add(cur)
+            stack.extend(edges.get(cur, set()) - visited)
+
+        self.assertNotIn("P3", visited)
+        self.assertNotIn("P4", visited)
+        self.assertEqual(visited, {"P1", "P2"})
+
+    def test_keypad_digits_size_and_font(self) -> None:
+        panel = nhd_panel_layout.build_nhd_panel(self.base_panel)
+        p2 = next(p for p in panel["pages"] if p["tab"]["componentID"] == "P2")
+        by_path = {el["button"]["path"]: el for el in p2["layout"]["elements"]}
+
+        for digit in range(10):
+            el = by_path[f"LOCK1_K{digit}"]
+            left, top, right, bottom = el["position"]
+            self.assertGreaterEqual(right - left, 300.0)
+            self.assertGreaterEqual(bottom - top, 120.0)
+            self.assertGreaterEqual(el["button"]["statuses"][0]["text1FontSize"], 64)
+
+    @unittest.skipUnless(VALIDATE_WTP_PATH.is_file(), "vendor validate-wtp.py not unpacked")
+    def test_validate_wtp_passes(self) -> None:
+        for include_videowall in (True, False):
+            with self.subTest(include_videowall=include_videowall):
+                panel = nhd_panel_layout.build_nhd_panel(
+                    self.base_panel, include_videowall=include_videowall
+                )
+                panel["device"]["ip"] = "192.0.2.1"
+                with tempfile.TemporaryDirectory(prefix="nhd-panel-test.") as tmp:
+                    panel_file = Path(tmp) / "panel.json"
+                    panel_file.write_text(json.dumps(panel, indent=2), encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, "-I", str(VALIDATE_WTP_PATH), str(panel_file)],
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(
+                        result.returncode,
+                        0,
+                        f"validate-wtp.py failed:\n{result.stdout}\n{result.stderr}",
+                    )
+
+    def test_cli_generates_panel(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="nhd-panel-cli.") as tmp:
+            out_path = Path(tmp) / "out.panel.json"
+            rc = nhd_panel_layout.main([
+                "--base", str(BASE_PANEL_PATH),
+                "--out", str(out_path),
+                "--title", "Demo Room",
+                "--subtitle", "Unlock to route",
+                "--no-videowall",
+            ])
+            self.assertEqual(rc, 0)
+            generated = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(generated["pages"]), 3)
+            self.assertEqual(
+                generated["pages"][0]["layout"]["elements"][0]["button"]["statuses"][0]["text1"],
+                "Demo Room",
+            )
+            self.assertEqual(panel_source.manifest_from_panel(generated)["tpId"], "1")
+
+
+if __name__ == "__main__":
+    unittest.main()
