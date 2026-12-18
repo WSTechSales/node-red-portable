@@ -6,13 +6,47 @@ Internal WyreStorm tooling. All rights reserved.
 This folder is a self-contained workspace for building and testing Node-RED control flows for WyreStorm AV systems with an AI coding agent.
 It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui feedback` nodes) so you can build and test flows before moving them unchanged to a WyreStorm SYN-CTL controller and SYN-TP10-B touch panel.
 
+## Quick start on macOS + Claude Code
+
+On an Apple Silicon Mac with Homebrew, use a GitHub account with read access to the private `WSTechSales/node-red-portable-vendor` repository.
+
+~~~bash
+brew install podman python node uv gh
+brew install --cask claude-code
+podman machine init
+podman machine start
+gh auth login
+~~~
+
+After signing in, run this once. The demo replaces any flows in the local Node-RED container.
+
+~~~bash
+git clone https://github.com/WSTechSales/node-red-portable.git
+cd node-red-portable
+runtime/nr setup
+runtime/nr start
+runtime/nr panels sites/lock-demo
+runtime/nr deploy sites/lock-demo/flows/lock-demo.json
+open http://127.0.0.1:1880/panel-standin/
+claude
+~~~
+
+In the stand-in, press `LOCK1_K1` through `LOCK1_K4` in order. Look for `lastPage: P3`. The keypad works offline. Routing needs a NetworkHD controller or simulator.
+
+Claude Code asks you to trust the checkout before using its [local command permissions](.claude/settings.json).
+
+**Docker Desktop option** — omit `podman` and both machine commands. Run `brew install --cask docker-desktop`, then `open -a Docker` and wait for startup. If both engines are installed, run `export CONTAINER_ENGINE=docker` in each shell.
+
 ## System requirements
+
+`runtime/nr setup` (or `just setup`) runs on macOS and Linux. It checks the engine, Python, Node.js, npm, and uvx or pytest; `runtime/nr vendor` asks for GitHub CLI only when a file must be downloaded. It installs test dependencies, runs `runtime/nr vendor` and builds the image as needed. You can rerun it after pulling changes. Windows has no `setup` command. Use the manual steps below.
 
 ### Required (build, validate, and test flows or Control drivers)
 | Requirement | Purpose |
 | --- | --- |
 | **OS:** Linux, macOS, or Windows | Linux/macOS use `runtime/nr` (Bash 3.2+); Windows uses `runtime\nr.cmd` / `nr.ps1`. |
 | **Podman or Docker** | Runs the local Node-RED 4.0.9 container (`127.0.0.1:1880`), `/panel-standin/`, and in-container device simulators. |
+| **curl** (macOS/Linux) | Sends local deploy and panel requests from `runtime/nr`. |
 | **Python 3.9+** (stdlib only) | Runs `tools/validate_flow.py`, `tools/panel_source.py`, `tools/synctl.py`, and `drivers/networkhd/nhd-ctl/generate.py`. |
 | **Device API PDF** | Official command/reply reference in `api/` (or user-supplied docs) for every device in the flow. |
 | **AI coding agent** | Claude Code, Codex, or Antigravity/Gemini opened at the workspace root. |
@@ -20,7 +54,7 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 ### Required for the full offline check suite (`tests/check.sh`)
 | Requirement | Purpose |
 | --- | --- |
-| **Node.js + npm** | Runs unit tests in `components/`, `palette/node-red-device-sim/`, and `palette/node-red-panel-standin/` (run `npm ci` once in each) plus the `expect-confirm` and `lock-screen` formal verifiers. |
+| **Node.js 18+ and npm** | Runs unit tests in `components/`, `palette/node-red-device-sim/`, and `palette/node-red-panel-standin/` (run `npm ci` once in each if skipping setup) plus the `expect-confirm` and `lock-screen` formal verifiers. |
 | **`pytest`** (or `uvx`) | Runs `tools/test_validate_flow.py`, `tools/test_panel_source.py`, and `tools/test_synctl.py`. |
 | **Git** | Pre-commit staged checks (`tests/check.sh --staged`) and release packaging. |
 
@@ -28,10 +62,10 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 | Requirement | Purpose |
 | --- | --- |
 | **[`just`](https://github.com/casey/just)** | Shortcut recipes (`just check`, `just driver-test`, `just nhd-generate`, `just nhd-deploy`, `just dev-e4`). |
-| **GitHub CLI (`gh`)** | Downloads missing or changed WyreStorm files from the private release. Requires read access to `WSTechSales/node-red-portable-vendor`. Complete packaged copies work offline. |
+| **GitHub CLI (`gh`)** | Required for downloading missing or changed WyreStorm files with `runtime/nr vendor`. Requires read access to `WSTechSales/node-red-portable-vendor`. Complete packaged copies work offline. |
 | **SHA-256 tools** | `runtime/nr vendor` checks files with `sha256sum` or `shasum` on Linux/macOS and `Get-FileHash` on Windows. |
 | **SYN-CTL web interface account + network access** | Needed only for `runtime/nr synctl` (deploy to a real SYN-CTL through its Node-RED editor); the account is created under Access Control and kept in the gitignored `sites/<site>/env.json`. |
-| **Synergy Designer** | Native Windows (or Bottles/Wine on Linux); needed to visually edit or preview `.wtp` / `.preview.wtp` panel files, and running for `runtime/nr panel push`. Under the Bottles flatpak it can read only its own `~/.var/app/com.usebottles.bottles/` folder, where the push stages the file. |
+| **Synergy Designer** | Use the native macOS or Windows app, or Bottles/Wine on Linux, to edit or preview `.wtp` / `.preview.wtp` panel files. Keep Designer running for `runtime/nr panel push`. Under the Bottles flatpak it can read only its own `~/.var/app/com.usebottles.bottles/` folder, where the push stages the file. |
 | **`zip`** | Needed only for `scripts/package.sh` and `scripts/package-skill.sh`. |
 
 ### Production & hardware handoff

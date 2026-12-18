@@ -36,6 +36,7 @@ Usage: $(basename -- "$0") <command> [args]
 Manage the local Node-RED portable container ($IMAGE_NAME).
 
 Commands:
+  setup                           Check tools, install test dependencies, prepare vendor files and build the image if needed
   build                           Build the container image ($IMAGE_NAME)
   start                           Build if needed, start the container, and wait until ready
   stop                            Stop the running container
@@ -111,6 +112,10 @@ detect_engine() {
     ENGINE="podman"
   elif command -v docker >/dev/null 2>&1; then
     ENGINE="docker"
+  elif [[ "$(uname -s)" == Darwin ]]; then
+    echo "Error: install Podman with 'brew install podman', then run 'podman machine init' and 'podman machine start'." >&2
+    echo "Or run 'brew install --cask docker-desktop' and 'open -a Docker', then wait for Docker Desktop to start." >&2
+    exit 1
   else
     cat >&2 <<'EOF'
 Error: Neither podman nor docker was found on PATH.
@@ -323,25 +328,84 @@ cmd_build() {
   "$ENGINE" build --label "org.wyrestorm.nrp.build-hash=$hash" -t "$IMAGE_NAME" -f "$CONTAINERFILE" "$REPO_ROOT"
 }
 
+ensure_image() {
+  local img_hash
+  img_hash="$("$ENGINE" image inspect -f '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}' "$IMAGE_NAME" 2>/dev/null || true)"
+  if [[ "$img_hash" != "$1" ]]; then
+    cmd_build
+  fi
+}
+
+check_setup_engine() {
+  detect_engine
+  local machines machine
+  if [[ "$(uname -s)" == Darwin ]] && is_podman; then
+    machines="$("$ENGINE" machine list --format '{{.Name}} {{.Running}}')"
+    if [[ -z "$machines" ]]; then
+      echo "Error: run 'podman machine init' and 'podman machine start', then retry setup." >&2
+      exit 1
+    elif [[ "$machines" != *" true"* ]]; then
+      # Podman marks the default machine with a trailing asterisk.
+      machine="${machines%% *}"
+      echo "Error: run 'podman machine start ${machine%\*}', then retry setup." >&2
+      exit 1
+    fi
+  fi
+  if ! "$ENGINE" info >/dev/null; then
+    if [[ "$(uname -s)" == Darwin ]] && ! is_podman; then
+      echo "Error: run 'open -a Docker', finish Docker Desktop setup and wait for the engine to start." >&2
+    else
+      echo "Error: '$ENGINE info' failed. Check your container engine and retry setup." >&2
+    fi
+    exit 1
+  fi
+}
+
+setup_npm() (
+  cd "$REPO_ROOT/$1"
+  local stamp=node_modules/.nr-setup digest
+  digest="$(cat package.json package-lock.json | sha256_stdin)"
+  if [[ -f "$stamp" && "$(cat "$stamp")" == "$digest" ]] && npm ls --depth=0 --include=dev >/dev/null 2>&1; then
+    return
+  fi
+  echo "Running npm ci in $1..."
+  npm ci --include=dev --no-audit --no-fund
+  printf '%s\n' "$digest" > "$stamp"
+)
+
+cmd_setup() {
+  require_no_args "$@"
+  check_setup_engine
+  if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+    echo "Error: setup needs Python 3.9+ on PATH as python3 (brew install python)." >&2
+    exit 1
+  fi
+  if ! node -e 'process.exit(parseInt(process.versions.node) >= 18 ? 0 : 1)' 2>/dev/null || ! npm --version >/dev/null 2>&1; then
+    echo "Error: setup needs Node.js 18+ and npm (brew install node)." >&2
+    exit 1
+  fi
+  if ! command -v uvx >/dev/null && ! python3 -c 'import pytest' 2>/dev/null; then
+    echo "Error: install uvx (brew install uv) or pytest for python3." >&2
+    exit 1
+  fi
+
+  setup_npm components
+  setup_npm palette/node-red-device-sim
+  setup_npm palette/node-red-panel-standin
+  cmd_vendor
+  local hash
+  hash="$(build_hash)"
+  ensure_image "$hash"
+  echo "Everything is ready. Run 'runtime/nr start' to start Node-RED."
+}
+
 cmd_start() {
   require_no_args "$@"
   detect_engine
 
   local expected_hash
   expected_hash="$(build_hash)"
-
-  if ! "$ENGINE" image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
-    cmd_build
-    expected_hash="$(build_hash)"
-  else
-    local img_hash
-    img_hash="$("$ENGINE" image inspect -f '{{index .Config.Labels "org.wyrestorm.nrp.build-hash"}}' "$IMAGE_NAME" 2>/dev/null || true)"
-    if [[ "$img_hash" != "$expected_hash" ]]; then
-      echo "Image is out of date; rebuilding..."
-      cmd_build
-      expected_hash="$(build_hash)"
-    fi
-  fi
+  ensure_image "$expected_hash"
 
   mkdir -p "$PANELS_DIR"
 
@@ -1061,6 +1125,7 @@ main() {
   shift
 
   case "$subcommand" in
+    setup)   cmd_setup "$@" ;;
     build)   cmd_build "$@" ;;
     start)   cmd_start "$@" ;;
     stop)    cmd_stop "$@" ;;

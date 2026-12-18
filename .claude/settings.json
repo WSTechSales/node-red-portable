@@ -1,4 +1,24 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(runtime/nr setup)",
+      "Bash(runtime/nr vendor)",
+      "Bash(runtime/nr build)",
+      "Bash(runtime/nr start)",
+      "Bash(runtime/nr stop)",
+      "Bash(runtime/nr status)",
+      "Bash(runtime/nr deploy *)",
+      "Bash(runtime/nr panels *)",
+      "Bash(runtime/nr press *)",
+      "Bash(runtime/nr event *)",
+      "Bash(runtime/nr state)",
+      "Bash(runtime/nr reset)",
+      "Bash(runtime/nr export *)",
+      "Bash(runtime/nr sim *)",
+      "Bash(python3 tools/validate_flow.py *)",
+      "Bash(bash tests/check.sh)"
+    ]
+  },
   "hooks": {
     "PostToolUse": [
       {
