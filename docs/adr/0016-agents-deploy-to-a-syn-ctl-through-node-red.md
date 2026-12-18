@@ -1,0 +1,12 @@
+# Agents deploy Site flows to a SYN-CTL through its Node-RED admin API, with a per-site opt-in
+
+`runtime/nr synctl` (`tools/synctl.py`) deploys a **Site flow** to a real **SYN-CTL** through the stock Node-RED admin API the controller runs at `https://<host>:1880`. It signs in the way the controller's web interface does: one `POST /api/v1/login` with a web interface account from the gitignored `env.json`, then `GET /api/v1/nodered/url`, which returns the editor address with a Node-RED access token, and it logs out when done. A rejected login stops the run without retrying, because the web interface locks out repeated failures. Every deploy runs `tests/check.sh` and the validator, saves the live flows to `sites/<site>/backups/`, and deploys against the flow revision it just read, so a deploy made in the editor in between is refused instead of overwritten. It then checks that the live flows equal what was sent before it commits anything. When the Node-RED projects feature is on, it stages the active **Project**'s own flow file and commits it. A deploy replaces every tab, so when the controller has tabs that are not in the Site flow the tool sends nothing until the user passes `--force` (undone with `synctl rollback`). An agent may deploy on its own only to a **Bench controller**, a site whose `env.json` sets `"agentDeploy": true`. Every other site needs the user's explicit request in the conversation, passed as `--yes`.
+
+An agent can now go from a flow edit to real hardware on a bench controller, while a room in use changes only when the user says so.
+
+## Considered Options
+
+- **The vendor REST API (`/api/v1/flow-manager`, `/project-manager`, Bearer API key):** built first, from the vendor plugin's docs, and dropped. The SYN-CTL-FL10 firmware we have (build 2026-07-29) has no such API (404), its web interface has no API-key page, and the user manual (260904) and API manual (Telnet only) never mention one.
+- **Keeping every deploy with the user (Import > Replace):** the previous rule. It was dropped for bench controllers, because every hardware test waited on a manual import.
+- **Node-RED's own login (`POST /auth/token`):** rejected. The editor's accounts are not the web interface's accounts (both `admin` and a new web interface user were refused), and the web interface is how the controller hands out editor access.
+- **Creating a new project per deploy (`--new-project`):** deferred until the projects feature is seen working on the controller. The flag refuses with exit 3 until then.
