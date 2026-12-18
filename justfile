@@ -187,7 +187,7 @@ synctl-export site:
 synctl-deploy site *args:
     {{nr}} synctl deploy {{quote(site)}} {{args}}
 
-# Redeploy the backup taken by the site's last SYN-CTL deploy (args: --backup FILE, --yes)
+# Restore the backup or switch back and delete the project created by --new-project (args: --backup FILE, --yes)
 [group('synctl')]
 synctl-rollback site *args:
     {{nr}} synctl rollback {{quote(site)}} {{args}}
@@ -196,6 +196,16 @@ synctl-rollback site *args:
 [group('synctl')]
 synctl-activate site project *args:
     {{nr}} synctl activate {{quote(site)}} {{quote(project)}} {{args}}
+
+# Delete one inactive project created by synctl (args: --yes)
+[group('synctl')]
+synctl-delete-project site project *args:
+    {{nr}} synctl delete-project {{quote(site)}} {{quote(project)}} {{args}}
+
+# Remove inactive projects created by synctl (args: --dry-run to preview, --yes to confirm)
+[group('synctl')]
+synctl-prune site *args:
+    {{nr}} synctl prune {{quote(site)}} {{args}}
 
 # ---------------------------------------------------------------- panel
 

@@ -49,6 +49,7 @@ class FakeNodeRed:
         self.active = "proj"
         self.projects = {"proj": self.flows}
         self.ignore_switch = False
+        self.ignore_delete = False
         self.calls: List[Tuple[str, str, Any, Dict[str, str]]] = []
         self.commits: List[str] = []
         self.logins: List[Any] = []
@@ -107,6 +108,13 @@ class FakeNodeRed:
                 self.flows = self.projects[name]
                 self.rev += 1
             return 200, {"name": name, "files": body["files"]}
+        if self.projects_on and method == "DELETE" and path.startswith("/projects/"):
+            name = path[len("/projects/"):]
+            if name == self.active:
+                return 400, {"code": "cannot_delete_active_project"}
+            if not self.ignore_delete:
+                self.projects.pop(name, None)
+            return 204, None
         if self.projects_on and method == "PUT" and path.startswith("/projects/"):
             name = path[len("/projects/"):]
             if name not in self.projects or not body.get("active"):
@@ -136,7 +144,7 @@ def _serve(fake: FakeNodeRed) -> ThreadingHTTPServer:
             raw_in = self.rfile.read(length) if length else b""
             body: Any = json.loads(raw_in) if raw_in else None
             status, payload = fake.handle(method, self.path, body, {k.lower(): v for k, v in self.headers.items()})
-            raw = json.dumps(payload).encode()
+            raw = b"" if status == 204 else json.dumps(payload).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(raw)))
@@ -145,6 +153,9 @@ def _serve(fake: FakeNodeRed) -> ThreadingHTTPServer:
 
         def do_GET(self) -> None:  # noqa: N802
             self._go("GET")
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            self._go("DELETE")
 
         def do_PUT(self) -> None:  # noqa: N802
             self._go("PUT")
@@ -196,7 +207,7 @@ class SynctlTests(unittest.TestCase):
         return [p for m, p, _, _ in self.fake.calls if method is None or m == method]
 
     def writes(self) -> List[str]:
-        return [p for m, p, _, _ in self.fake.calls if m in ("POST", "PUT") and not p.startswith("/api/v1/")]
+        return [p for m, p, _, _ in self.fake.calls if m in ("POST", "PUT", "DELETE") and not p.startswith("/api/v1/")]
 
     # ------------------------------------------------------------ reads
 
@@ -304,6 +315,7 @@ class SynctlTests(unittest.TestCase):
         code, out = self.run_cli("deploy", str(self.site))
         self.assertEqual(code, synctl.EXIT_REFUSED, out)
         self.assertIn("Old room", out)
+        self.assertIn("--new-project", out)
         self.assertEqual(self.writes(), [])
         self.assertEqual(len(list((self.site / "backups").glob("*-backup-*.json"))), 1)
 
@@ -391,6 +403,91 @@ class SynctlTests(unittest.TestCase):
         self.assertNotIn("synctl rollback", out)
         self.assertEqual(self.fake.active, "v2")
         self.assertEqual(self.fake.flows, [])
+        self.assertEqual(self.created(), ["v2"])
+        self.assertEqual(self.run_cli("rollback", str(self.site))[0], 0)
+        self.assertEqual(list(self.fake.projects), ["proj"])
+
+    def created(self) -> List[str]:
+        return json.loads((self.site / "backups" / "created-projects.json").read_text())
+
+    def deploy_new(self, name: str) -> None:
+        self.fake.projects_on = True
+        code, out = self.run_cli("deploy", str(self.site), "--new-project", name)
+        self.assertEqual(code, 0, out)
+        self.assertIn("synctl rollback", out)
+
+    def test_rollback_switches_back_then_removes_new_project(self) -> None:
+        old = self.fake.flows.copy()
+        self.deploy_new("room 2")
+        self.assertEqual(self.created(), ["room 2"])
+        self.fake.calls.clear()
+        code, out = self.run_cli("rollback", str(self.site))
+        self.assertEqual(code, 0, out)
+        self.assertIn("active project: proj", out)
+        self.assertIn("deleted project: room 2", out)
+        self.assertEqual(self.writes(), ["/projects/proj", "/projects/room%202"])
+        self.assertEqual(self.fake.active, "proj")
+        self.assertEqual(self.fake.projects, {"proj": old})
+        self.assertEqual(self.created(), [])
+
+    def test_rollback_requires_verified_switch_and_delete(self) -> None:
+        self.deploy_new("v2")
+        self.fake.ignore_switch = True
+        self.assertEqual(self.run_cli("rollback", str(self.site))[0], 4)
+        self.assertEqual(self.paths("DELETE"), [])
+        self.fake.ignore_switch = False
+        self.fake.ignore_delete = True
+        code, out = self.run_cli("rollback", str(self.site))
+        self.assertEqual(code, 4, out)
+        self.assertIn("still present", out)
+        self.assertEqual(self.fake.active, "proj")
+        self.assertEqual(self.created(), ["v2"])
+        self.fake.ignore_delete = False
+        code, out = self.run_cli("delete-project", str(self.site), "v2")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(list(self.fake.projects), ["proj"])
+        self.assertEqual(self.created(), [])
+
+    def test_unlisted_project_is_never_deleted(self) -> None:
+        self.deploy_new("v2")
+        (self.site / "backups" / "created-projects.json").unlink()
+        self.fake.calls.clear()
+        for command in [("rollback", str(self.site)), ("delete-project", str(self.site), "proj")]:
+            code, out = self.run_cli(*command)
+            self.assertEqual(code, 3, out)
+            self.assertIn("delete it in the Node-RED editor", out)
+        self.assertEqual(self.fake.calls, [])
+        self.assertEqual(self.run_cli("prune", str(self.site))[0], 0)
+        self.assertEqual(self.writes(), [])
+        self.assertEqual(set(self.fake.projects), {"proj", "v2"})
+
+    def test_prune_and_delete_guards(self) -> None:
+        for name in ("gone", "older", "current"):
+            self.deploy_new(name)
+        del self.fake.projects["gone"]
+        self.fake.calls.clear()
+        self.write_env(agentDeploy=False)
+        site = str(self.site)
+        for command in [("delete-project", site, "older"), ("prune", site), ("rollback", site)]:
+            code, out = self.run_cli(*command)
+            self.assertEqual(code, 3, out)
+            self.assertIn("--yes", out)
+        self.assertEqual(self.fake.calls, [])
+        code, out = self.run_cli("delete-project", site, "current", "--yes")
+        self.assertEqual(code, 3, out)
+        self.assertIn("active project", out)
+        code, out = self.run_cli("prune", site, "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.strip(), "would delete project: older")
+        self.assertEqual(self.writes(), [])
+        self.assertEqual(self.created(), ["gone", "older", "current"])
+        code, out = self.run_cli("prune", site, "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.strip(), "deleted project: older")
+        self.assertEqual(self.writes(), ["/projects/older"])
+        self.assertEqual(self.created(), ["current"])
+        self.assertEqual(set(self.fake.projects), {"proj", "current"})
+        self.assertEqual(self.fake.active, "current")
 
     # ------------------------------------------------------------ deploy paths
 

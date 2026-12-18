@@ -48,9 +48,12 @@ Commands:
   panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
   panel push SITE [--panel NAME] [--yes]  Push SITE's built .wtp to its touch panel through Synergy Designer (Bench controller or --yes)
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
-  synctl status|export|deploy|rollback|activate SITE [opts]
+  synctl status|export|deploy|rollback|activate|delete-project|prune SITE [opts]
                                   Real SYN-CTL from sites\SITE\env.json (see tools\synctl.py; deploy: --force, --yes)
   synctl deploy SITE --new-project [NAME]  Keep the old project and deploy in a new one (default SITE-date-time)
+  synctl rollback SITE [--yes]    Restore the backup or switch back and delete the new project
+  synctl delete-project SITE NAME [--yes]  Delete an inactive project created by synctl
+  synctl prune SITE [--dry-run] [--yes]    Preview or delete all inactive projects created by synctl
   synctl activate SITE PROJECT [--yes]     Switch projects and verify the active name
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
@@ -791,7 +794,7 @@ function Invoke-Panel {
 function Invoke-Synctl {
     param([string[]]$ExtraArgs)
     if (-not $ExtraArgs -or $ExtraArgs.Count -eq 0) {
-        Write-Stderr "Error: Usage: $ScriptName synctl status|export|deploy|rollback|activate SITE [options]"
+        Write-Stderr "Error: Usage: $ScriptName synctl status|export|deploy|rollback|activate|delete-project|prune SITE [options]"
         exit 1
     }
     $python = @('py', 'python3', 'python') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
