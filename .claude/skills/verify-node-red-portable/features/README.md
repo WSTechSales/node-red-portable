@@ -15,13 +15,14 @@ The lock screen component is a scenario inside the stand-in touch panel feature,
 
 ## Coverage record
 
-Last synced 2026-12-17 (grill Q6). Every scenario ran in its own `NR_CONTAINER`/`NR_PORT`; the shared `node-red-portable` container on 1880 was not touched. Evidence from that run is in `tests/evidence/verify-skill-sync-20261217/` (gitignored).
+Last synced 2026-12-17 (grill Q6); lock screen rows re-synced 2026-12-18 for 2.0.0 (no evidence archived). Every scenario ran in its own `NR_CONTAINER`/`NR_PORT`; the shared `node-red-portable` container on 1880 was not touched. Evidence from that run is in `tests/evidence/verify-skill-sync-20261217/` (gitignored).
 
 | Feature | Scenario | Container / port | Result |
 | --- | --- | --- | --- |
 | Setup wizard | probe, generate, deploy against `nhd-ctl` sim | `nrp-verify-wizard` / 18901 | probe 2 in, 2 out, 1 usb; deploy `upsert`, kept `Keep me` tab; deployed flow polled the sim |
 | Driver tests | `just driver-test nhd-ctl` | `nrp-verify-driver` / 18902 | `DRIVER TEST PASS: nhd-ctl` |
 | Panel build | `runtime/nr panel build` with placeholder host | none | `lock-screen.preview.wtp` written, placeholder warning, no `.wtp` |
-| Stand-in, lock screen | correct PIN, three wrong, two keypads | `nrp-verify-lock` / 18903 | P4; `Wrong PIN, 2 left`, `1 left`, then P1; Room 2 opened P5 while Room 1 kept `••` |
+| Stand-in, lock screen 2.0.0 | example: auto-submit, Delete tap/hold, Back, Relock, strikes, lockout and expiry, idle clear, two keypads | `nrp-verify-lock2` / 18904 | all as expected (re-synced 2026-12-18, grill Q7) |
+| Stand-in, lock-demo Site | Back, unlock, Relock, lockout | `nrp-verify-lock2` / 18904 | P1, P3, P1, `Too many tries, wait 30 s` on P1 |
 
 Not re-run this pass: flow validation and deploy, the device simulator loop for other profiles, and the isolated E2E suite (`tests/verify.sh`).

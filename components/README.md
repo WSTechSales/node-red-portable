@@ -31,7 +31,7 @@ Remove `LOCK<n>_ENTER`. Push on digits K1–K9 submits automatically on digit fo
 
 Add Push on `LOCK<n>_RELOCK` to the protected page and `LOCK<n>_BACK` to called keypads. Both restore the prompt and return to the caller, except home mode Lock goes to `LOCK_PAGE` and ignores Back.
 
-Wire outputs 1 (display) and 2 (page) to feedback for **`LOCK<n>_PIN`**. Provide status 1 for normal text and status 2 with a red background for errors and cooldown. Both use `text1`. Set `MASK=false` to show digits. Output 3 reports `unlocked`, `wrong`, `lockout`, `back` or `relock` in `msg.topic`.
+Wire outputs 1 (display) and 2 (page) to feedback for **`LOCK<n>_PIN`**. Provide status 1 for normal text and status 2 with a red background for errors and lockout. Both use `text1`. Set `MASK=false` to show digits. Output 3 reports `unlocked`, `wrong`, `lockout`, `back` or `relock` in `msg.topic`.
 
 `PROMPT` defaults to Enter PIN. After `CLEAR_MS` (20000, zero disables), idle entries and errors clear without resetting strikes. A successful PIN resets strikes. At `MAX_TRIES` (3), called keypads return to the caller and home keypads stay put. Both ignore keys and count down for `LOCKOUT_MS` (30000), then reset strikes.
 
@@ -41,6 +41,7 @@ The flow validator warns about feedback-only displays. The vendor validator requ
 
 - `function` nodes are allowed only inside component subflows. Each `function` node must be small, single-purpose, named for what it does, and have a non-empty Description (`info`). Bare `function` nodes on a tab remain flagged by the validator and fail if `info` is empty.
 - Components keep internal state in their own node-scoped `context`, never in `flow` or `global` context.
+- A component may time its own presses when the timing is part of its contract (Lock screen Delete tap and hold). **Hold-press** is for presses wired on room tabs.
 - Every component uses semver in `meta.version` and documents its purpose, interface, and changelog in both `meta.desc` and the subflow `info`.
 - Sites embed a copy of the subflow in their flow JSON so each site remains a single importable file for SYN-CTL `Import > Replace` with no build step.
 - `tools/validate_flow.py` compares each embedded subflow whose `name` matches `components/*.json` (override path with `--components DIR`). A version difference reports a warning (`site uses <name> <v>, library has <v>`), and matching versions with different functional content (node types, `func`/`libs`/`outputs`, wire topology, or `env` defaults) report an error.

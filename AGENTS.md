@@ -49,7 +49,7 @@ GLOSSARY.md / docs/adr/           project terms and architecture decisions (from
 
 ## Precedence
 When sources disagree, follow this order:
-1. A quirk confirmed on real hardware and recorded in the style guide's quirks table -> wins over the API for that device behavior. A quirk not yet confirmed on hardware does not override the API.
+1. A quirk confirmed on real hardware and recorded in the style guide's quirks table -> wins over the API or vendor documentation for that device, SYN-CTL or touch panel behavior. A quirk not yet confirmed on hardware does not override the API.
 2. Official device API document -> wins over everything below for command strings and reply formats.
 3. `docs/style-guide.md` -> governs flow structure, device connections (core `tcp request`, one per device, address in tab env var), queueing/pacing, parsing, state, polling, layout, and naming.
 4. Vendor plugin skills (`vendor/wyrestorm-syn-ctl-1.9.3.zip`, read by path per "Panel design (.wtp)") -> govern touch panel design (`.wtp` files, styles, layouts) and `touch-ctl-cli`. Plugin flow-generation rules that conflict with the guide (`telnet-session`/`telnet in`/`telnet out`, global `cmd_queue` 0.1 s drain, function-node reply parsing, generate-from-scratch, band layout) do NOT apply here; use `docs/style-guide.md` instead.

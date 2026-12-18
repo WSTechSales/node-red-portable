@@ -103,6 +103,14 @@ _Avoid_: path (on its own)
 **Page**:
 A **Touch panel** page (Home, Camera), each with one **Expect → confirm** instance.
 
+**Local page flip**:
+A **Touch panel** button that changes **Page** on the panel itself. With a non-blank **Panel path** its Push also reaches the flow.
+_Avoid_: navigation (on its own)
+
+**Page change**:
+A **Page** sent by the flow in **Panel feedback**, the only way to open a page protected by a **Lock screen**.
+_Avoid_: navigation (on its own)
+
 ## Video walls
 
 **Video wall**:
@@ -147,7 +155,11 @@ A versioned subflow in `components/`, the only place `function` nodes are allowe
 The **Component** that turns a button's push and release into tap, hold and released-after-hold.
 
 **Lock screen**:
-The **Component** and **Touch panel** keypad that require a four-digit PIN to open a protected **Page**. Each keypad has its own numbered **Panel paths**, entry, strike count and cooldown. In home mode the keypad is the starting page. In called mode Back and Lock return to the calling page.
+The **Component** and **Touch panel** keypad that require a four-digit PIN to open a protected **Page**. Each keypad has its own numbered **Panel paths**, entry, strikes (wrong PINs counted toward **Lockout**) and **Lockout**. In home mode the keypad is the starting page. In called mode Back and Lock return to the calling page.
+
+**Lockout**:
+The timed period after too many wrong PINs on one **Lock screen** keypad, during which its keys are ignored and it counts down.
+_Avoid_: cooldown
 
 **Expect → confirm**:
 The **Component** that shows a press immediately and confirms it against device state, re-polling on timeout.
@@ -157,4 +169,4 @@ _Avoid_: held feedback
 The **Component** that marks a **Device** offline after reply silence and back **Online** when replies return.
 
 **Quirk**:
-A field-tested deviation from a device's API, recorded in the style guide's quirks table; it overrides the API only once confirmed on hardware.
+A field-tested deviation from a **Device**'s API or from the documented behaviour of the **SYN-CTL** or **Touch panel**, recorded in the style guide's quirks table; it overrides the API only once confirmed on hardware.
