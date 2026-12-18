@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import io
 import json
@@ -10,6 +9,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -177,12 +177,10 @@ with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
 mode = os.environ.get("FAKE_MODE", "")
 if args[:2] == ["device", "health"]:
     sys.exit(1 if "health-fail" in mode else 0)
-if args[:2] == ["device", "config-info"]:
-    print("未保存更改: " + ("是" if "unsaved" in mode else "否"))
-    sys.exit(0)
-if args[0] == "load":
-    sys.exit(1 if "load-fail" in mode else 0)
 if args[0] == "push":
+    if not os.path.isfile(args[1]):
+        print("FILE_NOT_FOUND " + args[1], file=sys.stderr)
+        sys.exit(1)
     if "push-fail" in mode:
         print("panel said no", file=sys.stderr)
         sys.exit(1)
@@ -204,7 +202,8 @@ class PushTests(unittest.TestCase):
         self.log = root / "calls.log"
         cli = root / "fake-touch-ctl-cli.py"
         cli.write_text(FAKE_CLI, encoding="utf-8")
-        self.set_env({"TOUCH_CTL_CLI": str(cli), "FAKE_LOG": str(self.log), "FAKE_MODE": ""})
+        self.drop = root / "designer-drop"
+        self.set_env({"TOUCH_CTL_CLI": str(cli), "FAKE_LOG": str(self.log), "FAKE_MODE": "", "TOUCH_DESIGNER_DIR": str(self.drop)})
         self.write_env({"agentDeploy": True, "devices": {"touch-panel": {"host": "10.0.0.9"}}})
         self.write_panel("room")
 
@@ -246,27 +245,29 @@ class PushTests(unittest.TestCase):
             return []
         return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
 
-    def test_happy_path_checks_then_loads_content_then_pushes_to_the_panel(self) -> None:
+    def test_happy_path_stages_the_file_then_pushes_it_by_path(self) -> None:
         code, out, _ = self.push()
         self.assertEqual(code, 0)
-        content = base64.b64encode(WTP_BYTES).decode()
+        staged = self.drop / "room.wtp"
         self.assertEqual(
             self.calls(),
-            [
-                ["device", "health"],
-                ["device", "config-info"],
-                ["load", "--content", content],
-                ["push", "--target-host", "10.0.0.9", "--timeout", "30"],
-            ],
+            [["device", "health"], ["push", str(staged), "--target-host", "10.0.0.9", "--timeout", "30"]],
         )
+        self.assertEqual(staged.read_bytes(), WTP_BYTES)
         self.assertIn("10.0.0.9", out)
-        self.assertNotIn(content, out)
 
-    def test_never_uses_direct_or_a_file_path(self) -> None:
+    def test_never_loads_into_designer_or_uses_direct(self) -> None:
         self.push()
         flat = [a for call in self.calls() for a in call]
         self.assertNotIn("--direct", flat)
-        self.assertFalse(any(str(self.panels) in a for a in flat))
+        self.assertNotIn("load", flat)
+
+    def test_without_a_drop_folder_pushes_the_built_file_where_it_is(self) -> None:
+        self.set_env({"TOUCH_DESIGNER_DIR": ""})
+        with mock.patch.object(panel_source, "BOTTLES_FLATPAK", self.site / "no-bottles"):
+            self.assertEqual(self.push()[0], 0)
+        self.assertEqual(self.calls()[-1][1], str((self.panels / "room.wtp").resolve()))
+        self.assertFalse(self.drop.exists())
 
     def test_refuses_without_agent_deploy_or_yes_and_calls_nothing(self) -> None:
         self.write_env({"devices": {"touch-panel": {"host": "10.0.0.9"}}})
@@ -280,26 +281,17 @@ class PushTests(unittest.TestCase):
         self.assertEqual(self.push("--yes")[0], 0)
         self.assertEqual(self.calls()[-1][0], "push")
 
-    def test_unsaved_designer_changes_refuse_before_load(self) -> None:
-        code, _, err = self.push(mode="unsaved")
-        self.assertEqual(code, 3)
-        self.assertIn("unsaved", err)
-        self.assertEqual([c[:2] for c in self.calls()], [["device", "health"], ["device", "config-info"]])
-
     def test_designer_not_running_refuses_with_a_clear_message(self) -> None:
         code, _, err = self.push(mode="health-fail")
         self.assertEqual(code, 3)
         self.assertIn("Synergy Designer", err)
         self.assertEqual(self.calls(), [["device", "health"]])
 
-    def test_load_failure_exits_1_and_does_not_push(self) -> None:
-        self.assertEqual(self.push(mode="load-fail")[0], 1)
-        self.assertNotIn("push", [c[0] for c in self.calls()])
-
     def test_push_failure_exits_1_with_the_cli_message(self) -> None:
         code, _, err = self.push(mode="push-fail")
         self.assertEqual(code, 1)
         self.assertIn("panel said no", err)
+        self.assertIn("TOUCH_DESIGNER_DIR", err)
 
     def test_preview_wtp_is_refused(self) -> None:
         (self.panels / "room.wtp").unlink()

@@ -15,18 +15,20 @@ Usage:
                                              push the built .wtp to the real touch panel through Synergy Designer
 
 `build`, `import` and `push` need `runtime/nr vendor` to have run (plugin scripts and touch-ctl-cli).
-`push` also needs Synergy Designer running with no unsaved changes, and `"agentDeploy": true` in env.json
-(a Bench controller) or --yes. Set TOUCH_CTL_CLI to use another touch-ctl-cli (tests use a fake).
+`push` also needs Synergy Designer running, and `"agentDeploy": true` in env.json (a Bench controller)
+or --yes. It hands Designer a file path and leaves Designer's open project alone, so the .wtp is first
+copied to a folder Designer can read (see designer_drop_dir). Set TOUCH_CTL_CLI to use another
+touch-ctl-cli (tests use a fake).
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
 import copy
 import ipaddress
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -277,6 +279,26 @@ def _cli_output(result: "subprocess.CompletedProcess[str]") -> str:
     return " ".join(((result.stdout or "") + " " + (result.stderr or "")).split())[:500]
 
 
+DROP_ENV = "TOUCH_DESIGNER_DIR"
+# Flatpak binds the app's own ~/.var/app/<id> at the same path inside the sandbox, and Wine maps Z:\ to /,
+# so Synergy Designer in a Bottles bottle can open files there but not elsewhere in the home folder.
+BOTTLES_FLATPAK = Path.home() / ".var/app/com.usebottles.bottles"
+
+
+def designer_drop_dir() -> Optional[Path]:
+    """Folder to copy the .wtp into so Synergy Designer can open it by path; None means use it where it is.
+
+    touch-ctl-cli checks the path on this machine and Designer then opens the same path, so the file must
+    exist at one path both can see: $TOUCH_DESIGNER_DIR, else the Bottles flatpak's app folder when present.
+    """
+    override = os.environ.get(DROP_ENV)
+    if override:
+        return Path(override).expanduser()
+    if sys.platform.startswith("linux") and BOTTLES_FLATPAK.is_dir():
+        return BOTTLES_FLATPAK / "data/node-red-portable"
+    return None
+
+
 def _pick_wtp(panels_dir: Path, name: Optional[str]) -> "tuple[Path, Path]":
     """(built .wtp, its .panel.json source) for the one panel to push."""
     if name:
@@ -325,24 +347,21 @@ def push(site: Path, panel: Optional[str], yes: bool) -> None:
     health = _cli(["device", "health"], 30)
     if health.returncode != 0:
         raise PushError("Synergy Designer is not reachable; start Synergy Designer and run again. Nothing was sent.")
-    info = _cli(["device", "config-info"], 30)
-    unsaved = [ln for ln in (info.stdout or "").splitlines() if "未保存更改" in ln]
-    if info.returncode != 0 or not unsaved:
-        raise PushError("could not read Synergy Designer's config state (device config-info). Nothing was sent.")
-    answer = unsaved[0].replace("：", ":").partition(":")[2].strip()
-    if answer != "否":
-        raise PushError(
-            "Synergy Designer has unsaved changes (or its state is unclear), and loading would replace them. "
-            "Save or discard them in Designer, then run again. Nothing was sent."
-        )
 
-    content = base64.b64encode(wtp.read_bytes()).decode("ascii")
-    loaded = _cli(["load", "--content", content], 120)
-    if loaded.returncode != 0:
-        raise PushError(f"loading {wtp.name} into Synergy Designer failed (exit {loaded.returncode}): {_cli_output(loaded)}", 1)
-    pushed = _cli(["push", "--target-host", host, "--timeout", "30"], 90)
+    drop = designer_drop_dir()
+    if drop is None:
+        staged = wtp.resolve()
+    else:
+        drop.mkdir(parents=True, exist_ok=True)
+        staged = drop / wtp.name
+        shutil.copyfile(wtp, staged)
+    pushed = _cli(["push", str(staged), "--target-host", host, "--timeout", "30"], 90)
     if pushed.returncode != 0:
-        raise PushError(f"pushing {wtp.name} to {host} failed (exit {pushed.returncode}): {_cli_output(pushed)}", 1)
+        raise PushError(
+            f"pushing {wtp.name} to {host} failed (exit {pushed.returncode}): {_cli_output(pushed)}. If Synergy Designer "
+            f"could not open {staged}, set {DROP_ENV} to a folder it can read at the same path.",
+            1,
+        )
     print(f"Pushed {wtp.name} to the touch panel at {host}")
 
 
