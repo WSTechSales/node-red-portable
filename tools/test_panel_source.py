@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -140,8 +144,6 @@ class CheckPanelsDirTests(unittest.TestCase):
         self.assertEqual(panel_source.check_panels_dir(self.dir), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class StrayPasswordTest(unittest.TestCase):
@@ -165,3 +167,174 @@ class WtpTargetTest(unittest.TestCase):
         src = Path("sites/x/panels/room.panel.json")
         self.assertEqual(panel_source.wtp_target(src, "192.168.1.254").name, "room.wtp")
         self.assertEqual(panel_source.wtp_target(src, "synctl.local").name, "room.wtp")
+
+
+FAKE_CLI = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
+    log.write(json.dumps(args) + "\\n")
+mode = os.environ.get("FAKE_MODE", "")
+if args[:2] == ["device", "health"]:
+    sys.exit(1 if "health-fail" in mode else 0)
+if args[0] == "push":
+    if not os.path.isfile(args[1]):
+        print("FILE_NOT_FOUND " + args[1], file=sys.stderr)
+        sys.exit(1)
+    if "push-fail" in mode:
+        print("panel said no", file=sys.stderr)
+        sys.exit(1)
+    sys.exit(0)
+sys.exit(2)
+"""
+
+WTP_BYTES = b"\x00encrypted wtp bytes\xff"
+
+
+class PushTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        root = Path(self._tmp.name)
+        self.site = root / "site"
+        self.panels = self.site / "panels"
+        self.panels.mkdir(parents=True)
+        self.log = root / "calls.log"
+        cli = root / "fake-touch-ctl-cli.py"
+        cli.write_text(FAKE_CLI, encoding="utf-8")
+        self.drop = root / "designer-drop"
+        self.set_env({"TOUCH_CTL_CLI": str(cli), "FAKE_LOG": str(self.log), "FAKE_MODE": "", "TOUCH_DESIGNER_DIR": str(self.drop)})
+        self.write_env({"agentDeploy": True, "devices": {"touch-panel": {"host": "10.0.0.9"}}})
+        self.write_panel("room")
+
+    def set_env(self, values: Dict[str, str]) -> None:
+        saved = {k: os.environ.get(k) for k in values}
+        os.environ.update(values)
+
+        def restore() -> None:
+            for key, old in saved.items():
+                if old is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = old
+
+        self.addCleanup(restore)
+
+    def write_env(self, env: Dict[str, Any]) -> None:
+        (self.site / "env.json").write_text(json.dumps(env), encoding="utf-8")
+
+    def write_panel(self, name: str, suffix: str = ".wtp", age: int = 0) -> Path:
+        """A source plus a built file; age > 0 makes the build that many seconds older than the source."""
+        source = self.panels / (name + ".panel.json")
+        source.write_text("{}", encoding="utf-8")
+        wtp = self.panels / (name + suffix)
+        wtp.write_bytes(WTP_BYTES)
+        os.utime(source, (1_000_000, 1_000_000))
+        os.utime(wtp, (1_000_000 - age, 1_000_000 - age))
+        return wtp
+
+    def push(self, *extra: str, mode: str = "", site_args: Optional[List[str]] = None) -> "tuple[int, str, str]":
+        os.environ["FAKE_MODE"] = mode
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = panel_source.main(["push", *(site_args or [str(self.site)]), *extra])
+        return code, out.getvalue(), err.getvalue()
+
+    def calls(self) -> List[List[str]]:
+        if not self.log.exists():
+            return []
+        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def test_happy_path_stages_the_file_then_pushes_it_by_path(self) -> None:
+        code, out, _ = self.push()
+        self.assertEqual(code, 0)
+        staged = self.drop / "room.wtp"
+        self.assertEqual(
+            self.calls(),
+            [["device", "health"], ["push", str(staged), "--target-host", "10.0.0.9", "--timeout", "30"]],
+        )
+        self.assertEqual(staged.read_bytes(), WTP_BYTES)
+        self.assertIn("10.0.0.9", out)
+
+    def test_never_loads_into_designer_or_uses_direct(self) -> None:
+        self.push()
+        flat = [a for call in self.calls() for a in call]
+        self.assertNotIn("--direct", flat)
+        self.assertNotIn("load", flat)
+
+    def test_without_a_drop_folder_pushes_the_built_file_where_it_is(self) -> None:
+        self.set_env({"TOUCH_DESIGNER_DIR": ""})
+        with mock.patch.object(panel_source, "BOTTLES_FLATPAK", self.site / "no-bottles"):
+            self.assertEqual(self.push()[0], 0)
+        self.assertEqual(self.calls()[-1][1], str((self.panels / "room.wtp").resolve()))
+        self.assertFalse(self.drop.exists())
+
+    def test_refuses_without_agent_deploy_or_yes_and_calls_nothing(self) -> None:
+        self.write_env({"devices": {"touch-panel": {"host": "10.0.0.9"}}})
+        code, _, err = self.push()
+        self.assertEqual(code, 3)
+        self.assertIn("--yes", err)
+        self.assertEqual(self.calls(), [])
+
+    def test_yes_allows_a_site_that_is_not_a_bench_controller(self) -> None:
+        self.write_env({"agentDeploy": False, "devices": {"touch-panel": {"host": "10.0.0.9"}}})
+        self.assertEqual(self.push("--yes")[0], 0)
+        self.assertEqual(self.calls()[-1][0], "push")
+
+    def test_designer_not_running_refuses_with_a_clear_message(self) -> None:
+        code, _, err = self.push(mode="health-fail")
+        self.assertEqual(code, 3)
+        self.assertIn("Synergy Designer", err)
+        self.assertEqual(self.calls(), [["device", "health"]])
+
+    def test_push_failure_exits_1_with_the_cli_message(self) -> None:
+        code, _, err = self.push(mode="push-fail")
+        self.assertEqual(code, 1)
+        self.assertIn("panel said no", err)
+        self.assertIn("TOUCH_DESIGNER_DIR", err)
+
+    def test_preview_wtp_is_refused(self) -> None:
+        (self.panels / "room.wtp").unlink()
+        self.write_panel("room", ".preview.wtp")
+        code, _, err = self.push()
+        self.assertEqual(code, 3)
+        self.assertIn("preview", err)
+        self.assertEqual(self.calls(), [])
+
+    def test_named_preview_wtp_is_refused_even_when_a_real_one_exists(self) -> None:
+        self.write_panel("room", ".preview.wtp")
+        self.assertEqual(self.push("--panel", "room.preview")[0], 3)
+        self.assertEqual(self.calls(), [])
+
+    def test_missing_wtp_tells_the_user_to_build(self) -> None:
+        (self.panels / "room.wtp").unlink()
+        code, _, err = self.push()
+        self.assertEqual(code, 3)
+        self.assertIn("panel build", err)
+        self.assertEqual(self.calls(), [])
+
+    def test_stale_wtp_older_than_its_source_is_refused(self) -> None:
+        self.write_panel("room", age=60)
+        code, _, err = self.push()
+        self.assertEqual(code, 3)
+        self.assertIn("stale", err)
+        self.assertEqual(self.calls(), [])
+
+    def test_two_wtp_files_need_panel_to_choose(self) -> None:
+        self.write_panel("lobby")
+        code, _, err = self.push()
+        self.assertEqual(code, 3)
+        self.assertIn("--panel", err)
+        self.assertEqual(self.push("--panel", "lobby")[0], 0)
+
+    def test_empty_or_placeholder_panel_host_is_refused(self) -> None:
+        for host in ("", "192.0.2.7"):
+            self.write_env({"agentDeploy": True, "devices": {"touch-panel": {"host": host}}})
+            code, _, err = self.push()
+            self.assertEqual(code, 3, host)
+            self.assertIn("touch-panel.host", err)
+        self.assertEqual(self.calls(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

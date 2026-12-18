@@ -23,6 +23,7 @@ With a panel design, work from the panel source:
 runtime/nr vendor                                    # once: unpack the plugin and touch-ctl-cli
 runtime/nr panel import <file.wtp> <site-name>       # a .wtp becomes panels/<panel>.panel.json (credentials blanked) + manifest
 runtime/nr panel build <site-name>                   # panels/<panel>.panel.json + env.json -> gitignored panels/<panel>.wtp + manifest
+runtime/nr panel push <site-name>                    # push the built .wtp to the panel via Synergy Designer (Designer running; Bench controller or --yes)
 ~~~
 
 On Windows PowerShell: `.\runtime\nr.cmd panel build <site-name>`. Never edit a generated manifest; `tests/check.sh` fails when it differs from its panel source.

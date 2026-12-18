@@ -12,7 +12,7 @@ A Node-RED project on a **SYN-CTL**: a named set of flows with its own history, 
 _Avoid_: workspace
 
 **Bench controller**:
-A **SYN-CTL** used for testing, not a room in use, which its **Site** marks as one an agent may deploy to without asking.
+A **SYN-CTL** and its touch panel, used for testing, not a room in use, which its **Site** marks as ones an agent may deploy to (flows) and push to (the `.wtp`) without asking.
 _Avoid_: test controller, lab unit
 
 **Touch panel**:

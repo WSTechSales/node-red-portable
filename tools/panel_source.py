@@ -11,8 +11,14 @@ Usage:
   panel_source.py build SITE                 inject env.json, validate, encrypt to .wtp (.preview.wtp
                                              while env.json holds the 192.0.2.x placeholder), write manifest
   panel_source.py import FILE.wtp SITE       decrypt, blank credentials, write panel source and manifest
+  panel_source.py push SITE [--panel NAME] [--yes]
+                                             push the built .wtp to the real touch panel through Synergy Designer
 
-`build` and `import` need `runtime/nr vendor` to have run (plugin scripts and touch-ctl-cli).
+`build`, `import` and `push` need `runtime/nr vendor` to have run (plugin scripts and touch-ctl-cli).
+`push` also needs Synergy Designer running, and `"agentDeploy": true` in env.json (a Bench controller)
+or --yes. It hands Designer a file path and leaves Designer's open project alone, so the .wtp is first
+copied to a folder Designer can read (see designer_drop_dir). Set TOUCH_CTL_CLI to use another
+touch-ctl-cli (tests use a fake).
 """
 
 from __future__ import annotations
@@ -22,6 +28,7 @@ import copy
 import ipaddress
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -236,6 +243,128 @@ def import_wtp(wtp: Path, site: Path) -> None:
     print(f"Wrote {_write_manifest(source, panel)}")
 
 
+EXIT_REFUSED = 3  # nothing was sent to Designer or the panel
+
+
+class PushError(Exception):
+    """A push failure to report; code 3 means nothing was sent, 1 means a CLI step failed."""
+
+    def __init__(self, message: str, code: int = EXIT_REFUSED) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def touch_ctl_cli_command() -> List[str]:
+    """The touch-ctl-cli argv prefix: $TOUCH_CTL_CLI when set (a .py file runs under this Python), else the vendored binary."""
+    override = os.environ.get("TOUCH_CTL_CLI")
+    if override:
+        return [sys.executable, override] if override.endswith(".py") else [override]
+    name = "touch-ctl-cli.exe" if os.name == "nt" else "touch-ctl-cli"
+    cli = REPO_ROOT / "vendor/unpacked/touch-ctl-cli" / name
+    if not cli.is_file():
+        raise PushError("vendor tools are not unpacked. Run: runtime/nr vendor", 1)
+    return [str(cli)]
+
+
+def _cli(args: List[str], timeout: int) -> "subprocess.CompletedProcess[str]":
+    try:
+        return subprocess.run(
+            touch_ctl_cli_command() + args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout
+        )
+    except subprocess.TimeoutExpired:
+        raise PushError(f"touch-ctl-cli {args[0]} timed out after {timeout}s", 1)
+
+
+def _cli_output(result: "subprocess.CompletedProcess[str]") -> str:
+    return " ".join(((result.stdout or "") + " " + (result.stderr or "")).split())[:500]
+
+
+DROP_ENV = "TOUCH_DESIGNER_DIR"
+# Flatpak binds the app's own ~/.var/app/<id> at the same path inside the sandbox, and Wine maps Z:\ to /,
+# so Synergy Designer in a Bottles bottle can open files there but not elsewhere in the home folder.
+BOTTLES_FLATPAK = Path.home() / ".var/app/com.usebottles.bottles"
+
+
+def designer_drop_dir() -> Optional[Path]:
+    """Folder to copy the .wtp into so Synergy Designer can open it by path; None means use it where it is.
+
+    touch-ctl-cli checks the path on this machine and Designer then opens the same path, so the file must
+    exist at one path both can see: $TOUCH_DESIGNER_DIR, else the Bottles flatpak's app folder when present.
+    """
+    override = os.environ.get(DROP_ENV)
+    if override:
+        return Path(override).expanduser()
+    if sys.platform.startswith("linux") and BOTTLES_FLATPAK.is_dir():
+        return BOTTLES_FLATPAK / "data/node-red-portable"
+    return None
+
+
+def _pick_wtp(panels_dir: Path, name: Optional[str]) -> "tuple[Path, Path]":
+    """(built .wtp, its .panel.json source) for the one panel to push."""
+    if name:
+        stem = name[: -len(".wtp")] if name.endswith(".wtp") else name
+        if stem.endswith(".preview"):
+            raise PushError(f"{stem}.wtp is a Designer preview (placeholder SYN-CTL address) and must not be pushed to a panel")
+        wtps = [panels_dir / (stem + ".wtp")]
+        wtps = [w for w in wtps if w.is_file()]
+    else:
+        every = sorted(panels_dir.glob("*.wtp"))
+        previews = [w for w in every if w.name.endswith(".preview.wtp")]
+        wtps = [w for w in every if w not in previews]
+        if not wtps and previews:
+            raise PushError(
+                f"only a preview .wtp exists ({previews[0].name}); it carries the placeholder SYN-CTL address and must not "
+                "be pushed. Set the real address in env.json and run: runtime/nr panel build <site>"
+            )
+    if not wtps:
+        raise PushError(f"no built .wtp in {panels_dir}. Run: runtime/nr panel build <site>")
+    if len(wtps) > 1:
+        raise PushError(f"more than one .wtp in {panels_dir} ({', '.join(w.name for w in wtps)}); pass --panel NAME")
+    wtp = wtps[0]
+    source = wtp.with_name(wtp.name[: -len(".wtp")] + SOURCE_SUFFIX)
+    if source.is_file() and wtp.stat().st_mtime < source.stat().st_mtime:
+        raise PushError(f"{wtp.name} is older than {source.name} (stale build). Run: runtime/nr panel build <site>")
+    return wtp, source
+
+
+def push(site: Path, panel: Optional[str], yes: bool) -> None:
+    env_path = site / "env.json"
+    if not env_path.is_file():
+        raise PushError(f"{env_path} not found. Copy sites/_template/env.example.json there and fill it in.", 1)
+    env = json.loads(env_path.read_text(encoding="utf-8"))
+    wtp, _ = _pick_wtp(site / "panels", panel)
+    host = str(((env.get("devices") or {}).get("touch-panel") or {}).get("host") or "").strip()
+    if not host:
+        raise PushError("env.json devices.touch-panel.host (the touch panel's address) is empty")
+    if is_placeholder_host(host):
+        raise PushError(f"env.json devices.touch-panel.host is the placeholder {host}; set the panel's real address")
+    if not (env.get("agentDeploy") is True or yes):
+        raise PushError(
+            f"push changes the touch panel at {host}. This site's env.json does not set "
+            '"agentDeploy": true, so pass --yes to confirm (agents: only after the user asked for it).'
+        )
+
+    health = _cli(["device", "health"], 30)
+    if health.returncode != 0:
+        raise PushError("Synergy Designer is not reachable; start Synergy Designer and run again. Nothing was sent.")
+
+    drop = designer_drop_dir()
+    if drop is None:
+        staged = wtp.resolve()
+    else:
+        drop.mkdir(parents=True, exist_ok=True)
+        staged = drop / wtp.name
+        shutil.copyfile(wtp, staged)
+    pushed = _cli(["push", str(staged), "--target-host", host, "--timeout", "30"], 90)
+    if pushed.returncode != 0:
+        raise PushError(
+            f"pushing {wtp.name} to {host} failed (exit {pushed.returncode}): {_cli_output(pushed)}. If Synergy Designer "
+            f"could not open {staged}, set {DROP_ENV} to a folder it can read at the same path.",
+            1,
+        )
+    print(f"Pushed {wtp.name} to the touch panel at {host}")
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -248,9 +377,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("import")
     p.add_argument("wtp", type=Path)
     p.add_argument("site")
+    p = sub.add_parser("push")
+    p.add_argument("site")
+    p.add_argument("--panel", help="panel name (the .wtp file stem) when the site has more than one")
+    p.add_argument("--yes", action="store_true", help="confirm when env.json does not set agentDeploy")
     args = parser.parse_args(argv)
     try:
         return run(args)
+    except PushError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return exc.code
     except (OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -272,6 +408,8 @@ def run(args: argparse.Namespace) -> int:
         return 1 if errors else 0
     elif args.command == "build":
         build(_site_dir(args.site))
+    elif args.command == "push":
+        push(_site_dir(args.site), args.panel, args.yes)
     else:
         import_wtp(args.wtp, _site_dir(args.site))
     return 0

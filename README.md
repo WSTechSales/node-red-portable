@@ -28,7 +28,7 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 | **[`just`](https://github.com/casey/just)** | Shortcut recipes (`just check`, `just driver-test`, `just nhd-generate`, `just nhd-deploy`, `just dev-e4`). |
 | **WyreStorm zips in `vendor/`** | Included in packaged copies (`runtime/nr vendor`); needed only for `.wtp` panel design, `runtime/nr panel build`, and `runtime/nr panel import`. |
 | **SYN-CTL web interface account + network access** | Needed only for `runtime/nr synctl` (deploy to a real SYN-CTL through its Node-RED editor); the account is created under Access Control and kept in the gitignored `sites/<site>/env.json`. |
-| **Synergy Designer** | Native Windows (or Bottles/Wine on Linux); needed only to visually edit or preview `.wtp` / `.preview.wtp` panel files. |
+| **Synergy Designer** | Native Windows (or Bottles/Wine on Linux); needed to visually edit or preview `.wtp` / `.preview.wtp` panel files, and running for `runtime/nr panel push`. Under the Bottles flatpak it can read only its own `~/.var/app/com.usebottles.bottles/` folder, where the push stages the file. |
 | **`zip`** | Needed only for `scripts/package.sh` and `scripts/package-skill.sh`. |
 
 ### Production & hardware handoff

@@ -90,7 +90,7 @@ One route for every agent (Claude Code, Antigravity, Codex). The plugin is read 
 2. Set `WYRESTORM_PLUGIN_ROOT` to the printed plugin path (the command prints the line to use). Plugin scripts find their root through `scripts/plugin-root.sh`, which honours it. Call `touch-ctl-cli` by its printed path.
 3. Read these plugin skills by path, `$WYRESTORM_PLUGIN_ROOT/skills/<name>/SKILL.md`: `using-wyrestorm-syn-ctl`, `setup` (env.json), `panel-design-workflow`, `panel-design`, `panel-config`. Open `syn-ctl-platform` only for reference data one of them points to.
 4. The plugin's `panel-sync`, `flow-mapping`, `flow-deploy` and `manifest` skills do NOT apply here. They generate `telnet-session` flows that conflict with the style guide. Deploy to a SYN-CTL only with `runtime/nr synctl` (see "Deploying to a SYN-CTL").
-5. Hand back to the user: pushing a `.wtp` to a real panel.
+5. Pushing a `.wtp` to a real panel stays with the user, except for a **Bench controller** site (`"agentDeploy": true` in `env.json`), where agents run `runtime/nr panel push <site> [--panel NAME]` (Windows: `.\runtime\nr.cmd panel push <site>`). It sends the built `.wtp` through Synergy Designer to `devices.touch-panel.host`, so Synergy Designer must be running; what Designer has open is left alone. Designer opens the file by path, so the push first copies it into a folder Designer can read (Bottles flatpak on Linux: `~/.var/app/com.usebottles.bottles/data/node-red-portable/`; elsewhere set `TOUCH_DESIGNER_DIR` if Designer can't see the repo). It refuses a `.preview.wtp`, a missing or stale `.wtp` (run `panel build` first) and a placeholder panel address; any other site needs the user's explicit request, passed as `--yes`.
 
 ## Panel source and manifests
 New panel designs use `assets/panel-backgrounds/wyrestorm-dark.jpg` as the project background.
@@ -126,6 +126,6 @@ Hand these back to the user:
 - Any step requiring real hardware (real-device tests, pacing/timing verification, undocumented command tests).
 - Deploying to a SYN-CTL that is not a **Bench controller**, unless they asked for it in this conversation (see "Deploying to a SYN-CTL").
 - A SYN-CTL web interface account for `env.json` (created under Access Control), and deciding whether a site is a Bench controller.
-- Pushing a `.wtp` to a real panel.
+- Pushing a `.wtp` to a real panel, unless the site is a **Bench controller** (see "Panel design (.wtp)" step 5).
 - The SYN-CTL address for `env.json` when it was not given; then run `runtime/nr panel build <site>` to turn the `.preview.wtp` into the pushable `.wtp`.
 - Installing the vendor plugin or `touch-ctl-cli` on the host itself (the `runtime/nr vendor` route needs no install).
