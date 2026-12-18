@@ -49,6 +49,8 @@ Commands:
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
   synctl status|export|deploy|rollback|activate SITE [opts]
                                   Real SYN-CTL from sites\SITE\env.json (see tools\synctl.py; deploy: --force, --yes)
+  synctl deploy SITE --new-project [NAME]  Keep the old project and deploy in a new one (default SITE-date-time)
+  synctl activate SITE PROJECT [--yes]     Switch projects and verify the active name
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
   sim start PROFILE [NAME] [HOST] Start a device simulator (default host: 127.0.0.11+)

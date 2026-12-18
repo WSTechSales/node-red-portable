@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -46,6 +47,8 @@ class FakeNodeRed:
         self.port = 0
         self.projects_on = False
         self.active = "proj"
+        self.projects = {"proj": self.flows}
+        self.ignore_switch = False
         self.calls: List[Tuple[str, str, Any, Dict[str, str]]] = []
         self.commits: List[str] = []
         self.logins: List[Any] = []
@@ -87,10 +90,34 @@ class FakeNodeRed:
             if self.alter_on_deploy:
                 flows = [dict(n, name="changed") for n in flows]
             self.flows = flows
+            self.projects[self.active] = flows
             self.rev += 1
             return 200, {"rev": str(self.rev)}
+        path = urllib.parse.unquote(path)
+        if self.projects_on and path == "/projects" and method == "POST":
+            name = body["name"]
+            if name in self.projects:
+                return 400, {"code": "project_exists"}
+            if body.get("migrateFiles") or not body.get("files", {}).get("flow"):
+                return 400, {}
+            self.projects[name] = []
+            if not self.ignore_switch:
+                self.active = name
+                self.flow_file = body["files"]["flow"]
+                self.flows = self.projects[name]
+                self.rev += 1
+            return 200, {"name": name, "files": body["files"]}
+        if self.projects_on and method == "PUT" and path.startswith("/projects/"):
+            name = path[len("/projects/"):]
+            if name not in self.projects or not body.get("active"):
+                return 400, {}
+            if not self.ignore_switch:
+                self.active = name
+                self.flows = self.projects[name]
+                self.rev += 1
+            return 200, {"active": self.active, "projects": list(self.projects)}
         if path == "/projects" and method == "GET":
-            return (200, {"active": self.active, "projects": [self.active]}) if self.projects_on else (404, None)
+            return (200, {"active": self.active, "projects": list(self.projects)}) if self.projects_on else (404, None)
         if self.projects_on and path == f"/projects/{self.active}" and method == "GET":
             return 200, {"name": self.active, "files": {"flow": self.flow_file, "credentials": "flow_cred.json"}}
         if self.projects_on and path == f"/projects/{self.active}/stage/{self.flow_file}" and method == "POST":
@@ -118,6 +145,9 @@ def _serve(fake: FakeNodeRed) -> ThreadingHTTPServer:
 
         def do_GET(self) -> None:  # noqa: N802
             self._go("GET")
+
+        def do_PUT(self) -> None:  # noqa: N802
+            self._go("PUT")
 
         def do_POST(self) -> None:  # noqa: N802
             self._go("POST")
@@ -166,7 +196,7 @@ class SynctlTests(unittest.TestCase):
         return [p for m, p, _, _ in self.fake.calls if method is None or m == method]
 
     def writes(self) -> List[str]:
-        return [p for m, p, _, _ in self.fake.calls if m == "POST" and not p.startswith("/api/v1/")]
+        return [p for m, p, _, _ in self.fake.calls if m in ("POST", "PUT") and not p.startswith("/api/v1/")]
 
     # ------------------------------------------------------------ reads
 
@@ -301,14 +331,66 @@ class SynctlTests(unittest.TestCase):
         self.assertIn("placeholder", out)
         self.assertEqual(self.fake.calls, [])
 
-    def test_new_project_and_activate_exit_3_without_requests(self) -> None:
+    def test_new_project_keeps_previous_flows_and_prints_working_undo(self) -> None:
+        self.fake.projects_on = True
+        old = list(self.fake.flows)
+        self.write_env(agentDeploy=False)
+        code, out = self.run_cli("deploy", str(self.site), "--new-project", "room 2", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fake.active, "room 2")
+        self.assertEqual(self.fake.flows, self.flow)
+        self.assertTrue(self.fake.commits[-1].startswith("commit:deploy:"))
+        last = json.loads((self.site / "backups" / "last-deploy.json").read_text())
+        self.assertEqual(last["project"], "room 2")
+        backup = json.loads(Path(last["backup"]).read_text())
+        self.assertEqual(backup["project"], "proj")
+        self.assertEqual(backup["flows"], old)
+        self.assertIn(f"synctl activate {self.site} proj --yes", out)
+        code, out = self.run_cli("activate", str(self.site), "proj", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fake.active, "proj")
+        self.assertEqual(self.fake.flows, old)
+        self.assertEqual(self.fake.projects["room 2"], self.flow)
+
+    def test_default_project_name(self) -> None:
+        self.fake.projects_on = True
+        code, out = self.run_cli("deploy", str(self.site), "--new-project")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(self.fake.active, r"^lock-demo-\d{8}-\d{6}$")
+
+    def test_refused_project_writes(self) -> None:
+        for enabled, allowed, new, target in [
+            (False, True, "v2", "proj"), (True, False, "v2", "proj"),
+            (True, True, "proj", "missing"), (True, True, "../proj", "missing"),
+        ]:
+            self.fake.projects_on = enabled
+            self.write_env(agentDeploy=allowed)
+            for args in [("deploy", str(self.site), "--new-project", new), ("activate", str(self.site), target)]:
+                code, out = self.run_cli(*args)
+                self.assertEqual(code, 3, out)
+                self.assertEqual(self.writes(), [])
+
+    def test_unconfirmed_project_change_never_overwrites_original(self) -> None:
+        self.fake.projects_on = True
+        self.fake.ignore_switch = True
+        self.fake.flows = self.fake.projects["proj"] = []
         code, out = self.run_cli("deploy", str(self.site), "--new-project", "v2")
-        self.assertEqual(code, synctl.EXIT_REFUSED, out)
-        self.assertIn("projects API", out)
-        code, out = self.run_cli("activate", str(self.site), "proj")
-        self.assertEqual(code, synctl.EXIT_REFUSED, out)
-        self.assertIn("projects API", out)
-        self.assertEqual(self.fake.calls, [])
+        self.assertEqual(code, 4, out)
+        self.assertEqual(self.fake.flows, [])
+        self.assertEqual(self.fake.commits, [])
+        code, out = self.run_cli("activate", str(self.site), "v2")
+        self.assertEqual(code, 4, out)
+        self.assertEqual(self.fake.active, "proj")
+
+    def test_stale_rev_after_creation_reports_switch_back(self) -> None:
+        self.fake.projects_on = True
+        self.fake.bump_rev_before_deploy = True
+        code, out = self.run_cli("deploy", str(self.site), "--new-project", "v2")
+        self.assertEqual(code, 4, out)
+        self.assertIn(f"synctl activate {self.site} proj", out)
+        self.assertNotIn("synctl rollback", out)
+        self.assertEqual(self.fake.active, "v2")
+        self.assertEqual(self.fake.flows, [])
 
     # ------------------------------------------------------------ deploy paths
 

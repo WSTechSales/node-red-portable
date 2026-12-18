@@ -182,7 +182,7 @@ synctl-status site:
 synctl-export site:
     {{nr}} synctl export {{quote(site)}}
 
-# Check, validate, back up, deploy, verify and commit the site flow on its SYN-CTL (args: --force, --yes)
+# Check, validate, back up, deploy, verify and commit the site flow on its SYN-CTL (args: --new-project [NAME] or --force, --yes)
 [group('synctl')]
 synctl-deploy site *args:
     {{nr}} synctl deploy {{quote(site)}} {{args}}
@@ -192,7 +192,7 @@ synctl-deploy site *args:
 synctl-rollback site *args:
     {{nr}} synctl rollback {{quote(site)}} {{args}}
 
-# Switch the SYN-CTL's active project (not available yet: ADR 0016)
+# Switch the SYN-CTL's active project and verify the active name (args: --yes)
 [group('synctl')]
 synctl-activate site project *args:
     {{nr}} synctl activate {{quote(site)}} {{quote(project)}} {{args}}
