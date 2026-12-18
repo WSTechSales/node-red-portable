@@ -16,6 +16,16 @@ default:
 setup *args:
     {{nr}} setup {{args}}
 
+# Fast-forward the checkout and rerun setup (optional --yes)
+[group('runtime')]
+update *args:
+    {{nr}} update {{args}}
+
+# Remove Node-RED and setup additions (--yes skips the first prompt, --all also asks to delete data)
+[group('runtime')]
+uninstall *args:
+    {{nr}} uninstall {{args}}
+
 # Build the image if needed, start Node-RED, wait until ready
 [group('runtime')]
 start:

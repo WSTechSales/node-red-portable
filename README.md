@@ -43,6 +43,8 @@ On macOS, install [Homebrew](https://brew.sh/), run `brew install gh` and sign i
 
 On Linux, install Podman or Docker, Python, Node.js with npm and either uvx or pytest first. On both systems setup installs test dependencies, runs `runtime/nr vendor` and builds the image as needed. The vendor files include the Synergy Designer disk image on every platform. On macOS, setup includes a missing Designer in the same prompt and uses the built-in `hdiutil` and `ditto` tools to install it in `/Applications`. Windows has no `setup` command. Use the manual steps below.
 
+Run `runtime/nr update [--yes]` to pull with Git in fast-forward mode and rerun setup. `runtime/nr uninstall` removes local Node-RED containers and images, vendor assets, test dependencies and the Mac tools, app and machine recorded by setup. It keeps the checkout, sites, runtime data and exports. `--yes` skips the uninstall prompt. `--all` also removes runtime data and exports after a separate interactive confirmation.
+
 ### Required (build, validate, and test flows or Control drivers)
 | Requirement | Purpose |
 | --- | --- |

@@ -12,7 +12,7 @@ cp Brewfile "$root/"
 sed 's|^APPLICATIONS_DIR=/Applications$|APPLICATIONS_DIR="$TEST_ROOT/Applications"|' runtime/nr > "$root/runtime/nr"
 grep -Fq 'APPLICATIONS_DIR="$TEST_ROOT/Applications"' "$root/runtime/nr"
 chmod +x "$root/runtime/nr"
-for cmd in bash dirname basename awk cat sort mkdir mktemp mv rmdir rm chmod ln grep; do # portable: symlink only
+for cmd in bash dirname basename awk cat sort mkdir mktemp mv rmdir rm chmod ln grep sed tail; do # portable: symlink only
   ln -s "$(command -v "$cmd")" "$bin/$cmd"
 done
 
@@ -63,6 +63,20 @@ case "$cmd $*" in
   'podman machine list '*) if [[ -f machine ]]; then cat machine; fi ;;
   'podman machine init') echo 'podman-machine-default* false' > machine ;;
   'podman machine start '*) echo "$3* true" > machine ;;
+  'podman machine rm '*) [[ ! -e "$TEST_ROOT/Applications/WyreStorm Synergy Designer Test.app" ]] ;;
+  'podman ps -a --format '*)
+    echo 'node-red-portable-test old-image'
+    echo 'custom-name localhost/node-red-portable:4.0.9'
+    echo 'other unrelated:latest'
+    ;;
+  'podman ps -a --filter '*) echo custom-old ;;
+  'podman images '*)
+    echo localhost/node-red-portable:4.0.9
+    echo node-red-portable-sim:latest
+    echo unrelated:latest
+    ;;
+  'podman stop '*|'podman rm '*|'podman rmi '*|'brew uninstall '*) ;;
+  'git pull --ff-only') [[ ! -e fail-pull ]] ;;
   'podman info') grep -q true machine ;;
   'podman image inspect '*) echo hash ;;
   'podman inspect -f {{.State.Status}} '*) echo running ;;
@@ -208,4 +222,65 @@ podman machine start work
 $image
 podman inspect -f {{.State.Status}} nr-macos-test
 podman inspect -f {{index .Config.Labels \"org.wyrestorm.nrp.build-hash\"}} nr-macos-test") log
-echo "PASS macOS setup"
+touch fail-pull
+if run_nr update >/dev/null; then exit 1; fi
+diff -u <(echo "git pull --ff-only") log
+rm fail-pull
+echo 'podman-machine-default* true' > machine
+rmdir "$app"
+run_nr update --yes
+sed -E 's/nr-designer\.[a-zA-Z0-9]{6}/nr-designer.XXXXXX/g' log > normalized
+diff -u <(echo "git pull --ff-only
+$checks
+$machines
+podman info
+uname -s
+uname -m
+hdiutil attach -nobrowse -readonly -mountpoint $root/nr-designer.XXXXXX $root/vendor/SynergyDesigner-test.dmg
+ditto $root/nr-designer.XXXXXX/${app##*/} $root/Applications/.nr-designer.XXXXXX/${app##*/}
+hdiutil detach $root/nr-designer.XXXXXX
+$image") normalized
+printf 'app\t%s\n' "$app" >> expected
+diff -u expected "$state"
+
+cleanup="uname -s
+$machines
+podman ps -a --format {{.Names}} {{.Image}}
+podman stop node-red-portable-test
+podman rm node-red-portable-test
+podman stop custom-name
+podman rm custom-name
+podman ps -a --filter label=org.wyrestorm.nrp.build-hash --format {{.Names}}
+podman stop custom-old
+podman rm custom-old
+podman images --format {{.Repository}}:{{.Tag}}
+podman rmi localhost/node-red-portable:4.0.9
+podman rmi node-red-portable-sim:latest"
+mkdir -p runtime/data runtime/exports sites/example Applications/Unrelated.app
+touch sites/example/keep runtime/data/keep runtime/exports/keep
+printf 'notice\treports\nreport\tfirst-setup\n' >> "$state"
+run_nr uninstall --yes
+diff -u <(echo "$cleanup
+podman machine rm -f podman-machine-default
+brew uninstall --cask claude-code
+brew uninstall just
+brew uninstall gh
+brew uninstall uv
+brew uninstall node
+brew uninstall python
+brew uninstall podman") log
+[[ ! -e "$state" && ! -e "$app" && -d Applications/Unrelated.app ]]
+[[ -f runtime/data/keep && -f runtime/exports/keep && -d runtime/data-nr-macos-test ]]
+[[ ! -e vendor/unpacked && ! -e vendor/SynergyDesigner-test.dmg && -e vendor/assets.tsv ]]
+[[ ! -e components/node_modules && ! -e palette/node-red-device-sim/node_modules && ! -e palette/node-red-panel-standin/node_modules ]]
+
+mkdir -p "$app" vendor/unpacked components/node_modules
+touch vendor/SynergyDesigner-test.dmg
+run_nr uninstall --yes
+diff -u <(echo "$cleanup") log
+[[ -d "$app" && ! -e components/node_modules && ! -e vendor/unpacked && ! -e vendor/SynergyDesigner-test.dmg ]]
+if interactive $'y\nno' uninstall --all >/dev/null; then exit 1; fi
+[[ ! -s log && -f runtime/data/keep ]]
+interactive $'y\nyes' uninstall --all
+[[ ! -e runtime/data && ! -e runtime/data-nr-macos-test && ! -e runtime/exports && -f sites/example/keep ]]
+echo "PASS macOS setup, start, update and uninstall"
