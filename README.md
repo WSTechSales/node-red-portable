@@ -28,7 +28,8 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 | Requirement | Purpose |
 | --- | --- |
 | **[`just`](https://github.com/casey/just)** | Shortcut recipes (`just check`, `just driver-test`, `just nhd-generate`, `just nhd-deploy`, `just dev-e4`). |
-| **WyreStorm zips in `vendor/`** | Included in packaged copies (`runtime/nr vendor`); needed only for `.wtp` panel design, `runtime/nr panel build`, and `runtime/nr panel import`. |
+| **GitHub CLI (`gh`)** | Downloads missing or changed WyreStorm files from the private release. Requires read access to `WSTechSales/node-red-portable-vendor`. Complete packaged copies work offline. |
+| **SHA-256 tools** | `runtime/nr vendor` checks files with `sha256sum` or `shasum` on Linux/macOS and `Get-FileHash` on Windows. |
 | **SYN-CTL web interface account + network access** | Needed only for `runtime/nr synctl` (deploy to a real SYN-CTL through its Node-RED editor); the account is created under Access Control and kept in the gitignored `sites/<site>/env.json`. |
 | **Synergy Designer** | Native Windows (or Bottles/Wine on Linux); needed to visually edit or preview `.wtp` / `.preview.wtp` panel files, and running for `runtime/nr panel push`. Under the Bottles flatpak it can read only its own `~/.var/app/com.usebottles.bottles/` folder, where the push stages the file. |
 | **`zip`** | Needed only for `scripts/package.sh` and `scripts/package-skill.sh`. |
@@ -85,10 +86,13 @@ skill-package/                     claude.ai skill source (wyrestorm-node-red-fl
 See [tests/PLATFORM-TESTING.md](tests/PLATFORM-TESTING.md) for cross-platform verification instructions (Windows, macOS, and Linux).
 
 ## Optional WyreStorm tools in `vendor/`
-The two zips are included in the shared zip of this workspace, not in its git repository.
+From a clone, run `gh auth login` with an account that can read `WSTechSales/node-red-portable-vendor`, then run `runtime/nr vendor` (Windows: `runtime\nr vendor`, or use `just vendor`). The command checks each file against `vendor/assets.tsv`, downloads only missing or mismatched files from release `v1`, and verifies SHA-256 before replacing a file. It unpacks the plugin and this computer's CLI into `vendor/unpacked/` and prints both paths. Agents then follow "Panel design (.wtp)" in `AGENTS.md`.
+
+Run this before `bash scripts/package.sh` to include all five files. Keep the resulting zip private.
+
+- `api/SYN-CTL-FL10_API_260904.pdf` and `docs/reference/SYN-CTL-FL10_User_Manual_260904.pdf` cover the controller API and operation.
 - `vendor/wyrestorm-syn-ctl-1.9.3.zip` -> WyreStorm's official plugin for Synergy `.wtp` touch panel design, SYN-CTL REST deploy/projects, and Synergy Designer end-to-end tests. Never install it; the agent reads its skills by path.
 - `vendor/touch-ctl-cli-0.5.1-all-platforms.zip` -> WyreStorm's cross-platform touch panel CLI (`touch-ctl-cli`) for `.wtp` encrypt, decrypt and verify.
-- `runtime/nr vendor` (Windows: `runtime\nr vendor`; or `just vendor`) unpacks the plugin and this computer's `touch-ctl-cli` build into `vendor/unpacked/` and prints the paths. The zips come with the packaged workspace. Agents (Claude Code, Antigravity, Codex) then follow "Panel design (.wtp)" in `AGENTS.md`.
 - `vendor/plugin_install_guide.pdf` -> WyreStorm's plugin installation guide (written in Chinese); it describes installing the plugin, which this workspace never does.
 
 ## claude.ai skill package

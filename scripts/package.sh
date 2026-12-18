@@ -66,23 +66,15 @@ if [[ ${#offending[@]} -gt 0 ]]; then
   exit 1
 fi
 
-shopt -s nullglob
-vendor_zips=("$REPO_ROOT/vendor"/*.zip)
-vendor_pdfs=("$REPO_ROOT/vendor"/*.pdf)
-shopt -u nullglob
-if [[ ${#vendor_zips[@]} -gt 0 ]]; then
-  mkdir -p "$STAGE_DIR/vendor"
-  cp -f "${vendor_zips[@]+"${vendor_zips[@]}"}" "$STAGE_DIR/vendor/"
-else
-  echo "Warning: no vendor/*.zip files found in working tree" >&2
-fi
-
-if [[ ${#vendor_pdfs[@]} -gt 0 ]]; then
-  mkdir -p "$STAGE_DIR/vendor"
-  cp -f "${vendor_pdfs[@]+"${vendor_pdfs[@]}"}" "$STAGE_DIR/vendor/"
-else
-  echo "Warning: no vendor/*.pdf files found in working tree" >&2
-fi
+while IFS=$'\t' read -r asset digest dest; do
+  dest="${dest%$'\r'}"
+  if [[ -f "$dest" ]]; then
+    mkdir -p "$STAGE_DIR/$(dirname "$dest")"
+    cp "$dest" "$STAGE_DIR/$dest"
+  else
+    echo "Warning: skipping missing $asset. Run 'runtime/nr vendor' for a complete package." >&2
+  fi
+done < "$STAGE_DIR/vendor/assets.tsv"
 
 if [[ -d "$STAGE_DIR/skills" ]]; then
   shopt -s nullglob

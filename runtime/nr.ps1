@@ -63,7 +63,7 @@ Commands:
   sim send NAME LINE...           Send raw line(s) to all connected simulator clients
   sim reset NAME                  Reset simulator state and clear its log
   sim set NAME KEY JSON           Replace one top-level state key with a JSON value
-  vendor                          Unpack the WyreStorm plugin and this host's touch-ctl-cli into vendor\unpacked\
+  vendor                          Fetch and verify private assets, then unpack the WyreStorm plugin and this host's touch-ctl-cli into vendor\unpacked\
   help                            Show this help message
 
 Environment variables:
@@ -815,12 +815,35 @@ function Invoke-Vendor {
 
     $vendorDir = Join-Path $RepoRoot 'vendor'
     $unpackDir = Join-Path $vendorDir 'unpacked'
-    $pluginZip = Get-ChildItem -LiteralPath $vendorDir -Filter 'wyrestorm-syn-ctl-*.zip' -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
-    $cliZip = Get-ChildItem -LiteralPath $vendorDir -Filter 'touch-ctl-cli-*-all-platforms.zip' -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
-    if (-not $pluginZip -or -not $cliZip) {
-        Write-Stderr "Error: vendor zips missing in $vendorDir (need wyrestorm-syn-ctl-*.zip and touch-ctl-cli-*-all-platforms.zip)."
-        Write-Stderr 'Git checkouts do not carry them; use a packaged copy or copy the zips into vendor\.'
-        exit 1
+    $repo = 'WSTechSales/node-red-portable-vendor'
+    $assets = Import-Csv -LiteralPath (Join-Path $vendorDir 'assets.tsv') -Delimiter "`t" -Header Asset,Digest,Destination
+    foreach ($row in $assets) {
+        $file = Join-Path $RepoRoot $row.Destination
+        if (!(Test-Path -LiteralPath $file -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $row.Digest) {
+            if (!(Get-Command gh -ErrorAction SilentlyContinue)) {
+                throw "Install GitHub CLI (gh) and run 'gh auth login' to download from $repo."
+            }
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file) | Out-Null
+            $tmp = Join-Path $vendorDir ('tmp.' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $tmp | Out-Null
+            try {
+                Write-Output "Downloading $($row.Asset)"
+                & gh release download v1 --repo $repo --pattern $row.Asset --dir $tmp
+                if ($LASTEXITCODE -ne 0) { throw "Run 'gh auth login' and check read access to $repo." }
+                $download = Join-Path $tmp $row.Asset
+                if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -ne $row.Digest) {
+                    throw "SHA-256 mismatch for $($row.Asset)."
+                }
+                Move-Item -LiteralPath $download -Destination $file -Force
+            } finally {
+                Remove-Item -LiteralPath $tmp -Recurse -Force
+            }
+        }
+        switch -Wildcard ($row.Asset) {
+            'wyrestorm-syn-ctl-*.zip' { $pluginZip = Get-Item -LiteralPath $file }
+            'touch-ctl-cli-*-all-platforms.zip' { $cliZip = Get-Item -LiteralPath $file }
+        }
     }
 
     if ([System.Environment]::OSVersion.Platform -eq 'Win32NT') {
