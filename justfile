@@ -11,6 +11,12 @@ default:
 
 # ---------------------------------------------------------------- runtime
 
+# File a private diagnostic issue with an optional log and recent verification evidence
+[group('runtime')]
+[positional-arguments]
+report +args:
+    {{nr}} report "$@"
+
 # Check prerequisites, install test and vendor tools, and prepare the image (macOS/Linux)
 [group('runtime')]
 setup:
