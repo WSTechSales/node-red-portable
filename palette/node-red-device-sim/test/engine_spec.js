@@ -16,6 +16,17 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function waitUntil(predicate, timeoutMs = 1000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) {
+      return false;
+    }
+    await delay(5);
+  }
+  return true;
+}
+
 function connectClient(port, host = '127.0.0.1') {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({ host, port });
@@ -352,6 +363,8 @@ describe('engine', function () {
     );
     const clientA = await openClient(sim.port);
     const clientB = await openClient(sim.port);
+    // Client 'connect' can fire before the server's 'connection' handler registers the socket.
+    await waitUntil(() => sim.clientCount() === 2);
     assert.strictEqual(sim.clientCount(), 2);
 
     clientA.send('route TX1 RX1\r\n');
