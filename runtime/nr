@@ -388,10 +388,6 @@ cmd_setup() {
     echo "Error: install uvx (brew install uv) or pytest for python3." >&2
     exit 1
   fi
-  if ! command -v gh >/dev/null; then
-    echo "Error: install GitHub CLI (brew install gh) and run 'gh auth login'." >&2
-    exit 1
-  fi
 
   setup_npm components
   setup_npm palette/node-red-device-sim

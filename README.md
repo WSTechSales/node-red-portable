@@ -39,7 +39,7 @@ Claude Code asks you to trust the checkout before using its [local command permi
 
 ## System requirements
 
-`runtime/nr setup` (or `just setup`) runs on macOS and Linux. It checks the engine, Python, Node.js, npm, uvx or pytest, and GitHub CLI. It installs test dependencies, runs `runtime/nr vendor` and builds the image as needed. You can rerun it after pulling changes. Windows has no `setup` command. Use the manual steps below.
+`runtime/nr setup` (or `just setup`) runs on macOS and Linux. It checks the engine, Python, Node.js, npm, and uvx or pytest; `runtime/nr vendor` asks for GitHub CLI only when a file must be downloaded. It installs test dependencies, runs `runtime/nr vendor` and builds the image as needed. You can rerun it after pulling changes. Windows has no `setup` command. Use the manual steps below.
 
 ### Required (build, validate, and test flows or Control drivers)
 | Requirement | Purpose |
@@ -62,7 +62,7 @@ Claude Code asks you to trust the checkout before using its [local command permi
 | Requirement | Purpose |
 | --- | --- |
 | **[`just`](https://github.com/casey/just)** | Shortcut recipes (`just check`, `just driver-test`, `just nhd-generate`, `just nhd-deploy`, `just dev-e4`). |
-| **GitHub CLI (`gh`)** | Required for `runtime/nr setup` and for downloading missing or changed WyreStorm files with `runtime/nr vendor`. Requires read access to `WSTechSales/node-red-portable-vendor`. Complete packaged copies work offline. |
+| **GitHub CLI (`gh`)** | Required for downloading missing or changed WyreStorm files with `runtime/nr vendor`. Requires read access to `WSTechSales/node-red-portable-vendor`. Complete packaged copies work offline. |
 | **SHA-256 tools** | `runtime/nr vendor` checks files with `sha256sum` or `shasum` on Linux/macOS and `Get-FileHash` on Windows. |
 | **SYN-CTL web interface account + network access** | Needed only for `runtime/nr synctl` (deploy to a real SYN-CTL through its Node-RED editor); the account is created under Access Control and kept in the gitignored `sites/<site>/env.json`. |
 | **Synergy Designer** | Use the native macOS or Windows app, or Bottles/Wine on Linux, to edit or preview `.wtp` / `.preview.wtp` panel files. Keep Designer running for `runtime/nr panel push`. Under the Bottles flatpak it can read only its own `~/.var/app/com.usebottles.bottles/` folder, where the push stages the file. |
