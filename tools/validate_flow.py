@@ -616,6 +616,158 @@ def check_panels(
     return findings
 
 
+LOCK_SCREEN_SUBFLOW = "lock-screen"
+LOCK_ENV_DEFAULTS = {"LOCK": "1", "UNLOCK_PAGE": "P3", "RETURN_PAGE": "P1", "LOCK_PAGE": "P2"}
+ENV_REF_RE = re.compile(r"^\$\{([A-Za-z0-9_.-]+)\}$")
+
+
+def _lock_env(
+    node: Dict[str, Any], subflow: Dict[str, Any], by_id: Dict[str, Dict[str, Any]]
+) -> Tuple[Dict[str, str], List[str]]:
+    """Resolve LOCK and the three page settings of one Lock screen instance (instance, then subflow default, then tab env)."""
+    values: Dict[str, Any] = dict(LOCK_ENV_DEFAULTS)
+    for source in (subflow.get("env"), node.get("env")):
+        for item in source if isinstance(source, list) else []:
+            if isinstance(item, dict) and item.get("name") in values:
+                values[item["name"]] = item.get("value", "")
+    tab = by_id.get(str(node.get("z") or ""), {})
+    tab_env = {
+        item.get("name"): item.get("value")
+        for item in (tab.get("env") if isinstance(tab.get("env"), list) else [])
+        if isinstance(item, dict)
+    }
+    resolved: Dict[str, str] = {}
+    unresolved: List[str] = []
+    for key, value in values.items():
+        text = "" if value is None else str(value)
+        ref = ENV_REF_RE.match(text)
+        if ref:
+            if ref.group(1) not in tab_env:
+                unresolved.append(f"{key}={text}")
+                continue
+            text = "" if tab_env[ref.group(1)] is None else str(tab_env[ref.group(1)])
+        resolved[key] = text
+    return resolved, unresolved
+
+
+def _panel_pages(panel: Dict[str, Any]) -> List[Tuple[str, List[Dict[str, Any]]]]:
+    """(page ID, buttons) for each page of a panel source, in panel order."""
+    pages: List[Tuple[str, List[Dict[str, Any]]]] = []
+    for page in panel.get("pages") or []:
+        if not isinstance(page, dict):
+            continue
+        tab = page.get("tab") if isinstance(page.get("tab"), dict) else {}
+        layout = page.get("layout") if isinstance(page.get("layout"), dict) else {}
+        buttons = [
+            el["button"]
+            for el in layout.get("elements") or []
+            if isinstance(el, dict) and isinstance(el.get("button"), dict)
+        ]
+        pages.append((str(tab.get("componentID") or ""), buttons))
+    return pages
+
+
+def check_lock_gates(
+    flow: List[Dict[str, Any]], panel_sources: Sequence[Tuple[str, Dict[str, Any]]], tabs: Dict[str, str]
+) -> List[Finding]:
+    """ADR 0015: a Lock screen's UNLOCK_PAGE must not be reachable from the panel's start page without its PIN.
+
+    Page moves are every Local page flip plus the component's own Page changes (unlock, Back,
+    Relock, lockout return). Another keypad's unlock counts as a move: its PIN must not open this page.
+    """
+    by_id = _index_nodes(flow)
+    subflows = {
+        str(n["id"]): n
+        for n in flow
+        if n.get("type") == "subflow" and n.get("name") == LOCK_SCREEN_SUBFLOW and isinstance(n.get("id"), str)
+    }
+    instances = [n for n in flow if str(n.get("type") or "").startswith("subflow:") and str(n["type"])[8:] in subflows]
+    if not instances:
+        return []
+    findings: List[Finding] = []
+    locks: List[Tuple[Dict[str, Any], Dict[str, str]]] = []
+    for node in instances:
+        env, unresolved = _lock_env(node, subflows[str(node["type"])[8:]], by_id)
+        if unresolved:
+            findings.append(
+                _finding("WARN", "lock-env-unresolved", node, tabs, f"cannot resolve {', '.join(unresolved)} from the tab env; page gate not checked")
+            )
+            continue
+        locks.append((node, env))
+
+    for source_path, panel in panel_sources:
+        pages = _panel_pages(panel)
+        if not pages:
+            continue
+        page_ids = {pid for pid, _ in pages}
+        start = pages[0][0]
+        # (from, to, label, unlock-of-lock-node-id or None)
+        edges: List[Tuple[str, str, str, Optional[str]]] = []
+        for pid, buttons in pages:
+            for button in buttons:
+                target = button.get("pageFlipToId")
+                if button.get("pageFlipEnabled") and target:
+                    label = button.get("path") or "blank path"
+                    edges.append((pid, str(target), f"local flip {label}", None))
+        panel_locks = []
+        for node, env in locks:
+            prefix = f"LOCK{env['LOCK']}_"
+            on = {
+                suffix: {pid for pid, buttons in pages for b in buttons if b.get("path") == prefix + suffix}
+                for suffix in ("BACK", "RELOCK")
+            }
+            keypads = {
+                pid for pid, buttons in pages for b in buttons if re.fullmatch(re.escape(prefix) + r"K[1-9]", str(b.get("path") or ""))
+            }
+            if not keypads:
+                continue
+            panel_locks.append((node, env))
+            called = env["RETURN_PAGE"]
+            for pid in keypads:
+                edges.append((pid, env["UNLOCK_PAGE"], f"{prefix}PIN unlock", str(node.get("id"))))
+                if called:
+                    edges.append((pid, called, f"{prefix}PIN lockout", None))
+            if called:
+                for pid in on["BACK"]:
+                    edges.append((pid, called, f"{prefix}BACK page change", None))
+            for pid in on["RELOCK"]:
+                edges.append((pid, called or env["LOCK_PAGE"], f"{prefix}RELOCK page change", None))
+
+        for node, env in panel_locks:
+            protected = env["UNLOCK_PAGE"]
+            where = f"{protected} (panel {Path(source_path).name})"
+            if protected not in page_ids:
+                findings.append(_finding("WARN", "lock-page-missing", node, tabs, f"UNLOCK_PAGE {where} is not a page of the panel"))
+                continue
+            came_from: Dict[str, Optional[Tuple[str, str]]] = {start: None}
+            queue = [start]
+            while queue:
+                here = queue.pop(0)
+                for frm, to, label, unlock_of in edges:
+                    if frm == here and to not in came_from and unlock_of != str(node.get("id")):
+                        came_from[to] = (here, label)
+                        queue.append(to)
+            if protected not in came_from:
+                continue
+            route: List[str] = []
+            step: Optional[str] = protected
+            while step is not None and came_from[step] is not None:
+                prev, label = came_from[step]  # type: ignore[misc]
+                route.append(f"{step} ({label})")
+                step = prev
+            route.append(f"{start} (start page)")
+            findings.append(
+                _finding(
+                    "ERROR",
+                    "lock-page-bypass",
+                    node,
+                    tabs,
+                    f"UNLOCK_PAGE {where} opens without this keypad's PIN: {' -> '.join(reversed(route))} (ADR 0015)",
+                )
+            )
+    return findings
+
+
 def check_base_diff(
     flow: List[Dict[str, Any]], base_flow: List[Dict[str, Any]], tabs: Dict[str, str]
 ) -> List[Finding]:
@@ -826,6 +978,7 @@ def validate_flow(
     base_flow: Optional[List[Dict[str, Any]]] = None,
     components: Optional[Dict[str, Tuple[Dict[str, Any], List[Dict[str, Any]]]]] = None,
     driver: bool = False,
+    panel_sources: Optional[Sequence[Tuple[str, Dict[str, Any]]]] = None,
 ) -> List[Finding]:
     if components is None and DEFAULT_COMPONENTS_DIR.is_dir():
         components = _load_components(DEFAULT_COMPONENTS_DIR)
@@ -859,6 +1012,8 @@ def validate_flow(
         findings.extend(check_component_subflows(flow, components, tabs))
     if panels:
         findings.extend(check_panels(flow, panels, tabs))
+    if panel_sources:
+        findings.extend(check_lock_gates(flow, panel_sources, tabs))
     if base_flow is not None:
         findings.extend(check_base_diff(flow, base_flow, tabs))
     return findings
@@ -892,6 +1047,21 @@ def _load_panels(paths: Sequence[str]) -> Dict[str, Dict[str, Any]]:
             raise InputError(f"'{path_str}' must be a panel manifest with 'tpId' and dict 'buttons'")
         panels.setdefault(str(tp_id), {}).update(data["buttons"])
     return panels
+
+
+def _load_panel_sources(paths: Sequence[str]) -> List[Tuple[str, Dict[str, Any]]]:
+    """The panel source beside each manifest (`<panel>.json` -> `<panel>.panel.json`), when there is one."""
+    sources: List[Tuple[str, Dict[str, Any]]] = []
+    for path_str in paths:
+        path = Path(path_str)
+        source = path.with_name(path.name[: -len(".json")] + ".panel.json") if path.name.endswith(".json") else None
+        if source is None or path.name.endswith(".panel.json") or not source.is_file():
+            continue
+        data = _load_json(str(source))
+        if not isinstance(data, dict):
+            raise InputError(f"'{source}' must be a panel source object")
+        sources.append((str(source), data))
+    return sources
 
 
 def _load_components(dir_path: Path) -> Dict[str, Tuple[Dict[str, Any], List[Dict[str, Any]]]]:
@@ -946,7 +1116,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         action="append",
         default=[],
         metavar="MANIFEST.json",
-        help="Touch panel manifest JSON file (repeat for several panels)",
+        help="Touch panel manifest JSON file (repeat for several panels); a <panel>.panel.json beside it is also checked for Lock screen bypasses",
     )
     parser.add_argument("--base", metavar="OLD_EXPORT.json", help="Previous flow export for ID stability check")
     parser.add_argument(
@@ -966,6 +1136,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         flow = _load_flow(args.flow)
         panels = _load_panels(args.panel) if args.panel else None
+        panel_sources = _load_panel_sources(args.panel)
         base_flow = _load_flow(args.base) if args.base else None
         if args.components is not None:
             comp_dir = Path(args.components)
@@ -978,7 +1149,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Input error: {exc}", file=sys.stderr)
         return 2
 
-    findings = validate_flow(flow, panels=panels, base_flow=base_flow, components=components, driver=args.driver)
+    findings = validate_flow(
+        flow, panels=panels, base_flow=base_flow, components=components, driver=args.driver, panel_sources=panel_sources
+    )
     print(format_json(findings) if args.json else format_human(findings))
     return 1 if any(f.level == "ERROR" for f in findings) else 0
 

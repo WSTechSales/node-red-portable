@@ -206,7 +206,7 @@ All four ship under category `AV components`, colour `#d1c4e9`, and semver `meta
 - **Lock screen** (`components/lock-screen.json`, `2.0.0`) submits the fourth digit automatically. Set `LOCK` to the keypad number and `PIN` to a tab reference such as `${LOCK1_PIN}`.
   - Wire Push for `LOCK<n>_K1` through `K9`, `RELOCK` and called-mode `BACK`. Wire both `push_release` outputs for `DEL` directly to the lock. The component times Delete and idle clearing.
   - Wire display and page outputs to `LOCK<n>_PIN` (status 1 normal, 2 red for errors and lockout). Leave `RETURN_PAGE` blank for home mode and set `LOCK_PAGE` for relocking. In called mode set `RETURN_PAGE` to the caller.
-  - Use local navigation to open the keypad. Only the component should send the protected page ID. See the [two-keypad example](../components/README.md#lock-screen).
+  - Use a Local page flip to open the keypad. Only the component may send the protected page ID; `validate_flow.py --panel` fails on any route from the first page to it that skips the PIN (ADR 0015). See the [two-keypad example](../components/README.md#lock-screen).
 
 ### Future components
 
