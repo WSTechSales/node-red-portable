@@ -48,7 +48,7 @@ Commands:
   panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
   synctl status|export|deploy|rollback|activate SITE [opts]
-                                  Real SYN-CTL from sites\SITE\env.json (see tools\synctl.py; deploy: --new-project [NAME] | --force, --yes)
+                                  Real SYN-CTL from sites\SITE\env.json (see tools\synctl.py; deploy: --force, --yes)
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
   sim start PROFILE [NAME] [HOST] Start a device simulator (default host: 127.0.0.11+)

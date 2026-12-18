@@ -52,11 +52,11 @@ Commands:
   panel build SITE                Inject sites/SITE/env.json into each *.panel.json, validate, encrypt to .wtp, regenerate manifests
   panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
-  synctl status SITE              Real SYN-CTL (sites/SITE/env.json): runtime, projects, live tabs vs the Site flow (read-only)
+  synctl status SITE              Real SYN-CTL's Node-RED (sites/SITE/env.json): version, projects, live tabs vs the Site flow (read-only)
   synctl export SITE [-o OUT]     Save the SYN-CTL's live flows (default: sites/SITE/backups/)
-  synctl deploy SITE [opts]       check.sh, validate, back up, deploy, verify, commit (--new-project [NAME] | --force, --yes, --skip-check)
+  synctl deploy SITE [opts]       check.sh, validate, back up, deploy, verify, commit (--force, --yes, --skip-check)
   synctl rollback SITE [--yes]    Redeploy the backup taken by the last deploy
-  synctl activate SITE PROJECT    Switch the SYN-CTL's active project
+  synctl activate SITE PROJECT    Switch the active project (not available yet: ADR 0016)
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
   sim start PROFILE [NAME] [HOST] Start a device simulator

@@ -8,7 +8,7 @@ Node-RED flows that control WyreStorm AV devices from a Synergy touch panel, bui
 The WyreStorm controller that runs Node-RED in production and receives each **Site flow** by `Import > Replace`.
 
 **Project**:
-A named set of flows stored on a **SYN-CTL**, one of which is active and running; each deploy is committed in the active project's history.
+A Node-RED project on a **SYN-CTL**: a named set of flows with its own history, one of which is active and running.
 _Avoid_: workspace
 
 **Bench controller**:

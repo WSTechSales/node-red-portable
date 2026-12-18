@@ -27,7 +27,7 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 | --- | --- |
 | **[`just`](https://github.com/casey/just)** | Shortcut recipes (`just check`, `just driver-test`, `just nhd-generate`, `just nhd-deploy`, `just dev-e4`). |
 | **WyreStorm zips in `vendor/`** | Included in packaged copies (`runtime/nr vendor`); needed only for `.wtp` panel design, `runtime/nr panel build`, and `runtime/nr panel import`. |
-| **SYN-CTL API key + network access** | Needed only for `runtime/nr synctl` (deploy to a real SYN-CTL); the key is created in the SYN-CTL web UI and kept in the gitignored `sites/<site>/env.json`. |
+| **SYN-CTL web interface account + network access** | Needed only for `runtime/nr synctl` (deploy to a real SYN-CTL through its Node-RED editor); the account is created under Access Control and kept in the gitignored `sites/<site>/env.json`. |
 | **Synergy Designer** | Native Windows (or Bottles/Wine on Linux); needed only to visually edit or preview `.wtp` / `.preview.wtp` panel files. |
 | **`zip`** | Needed only for `scripts/package.sh` and `scripts/package-skill.sh`. |
 
