@@ -240,7 +240,7 @@ Synergy Designer calls a page or control's identifier **Component ID** (serializ
 | Reusable button (across `.wtp` files) | `<SCOPE>_<ACTION>` | `KODI_UP`, `APO_CAM_AUTO`, `ROOM_POWER` | Uppercase with underscores; prefix with the device's uppercase **Prefix** (`KODI`, `APO`, `NHD`) or `ROOM` / `NAV` so reusable components never collide. |
 | Reusable slider (across `.wtp` files) | `<SCOPE>_<NAME>_SLD` | `APO_VOL_SLD`, `ROOM_VOL_SLD` | Same uppercase `<SCOPE>_...` rule, ending in `_SLD`. |
 | Repeated reusable component | `<SCOPE><n>_<ACTION>` | `LOCK1_RELOCK`, `LOCK2_PIN` | Several copies of one component in a `.wtp`; number every copy, even when there is only one. |
-| Local-only `pageFlip` button | *(blank)* | `""` | Pure page navigation that never talks to Node-RED; skipped by `tools/panel_source.py`. |
+| Decorative or local-only `pageFlip` button (new panels) | `P<page>_<NAME>` | `P1_TITLE`, `P3_MODE_VW` | Non-empty Component ID avoids the SYN-TP10-B highlighted outline (blank `""` remains valid on legacy imported `.wtp` files). |
 
 - **Style-guide convention only:** this naming rule is not a hard validator error, so imported dealer `.wtp` files with frozen paths still pass `tests/check.sh`. Existing sites keep their frozen paths until their panel is redesigned.
 

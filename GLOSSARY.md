@@ -113,11 +113,11 @@ _Avoid_: panel file, wtp (the encrypted `.wtp` is a build output and is never co
 The `sites/<site>/panels/<panel>.json` file mapping `tpId` to buttons, **Panel paths** and **Panel status** IDs, generated from the **Panel source** (hand-written only before a source exists).
 
 **Panel path**:
-A button or slider's address on the **Touch panel** (for example `P1B1`, `KODI_UP`, `LOCK1_RELOCK`, or legacy `BTN2-5`), frozen by the panel design. Each copy of a repeated reusable **Component** numbers its scope (`LOCK1_`, `LOCK2_`). Synergy Designer calls this field *Component ID* (`button.path` on controls; `tab.componentID` on **Page**s).
+A button or slider's address on the **Touch panel** (for example `P1B1`, `KODI_UP`, `LOCK1_RELOCK`, `P3_MODE_DISP`, or legacy `BTN2-5`), frozen by the panel design. New panel designs assign a unique non-empty **Panel path** to every button (including decorative and **Local page flip** buttons) so the SYN-TP10-B does not draw a highlighted outline. Each copy of a repeated reusable **Component** numbers its scope (`LOCK1_`, `LOCK2_`). Synergy Designer calls this field *Component ID* (`button.path` on controls; `tab.componentID` on **Page**s).
 _Avoid_: path (on its own)
 
 **Page**:
-A **Touch panel** page (Home, Camera), each with one **Expect → confirm** instance.
+A **Touch panel** page (Home, Displays, Video Wall); static pages use one **Expect → confirm** instance for optimistic feedback, while self-contained dynamic UI **Component**s (`nhd-matrix-ui`, `nhd-videowall-ui`) own their own timed pending state.
 
 **Local page flip**:
 A **Touch panel** button that changes **Page** on the panel itself. With a non-blank **Panel path** its Push also reaches the flow.
@@ -130,7 +130,7 @@ _Avoid_: navigation (on its own)
 ## Video walls
 
 **Video wall**:
-An array of displays, each fed by an NHD decoder, that NetworkHD Console names (`OfficeVW`) so it can be recalled as one screen. A flow names it with `msg.wall`; wall names must not contain `-`.
+An array of displays, each fed by an NHD decoder, that NetworkHD Console names (`OfficeVW`) so it can be recalled as one screen. A flow names it with `msg.wall`; wall names must not contain `-`. Decoders reported in `vw get` `Row n:` lines belong to that **Video wall**, stay off standard output routing, and act as individual screens when a Split **Scene** has no **Logical screen**s.
 _Avoid_: display array
 
 **Scene**:
@@ -171,7 +171,7 @@ A versioned subflow in `components/`, the only place `function` nodes are allowe
 The **Component** that turns a button's push and release into tap, hold and released-after-hold.
 
 **Lock screen**:
-The **Component** and **Touch panel** keypad that require a four-digit PIN to open a protected **Page**. Each keypad has its own numbered **Panel paths**, entry, strikes (wrong PINs counted toward **Lockout**) and **Lockout**. In home mode the keypad is the starting page. In called mode Back and Lock return to the calling page.
+The **Component** and **Touch panel** keypad that require a four-digit PIN (`0`–`9`) to open a protected **Page**. Each keypad has its own numbered **Panel paths**, entry, unlocked session (`LOCK<n>_OPEN` skips the keypad until `LOCK<n>_RELOCK`), strikes (wrong PINs counted toward **Lockout**) and **Lockout**. In home mode the keypad is the starting page. In called mode Back and Lock return to the calling page.
 
 **Lockout**:
 The timed period after too many wrong PINs on one **Lock screen** keypad, during which its keys are ignored and it counts down.

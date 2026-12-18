@@ -41,7 +41,7 @@ GLOSSARY.md / docs/adr/           project terms and architecture decisions (from
 - State: derive state only from device replies. Keep one `global.<prefix>` object per device.
 - Layout: put every node in a group, start every group with a comment node, and follow the guide's colors.
 - Edits: edit incrementally from the latest export. Keep existing node IDs, give new nodes a fresh ID prefix, and move nothing unasked.
-- Touch panel: `tpId` must be a string (e.g., `"1"`). `buttonType` must be `"Button"` or `"Slider"`. Feedback `msg.payload` must be an object carrying every field the button shows (replace semantics). `status` must be one of that button's status IDs. `ui command` and `ui feedback` for a button share `tpId` + `path`, matching the panel file exactly.
+- Touch panel: `tpId` must be a string (e.g., `"1"`). `buttonType` must be `"Button"` or `"Slider"`. Feedback `msg.payload` must be an object carrying every field the button shows (replace semantics). `status` must be one of that button's status IDs. `ui command` and `ui feedback` for a button share `tpId` + `path`, matching the panel file exactly. On new panel designs, give every button a unique non-empty Component ID (`button.path`) so the SYN-TP10-B does not draw a highlighted outline (ADR 0019).
 - Validation: `tools/validate_flow.py` must exit 0 before delivering.
 - Checks: run `tests/check.sh` before delivering; it must print `CHECK PASS`. Repository maintainers who commit changes enable the pre-commit hook once with `git config core.hooksPath .githooks`. The hook runs `tests/check.sh --staged`.
 - `justfile`: when adding or changing simulator profiles, scripts, `runtime/nr` commands or test commands, update the matching `justfile` recipe and its `# doc` comment.
