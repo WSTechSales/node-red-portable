@@ -165,7 +165,7 @@ sim-e4:
 
 # ---------------------------------------------------------------- vendor
 
-# Unpack the WyreStorm plugin and this host's touch-ctl-cli into vendor/unpacked/ (idempotent)
+# Fetch and verify private assets, then unpack the WyreStorm plugin and this host's touch-ctl-cli into vendor/unpacked/ (idempotent)
 [group('vendor')]
 vendor:
     {{nr}} vendor

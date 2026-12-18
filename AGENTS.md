@@ -89,7 +89,7 @@ When sources disagree, follow this order:
 
 ## Panel design (.wtp)
 One route for every agent (Claude Code, Antigravity, Codex). The plugin is read by path, never installed.
-1. Run `runtime/nr vendor` (Windows: `.\runtime\nr.cmd vendor`; or `just vendor`). It unpacks the plugin and this host's `touch-ctl-cli` into gitignored `vendor/unpacked/` and prints both paths. It does nothing on a second run. It fails when the `vendor/*.zip` files are missing; git checkouts do not carry them, packaged copies do.
+1. Run `runtime/nr vendor` (Windows: `.\runtime\nr.cmd vendor`; or `just vendor`). It unpacks the plugin and this host's `touch-ctl-cli` into gitignored `vendor/unpacked/` and prints both paths. It verifies vendor/assets.tsv on each run and fetches missing or changed files from the private WSTechSales/node-red-portable-vendor release v1 (requires gh auth login and read access).
 2. Set `WYRESTORM_PLUGIN_ROOT` to the printed plugin path (the command prints the line to use). Plugin scripts find their root through `scripts/plugin-root.sh`, which honours it. Call `touch-ctl-cli` by its printed path.
 3. Read these plugin skills by path, `$WYRESTORM_PLUGIN_ROOT/skills/<name>/SKILL.md`: `using-wyrestorm-syn-ctl`, `setup` (env.json), `panel-design-workflow`, `panel-design`, `panel-config`. Open `syn-ctl-platform` only for reference data one of them points to.
 4. The plugin's `panel-sync`, `flow-mapping`, `flow-deploy` and `manifest` skills do NOT apply here. They generate `telnet-session` flows that conflict with the style guide. Deploy to a SYN-CTL only with `runtime/nr synctl` (see "Deploying to a SYN-CTL").

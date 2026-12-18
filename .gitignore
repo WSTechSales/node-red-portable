@@ -10,9 +10,13 @@ __pycache__/
 .env*
 tests/evidence/
 vendor/unpacked/
+vendor/tmp.*/
 sites/*/env.json
 sites/*/panels/*.wtp
 sites/*/backups/
 
 # Encrypted Q-SYS plugin code: unreadable, kept local only
 *.qplugx
+/vendor/plugin_install_guide.pdf
+/api/SYN-CTL-FL10_API_260904.pdf
+/docs/reference/SYN-CTL-FL10_User_Manual_260904.pdf

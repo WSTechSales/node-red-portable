@@ -69,7 +69,7 @@ Commands:
   sim send NAME LINE...           Send line(s) to all connected simulator clients
   sim reset NAME                  Reset simulator state and clear its log
   sim set NAME KEY JSON           Replace one top-level state key with a JSON value
-  vendor                          Unpack the WyreStorm plugin and this host's touch-ctl-cli into vendor/unpacked/
+  vendor                          Fetch and verify private assets, then unpack the WyreStorm plugin and this host's touch-ctl-cli into vendor/unpacked/
   help                            Show this help message
 
 Environment variables:
@@ -812,18 +812,36 @@ cmd_vendor() {
     exit 1
   fi
 
-  local plugin_zip="" cli_zip="" f
-  for f in "$VENDOR_DIR"/wyrestorm-syn-ctl-*.zip; do
-    [[ -f "$f" ]] && plugin_zip="$f"
-  done
-  for f in "$VENDOR_DIR"/touch-ctl-cli-*-all-platforms.zip; do
-    [[ -f "$f" ]] && cli_zip="$f"
-  done
-  if [[ -z "$plugin_zip" || -z "$cli_zip" ]]; then
-    echo "Error: vendor zips missing in $VENDOR_DIR (need wyrestorm-syn-ctl-*.zip and touch-ctl-cli-*-all-platforms.zip)." >&2
-    echo "Git checkouts do not carry them; use a packaged copy or copy the zips into vendor/." >&2
-    exit 1
-  fi
+  local repo=WSTechSales/node-red-portable-vendor
+  local plugin_zip="" cli_zip="" asset digest dest file
+  while IFS=$'\t' read -r asset digest dest; do
+    file="$REPO_ROOT/${dest%$'\r'}"
+    if [[ ! -f "$file" || "$(sha256_stdin < "$file")" != "$digest" ]]; then
+      if ! command -v gh >/dev/null 2>&1; then
+        echo "Error: install GitHub CLI (gh) and run 'gh auth login' to download from $repo." >&2
+        exit 1
+      fi
+      mkdir -p "$(dirname "$file")"
+      VENDOR_TMP="$(mktemp -d "$VENDOR_DIR/tmp.XXXXXX")"
+      trap 'rm -rf "$VENDOR_TMP"' EXIT
+      echo "Downloading $asset"
+      if ! gh release download v1 --repo "$repo" --pattern "$asset" --dir "$VENDOR_TMP"; then
+        echo "Error: run 'gh auth login' and check read access to $repo." >&2
+        exit 1
+      fi
+      if [[ "$(sha256_stdin < "$VENDOR_TMP/$asset")" != "$digest" ]]; then
+        echo "Error: SHA-256 mismatch for $asset." >&2
+        exit 1
+      fi
+      mv "$VENDOR_TMP/$asset" "$file"
+      rmdir "$VENDOR_TMP"
+      trap - EXIT
+    fi
+    case "$asset" in
+      wyrestorm-syn-ctl-*.zip) plugin_zip="$file" ;;
+      touch-ctl-cli-*-all-platforms.zip) cli_zip="$file" ;;
+    esac
+  done < "$VENDOR_DIR/assets.tsv"
 
   local os arch
   case "$(uname -s)" in
