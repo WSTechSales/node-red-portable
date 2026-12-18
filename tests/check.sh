@@ -15,6 +15,7 @@ CHECKS=(
   "panel-standin-npm|palette/node-red-panel-standin/|run_npm palette/node-red-panel-standin"
   "setup-wizard-npm|palette/node-red-setup-wizard/ drivers/networkhd/nhd-ctl/nhd-ctl.json|npm --prefix palette/node-red-setup-wizard test --silent"
   "portability-lint|runtime/nr scripts/ tests/ sites/*/test.sh drivers/*/*/test.sh|run_portability_lint"
+  "setup-macos|Brewfile runtime/nr vendor/assets.tsv tests/setup-macos-selftest.sh|bash tests/setup-macos-selftest.sh"
   "expect-confirm-formal|components/expect-confirm.json .claude/skills/verify-expect-confirm-formal/|node .claude/skills/verify-expect-confirm-formal/scripts/verify_expect_confirm.mjs"
   "lock-screen-formal|components/lock-screen.json .claude/skills/verify-lock-screen-formal/|node .claude/skills/verify-lock-screen-formal/scripts/verify_lock_screen.mjs"
 )

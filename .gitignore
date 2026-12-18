@@ -4,6 +4,7 @@ dist/
 runtime/data/
 runtime/data-*/
 runtime/exports/
+runtime/.setup-state
 node_modules/
 __pycache__/
 *_cred.json

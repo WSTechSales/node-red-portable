@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Run the real CLI against a disposable checkout and only the listed commands.
+set -euo pipefail
+unset CONTAINER_ENGINE NR_DATA NODE_RED_CREDENTIAL_SECRET TZ
+cd "$(dirname "$0")/.."
+root="$(mktemp -d "${TMPDIR:-/tmp}/nr-mac.XXXXXX")"
+trap 'rm -rf "$root"' EXIT
+root="$(cd "$root" && pwd)"
+bin="$root/bin"
+mkdir -p "$bin" "$root/runtime" "$root/vendor"
+cp Brewfile "$root/"
+cp runtime/nr "$root/runtime/"
+for cmd in bash dirname basename awk cat sort mkdir mktemp mv rmdir rm chmod ln grep; do # portable: symlink only
+  ln -s "$(command -v "$cmd")" "$bin/$cmd"
+done
+
+cd "$root"
+for dir in components palette/node-red-device-sim palette/node-red-panel-standin; do
+  mkdir -p "$dir"
+  touch "$dir/package.json" "$dir/package-lock.json"
+done
+for asset in wyrestorm-syn-ctl-test.zip touch-ctl-cli-test-all-platforms.zip; do
+  printf '%s\thash\tvendor/%s\n' "$asset" "$asset" >> vendor/assets.tsv
+  touch "vendor/$asset"
+done
+mkdir -p vendor/unpacked/{wyrestorm-syn-ctl/scripts,touch-ctl-cli}
+touch vendor/unpacked/wyrestorm-syn-ctl/scripts/plugin-root.sh vendor/unpacked/touch-ctl-cli/touch-ctl-cli
+chmod +x vendor/unpacked/touch-ctl-cli/touch-ctl-cli
+echo 'wyrestorm-syn-ctl-test.zip touch-ctl-cli-test-all-platforms.zip darwin-arm64' > vendor/unpacked/.unpacked
+
+cat > bin/stub <<'STUB'
+#!/usr/bin/env bash
+set -eu
+cmd="${0##*/}"
+case "$cmd" in
+  sha256sum) cat >/dev/null; echo hash; exit ;;
+  find|node|python3|uvx|curl) exit 0 ;;
+  npm) if [[ "$1" == ci ]]; then mkdir -p node_modules; fi; exit 0 ;;
+esac
+echo "$cmd $*" >> "$TEST_ROOT/log"
+case "$cmd $*" in
+  'uname -s') echo Darwin ;;
+  'uname -m') echo arm64 ;;
+  'brew list '*) [[ -f "installed-$3" ]] ;;
+  'brew install '*)
+    name="${!#}"
+    > "installed-$name"
+    case "$name" in
+      node) ln -s stub bin/npm ;;
+      python) name=python3 ;;
+      uv) name=uvx ;;
+      claude-code) name=claude ;;
+    esac
+    ln -s stub "bin/$name"
+    ;;
+  'podman machine list '*) if [[ -f machine ]]; then cat machine; fi ;;
+  'podman machine init') echo 'podman-machine-default* false' > machine ;;
+  'podman machine start '*) echo "$3* true" > machine ;;
+  'podman info') grep -q true machine ;;
+  'podman image inspect '*) echo hash ;;
+  *) echo "Unexpected call: $cmd $*" >&2; exit 1 ;;
+esac
+STUB
+chmod +x bin/stub
+for cmd in uname find sha256sum curl; do ln -s stub "bin/$cmd"; done
+
+run_nr() {
+  : > log
+  TEST_ROOT="$root" PATH="$bin" NR_CONTAINER=nr-macos-test NR_PORT=1897 \
+    runtime/nr "$@" </dev/null > out 2>&1 || { cat out; return 1; }
+}
+
+# Give read -p a terminal on stdin and capture the prompt on stderr.
+interactive() {
+  : > log
+  python3 - "$@" > out 2>&1 <<'PY' || { cat out; return 1; }
+import os, pty, subprocess, sys
+master, slave = pty.openpty()
+os.write(master, (sys.argv[1] + "\n").encode())
+env = dict(os.environ, TEST_ROOT=os.getcwd(), PATH=os.path.abspath("bin"),
+           NR_CONTAINER="nr-macos-test", NR_PORT="1897")
+sys.exit(subprocess.call(["runtime/nr", *sys.argv[2:]], stdin=slave, env=env, timeout=15))
+PY
+}
+
+checks='uname -s
+brew list --formula podman
+brew list --formula python
+brew list --formula node
+brew list --formula uv
+brew list --formula gh
+brew list --formula just
+brew list --cask claude-code'
+machines='podman machine list --format {{.Name}} {{.Running}}'
+image='podman image inspect -f {{index .Config.Labels "org.wyrestorm.nrp.build-hash"}} node-red-portable:4.0.9'
+ready="podman info
+uname -s
+uname -m
+$image"
+state=runtime/.setup-state
+trap 'cat out >&2; echo "Failed at line $LINENO" >&2' ERR
+
+if run_nr setup --yes >/dev/null; then exit 1; fi
+grep -q 'Homebrew/install/HEAD/install.sh' out
+diff -u <(echo 'uname -s') log
+ln -s stub bin/brew
+ln -s stub bin/claude
+ln -s stub bin/podman
+echo 'work* true' > machine
+for name in python3 npm node uvx gh; do ln -s stub "bin/$name"; done
+touch installed-just
+run_nr setup
+diff -u <(echo "$checks
+$machines
+$ready") log
+[[ ! -e "$state" ]]
+
+rm installed-just
+if run_nr setup >/dev/null; then exit 1; fi
+grep -q 'brew just' out
+grep -q 'pass --yes' out
+if interactive n setup >/dev/null; then exit 1; fi
+grep -Fq 'Install these? [Y/n]' out
+diff -u <(echo "$checks
+$machines") log
+[[ ! -e "$state" ]]
+interactive y setup
+[[ "$(grep -Fc 'Install these? [Y/n]' out)" == 1 ]]
+diff -u <(echo "$checks
+$machines
+brew install just
+$ready") log
+diff -u <(printf 'brew\tjust\n') "$state"
+run_nr setup
+diff -u <(echo "$checks
+$machines
+$ready") log
+diff -u <(printf 'brew\tjust\n') "$state"
+
+rm bin/{python3,npm,node,uvx,gh,claude,podman,just} installed-just machine "$state"
+run_nr setup --yes
+diff -u <(echo "$checks
+brew install podman
+brew install python
+brew install node
+brew install uv
+brew install gh
+brew install just
+brew install --cask claude-code
+$machines
+podman machine init
+$machines
+podman machine start podman-machine-default
+$ready") log
+diff -u <(printf 'brew\t%s\n' podman python node uv gh just
+          printf 'cask\tclaude-code\npodman-machine\tpodman-machine-default\n') "$state"
+echo "PASS macOS setup"

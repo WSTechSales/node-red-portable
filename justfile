@@ -11,10 +11,10 @@ default:
 
 # ---------------------------------------------------------------- runtime
 
-# Check prerequisites, install test and vendor tools, and prepare the image (macOS/Linux)
+# Prepare tools, vendor files and image, prompting once for missing Mac tools (optional --yes)
 [group('runtime')]
-setup:
-    {{nr}} setup
+setup *args:
+    {{nr}} setup {{args}}
 
 # Build the image if needed, start Node-RED, wait until ready
 [group('runtime')]
