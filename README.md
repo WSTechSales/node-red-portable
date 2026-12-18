@@ -1,5 +1,7 @@
 # node-red-portable
 
+Internal WyreStorm tooling. All rights reserved.
+
 ## What it is
 This folder is a self-contained workspace for building and testing Node-RED control flows for WyreStorm AV systems with an AI coding agent.
 It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui feedback` nodes) so you can build and test flows before moving them unchanged to a WyreStorm SYN-CTL controller and SYN-TP10-B touch panel.

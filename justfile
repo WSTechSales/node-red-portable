@@ -408,7 +408,7 @@ package-skill:
 
 # ---------------------------------------------------------------- maintenance
 
-# Show whether a maintenance grilling session is due (PRs landed on the main branch since the last one)
+# Maintainer only: show whether maintenance grilling is due (requires the grill-maintenance skill for follow-up)
 [group('maintenance')]
 grill-due:
     #!/usr/bin/env bash
@@ -422,7 +422,7 @@ grill-due:
         echo "grill: not due ($landed of every $every PRs on $branch since ${last:0:7})"
     fi
 
-# Set how many PRs on the main branch between maintenance grilling sessions
+# Maintainer only: set how many PRs on the main branch between maintenance grilling sessions
 [group('maintenance')]
 grill-every n:
     @python3 -c 'import json,sys; p=".grilling/config.json"; c=json.load(open(p)); c["every"]=int(sys.argv[1]); assert c["every"]>0, "must be at least 1"; json.dump(c,open(p,"w"),indent=2); open(p,"a").write("\n"); print("grill cadence: every", c["every"], "PRs")' {{quote(n)}}
