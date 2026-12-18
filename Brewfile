@@ -1,0 +1,7 @@
+brew "podman"
+brew "python"
+brew "node"
+brew "uv"
+brew "gh"
+brew "just"
+cask "claude-code"

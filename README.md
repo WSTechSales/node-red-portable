@@ -39,7 +39,11 @@ Claude Code asks you to trust the checkout before using its [local command permi
 
 ## System requirements
 
-`runtime/nr setup` (or `just setup`) runs on macOS and Linux. It checks the engine, Python, Node.js, npm, and uvx or pytest; `runtime/nr vendor` asks for GitHub CLI only when a file must be downloaded. It installs test dependencies, runs `runtime/nr vendor` and builds the image as needed. You can rerun it after pulling changes. Windows has no `setup` command. Use the manual steps below.
+On macOS, install [Homebrew](https://brew.sh/), run `brew install gh` and sign in with `gh auth login` for access to the private vendor release. `runtime/nr setup` (or `just setup`) checks the Brewfile tools (Podman, Python, Node.js with npm, uv, GitHub CLI, just and Claude Code) and the Podman machine. It lists missing items and asks once before installing them. Pass `--yes` to approve unattended installation. Setup starts the machine and records additions in `runtime/.setup-state`.
+
+On Linux, install Podman or Docker, Python, Node.js with npm and either uvx or pytest first. On both systems setup installs test dependencies, runs `runtime/nr vendor` and builds the image as needed. The vendor files include the Synergy Designer disk image on every platform. On macOS, setup includes a missing Designer in the same prompt and uses the built-in `hdiutil` and `ditto` tools to install it in `/Applications`. Windows has no `setup` command. Use the manual steps below.
+
+Run `runtime/nr update [--yes]` to pull with Git in fast-forward mode and rerun setup. `runtime/nr uninstall` removes local Node-RED containers and images, vendor assets, test dependencies and the Mac tools, app and machine recorded by setup. It keeps the checkout, sites, runtime data and exports. `--yes` skips the uninstall prompt. `--all` also removes runtime data and exports after a separate interactive confirmation.
 
 ### Required (build, validate, and test flows or Control drivers)
 | Requirement | Purpose |

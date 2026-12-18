@@ -23,6 +23,10 @@ PANELS_DIR="$DATA_DIR/panels"
 EXPORTS_DIR="$REPO_ROOT/runtime/exports"
 VENDOR_DIR="$REPO_ROOT/vendor"
 UNPACK_DIR="$VENDOR_DIR/unpacked"
+SETUP_STATE="$SCRIPT_DIR/.setup-state"
+APPLICATIONS_DIR=/Applications
+INSTALL_DESIGNER=0
+DESIGNER_DMG=""
 
 IMAGE_NAME="node-red-portable:4.0.9"
 NR_PORT="${NR_PORT:-1880}"
@@ -36,10 +40,12 @@ Usage: $(basename -- "$0") <command> [args]
 Manage the local Node-RED portable container ($IMAGE_NAME).
 
 Commands:
-  setup                           Check tools, install test dependencies, prepare vendor files and build the image if needed
+  setup [--yes]                   Prepare dependencies, vendor files and image (install missing Mac tools with consent)
+  update [--yes]                  Fast-forward this checkout and run setup again
+  uninstall [--all] [--yes]       Remove local Node-RED and setup additions (--all also asks to delete data and exports)
   report [--kind KIND] [--log FILE] [--label test] MESSAGE  File a private diagnostic issue
   build                           Build the container image ($IMAGE_NAME)
-  start                           Build if needed, start the container, and wait until ready
+  start                           Start the Mac Podman machine if stopped, build if needed and start Node-RED
   stop                            Stop the running container
   restart                         Stop and start the container
   status                          Show engine, image, container, and HTTP readiness status
@@ -339,27 +345,152 @@ ensure_image() {
   fi
 }
 
+confirm() {
+  local answer
+  if [[ ! -t 0 ]]; then
+    echo "Error: run interactively or pass --yes." >&2
+    return 1
+  fi
+  read -r -p "$1 [Y/n] " answer || return 1
+  case "$answer" in
+    ''|y|Y|yes|Yes|YES) return 0 ;;
+    *) echo "Cancelled." >&2; return 1 ;;
+  esac
+}
+
+record_setup() {
+  printf '%s\t%s\n' "$1" "$2" >> "$SETUP_STATE"
+}
+
+mac_tool_present() {
+  local kind="$1" name="$2" command_name="$2"
+  if [[ "$kind" == cask ]]; then
+    brew list --cask "$name" >/dev/null 2>&1 && return 0
+  else
+    brew list --formula "$name" >/dev/null 2>&1 && return 0
+  fi
+  case "$name" in
+    python) command_name=python3 ;;
+    uv) command_name=uvx ;;
+    claude-code) command_name=claude ;;
+    node) command -v npm >/dev/null || return 1 ;;
+  esac
+  command -v "$command_name" >/dev/null
+}
+
+podman_machines() {
+  "$ENGINE" machine list --format '{{.Name}} {{.Running}}'
+}
+
+start_mac_machine() {
+  local machines="$1" machine
+  if [[ -z "$machines" ]]; then
+    echo "Error: no Podman machine. Run 'runtime/nr setup'." >&2
+    return 1
+  fi
+  if [[ "$machines" != *" true"* ]]; then
+    # Prefer the starred default, otherwise use the first configured machine.
+    machine="$(awk 'NR == 1 {name=$1} /\* / {name=$1; exit} END {print name}' <<< "$machines")"
+    "$ENGINE" machine start "${machine%\*}"
+  fi
+}
+
+designer_present() {
+  local app
+  for app in "$APPLICATIONS_DIR"/*Synergy*Designer*.app; do
+    if [[ -d "$app" ]]; then return 0; fi
+  done
+  return 1
+}
+
+install_designer() (
+  local mount stage="" dest apps attached=0
+  cleanup_designer() {
+    if [[ -n "$stage" ]]; then rm -rf "$stage"; fi
+    if [[ "$attached" == 1 ]]; then hdiutil detach "$mount"; fi
+    rmdir "$mount" 2>/dev/null || true
+  }
+  mount="$(mktemp -d "${TMPDIR:-/tmp}/nr-designer.XXXXXX")"
+  trap cleanup_designer EXIT
+  hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$DESIGNER_DMG"
+  attached=1
+  apps=("$mount"/*.app)
+  if [[ "${#apps[@]}" != 1 || ! -d "${apps[0]}" || -L "${apps[0]}" ]]; then
+    echo "Error: expected a single application in $DESIGNER_DMG." >&2
+    exit 1
+  fi
+  dest="$APPLICATIONS_DIR/${apps[0]##*/}"
+  if [[ -e "$dest" || -L "$dest" ]]; then
+    echo "Error: refusing to overwrite $dest." >&2
+    exit 1
+  fi
+  # A failed copy must not leave an incomplete app that the next setup skips.
+  stage="$(mktemp -d "$APPLICATIONS_DIR/.nr-designer.XXXXXX")"
+  ditto "${apps[0]}" "$stage/${dest##*/}"
+  mv "$stage/${dest##*/}" "$dest"
+  record_setup app "$dest"
+)
+
+setup_mac() {
+  local yes="$1" kind name machines=""
+  local missing=()
+  if ! command -v brew >/dev/null; then
+    echo 'Install Homebrew, then rerun setup:' >&2
+    echo '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"' >&2
+    return 1
+  fi
+
+  # This Brewfile contains one quoted formula or cask per line.
+  while read -r kind name; do
+    name="${name//\"/}"
+    if ! mac_tool_present "$kind" "$name"; then
+      missing+=("$kind $name")
+    fi
+  done < "$REPO_ROOT/Brewfile"
+  CONTAINER_ENGINE=podman
+  ENGINE=podman
+  if command -v podman >/dev/null; then
+    machines="$(podman_machines)"
+  fi
+  if [[ -z "$machines" ]]; then
+    missing+=("podman-machine default")
+  fi
+  if ! designer_present; then
+    missing+=("app Synergy Designer")
+  fi
+  if [[ "${#missing[@]}" -gt 0 ]]; then
+    echo "Missing tools:"
+    printf '  %s\n' "${missing[@]+"${missing[@]}"}"
+    if [[ "$yes" != 1 ]]; then confirm "Install these?"; fi
+    local item
+    for item in "${missing[@]+"${missing[@]}"}"; do
+      kind="${item%% *}"
+      name="${item#* }"
+      case "$kind" in
+        brew) brew install "$name" ;;
+        cask) brew install --cask "$name" ;;
+        app) INSTALL_DESIGNER=1; continue ;; # Wait for the verified disk image.
+        podman-machine)
+          # Reinstalling the CLI can reveal a machine that already existed.
+          machines="$(podman_machines)"
+          if [[ -n "$machines" ]]; then continue; fi
+          podman machine init
+          machines="$(podman_machines)"
+          name="${machines%% *}"
+          name="${name%\*}"
+          [[ -n "$name" ]] || { echo "Error: no machine found after init." >&2; return 1; }
+          ;;
+      esac
+      record_setup "$kind" "$name"
+    done
+  fi
+  start_mac_machine "$machines"
+}
+
 check_setup_engine() {
   detect_engine
-  local machines machine
-  if [[ "$(uname -s)" == Darwin ]] && is_podman; then
-    machines="$("$ENGINE" machine list --format '{{.Name}} {{.Running}}')"
-    if [[ -z "$machines" ]]; then
-      echo "Error: run 'podman machine init' and 'podman machine start', then retry setup." >&2
-      exit 1
-    elif [[ "$machines" != *" true"* ]]; then
-      # Podman marks the default machine with a trailing asterisk.
-      machine="${machines%% *}"
-      echo "Error: run 'podman machine start ${machine%\*}', then retry setup." >&2
-      exit 1
-    fi
-  fi
   if ! "$ENGINE" info >/dev/null; then
-    if [[ "$(uname -s)" == Darwin ]] && ! is_podman; then
-      echo "Error: run 'open -a Docker', finish Docker Desktop setup and wait for the engine to start." >&2
-    else
-      echo "Error: '$ENGINE info' failed. Check your container engine and retry setup." >&2
-    fi
+    echo "Error: '$ENGINE info' failed. Check your container engine and retry setup." >&2
     exit 1
   fi
 }
@@ -377,7 +508,10 @@ setup_npm() (
 )
 
 cmd_setup() {
+  local yes=0
+  if [[ "${1:-}" == --yes ]]; then yes=1; shift; fi
   require_no_args "$@"
+  if [[ "$(uname -s)" == Darwin ]]; then setup_mac "$yes"; fi
   check_setup_engine
   if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
     echo "Error: setup needs Python 3.9+ on PATH as python3 (brew install python)." >&2
@@ -396,15 +530,143 @@ cmd_setup() {
   setup_npm palette/node-red-device-sim
   setup_npm palette/node-red-panel-standin
   cmd_vendor
+  if [[ "$INSTALL_DESIGNER" == 1 ]]; then install_designer; fi
   local hash
   hash="$(build_hash)"
   ensure_image "$hash"
   echo "Everything is ready. Run 'runtime/nr start' to start Node-RED."
 }
 
+cmd_update() {
+  if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --yes ) ]]; then
+    echo "Usage: runtime/nr update [--yes]" >&2
+    return 1
+  fi
+  (cd "$REPO_ROOT" && git pull --ff-only)
+  # Use the setup code from the new revision.
+  exec "$SCRIPT_DIR/nr" setup "$@"
+}
+
+remove_runtime() {
+  local machines containers images name image
+  if [[ -z "${CONTAINER_ENGINE:-}" ]] && ! command -v podman >/dev/null && ! command -v docker >/dev/null; then
+    echo "No container engine found. Skipping containers and images."
+    return 0
+  fi
+  detect_engine
+  if is_podman && [[ "$(uname -s)" == Darwin ]]; then
+    machines="$(podman_machines)"
+    if [[ -z "$machines" ]]; then return 0; fi
+    start_mac_machine "$machines"
+  fi
+
+  # An arbitrary NR_CONTAINER name may still be using a previous image.
+  containers="$("$ENGINE" ps -a --format '{{.Names}} {{.Image}}')"
+  while read -r name image; do
+    case "$name:${image#localhost/}" in
+      node-red-portable*|*:node-red-portable*) ;;
+      *) continue ;;
+    esac
+    "$ENGINE" stop "$name"
+    "$ENGINE" rm "$name"
+  done <<< "$containers"
+  containers="$("$ENGINE" ps -a --filter label=org.wyrestorm.nrp.build-hash --format '{{.Names}}')"
+  while read -r name; do
+    [[ -n "$name" ]] || continue
+    "$ENGINE" stop "$name"
+    "$ENGINE" rm "$name"
+  done <<< "$containers"
+  images="$("$ENGINE" images --format '{{.Repository}}:{{.Tag}}')"
+  while read -r image; do
+    case "${image#localhost/}" in
+      node-red-portable*) "$ENGINE" rmi "$image" ;;
+    esac
+  done <<< "$images"
+}
+
+undo_setup() {
+  local kind value remaining
+  # Pop entries only after success, so failed removals can be retried.
+  while [[ -s "$SETUP_STATE" ]]; do
+    IFS=$'\t' read -r kind value < <(tail -n 1 "$SETUP_STATE")
+    case "$kind" in
+      app)
+        if [[ "${value%/*}" != "$APPLICATIONS_DIR" || "$value" != *.app ]]; then
+          echo "Error: unexpected app path in $SETUP_STATE." >&2
+          return 1
+        fi
+        rm -rf "$value"
+        ;;
+      podman-machine) podman machine rm -f "$value" ;;
+      brew|cask)
+        if ! grep -Fxq "$kind \"$value\"" "$REPO_ROOT/Brewfile"; then
+          echo "Error: unknown Homebrew entry in $SETUP_STATE." >&2
+          return 1
+        fi
+        if [[ "$kind" == cask ]]; then
+          brew uninstall --cask "$value"
+        else
+          brew uninstall "$value"
+        fi
+        ;;
+      report|notice) ;;
+      *) echo "Error: unknown record in $SETUP_STATE." >&2; return 1 ;;
+    esac
+    remaining="$(mktemp "$SETUP_STATE.XXXXXX")"
+    sed '$d' "$SETUP_STATE" > "$remaining"
+    mv "$remaining" "$SETUP_STATE"
+  done
+  rm -f "$SETUP_STATE"
+}
+
+cmd_uninstall() {
+  local all=0 yes=0 arg asset digest dest answer
+  for arg in "$@"; do
+    case "$arg" in
+      --yes) yes=1 ;;
+      --all) all=1 ;;
+      *) echo "Usage: runtime/nr uninstall [--all] [--yes]" >&2; return 1 ;;
+    esac
+  done
+  if [[ "$yes" != 1 ]]; then
+    echo "This removes Node-RED containers and images, vendor assets, test dependencies and tools added by setup."
+    if [[ -f "$SETUP_STATE" ]]; then cat "$SETUP_STATE"; fi
+    confirm "Uninstall?"
+  fi
+  if [[ "$all" == 1 ]]; then
+    echo "This will also permanently delete runtime/data, runtime/data-* and runtime/exports." >&2
+    if [[ ! -t 0 ]] || ! read -r -p "Type yes to delete this data: " answer || [[ "$answer" != yes ]]; then
+      echo "Cancelled. Data removal requires interactive confirmation." >&2
+      return 1
+    fi
+  fi
+
+  remove_runtime
+  undo_setup
+  rm -rf "$UNPACK_DIR" "$REPO_ROOT/components/node_modules" \
+    "$REPO_ROOT/palette/node-red-device-sim/node_modules" "$REPO_ROOT/palette/node-red-panel-standin/node_modules"
+  while IFS=$'\t' read -r asset digest dest; do
+    dest="${dest%$'\r'}"
+    if [[ "$asset" == */* ]]; then echo "Error: invalid vendor filename." >&2; return 1; fi
+    case "$dest" in
+      "vendor/$asset"|"api/$asset"|"docs/reference/$asset") rm -f "$REPO_ROOT/$dest" ;;
+      *) echo "Error: unexpected vendor path: $dest" >&2; return 1 ;;
+    esac
+  done < "$VENDOR_DIR/assets.tsv"
+  if [[ "$all" == 1 ]]; then
+    rm -rf "$SCRIPT_DIR/data" "$SCRIPT_DIR"/data-* "$EXPORTS_DIR"
+  fi
+  echo "Uninstalled. The checkout and sites are intact."
+}
+
 cmd_start() {
   require_no_args "$@"
   detect_engine
+  if is_podman && [[ "$(uname -s)" == Darwin ]]; then
+    local machines
+    machines="$(podman_machines)"
+    start_mac_machine "$machines"
+  fi
 
   local expected_hash
   expected_hash="$(build_hash)"
@@ -995,6 +1257,7 @@ cmd_vendor() {
     case "$asset" in
       wyrestorm-syn-ctl-*.zip) plugin_zip="$file" ;;
       touch-ctl-cli-*-all-platforms.zip) cli_zip="$file" ;;
+      SynergyDesigner-*.dmg) DESIGNER_DMG="$file" ;;
     esac
   done < "$VENDOR_DIR/assets.tsv"
 
@@ -1354,6 +1617,8 @@ main() {
     report) cmd_report "$@" ;;
     auto-report) auto_report "$@" ;;
     setup)   cmd_setup "$@" ;;
+    update)  cmd_update "$@" ;;
+    uninstall) cmd_uninstall "$@" ;;
     build)   cmd_build "$@" ;;
     start)   cmd_start "$@" ;;
     stop)    cmd_stop "$@" ;;

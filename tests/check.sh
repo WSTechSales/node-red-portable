@@ -17,6 +17,7 @@ CHECKS=(
   "report|runtime/nr tests/report-selftest.sh tests/verify.sh|bash tests/report-selftest.sh"
   "site-new|runtime/nr sites/_template/ tests/site-new-selftest.sh|bash tests/site-new-selftest.sh"
   "portability-lint|runtime/nr scripts/ tests/ sites/*/test.sh drivers/*/*/test.sh|run_portability_lint"
+  "setup-macos|Brewfile runtime/nr vendor/assets.tsv tests/setup-macos-selftest.sh|bash tests/setup-macos-selftest.sh"
   "expect-confirm-formal|components/expect-confirm.json .claude/skills/verify-expect-confirm-formal/|node .claude/skills/verify-expect-confirm-formal/scripts/verify_expect_confirm.mjs"
   "lock-screen-formal|components/lock-screen.json .claude/skills/verify-lock-screen-formal/|node .claude/skills/verify-lock-screen-formal/scripts/verify_lock_screen.mjs"
 )
