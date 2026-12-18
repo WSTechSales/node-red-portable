@@ -44,6 +44,9 @@ GLOSSARY.md / docs/adr/           project terms and architecture decisions (from
 - Checks: run `tests/check.sh` before delivering; it must print `CHECK PASS`. The pre-commit hook runs `tests/check.sh --staged`; enable it once with `git config core.hooksPath .githooks`.
 - `justfile`: when adding or changing simulator profiles, scripts, `runtime/nr` commands or test commands, update the matching `justfile` recipe and its `# doc` comment.
 - System requirements: when adding or changing any host tool, runtime, or dependency, update the **System requirements** section in `README.md`.
+- `touch-ctl-cli`: never modify or patch it; it comes from WyreStorm engineering. Work around its behaviour in our tools (ADR 0017) and hand CLI bugs to the user to raise with engineering.
+- Live hardware: delegated workers (subagents, Orca workers) test against fakes, simulators or a scratch container only. Only the agent talking with the user runs anything against a real SYN-CTL, touch panel or device.
+- Panel ADB: use a touch panel's ADB only to diagnose a **Bench controller** panel, with a key the user gives in the conversation. Never write the key to a file, and never build repo tooling on ADB.
 - Secrets: no secrets in files. Put device IPs in tab env vars only. Exception: a **Lock screen** PIN is an access code and lives in a tab env var (`LOCK<n>_PIN`), so it travels with the flow file.
 - Decisions: use the terms in `GLOSSARY.md` and follow `docs/adr/`. Run `just grill-due` at the start of a session that lands work on `main` and after each merge; when it says DUE, follow the `grill-maintenance` skill (cadence in `.grilling/config.json`, change it with `just grill-every <n>`).
 

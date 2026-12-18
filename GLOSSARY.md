@@ -19,6 +19,14 @@ _Avoid_: test controller, lab unit
 The Synergy touch panel (for example SYN-TP10-B) whose `.wtp` design defines the **Panel paths** a flow drives.
 _Avoid_: Synergy (on its own; it also names Synergy Designer)
 
+**Synergy Designer**:
+WyreStorm's desktop app for designing and previewing `.wtp` panel files; a **Panel push** goes through its local HTTP API.
+_Avoid_: TouchApp, TP-DESIGNER (names the plugin and `touch-ctl-cli` use, and "TouchApp" also names the app on the panel)
+
+**Panel push**:
+Sending a site's built `.wtp` to its **Touch panel** through **Synergy Designer** (`runtime/nr panel push`).
+_Avoid_: deploy (reserved for flows), upload
+
 **Stand-in**:
 The local palette and `/panel-standin/` page that fake the **Touch panel** for development, registering the vendor's `ui command` and `ui feedback` node types.
 _Avoid_: mock panel, fake panel
