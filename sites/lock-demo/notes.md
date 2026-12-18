@@ -2,7 +2,7 @@
 
 - Site: lock-demo
 - Rooms: Lock Demo Room (one touch panel, one NetworkHD system)
-- Node ID prefix for the room tab: `ldm_`. The NHD tab keeps the generator's `drv_nhd_` IDs.
+- Node ID prefix for the room tab: `ldm_` (existing lock keypad), `nhdui_` (paged P3 Matrix UI, P4 Video Wall UI, and `LOCK1_K0`). The NHD tab keeps the generator's `drv_nhd_` IDs.
 
 ## Devices
 
@@ -29,14 +29,15 @@ Endpoint numbers and the aliases the NHD must carry (set in NetworkHD Console):
 
 | Panel name | Manifest file | tpId | Notes |
 | --- | --- | --- | --- |
-| Lock demo | panels/lock-demo.json | "1" | P1 Home, P2 Lock, P3 Routing. Source: `panels/lock-demo.panel.json`. |
+| Lock demo | panels/lock-demo.json | "1" | P1 Home, P2 Lock (large 0–9 keypad), P3 Routing (paged matrix), P4 Video Wall (paged scenes/inputs/logical screens). Built by `tools/nhd_panel_layout.py`. Source: `panels/lock-demo.panel.json`. |
 
 Pages and paths:
 
-- **P1 Home:** a title and Routing (PIN required). Routing is a local `pageFlip` to P2 with a blank path.
-- **P2 Lock:** `LOCK1_PIN` (display), `LOCK1_K1`..`LOCK1_K9`, `LOCK1_DEL` (tap or hold) and `LOCK1_BACK`. Digit four submits. Status 2 shows errors and the 30 s lockout after three strikes. Back and lockout return to P1.
-- **P3 Routing:** `P3B1`..`P3B5` are IN1 to OUT1..OUT5 (Media), `P3B6`..`P3B10` are IN2 to OUT1..OUT5 (BYOD). Status 1 = not routed, 2 = routed. `LOCK1_RELOCK` returns to P1 through `LOCK1_PIN` feedback. New command IDs use `lux_`.
-- Nothing on P1 or P2 flips to P3. Only the Lock screen component sends `P3`.
+- **P1 Home:** a title banner and a large `Routing` button (PIN required). `Routing` is a local `pageFlip` to P2 with a blank path.
+- **P2 Lock:** full-canvas 10-inch keypad: `LOCK1_PIN` display banner (48 pt), `LOCK1_K1`..`LOCK1_K9` and `LOCK1_K0` (386×136 px, 72 pt digits), `LOCK1_BACK` (flips to P1), and `LOCK1_DEL` (tap deletes one digit, hold 600 ms clears all). Digit four submits. Status 2 shows errors and the 30 s lockout after three strikes. Back and lockout return to P1.
+- **P3 Routing:** scalable paged matrix layout (`nhd-matrix-ui`, 16 buttons): `LOCK1_RELOCK` (returns to P1), local `pageFlip` to `P4` Video Wall, left column Inputs (`NHD_IN_UP`, `NHD_IN1`..`NHD_IN4`, `NHD_IN_DN`), right 2×3 grid Outputs (`NHD_OUT_PREV`, `NHD_OUT1`..`NHD_OUT6`, `NHD_OUT_NEXT`). Tap input to select, tap output to route selected input, hold output 800 ms to clear (`matrix set null`). Empty slots use status 3 (`disableComponent: true`).
+- **P4 Video Wall:** scalable paged video wall layout (`nhd-videowall-ui`, 18 buttons): top bar (`LOCK1_RELOCK`, local `pageFlip` to `P3` Routing, `NHD_VW_WALL` wall switcher) over three columns: Scenes (`NHD_VW_SC_UP`, `NHD_VW_SC1`..`3`, `NHD_VW_SC_DN`), Inputs (`NHD_VW_IN_UP`, `NHD_VW_IN1`..`3`, `NHD_VW_IN_DN`), and Logical Screens (`NHD_VW_LS_UP`, `NHD_VW_LS1`..`3`, `NHD_VW_LS_DN`).
+- Nothing on P1 or P2 flips to P3 or P4. Only the Lock screen component sends `P3`.
 
 Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware. Back and Lock also flip locally to P1. Verify that their Push events still reach the component and restore the prompt.
 
@@ -44,11 +45,14 @@ Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware.
 
 | Device | Command | API source (document + section) | Notes |
 | --- | --- | --- | --- |
-| NHD | `matrix set <in alias> <out alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 6.1 | documented. One per route button press, for example `matrix set IN2-BYOD OUT5`. The NHD tab turns `msg.input` and `msg.output` into the discovered aliases. |
+| NHD | `matrix set <in alias> <out alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 6.1 | documented. Sent on tap of an output slot on P3 Routing (routes currently selected input). |
+| NHD | `matrix set null <out alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 6.1 | documented. Sent on 800 ms hold-press of an output slot on P3 Routing. |
+| NHD | `scene active <wall>-<scene>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on tap of a scene slot on P4 Video Wall. |
+| NHD | `vw change <wall>-<scene>_<lscreen> <in alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on tap of a logical screen slot on P4 Video Wall (routes currently selected input). |
 | NHD | `config get name` | Sec 13.2 | documented. Discovery on connect, 0.5 s after deploy and every 5 min. |
 | NHD | `matrix video get <out aliases>`, `matrix audio get <out aliases>` | Sec 13.3 | documented. Polling, collapsed to once per 3 s. |
 | NHD | `config get devicelist` | Sec 13.1 | documented. Polling. |
-| NHD | `scene get`, `wscene2 get`, `vw get` | Sec 13.4 | documented. Discovery and polling for the driver's video wall support. The demo does not use video walls. |
+| NHD | `scene get`, `wscene2 get`, `vw get` | Sec 13.4 | documented. Discovery and polling for P4 Video Wall. |
 
 The NHD tab also carries the driver's generated test buttons (route, clear, CEC, sink power, volume, video walls). Nothing in the demo presses them. Their commands are in `drivers/networkhd/nhd-ctl/README.md`, "Commands Sent".
 

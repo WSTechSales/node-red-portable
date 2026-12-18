@@ -3,7 +3,7 @@
         "id": "avcomp_watchdog",
         "type": "subflow",
         "name": "watchdog",
-        "info": "Owns a device's online state. Fed by every device reply and by socket loss, it emits `Offline` / `Back online` only when the state changes.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer), and socket loss: a message with `msg.topic = \"socket lost\"` (from the tab's `<PREFIX> connection status` node).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when the state goes offline: `TIMEOUT_MS` passes with no reply, or a `socket lost` message arrives while waiting or online. Further `socket lost` messages while offline do nothing.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the first reply after deploy, and on the first reply after going offline (whether from timeout or socket loss), so a short socket drop recovers on the next reply.\n- **Status:** `\"waiting\"` (grey ring) before the first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, `\"offline – socket lost\"` (red ring) after socket loss, or `\"offline – no reply <TIMEOUT_MS/1000> s\"` (red ring) after a timeout.\n\n**States**\n- `waiting` (after deploy): reply -> online (emit Back online); socket lost or timeout -> offline (emit Offline).\n- `online`: reply -> stay online, reset timer; socket lost or timeout -> offline (emit Offline).\n- `offline`: reply -> online (emit Back online); socket lost -> no-op.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.1.0`: Watchdog is the only owner of online state: new `socket lost` input event (immediate Offline, idempotent), recovery on the next reply after a short socket drop, new offline status text `offline – socket lost`. Fixes devices staying offline after a socket drop shorter than `TIMEOUT_MS`.\n- `1.0.0`: Initial release.",
+        "info": "Owns a device's online state. Fed by every device reply and by socket loss, it emits `Offline` / `Back online` only when the state changes.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer), and socket loss: a message with `msg.topic = \"socket lost\"` (from the tab's `<PREFIX> connection status` node).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when the state goes offline: `TIMEOUT_MS` passes with no reply, or a `socket lost` message arrives while waiting or online. Further `socket lost` messages while offline do nothing.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the first reply after deploy, and on the first reply after going offline (whether from timeout or socket loss), so a short socket drop recovers on the next reply.\n- **Status:** `\"waiting\"` (grey ring) before the first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, `\"offline \u2013 socket lost\"` (red ring) after socket loss, or `\"offline \u2013 no reply <TIMEOUT_MS/1000> s\"` (red ring) after a timeout.\n\n**States**\n- `waiting` (after deploy): reply -> online (emit Back online); socket lost or timeout -> offline (emit Offline).\n- `online`: reply -> stay online, reset timer; socket lost or timeout -> offline (emit Offline).\n- `offline`: reply -> online (emit Back online); socket lost -> no-op.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.1.0`: Watchdog is the only owner of online state: new `socket lost` input event (immediate Offline, idempotent), recovery on the next reply after a short socket drop, new offline status text `offline \u2013 socket lost`. Fixes devices staying offline after a socket drop shorter than `TIMEOUT_MS`.\n- `1.0.0`: Initial release.",
         "category": "AV components",
         "in": [
             {
@@ -109,7 +109,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "Driver version: 2.2.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input → output`:** `msg.input`, `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n → input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number or array).\n- **Link in `NHD: Sink power output`:** `msg.output` (number or array), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 3 s-collapsed poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, windows } } }`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`.",
+        "info": "Driver version: 2.2.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input \u2192 output`:** `msg.input`, `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n \u2192 input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number or array).\n- **Link in `NHD: Sink power output`:** `msg.output` (number or array), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 3 s-collapsed poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, windows } } }`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`.",
         "env": [
             {
                 "name": "NHD_IP",
@@ -896,7 +896,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_004",
         "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
-        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `’`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
+        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `\u2019`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
         "x": 290,
         "y": 4186,
         "wires": []
@@ -1007,7 +1007,7 @@
             },
             {
                 "t": "regex",
-                "v": "^\\S+['’]s alias is\\s",
+                "v": "^\\S+['\u2019]s alias is\\s",
                 "vt": "str",
                 "case": true
             },
@@ -1158,7 +1158,8 @@
         "mode": "link",
         "links": [
             "drv_nhd_053",
-            "ldm_fb_li_state"
+            "nhdui_mat_li_state",
+            "nhdui_vw_li_state"
         ],
         "x": 1410,
         "y": 4626,
@@ -1588,7 +1589,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_002",
         "name": "Send commands by endpoint number; this group turns numbers into the discovered aliases",
-        "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect → confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input → output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n → input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
+        "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect \u2192 confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input \u2192 output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n \u2192 input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
         "x": 290,
         "y": 1630,
         "wires": []
@@ -1598,7 +1599,7 @@
         "type": "link in",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_002",
-        "name": "NHD: Route input → output",
+        "name": "NHD: Route input \u2192 output",
         "links": [
             "ldm_r1_lo_nhd",
             "ldm_r2_lo_nhd"
@@ -1631,7 +1632,7 @@
         "type": "link in",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_002",
-        "name": "NHD: USB n → input",
+        "name": "NHD: USB n \u2192 input",
         "links": [],
         "x": 120,
         "y": 1930,
@@ -2156,7 +2157,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_075",
         "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
-        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `’`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. The combined form `IN<n>OUT<m>[-<in-name>[-<out-name>]]` registers one TRX or TRXF endpoint as both input n and output m. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`, `IN3OUT3-Huddle-Lounge`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname → alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias → `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers. A combined alias maps to its `in<n>` (TX side) and the key `<alias> rx` maps to its `out<m>`, so a decoder position in a reply is looked up with the `rx` key first) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, a combined alias on a TX or RX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
+        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `\u2019`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. The combined form `IN<n>OUT<m>[-<in-name>[-<out-name>]]` registers one TRX or TRXF endpoint as both input n and output m. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`, `IN3OUT3-Huddle-Lounge`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname \u2192 alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias \u2192 `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers. A combined alias maps to its `in<n>` (TX side) and the key `<alias> rx` maps to its `out<m>`, so a decoder position in a reply is looked up with the `rx` key first) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, a combined alias on a TX or RX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
         "x": 680,
         "y": 3099,
         "wires": []
@@ -2310,20 +2311,20 @@
         "type": "change",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_075",
-        "name": "Collect hostname → alias",
+        "name": "Collect hostname \u2192 alias",
         "rules": [
             {
                 "t": "set",
                 "p": "host",
                 "pt": "msg",
-                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S+)\\s*$/).groups[0]",
+                "to": "$match(payload, /^(\\S+)['\u2019]s alias is\\s+(\\S+)\\s*$/).groups[0]",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "alias",
                 "pt": "msg",
-                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S+)\\s*$/).groups[1]",
+                "to": "$match(payload, /^(\\S+)['\u2019]s alias is\\s+(\\S+)\\s*$/).groups[1]",
                 "tot": "jsonata"
             },
             {
@@ -2581,7 +2582,7 @@
         "type": "change",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_075",
-        "name": "Build the alias → number lookup",
+        "name": "Build the alias \u2192 number lookup",
         "rules": [
             {
                 "t": "set",
@@ -4288,7 +4289,7 @@
         "id": "drv_nhd_vw_p_comment",
         "type": "comment",
         "name": "Video walls: headers start a list, bare lines fill it, acks update state",
-        "info": "**Lists.** `scene list:`, `wscene2 list:` and `Video wall information:` arrive as a header line, then the names on the next line(s) (with a leading space, trimmed by `Clean line`), then blank lines. The header sets `global.nhd._vwSection` (`scene`, `wscene` or `vw`) and empties that list on every wall; the bare lines that follow are routed by that section. A `matrix ... information:` header clears the section. `Row n:` lines of `vw get` are ignored.\n\n**Acks.** `Parse video wall ack` splits an ack into `wall`, `item` (`<scene>` or `<scene>_<lscreen>`) and `args`, `Video wall ack kind?` picks the store. State comes only from success acks: `scene ... active success`, `wscene2 active ... success` (also clears that wall's windows), `videowall change ... tx connect to <TX>` and the five `wscene2 window ... success` acks. A `failure` ack goes to `global.nhd.problems`. After `scene active` succeeds the flow re-queries through `NHD Poll Now`, because activation resets the logical screens.\n\nTX aliases in replies are mapped to `in<n>` through `global.nhd.ids`; an unknown alias is stored as sent. `scene set` acks (`scene <w>-<s>’s source in [X,Y] change to <TX>`) carry no live state (the change is saved to the scene only) and are ignored.\n\nState: `global.nhd.videowalls = { \"<wall>\": { scenes, wscenes, active: {type, name}, lscreens: {\"<scene>_<lscreen>\": \"in<n>\"}, windows: {\"<window>\": {input, x, y, h, v, layer?}} } }`.",
+        "info": "**Lists.** `scene list:`, `wscene2 list:` and `Video wall information:` arrive as a header line, then the names on the next line(s) (with a leading space, trimmed by `Clean line`), then blank lines. The header sets `global.nhd._vwSection` (`scene`, `wscene` or `vw`) and empties that list on every wall; the bare lines that follow are routed by that section. A `matrix ... information:` header clears the section. `Row n:` lines of `vw get` are ignored.\n\n**Acks.** `Parse video wall ack` splits an ack into `wall`, `item` (`<scene>` or `<scene>_<lscreen>`) and `args`, `Video wall ack kind?` picks the store. State comes only from success acks: `scene ... active success`, `wscene2 active ... success` (also clears that wall's windows), `videowall change ... tx connect to <TX>` and the five `wscene2 window ... success` acks. A `failure` ack goes to `global.nhd.problems`. After `scene active` succeeds the flow re-queries through `NHD Poll Now`, because activation resets the logical screens.\n\nTX aliases in replies are mapped to `in<n>` through `global.nhd.ids`; an unknown alias is stored as sent. `scene set` acks (`scene <w>-<s>\u2019s source in [X,Y] change to <TX>`) carry no live state (the change is saved to the scene only) and are ignored.\n\nState: `global.nhd.videowalls = { \"<wall>\": { scenes, wscenes, active: {type, name}, lscreens: {\"<scene>_<lscreen>\": \"in<n>\"}, windows: {\"<window>\": {input, x, y, h, v, layer?}} } }`.",
         "x": 330,
         "y": 4846,
         "wires": [],
@@ -4677,7 +4678,7 @@
             },
             {
                 "t": "regex",
-                "v": "^scene \\S+[’']s source in\\s",
+                "v": "^scene \\S+[\u2019']s source in\\s",
                 "vt": "str",
                 "case": true
             },
@@ -5288,7 +5289,9 @@
         "name": "-> NHD State Changed",
         "mode": "link",
         "links": [
-            "drv_nhd_053"
+            "drv_nhd_053",
+            "nhdui_mat_li_state",
+            "nhdui_vw_li_state"
         ],
         "x": 1410,
         "y": 5356,
@@ -6033,7 +6036,7 @@
         "type": "link out",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "-> NHD: Route input → output",
+        "name": "-> NHD: Route input \u2192 output",
         "mode": "link",
         "links": [
             "drv_nhd_059"
@@ -6061,7 +6064,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT1",
+        "name": "Route IN1 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -6092,7 +6095,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT1",
+        "name": "Route IN2 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -6149,7 +6152,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT2",
+        "name": "Route IN1 \u2192 OUT2",
         "props": [
             {
                 "p": "input",
@@ -6180,7 +6183,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT2",
+        "name": "Route IN2 \u2192 OUT2",
         "props": [
             {
                 "p": "input",
@@ -6237,7 +6240,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT3",
+        "name": "Route IN1 \u2192 OUT3",
         "props": [
             {
                 "p": "input",
@@ -6268,7 +6271,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT3",
+        "name": "Route IN2 \u2192 OUT3",
         "props": [
             {
                 "p": "input",
@@ -6325,7 +6328,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT4",
+        "name": "Route IN1 \u2192 OUT4",
         "props": [
             {
                 "p": "input",
@@ -6356,7 +6359,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT4",
+        "name": "Route IN2 \u2192 OUT4",
         "props": [
             {
                 "p": "input",
@@ -6413,7 +6416,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT5",
+        "name": "Route IN1 \u2192 OUT5",
         "props": [
             {
                 "p": "input",
@@ -6444,7 +6447,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT5",
+        "name": "Route IN2 \u2192 OUT5",
         "props": [
             {
                 "p": "input",
@@ -6501,7 +6504,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → All",
+        "name": "Route IN1 \u2192 All",
         "props": [
             {
                 "p": "input",
@@ -6532,7 +6535,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → All",
+        "name": "Route IN2 \u2192 All",
         "props": [
             {
                 "p": "input",
@@ -6638,7 +6641,7 @@
         "type": "link out",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "-> NHD: Route input → output",
+        "name": "-> NHD: Route input \u2192 output",
         "mode": "link",
         "links": [
             "drv_nhd_059"
@@ -6666,7 +6669,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT1",
+        "name": "Route Audio IN1 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -6702,7 +6705,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT1",
+        "name": "Route Audio IN2 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -6769,7 +6772,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT2",
+        "name": "Route Audio IN1 \u2192 OUT2",
         "props": [
             {
                 "p": "input",
@@ -6805,7 +6808,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT2",
+        "name": "Route Audio IN2 \u2192 OUT2",
         "props": [
             {
                 "p": "input",
@@ -6872,7 +6875,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT3",
+        "name": "Route Audio IN1 \u2192 OUT3",
         "props": [
             {
                 "p": "input",
@@ -6908,7 +6911,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT3",
+        "name": "Route Audio IN2 \u2192 OUT3",
         "props": [
             {
                 "p": "input",
@@ -6975,7 +6978,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT4",
+        "name": "Route Audio IN1 \u2192 OUT4",
         "props": [
             {
                 "p": "input",
@@ -7011,7 +7014,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT4",
+        "name": "Route Audio IN2 \u2192 OUT4",
         "props": [
             {
                 "p": "input",
@@ -7078,7 +7081,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT5",
+        "name": "Route Audio IN1 \u2192 OUT5",
         "props": [
             {
                 "p": "input",
@@ -7114,7 +7117,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT5",
+        "name": "Route Audio IN2 \u2192 OUT5",
         "props": [
             {
                 "p": "input",
@@ -8856,396 +8859,13 @@
         "type": "tab",
         "label": "Lock Demo Room",
         "disabled": false,
-        "info": "**What this tab controls:** the demo touch panel (`tpId \"1\"`): Home (P1), the PIN keypad (P2) and the Routing page (P3). PIN 1234 opens P3, which switches the NetworkHD matrix by endpoint number. Three wrong PINs return to Home.\n\n**Endpoints by number** (this tab never names an alias; the NHD tab resolves the numbers):\n\n| Number | Alias set on the NHD | Role |\n| --- | --- | --- |\n| IN1 | `IN1-Media` | Media source |\n| IN2 | `IN2-BYOD` | BYOD source |\n| OUT1 | `OUT1-TL` | Top left display |\n| OUT2 | `OUT2-TR` | Top right display |\n| OUT3 | `OUT3-BL` | Bottom left display |\n| OUT4 | `OUT4-BR` | Bottom right display |\n| OUT5 | `OUT5` | Fifth output |\n\n**Site values:** `LOCK1_PIN` (tab variable, `1234`; a PIN is an access code, so it travels with the flow). Device address `NHD_IP` is set on the NHD-CTL-PROv2 Control tab, never here.\n\n**Panel buttons** (panel `lock-demo`): `LOCK1_K1`..`LOCK1_K9`, `LOCK1_DEL`, `LOCK1_BACK`, `LOCK1_RELOCK` feed one Lock screen instance (`UNLOCK_PAGE` P3, `RETURN_PAGE` P1) whose outputs drive `LOCK1_PIN`. `P3B1`..`P3B5` are IN1 to OUT1..OUT5 and `P3B6`..`P3B10` are IN2 to OUT1..OUT5. Routing opens P2 locally with blank paths. Nothing on P1 or P2 flips to P3.\n\n**Link contract:** calls `NHD: Route input → output` (`msg.input`, `msg.output`) and `NHD Poll Now` on the NHD tab; listens to `-> NHD State Changed` (`nhd.online`, `nhd.routes.video.out<n>`). Feedback runs through `Feedback: Routing`.",
+        "info": "Lock Demo Room.\n\nControls a NetworkHD system (any size) behind a 4-digit PIN lock on a 10-inch SYN-TP10-B touch panel:\n- P1 Home: local flip to P2 Lock.\n- P2 Lock: 0-9 keypad (LOCK1_K0..K9), Delete (tap/hold), Back, PIN display (LOCK1_PIN). Unlocks to P3.\n- P3 Routing: paged 4-input x 6-output matrix UI (nhd-matrix-ui). Tap output to route selected input, hold 800 ms to clear.\n- P4 Video Wall: wall switcher + paged Scenes, Inputs, and Logical Screens (nhd-videowall-ui).\n\nTab env vars: LOCK1_PIN (4 digits, 0-9).\nLinks to NHD-CTL-PROv2 Control: NHD: Route input -> output, NHD: Clear output, NHD: Scene active, NHD: Logical screen source; listens to NHD State Changed.",
         "env": [
             {
                 "name": "LOCK1_PIN",
                 "value": "1234",
                 "type": "str"
             }
-        ]
-    },
-    {
-        "id": "avcomp_lock_screen",
-        "type": "subflow",
-        "name": "lock-screen",
-        "info": "Wire Push for K1–K9, RELOCK and optional BACK. Wire both DEL outputs (push_release). Use LOCK to select the LOCK<n>_ prefix and PIN for four digits 1–9. Blank RETURN_PAGE selects home mode. Set LOCK_PAGE to the keypad and UNLOCK_PAGE to its destination.\n\nWire outputs 1 and 2 to LOCK<n>_PIN (status 1 normal, 2 error). Output 3 reports unlocked, wrong, lockout, back or relock.\n\n**Changelog**\n- 2.0.0 submits digit four, adds prompt, idle clear, held Delete, timed lockout and navigation on PIN.\n- 1.0.1 reads msg.path and msg.websocket.originalData.event. 1.0.0 read msg.payload, which the SYN-CTL node does not fill, so keypresses were ignored on hardware.\n- 1.0.0 adds masked entry, strike counting and page navigation.",
-        "category": "AV components",
-        "in": [
-            {
-                "x": 60,
-                "y": 100,
-                "wires": [
-                    {
-                        "id": "avcomp_ls_fn"
-                    }
-                ]
-            }
-        ],
-        "out": [
-            {
-                "x": 460,
-                "y": 60,
-                "wires": [
-                    {
-                        "id": "avcomp_ls_fn",
-                        "port": 0
-                    }
-                ]
-            },
-            {
-                "x": 460,
-                "y": 100,
-                "wires": [
-                    {
-                        "id": "avcomp_ls_fn",
-                        "port": 1
-                    }
-                ]
-            },
-            {
-                "x": 460,
-                "y": 140,
-                "wires": [
-                    {
-                        "id": "avcomp_ls_fn",
-                        "port": 2
-                    }
-                ]
-            }
-        ],
-        "env": [
-            {
-                "name": "LOCK",
-                "type": "str",
-                "value": "1",
-                "ui": {
-                    "label": {
-                        "en-US": "Lock number"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "str"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "PIN",
-                "type": "env",
-                "value": "${LOCK1_PIN}",
-                "ui": {
-                    "label": {
-                        "en-US": "PIN"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "env",
-                            "str"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "MASK",
-                "type": "bool",
-                "value": "true",
-                "ui": {
-                    "label": {
-                        "en-US": "Mask digits"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "bool"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "MAX_TRIES",
-                "type": "num",
-                "value": "3",
-                "ui": {
-                    "label": {
-                        "en-US": "Attempts before lockout"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "num"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "UNLOCK_PAGE",
-                "type": "str",
-                "value": "P3",
-                "ui": {
-                    "label": {
-                        "en-US": "Protected page"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "str"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "RETURN_PAGE",
-                "type": "str",
-                "value": "P1",
-                "ui": {
-                    "label": {
-                        "en-US": "Return page (blank for home mode)"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "str"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "LOCK_PAGE",
-                "type": "str",
-                "value": "P2",
-                "ui": {
-                    "label": {
-                        "en-US": "Lock page"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "str"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "PROMPT",
-                "type": "str",
-                "value": "Enter PIN",
-                "ui": {
-                    "label": {
-                        "en-US": "Prompt"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "str"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "CLEAR_MS",
-                "type": "num",
-                "value": "20000",
-                "ui": {
-                    "label": {
-                        "en-US": "Clear ms"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "num"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "HOLD_MS",
-                "type": "num",
-                "value": "600",
-                "ui": {
-                    "label": {
-                        "en-US": "Hold ms"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "num"
-                        ]
-                    }
-                }
-            },
-            {
-                "name": "LOCKOUT_MS",
-                "type": "num",
-                "value": "30000",
-                "ui": {
-                    "label": {
-                        "en-US": "Lockout ms"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "num"
-                        ]
-                    }
-                }
-            }
-        ],
-        "meta": {
-            "module": "av-components-lock-screen",
-            "type": "lock-screen",
-            "version": "2.0.0",
-            "author": "WyreStorm AV Control",
-            "desc": "Four-digit PIN with automatic submission and timed lockout."
-        },
-        "color": "#d1c4e9",
-        "inputLabels": [
-            "Keypad Push"
-        ],
-        "outputLabels": [
-            "Display",
-            "Page",
-            "Event"
-        ],
-        "icon": "font-awesome/fa-lock",
-        "status": {
-            "x": 460,
-            "y": 200,
-            "wires": [
-                {
-                    "id": "avcomp_ls_fn",
-                    "port": 3
-                }
-            ]
-        }
-    },
-    {
-        "id": "avcomp_ls_fn",
-        "type": "function",
-        "z": "avcomp_lock_screen",
-        "name": "Check keypad entry",
-        "info": "Keep the partial entry and strike count together in node context so each keypad can process a press independently. Emit fresh messages to keep key presses out of room events.",
-        "func": "const event = msg.websocket?.originalData?.event;\nconst key = /^LOCK([1-9]\\d*)_(K[1-9]|DEL|BACK|RELOCK)$/.exec(msg.path);\nif (!key || key[1] !== String(env.get(\"LOCK\"))) return;\nconst action = key[2];\nconst state = context.get(\"state\");\nconst parent = env.get(\"RETURN_PAGE\");\nif (!state || state.until || (action === \"BACK\" && !parent)) return;\nif (event !== \"Push\" && !(action === \"DEL\" && event === \"Release\" && state.hold)) return;\n\nfunction show(error, page, topic) {\n    const digits = String(env.get(\"MASK\")) === \"false\" ? state.entry : \"•\".repeat(state.entry.length);\n    const payload = { status: error ? 2 : 1, text1: error || digits || env.get(\"PROMPT\"), text2: \"\", value: \"\" };\n    context.set(\"state\", state);\n    node.send([{ payload }, page ? { payload: { ...payload, page } } : null, topic ? { topic } : null]);\n}\n\nfunction countdown(page) {\n    const left = state.until - Date.now();\n    if (left <= 0) {\n        state.until = 0;\n        state.strikes = 0;\n        show();\n        return;\n    }\n    show(\"Too many tries, wait \" + Math.ceil(left / 1000) + \" s\", page, page !== undefined ? \"lockout\" : null);\n    setTimeout(() => countdown(), Math.min(left, 1000));\n}\n\nclearTimeout(state.idle);\nclearTimeout(state.hold);\nstate.hold = null;\nif (action === \"BACK\" || action === \"RELOCK\") {\n    state.entry = \"\";\n    show(null, parent || env.get(\"LOCK_PAGE\"), action.toLowerCase());\n    return;\n}\nlet error;\nif (action === \"DEL\") {\n    if (event === \"Push\") {\n        state.hold = setTimeout(() => {\n            state.hold = null;\n            state.entry = \"\";\n            show();\n        }, Number(env.get(\"HOLD_MS\")));\n        show();\n        return;\n    }\n    state.entry = state.entry.slice(0, -1);\n} else {\n    state.entry += action[1];\n    if (state.entry.length === 4) {\n        const correct = state.entry === String(env.get(\"PIN\"));\n        state.entry = \"\";\n        if (correct) {\n            state.strikes = 0;\n            show(null, env.get(\"UNLOCK_PAGE\"), \"unlocked\");\n            return;\n        }\n        const limit = Number(env.get(\"MAX_TRIES\"));\n        const max = Number.isSafeInteger(limit) && limit > 0 ? limit : 3;\n        if (++state.strikes >= max) {\n            state.until = Date.now() + (Number(env.get(\"LOCKOUT_MS\")) || 30000);\n            countdown(parent || \"\");\n            return;\n        }\n        error = \"Wrong PIN, \" + (max - state.strikes) + \" left\";\n    }\n}\nconst idle = Number(env.get(\"CLEAR_MS\"));\nif (idle > 0 && (state.entry || error)) {\n    state.idle = setTimeout(() => {\n        state.entry = \"\";\n        show();\n    }, idle);\n}\nshow(error, null, error ? \"wrong\" : null);\n",
-        "outputs": 4,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "const valid = /^[1-9]{4}$/.test(env.get(\"PIN\"));\ncontext.set(\"state\", valid ? { entry: \"\", strikes: 0 } : null);\nif (!valid) {\n    const error = { fill: \"red\", shape: \"ring\", text: \"PIN config error\" };\n    node.status(error);\n    node.send([null, null, null, { payload: error }]);\n} else {\n    node.send([{ payload: { status: 1, text1: env.get(\"PROMPT\"), text2: \"\", value: \"\" } }]);\n}",
-        "finalize": "",
-        "libs": [],
-        "x": 240,
-        "y": 100,
-        "wires": [
-            [],
-            [],
-            [],
-            []
-        ]
-    },
-    {
-        "id": "avcomp_expect_confirm",
-        "type": "subflow",
-        "name": "expect-confirm",
-        "info": "Optimistic UI feedback controller with per-key pending expectations, early confirmation, and timeout fallback.\n\n**Interface**\n- **Input (1):**\n  - `msg.topic === \"expect\"`: `msg.payload = { key, value, timeoutMs? }`. Sets or replaces the pending expectation for `key` and emits `{ key, value, pending: true }` on Output 1.\n  - `msg.topic === \"state\"`: `msg.payload = { key, value }`. Stores the real device-reported value (including `\"offline\"`). If no expectation is pending for `key`, passes `{ key, value, pending: false }` through to Output 1. If pending and `value` matches the expected value, clears the expectation early and emits `{ key, value, pending: false }`. Differing values are held until confirmation or timeout.\n- **Output 1 (Show):** `{ key, value, pending: true | false }`.\n- **Output 2 (Timed out):** `{ key, expected, actual }` on timeout, followed by Output 1 emitting `{ key, value: actual, pending: false }` (if no prior `state` was received for `key`, `actual` is `undefined`).\n- **Status:** `\"<n> pending\"`.\n\n**Properties**\n- `DEFAULT_TIMEOUT_MS` (default `8000`): Fallback timeout in ms when `msg.payload.timeoutMs` is omitted.\n\n**Changelog**\n- `1.0.0`: Initial release.",
-        "category": "AV components",
-        "in": [
-            {
-                "x": 60,
-                "y": 100,
-                "wires": [
-                    {
-                        "id": "avcomp_ec_fn"
-                    }
-                ]
-            }
-        ],
-        "out": [
-            {
-                "x": 460,
-                "y": 80,
-                "wires": [
-                    {
-                        "id": "avcomp_ec_fn",
-                        "port": 0
-                    }
-                ]
-            },
-            {
-                "x": 460,
-                "y": 130,
-                "wires": [
-                    {
-                        "id": "avcomp_ec_fn",
-                        "port": 1
-                    }
-                ]
-            }
-        ],
-        "env": [
-            {
-                "name": "DEFAULT_TIMEOUT_MS",
-                "type": "num",
-                "value": "8000",
-                "ui": {
-                    "label": {
-                        "en-US": "Default timeout (ms)"
-                    },
-                    "type": "input",
-                    "opts": {
-                        "types": [
-                            "num"
-                        ]
-                    }
-                }
-            }
-        ],
-        "meta": {
-            "module": "av-components-expect-confirm",
-            "type": "expect-confirm",
-            "version": "1.0.0",
-            "author": "WyreStorm AV Control",
-            "desc": "Optimistic UI feedback with per-key pending expectations, early confirmation, and timeout fallback (actual is undefined if no prior state was received). Input: topic expect/state. Outputs: Show, Timed out. Changelog: 1.0.0 initial release."
-        },
-        "color": "#d1c4e9",
-        "inputLabels": [
-            "expect / state"
-        ],
-        "outputLabels": [
-            "Show",
-            "Timed out"
-        ],
-        "icon": "font-awesome/fa-check-circle-o",
-        "status": {
-            "x": 460,
-            "y": 180,
-            "wires": [
-                {
-                    "id": "avcomp_ec_fn",
-                    "port": 2
-                }
-            ]
-        }
-    },
-    {
-        "id": "avcomp_ec_fn",
-        "type": "function",
-        "z": "avcomp_expect_confirm",
-        "name": "Expect-confirm state machine",
-        "info": "Manages per-key pending expectation timers and last real device state in node context because core nodes cannot maintain dynamic per-key timers and suppress mismatched updates while pending.",
-        "func": "function readDefaultTimeoutMs() {\n    const raw = env.get(\"DEFAULT_TIMEOUT_MS\");\n    if (raw === undefined || raw === null || raw === \"\") return 8000;\n    const n = Number(raw);\n    return Number.isFinite(n) && n >= 0 ? n : 8000;\n}\n\nfunction resolveTimeoutMs(val) {\n    if (val === undefined || val === null || val === \"\") return readDefaultTimeoutMs();\n    const n = Number(val);\n    return Number.isFinite(n) && n >= 0 ? n : readDefaultTimeoutMs();\n}\n\nfunction valuesEqual(a, b) {\n    if (a === b) return true;\n    if (a === null || b === null || typeof a !== \"object\" || typeof b !== \"object\") return false;\n    if (Array.isArray(a) !== Array.isArray(b)) return false;\n    if (Array.isArray(a)) {\n        if (a.length !== b.length) return false;\n        for (let i = 0; i < a.length; i += 1) {\n            if (!valuesEqual(a[i], b[i])) return false;\n        }\n        return true;\n    }\n    const keysA = Object.keys(a);\n    const keysB = Object.keys(b);\n    if (keysA.length !== keysB.length) return false;\n    for (const k of keysA) {\n        if (!Object.prototype.hasOwnProperty.call(b, k) || !valuesEqual(a[k], b[k])) return false;\n    }\n    return true;\n}\n\nfunction makeStatus(pending) {\n    const count = Object.keys(pending).length;\n    const statusObj = {\n        fill: count > 0 ? \"yellow\" : \"grey\",\n        shape: count > 0 ? \"dot\" : \"ring\",\n        text: `${count} pending`\n    };\n    node.status(statusObj);\n    return { payload: statusObj };\n}\n\nconst pending = context.get(\"pending\") || {};\nconst real = context.get(\"real\") || {};\ncontext.set(\"pending\", pending);\ncontext.set(\"real\", real);\n\nif (!msg || !msg.payload || typeof msg.payload !== \"object\" || msg.payload.key === undefined || msg.payload.key === null) {\n    return null;\n}\n\nconst key = String(msg.payload.key);\nconst topic = String(msg.topic || \"\").trim().toLowerCase();\n\nif (topic === \"expect\") {\n    const expected = msg.payload.value;\n    const timeoutMs = resolveTimeoutMs(msg.payload.timeoutMs);\n    if (Object.prototype.hasOwnProperty.call(pending, key)) {\n        clearTimeout(pending[key].timer);\n    }\n    const baseMsg = RED.util.cloneMessage(msg);\n    const entry = { value: expected, timer: null };\n    entry.timer = setTimeout(() => {\n        const curPending = context.get(\"pending\") || {};\n        if (curPending[key] !== entry) return;\n        delete curPending[key];\n        const curReal = context.get(\"real\") || {};\n        const hasReal = Object.prototype.hasOwnProperty.call(curReal, key);\n        const actual = hasReal ? curReal[key] : undefined;\n        const statusMsg = makeStatus(curPending);\n        const timeoutMsg = RED.util.cloneMessage(baseMsg);\n        timeoutMsg.payload = { key, expected, actual };\n        const showMsg = RED.util.cloneMessage(baseMsg);\n        showMsg.payload = { key, value: actual, pending: false };\n        node.send([null, timeoutMsg, statusMsg]);\n        node.send([showMsg, null, null]);\n    }, timeoutMs);\n    pending[key] = entry;\n    const statusMsg = makeStatus(pending);\n    const showMsg = RED.util.cloneMessage(msg);\n    showMsg.payload = { key, value: expected, pending: true };\n    node.send([showMsg, null, statusMsg]);\n    return null;\n}\n\nif (topic === \"state\") {\n    const reported = msg.payload.value;\n    real[key] = reported;\n    if (!Object.prototype.hasOwnProperty.call(pending, key)) {\n        const passMsg = RED.util.cloneMessage(msg);\n        passMsg.payload = { key, value: reported, pending: false };\n        return [passMsg, null, null];\n    }\n    const exp = pending[key];\n    if (valuesEqual(reported, exp.value)) {\n        clearTimeout(exp.timer);\n        delete pending[key];\n        const statusMsg = makeStatus(pending);\n        const confirmMsg = RED.util.cloneMessage(msg);\n        confirmMsg.payload = { key, value: reported, pending: false };\n        return [confirmMsg, null, statusMsg];\n    }\n    return null;\n}\n\nreturn null;",
-        "outputs": 3,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "context.set(\"pending\", {});\ncontext.set(\"real\", {});\nnode.status({ fill: \"grey\", shape: \"ring\", text: \"0 pending\" });\nconst initStatusTimer = setTimeout(() => {\n    context.set(\"initStatusTimer\", null);\n    const cur = context.get(\"pending\") || {};\n    if (Object.keys(cur).length === 0) {\n        node.send([null, null, { payload: { fill: \"grey\", shape: \"ring\", text: \"0 pending\" } }]);\n    }\n}, 0);\ncontext.set(\"initStatusTimer\", initStatusTimer);",
-        "finalize": "const initTimer = context.get(\"initStatusTimer\");\nif (initTimer) {\n    clearTimeout(initTimer);\n    context.set(\"initStatusTimer\", null);\n}\nconst pending = context.get(\"pending\") || {};\nfor (const entry of Object.values(pending)) {\n    if (entry && entry.timer) {\n        clearTimeout(entry.timer);\n    }\n}\ncontext.set(\"pending\", {});\ncontext.set(\"real\", {});",
-        "libs": [],
-        "x": 250,
-        "y": 100,
-        "wires": [
-            [],
-            [],
-            []
         ]
     },
     {
@@ -9286,12 +8906,14 @@
             "ldm_lock_page",
             "ldm_lock_event",
             "lux_LOCK1_RELOCK",
-            "lux_LOCK1_BACK"
+            "lux_LOCK1_BACK",
+            "nhdui_lock_inject_K0",
+            "nhdui_lock_command_K0"
         ],
         "x": 40,
         "y": 40,
         "w": 690,
-        "h": 980
+        "h": 1080
     },
     {
         "id": "ldm_lock_comment",
@@ -9935,2038 +9557,6 @@
         "g": "ldm_lock_group"
     },
     {
-        "id": "ldm_r1_group",
-        "type": "group",
-        "z": "ldm_tab",
-        "name": "Touch Panel Buttons: P3 Route IN1 (Media)",
-        "style": {
-            "fill": "#e2e3e5",
-            "fill-opacity": "0.35",
-            "label": true,
-            "color": "#000000"
-        },
-        "nodes": [
-            "ldm_r1_comment",
-            "ldm_r1_inj1",
-            "ldm_r1_cmd1",
-            "ldm_r1_chg1",
-            "ldm_r1_inj2",
-            "ldm_r1_cmd2",
-            "ldm_r1_chg2",
-            "ldm_r1_inj3",
-            "ldm_r1_cmd3",
-            "ldm_r1_chg3",
-            "ldm_r1_inj4",
-            "ldm_r1_cmd4",
-            "ldm_r1_chg4",
-            "ldm_r1_inj5",
-            "ldm_r1_cmd5",
-            "ldm_r1_chg5",
-            "ldm_r1_lo_nhd",
-            "ldm_r1_lo_exp"
-        ],
-        "x": 760,
-        "y": 40,
-        "w": 690,
-        "h": 520
-    },
-    {
-        "id": "ldm_r1_comment",
-        "type": "comment",
-        "name": "Pick where IN1 (Media) goes",
-        "info": "P3B1 to P3B5 route IN1 to OUT1 through OUT5 in order. Each button sends msg.input = 1 and msg.output = 1..5 (numbers) to the NHD tab link in \"NHD: Route input → output\" (stream all), and sends an expectation to the Touch Panel Feedback: Routing group. Tap only: the push output is wired, Release is not. The room tab names no endpoint alias; the NHD tab resolves the numbers.",
-        "x": 920,
-        "y": 80,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_inj1",
-        "type": "inject",
-        "name": "IN1 -> OUT1",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 880,
-        "y": 130,
-        "wires": [
-            [
-                "ldm_r1_chg1"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_cmd1",
-        "type": "ui command",
-        "name": "IN1 -> OUT1 TP",
-        "tpId": "1",
-        "path": "P3B1",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 900,
-        "y": 170,
-        "wires": [
-            [
-                "ldm_r1_chg1"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_chg1",
-        "type": "change",
-        "name": "NHD: Route IN1 -> OUT1",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "1",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "1",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN1 -> OUT1",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1150,
-        "y": 150,
-        "wires": [
-            [
-                "ldm_r1_lo_nhd",
-                "ldm_r1_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_inj2",
-        "type": "inject",
-        "name": "IN1 -> OUT2",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 880,
-        "y": 210,
-        "wires": [
-            [
-                "ldm_r1_chg2"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_cmd2",
-        "type": "ui command",
-        "name": "IN1 -> OUT2 TP",
-        "tpId": "1",
-        "path": "P3B2",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 900,
-        "y": 250,
-        "wires": [
-            [
-                "ldm_r1_chg2"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_chg2",
-        "type": "change",
-        "name": "NHD: Route IN1 -> OUT2",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "1",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "2",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN1 -> OUT2",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1150,
-        "y": 230,
-        "wires": [
-            [
-                "ldm_r1_lo_nhd",
-                "ldm_r1_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_inj3",
-        "type": "inject",
-        "name": "IN1 -> OUT3",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 880,
-        "y": 290,
-        "wires": [
-            [
-                "ldm_r1_chg3"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_cmd3",
-        "type": "ui command",
-        "name": "IN1 -> OUT3 TP",
-        "tpId": "1",
-        "path": "P3B3",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 900,
-        "y": 330,
-        "wires": [
-            [
-                "ldm_r1_chg3"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_chg3",
-        "type": "change",
-        "name": "NHD: Route IN1 -> OUT3",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "1",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "3",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN1 -> OUT3",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1150,
-        "y": 310,
-        "wires": [
-            [
-                "ldm_r1_lo_nhd",
-                "ldm_r1_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_inj4",
-        "type": "inject",
-        "name": "IN1 -> OUT4",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 880,
-        "y": 370,
-        "wires": [
-            [
-                "ldm_r1_chg4"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_cmd4",
-        "type": "ui command",
-        "name": "IN1 -> OUT4 TP",
-        "tpId": "1",
-        "path": "P3B4",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 900,
-        "y": 410,
-        "wires": [
-            [
-                "ldm_r1_chg4"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_chg4",
-        "type": "change",
-        "name": "NHD: Route IN1 -> OUT4",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "1",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "4",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN1 -> OUT4",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1150,
-        "y": 390,
-        "wires": [
-            [
-                "ldm_r1_lo_nhd",
-                "ldm_r1_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_inj5",
-        "type": "inject",
-        "name": "IN1 -> OUT5",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 880,
-        "y": 450,
-        "wires": [
-            [
-                "ldm_r1_chg5"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_cmd5",
-        "type": "ui command",
-        "name": "IN1 -> OUT5 TP",
-        "tpId": "1",
-        "path": "P3B5",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 900,
-        "y": 490,
-        "wires": [
-            [
-                "ldm_r1_chg5"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_chg5",
-        "type": "change",
-        "name": "NHD: Route IN1 -> OUT5",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "1",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "5",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN1 -> OUT5",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1150,
-        "y": 470,
-        "wires": [
-            [
-                "ldm_r1_lo_nhd",
-                "ldm_r1_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_lo_nhd",
-        "type": "link out",
-        "name": "-> NHD: Route input → output",
-        "mode": "link",
-        "links": [
-            "drv_nhd_059"
-        ],
-        "x": 1400,
-        "y": 130,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r1_lo_exp",
-        "type": "link out",
-        "name": "Route: Expect feedback",
-        "mode": "link",
-        "links": [
-            "ldm_fb_li_exp"
-        ],
-        "x": 1400,
-        "y": 190,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_r1_group"
-    },
-    {
-        "id": "ldm_r2_group",
-        "type": "group",
-        "z": "ldm_tab",
-        "name": "Touch Panel Buttons: P3 Route IN2 (BYOD)",
-        "style": {
-            "fill": "#e2e3e5",
-            "fill-opacity": "0.35",
-            "label": true,
-            "color": "#000000"
-        },
-        "nodes": [
-            "ldm_r2_comment",
-            "ldm_r2_inj1",
-            "ldm_r2_cmd1",
-            "ldm_r2_chg1",
-            "ldm_r2_inj2",
-            "ldm_r2_cmd2",
-            "ldm_r2_chg2",
-            "ldm_r2_inj3",
-            "ldm_r2_cmd3",
-            "ldm_r2_chg3",
-            "ldm_r2_inj4",
-            "ldm_r2_cmd4",
-            "ldm_r2_chg4",
-            "ldm_r2_inj5",
-            "ldm_r2_cmd5",
-            "ldm_r2_chg5",
-            "ldm_r2_lo_nhd",
-            "ldm_r2_lo_exp"
-        ],
-        "x": 1480,
-        "y": 40,
-        "w": 690,
-        "h": 520
-    },
-    {
-        "id": "ldm_r2_comment",
-        "type": "comment",
-        "name": "Pick where IN2 (BYOD) goes",
-        "info": "P3B6 to P3B10 route IN2 to OUT1 through OUT5 in order. Each button sends msg.input = 2 and msg.output = 1..5 (numbers) to the NHD tab link in \"NHD: Route input → output\" (stream all), and sends an expectation to the Touch Panel Feedback: Routing group. Tap only: the push output is wired, Release is not. The room tab names no endpoint alias; the NHD tab resolves the numbers.",
-        "x": 1640,
-        "y": 80,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_inj1",
-        "type": "inject",
-        "name": "IN2 -> OUT1",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 1600,
-        "y": 130,
-        "wires": [
-            [
-                "ldm_r2_chg1"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_cmd1",
-        "type": "ui command",
-        "name": "IN2 -> OUT1 TP",
-        "tpId": "1",
-        "path": "P3B6",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 1620,
-        "y": 170,
-        "wires": [
-            [
-                "ldm_r2_chg1"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_chg1",
-        "type": "change",
-        "name": "NHD: Route IN2 -> OUT1",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "2",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "1",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN2 -> OUT1",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1870,
-        "y": 150,
-        "wires": [
-            [
-                "ldm_r2_lo_nhd",
-                "ldm_r2_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_inj2",
-        "type": "inject",
-        "name": "IN2 -> OUT2",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 1600,
-        "y": 210,
-        "wires": [
-            [
-                "ldm_r2_chg2"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_cmd2",
-        "type": "ui command",
-        "name": "IN2 -> OUT2 TP",
-        "tpId": "1",
-        "path": "P3B7",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 1620,
-        "y": 250,
-        "wires": [
-            [
-                "ldm_r2_chg2"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_chg2",
-        "type": "change",
-        "name": "NHD: Route IN2 -> OUT2",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "2",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "2",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN2 -> OUT2",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1870,
-        "y": 230,
-        "wires": [
-            [
-                "ldm_r2_lo_nhd",
-                "ldm_r2_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_inj3",
-        "type": "inject",
-        "name": "IN2 -> OUT3",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 1600,
-        "y": 290,
-        "wires": [
-            [
-                "ldm_r2_chg3"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_cmd3",
-        "type": "ui command",
-        "name": "IN2 -> OUT3 TP",
-        "tpId": "1",
-        "path": "P3B8",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 1620,
-        "y": 330,
-        "wires": [
-            [
-                "ldm_r2_chg3"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_chg3",
-        "type": "change",
-        "name": "NHD: Route IN2 -> OUT3",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "2",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "3",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN2 -> OUT3",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1870,
-        "y": 310,
-        "wires": [
-            [
-                "ldm_r2_lo_nhd",
-                "ldm_r2_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_inj4",
-        "type": "inject",
-        "name": "IN2 -> OUT4",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 1600,
-        "y": 370,
-        "wires": [
-            [
-                "ldm_r2_chg4"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_cmd4",
-        "type": "ui command",
-        "name": "IN2 -> OUT4 TP",
-        "tpId": "1",
-        "path": "P3B9",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 1620,
-        "y": 410,
-        "wires": [
-            [
-                "ldm_r2_chg4"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_chg4",
-        "type": "change",
-        "name": "NHD: Route IN2 -> OUT4",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "2",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "4",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN2 -> OUT4",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1870,
-        "y": 390,
-        "wires": [
-            [
-                "ldm_r2_lo_nhd",
-                "ldm_r2_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_inj5",
-        "type": "inject",
-        "name": "IN2 -> OUT5",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 1600,
-        "y": 450,
-        "wires": [
-            [
-                "ldm_r2_chg5"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_cmd5",
-        "type": "ui command",
-        "name": "IN2 -> OUT5 TP",
-        "tpId": "1",
-        "path": "P3B10",
-        "buttonType": "Button",
-        "eventType": "",
-        "outputs": 1,
-        "minValue": 0,
-        "maxValue": 100,
-        "x": 1620,
-        "y": 490,
-        "wires": [
-            [
-                "ldm_r2_chg5"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_chg5",
-        "type": "change",
-        "name": "NHD: Route IN2 -> OUT5",
-        "rules": [
-            {
-                "t": "set",
-                "p": "input",
-                "pt": "msg",
-                "to": "2",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "output",
-                "pt": "msg",
-                "to": "5",
-                "tot": "num"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "NHD: Route IN2 -> OUT5",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1870,
-        "y": 470,
-        "wires": [
-            [
-                "ldm_r2_lo_nhd",
-                "ldm_r2_lo_exp"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_lo_nhd",
-        "type": "link out",
-        "name": "-> NHD: Route input → output",
-        "mode": "link",
-        "links": [
-            "drv_nhd_059"
-        ],
-        "x": 2120,
-        "y": 130,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_r2_lo_exp",
-        "type": "link out",
-        "name": "Route: Expect feedback",
-        "mode": "link",
-        "links": [
-            "ldm_fb_li_exp"
-        ],
-        "x": 2120,
-        "y": 190,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_r2_group"
-    },
-    {
-        "id": "ldm_fb_group",
-        "type": "group",
-        "z": "ldm_tab",
-        "name": "Touch Panel Feedback: Routing",
-        "style": {
-            "fill": "#e2e3e5",
-            "fill-opacity": "0.35",
-            "label": true,
-            "color": "#000000"
-        },
-        "nodes": [
-            "ldm_fb_comment",
-            "ldm_fb_li_state",
-            "ldm_fb_sw_kind",
-            "ldm_fb_sw_off",
-            "ldm_fb_ch_offline",
-            "ldm_fb_inj_refresh",
-            "ldm_fb_ch_read",
-            "ldm_fb_split",
-            "ldm_fb_unpack",
-            "ldm_fb_to_state",
-            "ldm_fb_li_exp",
-            "ldm_fb_ch_expect",
-            "ldm_fb_ec",
-            "ldm_fb_poll",
-            "ldm_fb_b1",
-            "ldm_fb_ui1",
-            "ldm_fb_b6",
-            "ldm_fb_ui6",
-            "ldm_fb_b2",
-            "ldm_fb_ui2",
-            "ldm_fb_b7",
-            "ldm_fb_ui7",
-            "ldm_fb_b3",
-            "ldm_fb_ui3",
-            "ldm_fb_b8",
-            "ldm_fb_ui8",
-            "ldm_fb_b4",
-            "ldm_fb_ui4",
-            "ldm_fb_b9",
-            "ldm_fb_ui9",
-            "ldm_fb_b5",
-            "ldm_fb_ui5",
-            "ldm_fb_b10",
-            "ldm_fb_ui10",
-            "ldm_fb_key_sw"
-        ],
-        "x": 760,
-        "y": 600,
-        "w": 2300,
-        "h": 660
-    },
-    {
-        "id": "ldm_fb_comment",
-        "type": "comment",
-        "name": "Light each route button from what the NetworkHD reports",
-        "info": "Sets P3B1 to P3B10 from nhd.routes.video.out1 to out5 (values \"in1\", \"in2\" or \"null\") through Feedback: Routing (Expect → confirm, DEFAULT_TIMEOUT_MS 8000). Each button gets status 2 when its input is the current source of its output and status 1 otherwise (also while the NHD is offline). Every message carries every field the button shows: status, text1, text2. It never sends page.\n\nA route button press sends \"expect\" {key: nhd.routes.video.out<n>, value: in<m>}. NHD State Changed feeds \"state\" through To expect/confirm state. nhd.online false marks all five outputs offline; nhd.online true and a 3 s timer after deploy re-read global.nhd.routes.video. Timed out re-polls the NHD (-> NHD Poll Now).",
-        "x": 1000,
-        "y": 640,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_li_state",
-        "type": "link in",
-        "name": "NHD State Changed (Routing feedback)",
-        "links": [
-            "drv_nhd_043"
-        ],
-        "x": 910,
-        "y": 700,
-        "wires": [
-            [
-                "ldm_fb_sw_kind"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_sw_kind",
-        "type": "switch",
-        "name": "Online or route change?",
-        "property": "topic",
-        "propertyType": "msg",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "nhd.online",
-                "vt": "str"
-            },
-            {
-                "t": "regex",
-                "v": "^nhd\\.routes\\.video\\.out\\d+$",
-                "vt": "str",
-                "case": false
-            }
-        ],
-        "checkall": "false",
-        "repair": false,
-        "outputs": 2,
-        "x": 1140,
-        "y": 700,
-        "wires": [
-            [
-                "ldm_fb_sw_off"
-            ],
-            [
-                "ldm_fb_to_state"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_sw_off",
-        "type": "switch",
-        "name": "NHD offline?",
-        "property": "payload",
-        "propertyType": "msg",
-        "rules": [
-            {
-                "t": "false"
-            },
-            {
-                "t": "else"
-            }
-        ],
-        "checkall": "false",
-        "repair": false,
-        "outputs": 2,
-        "x": 1140,
-        "y": 780,
-        "wires": [
-            [
-                "ldm_fb_ch_offline"
-            ],
-            [
-                "ldm_fb_ch_read"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ch_offline",
-        "type": "change",
-        "name": "Mark all outputs offline",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "[1..5].{\"topic\": \"nhd.routes.video.out\" & $, \"payload\": \"offline\"}",
-                "tot": "jsonata"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1360,
-        "y": 780,
-        "wires": [
-            [
-                "ldm_fb_split"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_inj_refresh",
-        "type": "inject",
-        "name": "Refresh Routing feedback",
-        "props": [
-            {
-                "p": "payload"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": true,
-        "onceDelay": "3",
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 910,
-        "y": 860,
-        "wires": [
-            [
-                "ldm_fb_ch_read"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ch_read",
-        "type": "change",
-        "name": "Read NHD routes",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "[$each($globalContext(\"nhd.routes.video\"), function($v, $k) { {\"topic\": \"nhd.routes.video.\" & $k, \"payload\": $v} })]",
-                "tot": "jsonata"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1360,
-        "y": 860,
-        "wires": [
-            [
-                "ldm_fb_split"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_split",
-        "type": "split",
-        "name": "One message per output",
-        "splt": "\\n",
-        "spltType": "str",
-        "arraySplt": 1,
-        "arraySpltType": "len",
-        "stream": false,
-        "addname": "",
-        "x": 1580,
-        "y": 820,
-        "wires": [
-            [
-                "ldm_fb_unpack"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_unpack",
-        "type": "change",
-        "name": "Unpack topic and value",
-        "rules": [
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "payload.topic",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "payload.payload",
-                "tot": "jsonata"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1800,
-        "y": 820,
-        "wires": [
-            [
-                "ldm_fb_to_state"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_to_state",
-        "type": "change",
-        "name": "To expect/confirm state",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"key\": topic, \"value\": payload}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "state",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1800,
-        "y": 700,
-        "wires": [
-            [
-                "ldm_fb_ec"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_li_exp",
-        "type": "link in",
-        "name": "Route: Expect feedback (Routing feedback)",
-        "links": [
-            "ldm_r1_lo_exp",
-            "ldm_r2_lo_exp"
-        ],
-        "x": 910,
-        "y": 940,
-        "wires": [
-            [
-                "ldm_fb_ch_expect"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ch_expect",
-        "type": "change",
-        "name": "Expect this route",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"key\": \"nhd.routes.video.out\" & output, \"value\": \"in\" & input}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "expect",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1360,
-        "y": 940,
-        "wires": [
-            [
-                "ldm_fb_ec"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ec",
-        "type": "subflow:avcomp_expect_confirm",
-        "name": "Feedback: Routing",
-        "env": [
-            {
-                "name": "DEFAULT_TIMEOUT_MS",
-                "type": "num",
-                "value": "8000"
-            }
-        ],
-        "x": 2040,
-        "y": 820,
-        "wires": [
-            [
-                "ldm_fb_key_sw"
-            ],
-            [
-                "ldm_fb_poll"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_poll",
-        "type": "link out",
-        "name": "-> NHD Poll Now",
-        "mode": "link",
-        "links": [
-            "drv_nhd_034"
-        ],
-        "x": 2300,
-        "y": 1200,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b1",
-        "type": "change",
-        "name": "Status IN1 -> OUT1",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in1\" ? \"2\" : \"1\", \"text1\": \"Media → TL\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN1 -> OUT1",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 700,
-        "wires": [
-            [
-                "ldm_fb_ui1"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui1",
-        "type": "ui feedback",
-        "name": "IN1 -> OUT1 TP status",
-        "tpId": "1",
-        "path": "P3B1",
-        "x": 2860,
-        "y": 700,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b6",
-        "type": "change",
-        "name": "Status IN2 -> OUT1",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in2\" ? \"2\" : \"1\", \"text1\": \"BYOD → TL\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN2 -> OUT1",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 750,
-        "wires": [
-            [
-                "ldm_fb_ui6"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui6",
-        "type": "ui feedback",
-        "name": "IN2 -> OUT1 TP status",
-        "tpId": "1",
-        "path": "P3B6",
-        "x": 2860,
-        "y": 750,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b2",
-        "type": "change",
-        "name": "Status IN1 -> OUT2",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in1\" ? \"2\" : \"1\", \"text1\": \"Media → TR\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN1 -> OUT2",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 800,
-        "wires": [
-            [
-                "ldm_fb_ui2"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui2",
-        "type": "ui feedback",
-        "name": "IN1 -> OUT2 TP status",
-        "tpId": "1",
-        "path": "P3B2",
-        "x": 2860,
-        "y": 800,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b7",
-        "type": "change",
-        "name": "Status IN2 -> OUT2",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in2\" ? \"2\" : \"1\", \"text1\": \"BYOD → TR\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN2 -> OUT2",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 850,
-        "wires": [
-            [
-                "ldm_fb_ui7"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui7",
-        "type": "ui feedback",
-        "name": "IN2 -> OUT2 TP status",
-        "tpId": "1",
-        "path": "P3B7",
-        "x": 2860,
-        "y": 850,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b3",
-        "type": "change",
-        "name": "Status IN1 -> OUT3",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in1\" ? \"2\" : \"1\", \"text1\": \"Media → BL\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN1 -> OUT3",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 900,
-        "wires": [
-            [
-                "ldm_fb_ui3"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui3",
-        "type": "ui feedback",
-        "name": "IN1 -> OUT3 TP status",
-        "tpId": "1",
-        "path": "P3B3",
-        "x": 2860,
-        "y": 900,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b8",
-        "type": "change",
-        "name": "Status IN2 -> OUT3",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in2\" ? \"2\" : \"1\", \"text1\": \"BYOD → BL\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN2 -> OUT3",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 950,
-        "wires": [
-            [
-                "ldm_fb_ui8"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui8",
-        "type": "ui feedback",
-        "name": "IN2 -> OUT3 TP status",
-        "tpId": "1",
-        "path": "P3B8",
-        "x": 2860,
-        "y": 950,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b4",
-        "type": "change",
-        "name": "Status IN1 -> OUT4",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in1\" ? \"2\" : \"1\", \"text1\": \"Media → BR\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN1 -> OUT4",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 1000,
-        "wires": [
-            [
-                "ldm_fb_ui4"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui4",
-        "type": "ui feedback",
-        "name": "IN1 -> OUT4 TP status",
-        "tpId": "1",
-        "path": "P3B4",
-        "x": 2860,
-        "y": 1000,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b9",
-        "type": "change",
-        "name": "Status IN2 -> OUT4",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in2\" ? \"2\" : \"1\", \"text1\": \"BYOD → BR\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN2 -> OUT4",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 1050,
-        "wires": [
-            [
-                "ldm_fb_ui9"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui9",
-        "type": "ui feedback",
-        "name": "IN2 -> OUT4 TP status",
-        "tpId": "1",
-        "path": "P3B9",
-        "x": 2860,
-        "y": 1050,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b5",
-        "type": "change",
-        "name": "Status IN1 -> OUT5",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in1\" ? \"2\" : \"1\", \"text1\": \"Media → OUT5\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN1 -> OUT5",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 1100,
-        "wires": [
-            [
-                "ldm_fb_ui5"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui5",
-        "type": "ui feedback",
-        "name": "IN1 -> OUT5 TP status",
-        "tpId": "1",
-        "path": "P3B5",
-        "x": 2860,
-        "y": 1100,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_b10",
-        "type": "change",
-        "name": "Status IN2 -> OUT5",
-        "rules": [
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "{\"status\": payload.value = \"in2\" ? \"2\" : \"1\", \"text1\": \"BYOD → OUT5\", \"text2\": \"\"}",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "Status IN2 -> OUT5",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 2590,
-        "y": 1150,
-        "wires": [
-            [
-                "ldm_fb_ui10"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_ui10",
-        "type": "ui feedback",
-        "name": "IN2 -> OUT5 TP status",
-        "tpId": "1",
-        "path": "P3B10",
-        "x": 2860,
-        "y": 1150,
-        "wires": [],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
-        "id": "ldm_fb_key_sw",
-        "type": "switch",
-        "name": "Which output?",
-        "property": "payload.key",
-        "propertyType": "msg",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "nhd.routes.video.out1",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
-                "v": "nhd.routes.video.out2",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
-                "v": "nhd.routes.video.out3",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
-                "v": "nhd.routes.video.out4",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
-                "v": "nhd.routes.video.out5",
-                "vt": "str"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 5,
-        "x": 2320,
-        "y": 920,
-        "wires": [
-            [
-                "ldm_fb_b1",
-                "ldm_fb_b6"
-            ],
-            [
-                "ldm_fb_b2",
-                "ldm_fb_b7"
-            ],
-            [
-                "ldm_fb_b3",
-                "ldm_fb_b8"
-            ],
-            [
-                "ldm_fb_b4",
-                "ldm_fb_b9"
-            ],
-            [
-                "ldm_fb_b5",
-                "ldm_fb_b10"
-            ]
-        ],
-        "z": "ldm_tab",
-        "g": "ldm_fb_group"
-    },
-    {
         "id": "lux_LOCK1_RELOCK",
         "type": "ui command",
         "name": "Relock TP",
@@ -12007,5 +9597,2287 @@
         ],
         "z": "ldm_tab",
         "g": "ldm_lock_group"
+    },
+    {
+        "id": "avcomp_lock_screen",
+        "type": "subflow",
+        "name": "lock-screen",
+        "info": "Wire Push for K0\u2013K9, RELOCK and optional BACK. Wire both DEL outputs (push_release). Use LOCK to select the LOCK<n>_ prefix and PIN for four digits 0\u20139. Blank RETURN_PAGE selects home mode. Set LOCK_PAGE to the keypad and UNLOCK_PAGE to its destination.\n\nWire outputs 1 and 2 to LOCK<n>_PIN (status 1 normal, 2 error). Output 3 reports unlocked, wrong, lockout, back or relock.\n\n**Changelog**\n- 2.1.0 accepts digit 0 (LOCK<n>_K0) and 0\u20139 PINs.\n- 2.0.0 submits digit four, adds prompt, idle clear, held Delete, timed lockout and navigation on PIN.\n- 1.0.1 reads msg.path and msg.websocket.originalData.event. 1.0.0 read msg.payload, which the SYN-CTL node does not fill, so keypresses were ignored on hardware.\n- 1.0.0 adds masked entry, strike counting and page navigation.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_ls_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 60,
+                "wires": [
+                    {
+                        "id": "avcomp_ls_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_ls_fn",
+                        "port": 1
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 140,
+                "wires": [
+                    {
+                        "id": "avcomp_ls_fn",
+                        "port": 2
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "LOCK",
+                "type": "str",
+                "value": "1",
+                "ui": {
+                    "label": {
+                        "en-US": "Lock number"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PIN",
+                "type": "env",
+                "value": "${LOCK1_PIN}",
+                "ui": {
+                    "label": {
+                        "en-US": "PIN"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "env",
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "MASK",
+                "type": "bool",
+                "value": "true",
+                "ui": {
+                    "label": {
+                        "en-US": "Mask digits"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "bool"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "MAX_TRIES",
+                "type": "num",
+                "value": "3",
+                "ui": {
+                    "label": {
+                        "en-US": "Attempts before lockout"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "UNLOCK_PAGE",
+                "type": "str",
+                "value": "P3",
+                "ui": {
+                    "label": {
+                        "en-US": "Protected page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "RETURN_PAGE",
+                "type": "str",
+                "value": "P1",
+                "ui": {
+                    "label": {
+                        "en-US": "Return page (blank for home mode)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "LOCK_PAGE",
+                "type": "str",
+                "value": "P2",
+                "ui": {
+                    "label": {
+                        "en-US": "Lock page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PROMPT",
+                "type": "str",
+                "value": "Enter PIN",
+                "ui": {
+                    "label": {
+                        "en-US": "Prompt"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "CLEAR_MS",
+                "type": "num",
+                "value": "20000",
+                "ui": {
+                    "label": {
+                        "en-US": "Clear ms"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "600",
+                "ui": {
+                    "label": {
+                        "en-US": "Hold ms"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "LOCKOUT_MS",
+                "type": "num",
+                "value": "30000",
+                "ui": {
+                    "label": {
+                        "en-US": "Lockout ms"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-lock-screen",
+            "type": "lock-screen",
+            "version": "2.1.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Four-digit PIN with automatic submission and timed lockout."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Keypad Push"
+        ],
+        "outputLabels": [
+            "Display",
+            "Page",
+            "Event"
+        ],
+        "icon": "font-awesome/fa-lock",
+        "status": {
+            "x": 460,
+            "y": 200,
+            "wires": [
+                {
+                    "id": "avcomp_ls_fn",
+                    "port": 3
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_ls_fn",
+        "type": "function",
+        "z": "avcomp_lock_screen",
+        "name": "Check keypad entry",
+        "info": "Keep the partial entry and strike count together in node context so each keypad can process a press independently. Emit fresh messages to keep key presses out of room events.",
+        "func": "const event = msg.websocket?.originalData?.event;\nconst key = /^LOCK([1-9]\\d*)_(K[0-9]|DEL|BACK|RELOCK)$/.exec(msg.path);\nif (!key || key[1] !== String(env.get(\"LOCK\"))) return;\nconst action = key[2];\nconst state = context.get(\"state\");\nconst parent = env.get(\"RETURN_PAGE\");\nif (!state || state.until || (action === \"BACK\" && !parent)) return;\nif (event !== \"Push\" && !(action === \"DEL\" && event === \"Release\" && state.hold)) return;\n\nfunction show(error, page, topic) {\n    const digits = String(env.get(\"MASK\")) === \"false\" ? state.entry : \"\u2022\".repeat(state.entry.length);\n    const payload = { status: error ? 2 : 1, text1: error || digits || env.get(\"PROMPT\"), text2: \"\", value: \"\" };\n    context.set(\"state\", state);\n    node.send([{ payload }, page ? { payload: { ...payload, page } } : null, topic ? { topic } : null]);\n}\n\nfunction countdown(page) {\n    const left = state.until - Date.now();\n    if (left <= 0) {\n        state.until = 0;\n        state.strikes = 0;\n        show();\n        return;\n    }\n    show(\"Too many tries, wait \" + Math.ceil(left / 1000) + \" s\", page, page !== undefined ? \"lockout\" : null);\n    setTimeout(() => countdown(), Math.min(left, 1000));\n}\n\nclearTimeout(state.idle);\nclearTimeout(state.hold);\nstate.hold = null;\nif (action === \"BACK\" || action === \"RELOCK\") {\n    state.entry = \"\";\n    show(null, parent || env.get(\"LOCK_PAGE\"), action.toLowerCase());\n    return;\n}\nlet error;\nif (action === \"DEL\") {\n    if (event === \"Push\") {\n        state.hold = setTimeout(() => {\n            state.hold = null;\n            state.entry = \"\";\n            show();\n        }, Number(env.get(\"HOLD_MS\")));\n        show();\n        return;\n    }\n    state.entry = state.entry.slice(0, -1);\n} else {\n    state.entry += action[1];\n    if (state.entry.length === 4) {\n        const correct = state.entry === String(env.get(\"PIN\"));\n        state.entry = \"\";\n        if (correct) {\n            state.strikes = 0;\n            show(null, env.get(\"UNLOCK_PAGE\"), \"unlocked\");\n            return;\n        }\n        const limit = Number(env.get(\"MAX_TRIES\"));\n        const max = Number.isSafeInteger(limit) && limit > 0 ? limit : 3;\n        if (++state.strikes >= max) {\n            state.until = Date.now() + (Number(env.get(\"LOCKOUT_MS\")) || 30000);\n            countdown(parent || \"\");\n            return;\n        }\n        error = \"Wrong PIN, \" + (max - state.strikes) + \" left\";\n    }\n}\nconst idle = Number(env.get(\"CLEAR_MS\"));\nif (idle > 0 && (state.entry || error)) {\n    state.idle = setTimeout(() => {\n        state.entry = \"\";\n        show();\n    }, idle);\n}\nshow(error, null, error ? \"wrong\" : null);\n",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "const valid = /^[0-9]{4}$/.test(env.get(\"PIN\"));\ncontext.set(\"state\", valid ? { entry: \"\", strikes: 0 } : null);\nif (!valid) {\n    const error = { fill: \"red\", shape: \"ring\", text: \"PIN config error\" };\n    node.status(error);\n    node.send([null, null, null, { payload: error }]);\n} else {\n    node.send([{ payload: { status: 1, text1: env.get(\"PROMPT\"), text2: \"\", value: \"\" } }]);\n}",
+        "finalize": "",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "avcomp_nhd_matrix_ui",
+        "type": "subflow",
+        "name": "nhd-matrix-ui",
+        "info": "Scalable paged NetworkHD matrix routing UI for 10-inch Synergy touch panels.\n\n**Interface**\n- **Input (1):** Touch panel `ui command` presses (`<PATH_PREFIX>_IN1..n`, `IN_UP`/`IN_DN`, `OUT1..m` with push/release, `OUT_PREV`/`OUT_NEXT`) and state refresh triggers (`NHD State Changed` or `msg.topic === \"refresh\"`).\n- **Output 1 (Route):** `{ input, output, stream: \"all\" }` on output tap.\n- **Output 2 (Clear):** `{ output, stream: \"all\" }` after holding an output for `CLEAR_HOLD_MS`.\n- **Output 3 (Feedback):** Per-button `{ path, payload: { status, text1, text2, value: \"\" } }`.\n- **Status:** Selected input and page counters (green online, red offline).\n\n**Properties**\n- `IN_SLOTS` (default `4`): Visible input slots per page.\n- `OUT_SLOTS` (default `6`): Visible output slots per page.\n- `CLEAR_HOLD_MS` (default `800`): Hold duration in ms to clear an output.\n- `PREFIX` (default `nhd`): Global state key (`global.<PREFIX>`).\n- `PATH_PREFIX` (default `NHD`): Button path prefix.\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nmu_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 60,
+                "wires": [
+                    {
+                        "id": "avcomp_nmu_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nmu_fn",
+                        "port": 1
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 140,
+                "wires": [
+                    {
+                        "id": "avcomp_nmu_fn",
+                        "port": 2
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "IN_SLOTS",
+                "type": "num",
+                "value": "4",
+                "ui": {
+                    "label": {
+                        "en-US": "Input slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "OUT_SLOTS",
+                "type": "num",
+                "value": "6",
+                "ui": {
+                    "label": {
+                        "en-US": "Output slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "CLEAR_HOLD_MS",
+                "type": "num",
+                "value": "800",
+                "ui": {
+                    "label": {
+                        "en-US": "Hold to clear (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PREFIX",
+                "type": "str",
+                "value": "nhd",
+                "ui": {
+                    "label": {
+                        "en-US": "Global state prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PATH_PREFIX",
+                "type": "str",
+                "value": "NHD",
+                "ui": {
+                    "label": {
+                        "en-US": "Button path prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-nhd-matrix-ui",
+            "type": "nhd-matrix-ui",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Paged NetworkHD matrix routing UI with tap-to-route and hold-to-clear."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Panel / State"
+        ],
+        "outputLabels": [
+            "Route",
+            "Clear",
+            "Feedback"
+        ],
+        "icon": "font-awesome/fa-th",
+        "status": {
+            "x": 460,
+            "y": 200,
+            "wires": [
+                {
+                    "id": "avcomp_nmu_fn",
+                    "port": 3
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_nmu_fn",
+        "type": "function",
+        "z": "avcomp_nhd_matrix_ui",
+        "name": "Matrix paging and routing UI",
+        "info": "Tracks input/output page indices, selected input, and per-slot hold-to-clear timers in node context, rendering paged button feedback from global.<PREFIX>.",
+        "func": "function readPosInt(name, fallback) {\n    const n = Number(env.get(name));\n    return Number.isSafeInteger(n) && n > 0 ? n : fallback;\n}\n\nfunction readMs(name, fallback) {\n    const raw = env.get(name);\n    if (raw === undefined || raw === null || raw === \"\") return fallback;\n    const n = Number(raw);\n    return Number.isFinite(n) && n >= 0 ? n : fallback;\n}\n\nfunction displayLabel(alias, role) {\n    if (!alias || typeof alias !== \"string\") return \"\";\n    const trx = /^IN\\d+OUT\\d+(?:-(.*))?$/i.exec(alias);\n    if (trx) {\n        const rest = trx[1];\n        if (!rest) return alias;\n        const idx = rest.indexOf(\"-\");\n        if (idx === -1) return rest || alias;\n        const inName = rest.slice(0, idx);\n        const outName = rest.slice(idx + 1);\n        if (role === \"in\") return inName || alias;\n        if (role === \"out\") return outName || alias;\n        return rest;\n    }\n    const single = /^(?:IN|OUT)\\d+-(.+)$/i.exec(alias);\n    return single ? single[1] : alias;\n}\n\nfunction sortedNumericKeys(obj) {\n    if (!obj || typeof obj !== \"object\") return [];\n    return Object.keys(obj)\n        .map(Number)\n        .filter(n => Number.isSafeInteger(n) && n > 0)\n        .sort((a, b) => a - b);\n}\n\nfunction parseRouteInput(raw) {\n    if (typeof raw === \"string\") {\n        const m = /^in([1-9]\\d*)$/i.exec(raw);\n        return m ? Number(m[1]) : null;\n    }\n    if (typeof raw === \"number\" && Number.isSafeInteger(raw) && raw > 0) return raw;\n    return null;\n}\n\nfunction clearAllHolds(state) {\n    for (const slot of Object.keys(state.holds)) {\n        const entry = state.holds[slot];\n        if (entry && entry.timer) clearTimeout(entry.timer);\n    }\n    state.holds = {};\n}\n\nconst state = context.get(\"state\") || { inPage: 0, outPage: 0, selectedInput: null, holds: {} };\ncontext.set(\"state\", state);\n\nconst inSlots = readPosInt(\"IN_SLOTS\", 4);\nconst outSlots = readPosInt(\"OUT_SLOTS\", 6);\nconst clearHoldMs = readMs(\"CLEAR_HOLD_MS\", 800);\nconst prefix = String(env.get(\"PREFIX\") || \"nhd\");\nconst pathPrefix = String(env.get(\"PATH_PREFIX\") || \"NHD\");\n\nconst nhd = global.get(prefix) || {};\nconst inputs = (nhd.endpoints && nhd.endpoints.inputs) || {};\nconst outputs = (nhd.endpoints && nhd.endpoints.outputs) || {};\nconst videoRoutes = (nhd.routes && nhd.routes.video) || {};\nconst online = nhd.online;\n\nconst inKeys = sortedNumericKeys(inputs);\nconst outKeys = sortedNumericKeys(outputs);\nconst inPages = Math.max(1, Math.ceil(inKeys.length / inSlots));\nconst outPages = Math.max(1, Math.ceil(outKeys.length / outSlots));\n\nfunction clampState() {\n    state.inPage = Math.max(0, Math.min(state.inPage, inPages - 1));\n    state.outPage = Math.max(0, Math.min(state.outPage, outPages - 1));\n    if (state.selectedInput === null || !inKeys.includes(state.selectedInput)) {\n        state.selectedInput = inKeys.length > 0 ? inKeys[0] : null;\n    }\n}\n\nfunction emitFeedback(routeMsg, clearMsg) {\n    clampState();\n    const fb = [];\n    for (let s = 1; s <= inSlots; s++) {\n        const num = inKeys[state.inPage * inSlots + (s - 1)];\n        const path = pathPrefix + \"_IN\" + s;\n        if (num !== undefined) {\n            fb.push({\n                path,\n                payload: {\n                    status: online !== false && num === state.selectedInput ? 2 : 1,\n                    text1: displayLabel(inputs[String(num)], \"in\"),\n                    text2: \"IN\" + num,\n                    value: \"\"\n                }\n            });\n        } else {\n            fb.push({ path, payload: { status: 3, text1: \"\", text2: \"\", value: \"\" } });\n        }\n    }\n    for (let s = 1; s <= outSlots; s++) {\n        const num = outKeys[state.outPage * outSlots + (s - 1)];\n        const path = pathPrefix + \"_OUT\" + s;\n        if (num !== undefined) {\n            const routedIn = parseRouteInput(videoRoutes[\"out\" + num]);\n            const inLabel = routedIn !== null\n                ? (displayLabel(inputs[String(routedIn)], \"in\") || (\"IN\" + routedIn))\n                : \"\";\n            fb.push({\n                path,\n                payload: {\n                    status: online !== false && routedIn !== null && routedIn === state.selectedInput ? 2 : 1,\n                    text1: displayLabel(outputs[String(num)], \"out\"),\n                    text2: online === false ? \"Offline\" : (routedIn !== null ? inLabel : \"Unrouted\"),\n                    value: \"\"\n                }\n            });\n        } else {\n            fb.push({ path, payload: { status: 3, text1: \"\", text2: \"\", value: \"\" } });\n        }\n    }\n    const inPageText = (state.inPage + 1) + \"/\" + inPages;\n    const outPageText = (state.outPage + 1) + \"/\" + outPages;\n    fb.push(\n        { path: pathPrefix + \"_IN_UP\", payload: { status: state.inPage > 0 ? 1 : 2, text1: \"\u25b2\", text2: inPageText, value: \"\" } },\n        { path: pathPrefix + \"_IN_DN\", payload: { status: state.inPage < inPages - 1 ? 1 : 2, text1: \"\u25bc\", text2: inPageText, value: \"\" } },\n        { path: pathPrefix + \"_OUT_PREV\", payload: { status: state.outPage > 0 ? 1 : 2, text1: \"\u25c0\", text2: outPageText, value: \"\" } },\n        { path: pathPrefix + \"_OUT_NEXT\", payload: { status: state.outPage < outPages - 1 ? 1 : 2, text1: \"\u25b6\", text2: outPageText, value: \"\" } }\n    );\n    const selText = state.selectedInput !== null ? \"IN\" + state.selectedInput : \"none\";\n    const statusObj = {\n        fill: online === false ? \"red\" : \"green\",\n        shape: \"dot\",\n        text: selText + \" | in \" + inPageText + \" | out \" + outPageText\n    };\n    node.status(statusObj);\n    node.send([routeMsg || null, clearMsg || null, fb, { payload: statusObj }]);\n}\n\nconst pfx = pathPrefix + \"_\";\nconst suffix = typeof msg.path === \"string\" && msg.path.startsWith(pfx) ? msg.path.slice(pfx.length) : null;\nconst event = msg.websocket && msg.websocket.originalData ? msg.websocket.originalData.event : undefined;\n\nconst inSlotMatch = suffix ? /^IN([1-9]\\d*)$/.exec(suffix) : null;\nconst outSlotMatch = suffix ? /^OUT([1-9]\\d*)$/.exec(suffix) : null;\nconst isInSlot = Boolean(inSlotMatch && Number(inSlotMatch[1]) <= inSlots);\nconst isOutSlot = Boolean(outSlotMatch && Number(outSlotMatch[1]) <= outSlots);\nconst isNav = suffix === \"IN_UP\" || suffix === \"IN_DN\" || suffix === \"OUT_PREV\" || suffix === \"OUT_NEXT\";\n\nif (!isInSlot && !isOutSlot && !isNav) {\n    emitFeedback(null, null);\n    return null;\n}\n\nclampState();\n\nif (isInSlot) {\n    if (event !== \"Push\") return null;\n    const slot = Number(inSlotMatch[1]);\n    const num = inKeys[state.inPage * inSlots + (slot - 1)];\n    if (num !== undefined) {\n        state.selectedInput = num;\n        emitFeedback(null, null);\n    }\n    return null;\n}\n\nif (isNav) {\n    if (event !== \"Push\") return null;\n    if (suffix === \"IN_UP\" && state.inPage > 0) state.inPage--;\n    else if (suffix === \"IN_DN\" && state.inPage < inPages - 1) state.inPage++;\n    else if (suffix === \"OUT_PREV\" && state.outPage > 0) {\n        clearAllHolds(state);\n        state.outPage--;\n    } else if (suffix === \"OUT_NEXT\" && state.outPage < outPages - 1) {\n        clearAllHolds(state);\n        state.outPage++;\n    }\n    emitFeedback(null, null);\n    return null;\n}\n\nif (isOutSlot) {\n    const slot = Number(outSlotMatch[1]);\n    if (event === \"Push\") {\n        const outNum = outKeys[state.outPage * outSlots + (slot - 1)];\n        if (outNum === undefined) return null;\n        if (state.holds[slot] && state.holds[slot].timer) {\n            clearTimeout(state.holds[slot].timer);\n        }\n        const entry = { timer: null, fired: false, outNum };\n        state.holds[slot] = entry;\n        entry.timer = setTimeout(() => {\n            entry.timer = null;\n            entry.fired = true;\n            node.send([null, { output: outNum, stream: \"all\" }, null, null]);\n        }, clearHoldMs);\n        return null;\n    }\n    if (event === \"Release\") {\n        const entry = state.holds[slot];\n        delete state.holds[slot];\n        if (!entry) return null;\n        if (entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        if (!entry.fired && state.selectedInput !== null && inKeys.includes(state.selectedInput)) {\n            node.send([{ input: state.selectedInput, output: entry.outNum, stream: \"all\" }, null, null, null]);\n        }\n        return null;\n    }\n}\nreturn null;\n",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", { inPage: 0, outPage: 0, selectedInput: null, holds: {} });",
+        "finalize": "const state = context.get(\"state\");\nif (state && state.holds) {\n    for (const slot of Object.keys(state.holds)) {\n        const entry = state.holds[slot];\n        if (entry && entry.timer) clearTimeout(entry.timer);\n    }\n    state.holds = {};\n}",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "avcomp_nhd_videowall_ui",
+        "type": "subflow",
+        "name": "nhd-videowall-ui",
+        "info": "Scalable paged NetworkHD video wall UI for 10-inch Synergy touch panels.\n\n**Interface**\n- **Input (1):** Touch panel `ui command` Push events (`<PATH_PREFIX>_WALL`, `SC_UP`/`SC_DN`/`SC1..n`, `IN_UP`/`IN_DN`/`IN1..m`, `LS_UP`/`LS_DN`/`LS1..k`) and state refresh triggers (`NHD State Changed` or `msg.topic === \"refresh\"`).\n- **Output 1 (Scene active):** `{ wall, scene }`.\n- **Output 2 (Logical screen source):** `{ wall, scene, lscreen, input }`.\n- **Output 3 (Feedback):** Per-button `{ path, payload: { status, text1, text2, value: \"\" } }`.\n- **Status:** Current wall, active scene, and selected input (green online, red offline).\n\n**Properties**\n- `SCENE_SLOTS` (default `3`): Visible scene slots per page.\n- `IN_SLOTS` (default `3`): Visible input slots per page.\n- `LSCREEN_SLOTS` (default `3`): Visible logical screen slots per page.\n- `PREFIX` (default `nhd`): Global state key (`global.<PREFIX>`).\n- `PATH_PREFIX` (default `NHD_VW`): Button path prefix.\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nvu_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 60,
+                "wires": [
+                    {
+                        "id": "avcomp_nvu_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nvu_fn",
+                        "port": 1
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 140,
+                "wires": [
+                    {
+                        "id": "avcomp_nvu_fn",
+                        "port": 2
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "SCENE_SLOTS",
+                "type": "num",
+                "value": "3",
+                "ui": {
+                    "label": {
+                        "en-US": "Scene slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "IN_SLOTS",
+                "type": "num",
+                "value": "3",
+                "ui": {
+                    "label": {
+                        "en-US": "Input slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "LSCREEN_SLOTS",
+                "type": "num",
+                "value": "3",
+                "ui": {
+                    "label": {
+                        "en-US": "Logical screen slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PREFIX",
+                "type": "str",
+                "value": "nhd",
+                "ui": {
+                    "label": {
+                        "en-US": "Global state prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PATH_PREFIX",
+                "type": "str",
+                "value": "NHD_VW",
+                "ui": {
+                    "label": {
+                        "en-US": "Button path prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-nhd-videowall-ui",
+            "type": "nhd-videowall-ui",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Paged NetworkHD video wall UI for wall selection, scene recall, and logical screen source routing."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Panel / State"
+        ],
+        "outputLabels": [
+            "Scene active",
+            "Logical screen source",
+            "Feedback"
+        ],
+        "icon": "font-awesome/fa-th-large",
+        "status": {
+            "x": 460,
+            "y": 200,
+            "wires": [
+                {
+                    "id": "avcomp_nvu_fn",
+                    "port": 3
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_nvu_fn",
+        "type": "function",
+        "z": "avcomp_nhd_videowall_ui",
+        "name": "Video wall paging and control UI",
+        "info": "Tracks selected wall, scene/input/logical-screen pages, and selection state in node context, emitting scene activation, logical screen source routing, and paged button feedback from global.<PREFIX>.",
+        "func": "function readPosInt(name, fallback) {\n    const n = Number(env.get(name));\n    return Number.isSafeInteger(n) && n > 0 ? n : fallback;\n}\n\nfunction displayLabel(alias, role) {\n    if (!alias || typeof alias !== \"string\") return \"\";\n    const trx = /^IN\\d+OUT\\d+(?:-(.*))?$/i.exec(alias);\n    if (trx) {\n        const rest = trx[1];\n        if (!rest) return alias;\n        const idx = rest.indexOf(\"-\");\n        if (idx === -1) return rest || alias;\n        const inName = rest.slice(0, idx);\n        const outName = rest.slice(idx + 1);\n        if (role === \"in\") return inName || alias;\n        if (role === \"out\") return outName || alias;\n        return rest;\n    }\n    const single = /^(?:IN|OUT)\\d+-(.+)$/i.exec(alias);\n    return single ? single[1] : alias;\n}\n\nfunction sortedNumericKeys(obj) {\n    if (!obj || typeof obj !== \"object\") return [];\n    return Object.keys(obj)\n        .map(Number)\n        .filter(n => Number.isSafeInteger(n) && n > 0)\n        .sort((a, b) => a - b);\n}\n\nconst state = context.get(\"state\") || {\n    wallIdx: 0,\n    scenePage: 0,\n    inPage: 0,\n    lsPage: 0,\n    selectedInput: null,\n    selectedScene: null\n};\ncontext.set(\"state\", state);\n\nconst sceneSlots = readPosInt(\"SCENE_SLOTS\", 3);\nconst inSlots = readPosInt(\"IN_SLOTS\", 3);\nconst lsSlots = readPosInt(\"LSCREEN_SLOTS\", 3);\nconst prefix = String(env.get(\"PREFIX\") || \"nhd\");\nconst pathPrefix = String(env.get(\"PATH_PREFIX\") || \"NHD_VW\");\n\nconst nhd = global.get(prefix) || {};\nconst videowalls = nhd.videowalls || {};\nconst inputs = (nhd.endpoints && nhd.endpoints.inputs) || {};\nconst online = nhd.online;\n\nconst walls = Object.keys(videowalls).sort();\nconst inKeys = sortedNumericKeys(inputs);\n\nfunction computeView() {\n    if (walls.length === 0) {\n        state.wallIdx = 0;\n    } else {\n        state.wallIdx = Math.max(0, Math.min(state.wallIdx, walls.length - 1));\n    }\n    const currentWall = walls[state.wallIdx] || null;\n    const vw = currentWall ? (videowalls[currentWall] || {}) : {};\n    const scenes = Array.isArray(vw.scenes) ? vw.scenes : [];\n    const scenePages = Math.max(1, Math.ceil(scenes.length / sceneSlots));\n    state.scenePage = Math.max(0, Math.min(state.scenePage, scenePages - 1));\n\n    const inPages = Math.max(1, Math.ceil(inKeys.length / inSlots));\n    state.inPage = Math.max(0, Math.min(state.inPage, inPages - 1));\n    if (state.selectedInput === null || !inKeys.includes(state.selectedInput)) {\n        state.selectedInput = inKeys.length > 0 ? inKeys[0] : null;\n    }\n\n    if (state.selectedScene && !scenes.includes(state.selectedScene)) {\n        state.selectedScene = null;\n    }\n    const activeScene = (vw.active && vw.active.type === \"scene\" && vw.active.name)\n        ? vw.active.name\n        : (state.selectedScene || scenes[0] || null);\n\n    const rawEntries = Object.entries(vw.lscreens || {});\n    let filtered = rawEntries;\n    if (activeScene) {\n        const pfxKey = activeScene + \"_\";\n        const matched = rawEntries.filter(([k]) => k.startsWith(pfxKey));\n        if (matched.length > 0) filtered = matched;\n    }\n    const lscreens = filtered.map(([key, rawSrc]) => {\n        const idx = key.lastIndexOf(\"_\");\n        const scene = idx > 0 ? key.slice(0, idx) : (activeScene || \"\");\n        const lscreen = idx > 0 ? key.slice(idx + 1) : key;\n        let srcNum = null;\n        let srcLabel = \"Unrouted\";\n        if (typeof rawSrc === \"string\" && rawSrc && rawSrc !== \"null\") {\n            const m = /^in([1-9]\\d*)$/i.exec(rawSrc);\n            if (m) {\n                srcNum = Number(m[1]);\n                srcLabel = displayLabel(inputs[String(srcNum)], \"in\") || (\"IN\" + srcNum);\n            } else {\n                srcLabel = rawSrc;\n            }\n        }\n        return { key, scene, lscreen, srcNum, srcLabel };\n    });\n\n    const lsPages = Math.max(1, Math.ceil(lscreens.length / lsSlots));\n    state.lsPage = Math.max(0, Math.min(state.lsPage, lsPages - 1));\n\n    return { currentWall, vw, scenes, scenePages, inPages, activeScene, lscreens, lsPages };\n}\n\nfunction emitFeedback(sceneMsg, lsMsg) {\n    const view = computeView();\n    const { currentWall, scenes, scenePages, inPages, activeScene, lscreens, lsPages } = view;\n    const fb = [];\n\n    fb.push({\n        path: pathPrefix + \"_WALL\",\n        payload: {\n            status: walls.length > 1 ? 1 : 2,\n            text1: currentWall || \"No Wall\",\n            text2: walls.length > 0 ? (state.wallIdx + 1) + \"/\" + walls.length : \"0/0\",\n            value: \"\"\n        }\n    });\n\n    const scPageText = (state.scenePage + 1) + \"/\" + scenePages;\n    fb.push(\n        { path: pathPrefix + \"_SC_UP\", payload: { status: state.scenePage > 0 ? 1 : 2, text1: \"\u25b2\", text2: scPageText, value: \"\" } },\n        { path: pathPrefix + \"_SC_DN\", payload: { status: state.scenePage < scenePages - 1 ? 1 : 2, text1: \"\u25bc\", text2: scPageText, value: \"\" } }\n    );\n    for (let s = 1; s <= sceneSlots; s++) {\n        const sceneName = scenes[state.scenePage * sceneSlots + (s - 1)];\n        const path = pathPrefix + \"_SC\" + s;\n        if (sceneName !== undefined) {\n            fb.push({\n                path,\n                payload: {\n                    status: online !== false && sceneName === activeScene ? 2 : 1,\n                    text1: sceneName,\n                    text2: \"\",\n                    value: \"\"\n                }\n            });\n        } else {\n            fb.push({ path, payload: { status: 3, text1: \"\", text2: \"\", value: \"\" } });\n        }\n    }\n\n    const inPageText = (state.inPage + 1) + \"/\" + inPages;\n    fb.push(\n        { path: pathPrefix + \"_IN_UP\", payload: { status: state.inPage > 0 ? 1 : 2, text1: \"\u25b2\", text2: inPageText, value: \"\" } },\n        { path: pathPrefix + \"_IN_DN\", payload: { status: state.inPage < inPages - 1 ? 1 : 2, text1: \"\u25bc\", text2: inPageText, value: \"\" } }\n    );\n    for (let s = 1; s <= inSlots; s++) {\n        const num = inKeys[state.inPage * inSlots + (s - 1)];\n        const path = pathPrefix + \"_IN\" + s;\n        if (num !== undefined) {\n            fb.push({\n                path,\n                payload: {\n                    status: online !== false && num === state.selectedInput ? 2 : 1,\n                    text1: displayLabel(inputs[String(num)], \"in\"),\n                    text2: \"IN\" + num,\n                    value: \"\"\n                }\n            });\n        } else {\n            fb.push({ path, payload: { status: 3, text1: \"\", text2: \"\", value: \"\" } });\n        }\n    }\n\n    const lsPageText = (state.lsPage + 1) + \"/\" + lsPages;\n    fb.push(\n        { path: pathPrefix + \"_LS_UP\", payload: { status: state.lsPage > 0 ? 1 : 2, text1: \"\u25b2\", text2: lsPageText, value: \"\" } },\n        { path: pathPrefix + \"_LS_DN\", payload: { status: state.lsPage < lsPages - 1 ? 1 : 2, text1: \"\u25bc\", text2: lsPageText, value: \"\" } }\n    );\n    for (let s = 1; s <= lsSlots; s++) {\n        const entry = lscreens[state.lsPage * lsSlots + (s - 1)];\n        const path = pathPrefix + \"_LS\" + s;\n        if (entry !== undefined) {\n            fb.push({\n                path,\n                payload: {\n                    status: online !== false && entry.srcNum !== null && entry.srcNum === state.selectedInput ? 2 : 1,\n                    text1: entry.lscreen,\n                    text2: online === false ? \"Offline\" : entry.srcLabel,\n                    value: \"\"\n                }\n            });\n        } else {\n            fb.push({ path, payload: { status: 3, text1: \"\", text2: \"\", value: \"\" } });\n        }\n    }\n\n    const selIn = state.selectedInput !== null ? \"IN\" + state.selectedInput : \"none\";\n    const statusObj = {\n        fill: online === false ? \"red\" : \"green\",\n        shape: \"dot\",\n        text: (currentWall || \"no wall\") + \" | \" + (activeScene || \"no scene\") + \" | \" + selIn\n    };\n    node.status(statusObj);\n    node.send([sceneMsg || null, lsMsg || null, fb, { payload: statusObj }]);\n}\n\nconst pfx = pathPrefix + \"_\";\nconst suffix = typeof msg.path === \"string\" && msg.path.startsWith(pfx) ? msg.path.slice(pfx.length) : null;\nconst event = msg.websocket && msg.websocket.originalData ? msg.websocket.originalData.event : undefined;\n\nconst scMatch = suffix ? /^SC([1-9]\\d*)$/.exec(suffix) : null;\nconst inMatch = suffix ? /^IN([1-9]\\d*)$/.exec(suffix) : null;\nconst lsMatch = suffix ? /^LS([1-9]\\d*)$/.exec(suffix) : null;\nconst isScSlot = Boolean(scMatch && Number(scMatch[1]) <= sceneSlots);\nconst isInSlot = Boolean(inMatch && Number(inMatch[1]) <= inSlots);\nconst isLsSlot = Boolean(lsMatch && Number(lsMatch[1]) <= lsSlots);\nconst isKnown = suffix === \"WALL\"\n    || suffix === \"SC_UP\" || suffix === \"SC_DN\"\n    || suffix === \"IN_UP\" || suffix === \"IN_DN\"\n    || suffix === \"LS_UP\" || suffix === \"LS_DN\"\n    || isScSlot || isInSlot || isLsSlot;\n\nif (!isKnown) {\n    const view = computeView();\n    if (view.vw.active && view.vw.active.type === \"scene\" && view.vw.active.name) {\n        state.selectedScene = view.vw.active.name;\n    }\n    emitFeedback(null, null);\n    return null;\n}\n\nif (event !== \"Push\") return null;\n\nconst view = computeView();\n\nif (suffix === \"WALL\") {\n    if (walls.length > 0) {\n        state.wallIdx = (state.wallIdx + 1) % walls.length;\n        state.scenePage = 0;\n        state.lsPage = 0;\n        state.selectedScene = null;\n    }\n    emitFeedback(null, null);\n    return null;\n}\n\nif (suffix === \"SC_UP\") {\n    if (state.scenePage > 0) state.scenePage--;\n    emitFeedback(null, null);\n    return null;\n}\nif (suffix === \"SC_DN\") {\n    if (state.scenePage < view.scenePages - 1) state.scenePage++;\n    emitFeedback(null, null);\n    return null;\n}\nif (isScSlot) {\n    const slot = Number(scMatch[1]);\n    const sceneName = view.scenes[state.scenePage * sceneSlots + (slot - 1)];\n    if (sceneName !== undefined && view.currentWall) {\n        state.selectedScene = sceneName;\n        state.lsPage = 0;\n        emitFeedback({ wall: view.currentWall, scene: sceneName }, null);\n    }\n    return null;\n}\n\nif (suffix === \"IN_UP\") {\n    if (state.inPage > 0) state.inPage--;\n    emitFeedback(null, null);\n    return null;\n}\nif (suffix === \"IN_DN\") {\n    if (state.inPage < view.inPages - 1) state.inPage++;\n    emitFeedback(null, null);\n    return null;\n}\nif (isInSlot) {\n    const slot = Number(inMatch[1]);\n    const num = inKeys[state.inPage * inSlots + (slot - 1)];\n    if (num !== undefined) {\n        state.selectedInput = num;\n        emitFeedback(null, null);\n    }\n    return null;\n}\n\nif (suffix === \"LS_UP\") {\n    if (state.lsPage > 0) state.lsPage--;\n    emitFeedback(null, null);\n    return null;\n}\nif (suffix === \"LS_DN\") {\n    if (state.lsPage < view.lsPages - 1) state.lsPage++;\n    emitFeedback(null, null);\n    return null;\n}\nif (isLsSlot) {\n    const slot = Number(lsMatch[1]);\n    const entry = view.lscreens[state.lsPage * lsSlots + (slot - 1)];\n    if (entry && view.currentWall && state.selectedInput !== null && inKeys.includes(state.selectedInput)) {\n        emitFeedback(null, {\n            wall: view.currentWall,\n            scene: entry.scene,\n            lscreen: entry.lscreen,\n            input: state.selectedInput\n        });\n    }\n    return null;\n}\nreturn null;\n",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", { wallIdx: 0, scenePage: 0, inPage: 0, lsPage: 0, selectedInput: null, selectedScene: null });",
+        "finalize": "",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "nhdui_lock_inject_K0",
+        "type": "inject",
+        "z": "ldm_tab",
+        "g": "ldm_lock_group",
+        "name": "0",
+        "props": [
+            {
+                "p": "path",
+                "v": "LOCK1_K0",
+                "vt": "str"
+            },
+            {
+                "p": "websocket",
+                "v": "{\"originalData\":{\"path\":\"LOCK1_K0\",\"event\":\"Push\",\"type\":\"Button\",\"value\":\"\"}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 160,
+        "y": 1030,
+        "wires": [
+            [
+                "ldm_lock_unlock"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_lock_command_K0",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "ldm_lock_group",
+        "name": "0 TP",
+        "tpId": "1",
+        "path": "LOCK1_K0",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 1070,
+        "wires": [
+            [
+                "ldm_lock_unlock"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_mat_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel: P3 Matrix Routing",
+        "style": {
+            "fill": "#d1e7dd",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "nhdui_mat_cmt",
+            "nhdui_mat_li_state",
+            "nhdui_mat_inj_refresh",
+            "nhdui_mat_sub",
+            "nhdui_mat_lo_route",
+            "nhdui_mat_lo_clear",
+            "nhdui_mat_fb_sw",
+            "nhdui_cmd_NHD_IN_UP",
+            "nhdui_fb_NHD_IN_UP",
+            "nhdui_cmd_NHD_IN1",
+            "nhdui_fb_NHD_IN1",
+            "nhdui_cmd_NHD_IN2",
+            "nhdui_fb_NHD_IN2",
+            "nhdui_cmd_NHD_IN3",
+            "nhdui_fb_NHD_IN3",
+            "nhdui_cmd_NHD_IN4",
+            "nhdui_fb_NHD_IN4",
+            "nhdui_cmd_NHD_IN_DN",
+            "nhdui_fb_NHD_IN_DN",
+            "nhdui_cmd_NHD_OUT_PREV",
+            "nhdui_fb_NHD_OUT_PREV",
+            "nhdui_cmd_NHD_OUT1",
+            "nhdui_fb_NHD_OUT1",
+            "nhdui_cmd_NHD_OUT2",
+            "nhdui_fb_NHD_OUT2",
+            "nhdui_cmd_NHD_OUT3",
+            "nhdui_fb_NHD_OUT3",
+            "nhdui_cmd_NHD_OUT4",
+            "nhdui_fb_NHD_OUT4",
+            "nhdui_cmd_NHD_OUT5",
+            "nhdui_fb_NHD_OUT5",
+            "nhdui_cmd_NHD_OUT6",
+            "nhdui_fb_NHD_OUT6",
+            "nhdui_cmd_NHD_OUT_NEXT",
+            "nhdui_fb_NHD_OUT_NEXT"
+        ],
+        "x": 760,
+        "y": 40,
+        "w": 860,
+        "h": 900
+    },
+    {
+        "id": "nhdui_mat_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Paged NHD matrix routing: tap output to route, hold 800 ms to clear",
+        "info": "Paths: NHD_IN_UP, NHD_IN1..4, NHD_IN_DN, NHD_OUT_PREV, NHD_OUT1..6 (push_release), NHD_OUT_NEXT. Scales to any NetworkHD matrix size via global.nhd.",
+        "x": 960,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "nhdui_mat_li_state",
+        "type": "link in",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "NHD State Changed (P3 Matrix)",
+        "links": [
+            "drv_nhd_043",
+            "drv_nhd_vw_p_state_out"
+        ],
+        "x": 840,
+        "y": 130,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_mat_inj_refresh",
+        "type": "inject",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Refresh P3 Matrix UI",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "4",
+        "topic": "refresh",
+        "x": 920,
+        "y": 170,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_mat_sub",
+        "type": "subflow:avcomp_nhd_matrix_ui",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "P3 Matrix UI (4 in x 6 out)",
+        "env": [
+            {
+                "name": "IN_SLOTS",
+                "value": "4",
+                "type": "num"
+            },
+            {
+                "name": "OUT_SLOTS",
+                "value": "6",
+                "type": "num"
+            },
+            {
+                "name": "CLEAR_HOLD_MS",
+                "value": "800",
+                "type": "num"
+            },
+            {
+                "name": "PREFIX",
+                "value": "nhd",
+                "type": "str"
+            },
+            {
+                "name": "PATH_PREFIX",
+                "value": "NHD",
+                "type": "str"
+            }
+        ],
+        "x": 1150,
+        "y": 200,
+        "wires": [
+            [
+                "nhdui_mat_lo_route"
+            ],
+            [
+                "nhdui_mat_lo_clear"
+            ],
+            [
+                "nhdui_mat_fb_sw"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_mat_lo_route",
+        "type": "link out",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "-> NHD: Route input -> output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_059"
+        ],
+        "x": 1410,
+        "y": 130,
+        "wires": []
+    },
+    {
+        "id": "nhdui_mat_lo_clear",
+        "type": "link out",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "-> NHD: Clear output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_060"
+        ],
+        "x": 1410,
+        "y": 170,
+        "wires": []
+    },
+    {
+        "id": "nhdui_mat_fb_sw",
+        "type": "switch",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Route matrix feedback",
+        "property": "path",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "NHD_IN_UP",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_IN1",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_IN2",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_IN3",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_IN4",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_IN_DN",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_OUT_PREV",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_OUT1",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_OUT2",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_OUT3",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_OUT4",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_OUT5",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_OUT6",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_OUT_NEXT",
+                "vt": "str"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 14,
+        "x": 1300,
+        "y": 360,
+        "wires": [
+            [
+                "nhdui_fb_NHD_IN_UP"
+            ],
+            [
+                "nhdui_fb_NHD_IN1"
+            ],
+            [
+                "nhdui_fb_NHD_IN2"
+            ],
+            [
+                "nhdui_fb_NHD_IN3"
+            ],
+            [
+                "nhdui_fb_NHD_IN4"
+            ],
+            [
+                "nhdui_fb_NHD_IN_DN"
+            ],
+            [
+                "nhdui_fb_NHD_OUT_PREV"
+            ],
+            [
+                "nhdui_fb_NHD_OUT1"
+            ],
+            [
+                "nhdui_fb_NHD_OUT2"
+            ],
+            [
+                "nhdui_fb_NHD_OUT3"
+            ],
+            [
+                "nhdui_fb_NHD_OUT4"
+            ],
+            [
+                "nhdui_fb_NHD_OUT5"
+            ],
+            [
+                "nhdui_fb_NHD_OUT6"
+            ],
+            [
+                "nhdui_fb_NHD_OUT_NEXT"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_cmd_NHD_IN_UP",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Inputs Up TP",
+        "tpId": "1",
+        "path": "NHD_IN_UP",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 900,
+        "y": 220,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_IN_UP",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Inputs Up TP status",
+        "tpId": "1",
+        "path": "NHD_IN_UP",
+        "x": 1500,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_IN1",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Input Slot 1 TP",
+        "tpId": "1",
+        "path": "NHD_IN1",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 900,
+        "y": 270,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_IN1",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Input Slot 1 TP status",
+        "tpId": "1",
+        "path": "NHD_IN1",
+        "x": 1500,
+        "y": 270,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_IN2",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Input Slot 2 TP",
+        "tpId": "1",
+        "path": "NHD_IN2",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 900,
+        "y": 320,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_IN2",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Input Slot 2 TP status",
+        "tpId": "1",
+        "path": "NHD_IN2",
+        "x": 1500,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_IN3",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Input Slot 3 TP",
+        "tpId": "1",
+        "path": "NHD_IN3",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 900,
+        "y": 370,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_IN3",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Input Slot 3 TP status",
+        "tpId": "1",
+        "path": "NHD_IN3",
+        "x": 1500,
+        "y": 370,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_IN4",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Input Slot 4 TP",
+        "tpId": "1",
+        "path": "NHD_IN4",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 900,
+        "y": 420,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_IN4",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Input Slot 4 TP status",
+        "tpId": "1",
+        "path": "NHD_IN4",
+        "x": 1500,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_IN_DN",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Inputs Down TP",
+        "tpId": "1",
+        "path": "NHD_IN_DN",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 900,
+        "y": 470,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_IN_DN",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Inputs Down TP status",
+        "tpId": "1",
+        "path": "NHD_IN_DN",
+        "x": 1500,
+        "y": 470,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_OUT_PREV",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Outputs Prev TP",
+        "tpId": "1",
+        "path": "NHD_OUT_PREV",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 900,
+        "y": 520,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_OUT_PREV",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Outputs Prev TP status",
+        "tpId": "1",
+        "path": "NHD_OUT_PREV",
+        "x": 1500,
+        "y": 520,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_OUT1",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 1 TP",
+        "tpId": "1",
+        "path": "NHD_OUT1",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 900,
+        "y": 570,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ],
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_OUT1",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 1 TP status",
+        "tpId": "1",
+        "path": "NHD_OUT1",
+        "x": 1500,
+        "y": 570,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_OUT2",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 2 TP",
+        "tpId": "1",
+        "path": "NHD_OUT2",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 900,
+        "y": 620,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ],
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_OUT2",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 2 TP status",
+        "tpId": "1",
+        "path": "NHD_OUT2",
+        "x": 1500,
+        "y": 620,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_OUT3",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 3 TP",
+        "tpId": "1",
+        "path": "NHD_OUT3",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 900,
+        "y": 670,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ],
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_OUT3",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 3 TP status",
+        "tpId": "1",
+        "path": "NHD_OUT3",
+        "x": 1500,
+        "y": 670,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_OUT4",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 4 TP",
+        "tpId": "1",
+        "path": "NHD_OUT4",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 900,
+        "y": 720,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ],
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_OUT4",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 4 TP status",
+        "tpId": "1",
+        "path": "NHD_OUT4",
+        "x": 1500,
+        "y": 720,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_OUT5",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 5 TP",
+        "tpId": "1",
+        "path": "NHD_OUT5",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 900,
+        "y": 770,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ],
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_OUT5",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 5 TP status",
+        "tpId": "1",
+        "path": "NHD_OUT5",
+        "x": 1500,
+        "y": 770,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_OUT6",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 6 TP",
+        "tpId": "1",
+        "path": "NHD_OUT6",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 900,
+        "y": 820,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ],
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_OUT6",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Output Slot 6 TP status",
+        "tpId": "1",
+        "path": "NHD_OUT6",
+        "x": 1500,
+        "y": 820,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_OUT_NEXT",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Outputs Next TP",
+        "tpId": "1",
+        "path": "NHD_OUT_NEXT",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 900,
+        "y": 870,
+        "wires": [
+            [
+                "nhdui_mat_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_OUT_NEXT",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_mat_grp",
+        "name": "Outputs Next TP status",
+        "tpId": "1",
+        "path": "NHD_OUT_NEXT",
+        "x": 1500,
+        "y": 870,
+        "wires": []
+    },
+    {
+        "id": "nhdui_vw_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel: P4 Video Wall",
+        "style": {
+            "fill": "#e0cffc",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "nhdui_vw_cmt",
+            "nhdui_vw_li_state",
+            "nhdui_vw_inj_refresh",
+            "nhdui_vw_sub",
+            "nhdui_vw_lo_scene",
+            "nhdui_vw_lo_lscreen",
+            "nhdui_vw_fb_sw",
+            "nhdui_cmd_NHD_VW_WALL",
+            "nhdui_fb_NHD_VW_WALL",
+            "nhdui_cmd_NHD_VW_SC_UP",
+            "nhdui_fb_NHD_VW_SC_UP",
+            "nhdui_cmd_NHD_VW_SC1",
+            "nhdui_fb_NHD_VW_SC1",
+            "nhdui_cmd_NHD_VW_SC2",
+            "nhdui_fb_NHD_VW_SC2",
+            "nhdui_cmd_NHD_VW_SC3",
+            "nhdui_fb_NHD_VW_SC3",
+            "nhdui_cmd_NHD_VW_SC_DN",
+            "nhdui_fb_NHD_VW_SC_DN",
+            "nhdui_cmd_NHD_VW_IN_UP",
+            "nhdui_fb_NHD_VW_IN_UP",
+            "nhdui_cmd_NHD_VW_IN1",
+            "nhdui_fb_NHD_VW_IN1",
+            "nhdui_cmd_NHD_VW_IN2",
+            "nhdui_fb_NHD_VW_IN2",
+            "nhdui_cmd_NHD_VW_IN3",
+            "nhdui_fb_NHD_VW_IN3",
+            "nhdui_cmd_NHD_VW_IN_DN",
+            "nhdui_fb_NHD_VW_IN_DN",
+            "nhdui_cmd_NHD_VW_LS_UP",
+            "nhdui_fb_NHD_VW_LS_UP",
+            "nhdui_cmd_NHD_VW_LS1",
+            "nhdui_fb_NHD_VW_LS1",
+            "nhdui_cmd_NHD_VW_LS2",
+            "nhdui_fb_NHD_VW_LS2",
+            "nhdui_cmd_NHD_VW_LS3",
+            "nhdui_fb_NHD_VW_LS3",
+            "nhdui_cmd_NHD_VW_LS_DN",
+            "nhdui_fb_NHD_VW_LS_DN"
+        ],
+        "x": 1660,
+        "y": 40,
+        "w": 860,
+        "h": 1000
+    },
+    {
+        "id": "nhdui_vw_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Paged NHD video wall control: wall, scenes, inputs, logical screens",
+        "info": "Paths: NHD_VW_WALL, NHD_VW_SC_UP/1..3/DN, NHD_VW_IN_UP/1..3/DN, NHD_VW_LS_UP/1..3/DN. Reads global.nhd.videowalls and global.nhd.endpoints.inputs.",
+        "x": 1860,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "nhdui_vw_li_state",
+        "type": "link in",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "NHD State Changed (P4 Video Wall)",
+        "links": [
+            "drv_nhd_043",
+            "drv_nhd_vw_p_state_out"
+        ],
+        "x": 1740,
+        "y": 130,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_vw_inj_refresh",
+        "type": "inject",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Refresh P4 Video Wall UI",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "4",
+        "topic": "refresh",
+        "x": 1820,
+        "y": 170,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_vw_sub",
+        "type": "subflow:avcomp_nhd_videowall_ui",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "P4 Video Wall UI (3x3x3)",
+        "env": [
+            {
+                "name": "SCENE_SLOTS",
+                "value": "3",
+                "type": "num"
+            },
+            {
+                "name": "IN_SLOTS",
+                "value": "3",
+                "type": "num"
+            },
+            {
+                "name": "LSCREEN_SLOTS",
+                "value": "3",
+                "type": "num"
+            },
+            {
+                "name": "PREFIX",
+                "value": "nhd",
+                "type": "str"
+            },
+            {
+                "name": "PATH_PREFIX",
+                "value": "NHD_VW",
+                "type": "str"
+            }
+        ],
+        "x": 2050,
+        "y": 200,
+        "wires": [
+            [
+                "nhdui_vw_lo_scene"
+            ],
+            [
+                "nhdui_vw_lo_lscreen"
+            ],
+            [
+                "nhdui_vw_fb_sw"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_vw_lo_scene",
+        "type": "link out",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "-> NHD: Scene active",
+        "mode": "link",
+        "links": [
+            "drv_nhd_vw_in_scene_active"
+        ],
+        "x": 2310,
+        "y": 130,
+        "wires": []
+    },
+    {
+        "id": "nhdui_vw_lo_lscreen",
+        "type": "link out",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "-> NHD: Logical screen source",
+        "mode": "link",
+        "links": [
+            "drv_nhd_vw_in_vw_change"
+        ],
+        "x": 2310,
+        "y": 170,
+        "wires": []
+    },
+    {
+        "id": "nhdui_vw_fb_sw",
+        "type": "switch",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Route video wall feedback",
+        "property": "path",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "NHD_VW_WALL",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_SC_UP",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_SC1",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_SC2",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_SC3",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_SC_DN",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_IN_UP",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_IN1",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_IN2",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_IN3",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_IN_DN",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_LS_UP",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_LS1",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_LS2",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_LS3",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_VW_LS_DN",
+                "vt": "str"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 16,
+        "x": 2200,
+        "y": 360,
+        "wires": [
+            [
+                "nhdui_fb_NHD_VW_WALL"
+            ],
+            [
+                "nhdui_fb_NHD_VW_SC_UP"
+            ],
+            [
+                "nhdui_fb_NHD_VW_SC1"
+            ],
+            [
+                "nhdui_fb_NHD_VW_SC2"
+            ],
+            [
+                "nhdui_fb_NHD_VW_SC3"
+            ],
+            [
+                "nhdui_fb_NHD_VW_SC_DN"
+            ],
+            [
+                "nhdui_fb_NHD_VW_IN_UP"
+            ],
+            [
+                "nhdui_fb_NHD_VW_IN1"
+            ],
+            [
+                "nhdui_fb_NHD_VW_IN2"
+            ],
+            [
+                "nhdui_fb_NHD_VW_IN3"
+            ],
+            [
+                "nhdui_fb_NHD_VW_IN_DN"
+            ],
+            [
+                "nhdui_fb_NHD_VW_LS_UP"
+            ],
+            [
+                "nhdui_fb_NHD_VW_LS1"
+            ],
+            [
+                "nhdui_fb_NHD_VW_LS2"
+            ],
+            [
+                "nhdui_fb_NHD_VW_LS3"
+            ],
+            [
+                "nhdui_fb_NHD_VW_LS_DN"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_WALL",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Wall Switcher TP",
+        "tpId": "1",
+        "path": "NHD_VW_WALL",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 220,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_WALL",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Wall Switcher TP status",
+        "tpId": "1",
+        "path": "NHD_VW_WALL",
+        "x": 2400,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_SC_UP",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scenes Up TP",
+        "tpId": "1",
+        "path": "NHD_VW_SC_UP",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 270,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_SC_UP",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scenes Up TP status",
+        "tpId": "1",
+        "path": "NHD_VW_SC_UP",
+        "x": 2400,
+        "y": 270,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_SC1",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scene Slot 1 TP",
+        "tpId": "1",
+        "path": "NHD_VW_SC1",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 320,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_SC1",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scene Slot 1 TP status",
+        "tpId": "1",
+        "path": "NHD_VW_SC1",
+        "x": 2400,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_SC2",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scene Slot 2 TP",
+        "tpId": "1",
+        "path": "NHD_VW_SC2",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 370,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_SC2",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scene Slot 2 TP status",
+        "tpId": "1",
+        "path": "NHD_VW_SC2",
+        "x": 2400,
+        "y": 370,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_SC3",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scene Slot 3 TP",
+        "tpId": "1",
+        "path": "NHD_VW_SC3",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 420,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_SC3",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scene Slot 3 TP status",
+        "tpId": "1",
+        "path": "NHD_VW_SC3",
+        "x": 2400,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_SC_DN",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scenes Down TP",
+        "tpId": "1",
+        "path": "NHD_VW_SC_DN",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 470,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_SC_DN",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "Scenes Down TP status",
+        "tpId": "1",
+        "path": "NHD_VW_SC_DN",
+        "x": 2400,
+        "y": 470,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_IN_UP",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Inputs Up TP",
+        "tpId": "1",
+        "path": "NHD_VW_IN_UP",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 520,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_IN_UP",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Inputs Up TP status",
+        "tpId": "1",
+        "path": "NHD_VW_IN_UP",
+        "x": 2400,
+        "y": 520,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_IN1",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Input Slot 1 TP",
+        "tpId": "1",
+        "path": "NHD_VW_IN1",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 570,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_IN1",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Input Slot 1 TP status",
+        "tpId": "1",
+        "path": "NHD_VW_IN1",
+        "x": 2400,
+        "y": 570,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_IN2",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Input Slot 2 TP",
+        "tpId": "1",
+        "path": "NHD_VW_IN2",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 620,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_IN2",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Input Slot 2 TP status",
+        "tpId": "1",
+        "path": "NHD_VW_IN2",
+        "x": 2400,
+        "y": 620,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_IN3",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Input Slot 3 TP",
+        "tpId": "1",
+        "path": "NHD_VW_IN3",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 670,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_IN3",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Input Slot 3 TP status",
+        "tpId": "1",
+        "path": "NHD_VW_IN3",
+        "x": 2400,
+        "y": 670,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_IN_DN",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Inputs Down TP",
+        "tpId": "1",
+        "path": "NHD_VW_IN_DN",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 720,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_IN_DN",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "VW Inputs Down TP status",
+        "tpId": "1",
+        "path": "NHD_VW_IN_DN",
+        "x": 2400,
+        "y": 720,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_LS_UP",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Up TP",
+        "tpId": "1",
+        "path": "NHD_VW_LS_UP",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 770,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_LS_UP",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Up TP status",
+        "tpId": "1",
+        "path": "NHD_VW_LS_UP",
+        "x": 2400,
+        "y": 770,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_LS1",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Slot 1 TP",
+        "tpId": "1",
+        "path": "NHD_VW_LS1",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 820,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_LS1",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Slot 1 TP status",
+        "tpId": "1",
+        "path": "NHD_VW_LS1",
+        "x": 2400,
+        "y": 820,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_LS2",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Slot 2 TP",
+        "tpId": "1",
+        "path": "NHD_VW_LS2",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 870,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_LS2",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Slot 2 TP status",
+        "tpId": "1",
+        "path": "NHD_VW_LS2",
+        "x": 2400,
+        "y": 870,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_LS3",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Slot 3 TP",
+        "tpId": "1",
+        "path": "NHD_VW_LS3",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 920,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_LS3",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Slot 3 TP status",
+        "tpId": "1",
+        "path": "NHD_VW_LS3",
+        "x": 2400,
+        "y": 920,
+        "wires": []
+    },
+    {
+        "id": "nhdui_cmd_NHD_VW_LS_DN",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Down TP",
+        "tpId": "1",
+        "path": "NHD_VW_LS_DN",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 1800,
+        "y": 970,
+        "wires": [
+            [
+                "nhdui_vw_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdui_fb_NHD_VW_LS_DN",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdui_vw_grp",
+        "name": "LScreen Down TP status",
+        "tpId": "1",
+        "path": "NHD_VW_LS_DN",
+        "x": 2400,
+        "y": 970,
+        "wires": []
     }
 ]
