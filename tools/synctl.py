@@ -9,16 +9,22 @@ Usage:
   synctl.py activate SITE PROJECT [--yes]      not available yet (needs the projects API; exits 3)
 
 SITE is a site name under sites/ or a path to a site folder. Connection settings come from the
-gitignored sites/<site>/env.json (`nodeRed.host`, `port` (1880), `tls` (true), `username`, `password`).
+gitignored sites/<site>/env.json. `nodeRed` describes the controller's web interface:
+`host`, `tls` (true), `username`, `password`, and an optional `port` that only overrides the web
+interface port (443/80 by scheme). Optional `editorUrl` (for example http://127.0.0.1:1880) talks
+to that Node-RED editor directly with no login; it is for local proofs and tests only.
 Writes (deploy, rollback, activate) need `--yes` unless env.json sets `"agentDeploy": true`.
 
-Login is the Node-RED editor login: GET /auth/login, then exactly one POST /auth/token. A rejected
-login stops the run; this tool never retries or tries other credentials.
+Login is the web interface login: POST /api/v1/login (exactly one attempt per run; the web login
+locks out, so a rejected login stops the run and is never retried), then GET /api/v1/nodered/url
+for the Node-RED editor address and its admin token. Every command ends with a best-effort
+POST /api/v1/logout.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import dataclasses
 import datetime as dt
 import ipaddress
@@ -39,6 +45,7 @@ if str(TOOLS_DIR) not in sys.path:
 import validate_flow  # noqa: E402
 
 PLACEHOLDER_NET = ipaddress.ip_network("192.0.2.0/24")
+WEB_PATHS = ("/api/v1/login", "/api/v1/nodered/url", "/api/v1/logout")  # the only web interface calls
 EXIT_REFUSED = 3  # nothing was changed on the controller
 EXIT_UNVERIFIED = 4  # the controller was changed but a post-deploy check failed
 NO_PROJECTS_API = (
@@ -101,10 +108,11 @@ class Site:
 
 @dataclasses.dataclass(frozen=True)
 class Connection:
-    base: str  # scheme://host:port, no path
+    web_base: str  # web interface, scheme://host[:port], no path
     host: str
     username: str
     password: str
+    editor_url: str = ""  # set: talk to this Node-RED editor directly, no login (local proofs and tests)
 
 
 def parse_connection(node_red: Dict[str, Any]) -> Connection:
@@ -118,96 +126,131 @@ def parse_connection(node_red: Dict[str, Any]) -> Connection:
         pass
     tls = node_red.get("tls", True) not in (False, "false")
     port = node_red.get("port")
-    port = 1880 if port in (None, "", "null") else int(port)
-    base = f"{'https' if tls else 'http'}://{host}:{port}"
-    return Connection(base, host, str(node_red.get("username") or ""), str(node_red.get("password") or ""))
+    suffix = "" if port in (None, "", "null") else f":{int(port)}"
+    editor_url = str(node_red.get("editorUrl") or "").strip().rstrip("/")
+    return Connection(
+        f"{'https' if tls else 'http'}://{host}{suffix}", host,
+        str(node_red.get("username") or ""), str(node_red.get("password") or ""), editor_url,
+    )
 
 
 # ---------------------------------------------------------------- admin API client
 
 
+def _opener() -> urllib.request.OpenerDirector:
+    # SYN-CTL ships a self-signed certificate; no proxy, so a LAN controller is reached directly.
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx))
+
+
+def _request(
+    opener: urllib.request.OpenerDirector, base: str, method: str, path: str, body: Any = None,
+    headers: Optional[Dict[str, str]] = None, token: str = "", timeout: float = 30.0,
+) -> Tuple[int, Any]:
+    data: Optional[bytes] = None
+    req_headers = {"Accept": "application/json"}
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        req_headers["Content-Type"] = "application/json"
+    if token:
+        req_headers["Authorization"] = f"Bearer {token}"
+    req_headers.update(headers or {})
+    req = urllib.request.Request(base + path, data=data, method=method, headers=req_headers)
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            status, raw = resp.status, resp.read()
+    except urllib.error.HTTPError as exc:
+        status, raw = exc.code, exc.read()
+    except (urllib.error.URLError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        raise SynctlError(f"cannot reach {base}: {reason}") from exc
+    try:
+        payload = json.loads(raw.decode("utf-8")) if raw else None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        payload = raw.decode("utf-8", "replace")
+    return status, payload
+
+
+def _b64(text: str) -> str:
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
 class AdminApi:
-    """Node-RED admin API client: one login per run, a Bearer token on every later call."""
+    """Node-RED admin API client. Web login (once) yields the editor address and token; editor calls carry it."""
 
     def __init__(self, conn: Connection, timeout: float = 30.0) -> None:
         self.conn = conn
-        self.base = conn.base
         self.timeout = timeout
-        self.token = ""
-        handlers: List[Any] = [urllib.request.ProxyHandler({})]
-        if conn.base.startswith("https://"):
-            # SYN-CTL ships a self-signed certificate.
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            handlers.append(urllib.request.HTTPSHandler(context=ctx))
-        self.opener = urllib.request.build_opener(*handlers)
+        self.base = conn.editor_url  # the Node-RED editor; filled in by login() unless editorUrl is set
+        self.token = ""  # Node-RED admin Bearer token
+        self.web_token = ""  # web interface Bearer token, used only for /api/v1 calls
+        self.opener = _opener()
 
-    def _send(
-        self, method: str, path: str, body: Any = None, headers: Optional[Dict[str, str]] = None,
-        form: Optional[Dict[str, str]] = None, timeout: Optional[float] = None,
-    ) -> Tuple[int, Any]:
-        data: Optional[bytes] = None
-        req_headers = {"Accept": "application/json"}
-        if form is not None:
-            data = urllib.parse.urlencode(form).encode("utf-8")
-            req_headers["Content-Type"] = "application/x-www-form-urlencoded"
-        elif body is not None:
-            data = json.dumps(body).encode("utf-8")
-            req_headers["Content-Type"] = "application/json"
-        if self.token:
-            req_headers["Authorization"] = f"Bearer {self.token}"
-        req_headers.update(headers or {})
-        req = urllib.request.Request(self.base + path, data=data, method=method, headers=req_headers)
-        try:
-            with self.opener.open(req, timeout=timeout or self.timeout) as resp:
-                status, raw = resp.status, resp.read()
-        except urllib.error.HTTPError as exc:
-            status, raw = exc.code, exc.read()
-        except (urllib.error.URLError, OSError) as exc:
-            reason = getattr(exc, "reason", exc)
-            raise SynctlError(f"cannot reach {self.base}: {reason}") from exc
-        try:
-            payload = json.loads(raw.decode("utf-8")) if raw else None
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            payload = raw.decode("utf-8", "replace")
-        return status, payload
+    def _web(self, method: str, path: str, body: Any = None, token: str = "") -> Tuple[int, Any]:
+        if path not in WEB_PATHS:
+            raise SynctlError(f"refusing web interface call {path}")
+        return _request(self.opener, self.conn.web_base, method, path, body, token=token, timeout=self.timeout)
 
     def login(self) -> None:
-        status, info = self._send("GET", "/auth/login")
-        if status != 200 or not isinstance(info, dict):
-            raise SynctlError(f"GET /auth/login returned {status}: is {self.base} a Node-RED editor?")
-        if not info:
-            return  # adminAuth is off
-        if info.get("type") != "credentials":
-            raise SynctlError(f"the editor login type '{info.get('type')}' is not supported; only username/password")
+        if self.conn.editor_url:
+            return  # direct editor mode: no login, no /api/v1 calls
         if not (self.conn.username and self.conn.password):
-            raise SynctlError("the controller needs a login: set nodeRed.username and nodeRed.password in env.json")
-        status, token = self._send(
-            "POST", "/auth/token",
-            form={
-                "client_id": "node-red-admin", "grant_type": "password", "scope": "*",
-                "username": self.conn.username, "password": self.conn.password,
-            },
+            raise SynctlError("set nodeRed.username and nodeRed.password in env.json (the SYN-CTL web interface login)")
+        status, info = self._web(
+            "POST", "/api/v1/login", {"username": _b64(self.conn.username), "password": _b64(self.conn.password)}
         )
-        if status in (401, 403):
+        if status != 200 or not isinstance(info, dict):
+            raise SynctlError(f"POST /api/v1/login returned {status}: is {self.conn.web_base} a SYN-CTL web interface?")
+        result = info.get("result")
+        if result == 2:
             raise SynctlError(
-                f"the editor login was rejected ({status}). Check nodeRed.username and nodeRed.password in env.json. "
-                "synctl made one attempt and will not retry or try other credentials."
+                f"the web interface login is locked out for {info.get('lockTime', '?')} seconds. "
+                "synctl made one attempt and will not retry; wait, then run again."
             )
-        if status != 200 or not isinstance(token, dict) or not token.get("access_token"):
-            raise SynctlError(f"POST /auth/token returned {status}: {_error_text(token)}")
-        self.token = str(token["access_token"])
+        if result == 3 or info.get("firstlogin") == 1:
+            raise SynctlError(
+                "the web interface requires a password change: log in once in a browser, set a new password, "
+                "update nodeRed.password in env.json, then run again."
+            )
+        if result != 0 or not info.get("token"):
+            raise SynctlError(
+                "the web interface login was rejected (bad credentials). Check nodeRed.username and "
+                "nodeRed.password in env.json. synctl made one attempt and will not retry or try other credentials."
+            )
+        self.web_token = str(info["token"])
+        status, info = self._web("GET", "/api/v1/nodered/url", token=self.web_token)
+        result = info.get("result") if isinstance(info, dict) else None
+        if status != 200 or not isinstance(result, dict):
+            raise SynctlError(f"GET /api/v1/nodered/url returned {status}: {_error_text(info)}")
+        query = urllib.parse.urlparse(str(result.get("url") or "")).query
+        token = (urllib.parse.parse_qs(query).get("access_token") or [""])[0]
+        port = result.get("port")
+        if not token or not port:
+            raise SynctlError("the controller did not return a Node-RED address and access token")
+        self.token = token
+        self.base = f"{result.get('protocol') or 'https'}://{self.conn.host}:{port}"
+
+    def logout(self) -> None:
+        """Best effort: never fails the command."""
+        if not self.web_token:
+            return
+        try:
+            self._web("POST", "/api/v1/logout", token=self.web_token)
+        except Exception:  # noqa: BLE001
+            pass
+        self.web_token = ""
 
     def call(
         self, method: str, path: str, body: Any = None, headers: Optional[Dict[str, str]] = None,
         timeout: Optional[float] = None,
     ) -> Tuple[int, Any]:
-        if path.startswith("/auth/") or "/auth/" in path:
-            raise SynctlError("refusing to send credentials anywhere except through login()")
-        if "/api/v1" in path:
-            raise SynctlError("this controller has no /api/v1; use the Node-RED admin API paths")
-        status, payload = self._send(method, path, body, headers, timeout=timeout)
+        if "/auth/" in path or "/api/v1" in path:
+            raise SynctlError(f"refusing editor call {path}: credentials and the web interface API are not for the editor")
+        status, payload = _request(
+            self.opener, self.base, method, path, body, headers, self.token, timeout or self.timeout
+        )
         if status == 401:
             raise SynctlError(f"the controller rejected the login token (401) on {method} {path}")
         if status == 403:
@@ -344,10 +387,16 @@ def verify_and_commit(api: AdminApi, project: str, sent: List[Dict[str, Any]], m
     if not project:
         print("projects are off on this controller; nothing to commit")
         return problems
-    status, payload = api.call("POST", f"/projects/{project}/stage/flows.json")
+    # Each project names its own flow file (package.json node-red.settings.flowFile).
+    info = api.get_json(f"/projects/{project}")
+    flow_file = str(((info or {}).get("files") or {}).get("flow") or "") if isinstance(info, dict) else ""
+    if not flow_file:
+        problems.append(f"project '{project}' reports no flow file: the flow is deployed but not committed")
+        return problems
+    status, payload = api.call("POST", f"/projects/{project}/stage/{flow_file}")
     if status != 200:
         problems.append(
-            f"stage flows.json returned {status} ({_error_text(payload)}): the flow is deployed but not "
+            f"stage {flow_file} returned {status} ({_error_text(payload)}): the flow is deployed but not "
             "committed, so a SYN-CTL restart can revert it"
         )
         return problems
@@ -527,12 +576,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         site = Site(args.site)
 
+        opened: List[AdminApi] = []
+
         def connect() -> AdminApi:
             api = AdminApi(parse_connection(site.node_red))
+            opened.append(api)
             api.login()
             return api
 
-        return COMMANDS[args.command](site, connect, args)
+        try:
+            return COMMANDS[args.command](site, connect, args)
+        finally:
+            for api in opened:
+                api.logout()
     except SynctlError as exc:
         print(f"synctl: {exc}", file=sys.stderr)
         return exc.code

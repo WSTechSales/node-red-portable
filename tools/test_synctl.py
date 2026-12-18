@@ -1,7 +1,8 @@
-"""Tests for tools/synctl.py against an in-process fake Node-RED admin API (stdlib only)."""
+"""Tests for tools/synctl.py against an in-process fake SYN-CTL: web interface plus Node-RED admin API (stdlib only)."""
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import io
 import json
@@ -10,7 +11,6 @@ import sys
 import tempfile
 import threading
 import unittest
-import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -24,11 +24,16 @@ import synctl
 REPO_ROOT = TOOLS_DIR.parent
 LOCK_DEMO = REPO_ROOT / "sites" / "lock-demo"
 USER, PASSWORD = "admin", "s3cret"
-TOKEN = "tok-123"
+WEB_TOKEN = "web-tok"
+TOKEN = "tok-123"  # the Node-RED admin token the web interface hands out
+
+
+def _b64(text: str) -> str:
+    return base64.b64encode(text.encode()).decode()
 
 
 class FakeNodeRed:
-    """Just enough of the Node-RED admin API, recording every call."""
+    """Just enough of the SYN-CTL web interface and Node-RED admin API, recording every call."""
 
     def __init__(self) -> None:
         self.flows: List[Dict[str, Any]] = [
@@ -36,27 +41,35 @@ class FakeNodeRed:
             {"id": "old_n", "type": "inject", "z": "old_tab"},
         ]
         self.rev = 1
-        self.auth = True  # adminAuth type credentials
+        self.auth = True  # the editor requires the issued Bearer token
+        self.login_result: Dict[str, Any] = {"result": 0, "firstlogin": 0, "token": WEB_TOKEN}
+        self.port = 0
         self.projects_on = False
         self.active = "proj"
         self.calls: List[Tuple[str, str, Any, Dict[str, str]]] = []
         self.commits: List[str] = []
-        self.token_attempts = 0
+        self.logins: List[Any] = []
         self.drop_nodes_on_deploy = 0
         self.alter_on_deploy = False
         self.bump_rev_before_deploy = False
         self.stage_status = 200
+        self.flow_file = "flow.json"  # Node-RED's default project flow file; the tool must ask, not assume
 
     def handle(self, method: str, path: str, body: Any, headers: Dict[str, str]) -> Tuple[int, Any]:
         self.calls.append((method, path, body, headers))
-        if path == "/auth/login":
-            return 200, ({"type": "credentials", "prompts": []} if self.auth else {})
-        if path == "/auth/token":
-            self.token_attempts += 1
-            form = body or {}
-            ok = form.get("username") == [USER] and form.get("password") == [PASSWORD]
-            ok = ok and form.get("client_id") == ["node-red-admin"] and form.get("grant_type") == ["password"]
-            return (200, {"access_token": TOKEN, "token_type": "Bearer"}) if ok else (403, {"error": "invalid_grant"})
+        if path == "/api/v1/login":
+            self.logins.append(body)
+            ok = body == {"username": _b64(USER), "password": _b64(PASSWORD)}
+            return 200, (self.login_result if ok else {"result": 1})
+        if path == "/api/v1/nodered/url":
+            if headers.get("authorization") != f"Bearer {WEB_TOKEN}":
+                return 401, {}
+            url = {"port": str(self.port), "protocol": "http", "url": f"?access_token={TOKEN}"}
+            return 200, {"status": "success", "result": url}
+        if path == "/api/v1/logout":
+            return 200, {}
+        if path.startswith(("/api/", "/auth/")):
+            return 404, {}
         if self.auth and headers.get("authorization") != f"Bearer {TOKEN}":
             return 401, {}
         if path == "/settings":
@@ -78,7 +91,9 @@ class FakeNodeRed:
             return 200, {"rev": str(self.rev)}
         if path == "/projects" and method == "GET":
             return (200, {"active": self.active, "projects": [self.active]}) if self.projects_on else (404, None)
-        if self.projects_on and path == f"/projects/{self.active}/stage/flows.json" and method == "POST":
+        if self.projects_on and path == f"/projects/{self.active}" and method == "GET":
+            return 200, {"name": self.active, "files": {"flow": self.flow_file, "credentials": "flow_cred.json"}}
+        if self.projects_on and path == f"/projects/{self.active}/stage/{self.flow_file}" and method == "POST":
             self.commits.append("stage")
             return (200, {}) if self.stage_status == 200 else (self.stage_status, {"error": "no"})
         if self.projects_on and path == f"/projects/{self.active}/commit" and method == "POST":
@@ -92,10 +107,7 @@ def _serve(fake: FakeNodeRed) -> ThreadingHTTPServer:
         def _go(self, method: str) -> None:
             length = int(self.headers.get("Content-Length") or 0)
             raw_in = self.rfile.read(length) if length else b""
-            if "x-www-form-urlencoded" in (self.headers.get("Content-Type") or ""):
-                body: Any = urllib.parse.parse_qs(raw_in.decode())
-            else:
-                body = json.loads(raw_in) if raw_in else None
+            body: Any = json.loads(raw_in) if raw_in else None
             status, payload = fake.handle(method, self.path, body, {k.lower(): v for k, v in self.headers.items()})
             raw = json.dumps(payload).encode()
             self.send_response(status)
@@ -122,6 +134,7 @@ class SynctlTests(unittest.TestCase):
     def setUp(self) -> None:
         self.fake = FakeNodeRed()
         self.server = _serve(self.fake)
+        self.fake.port = self.server.server_port
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.tmp = Path(tempfile.mkdtemp())
@@ -153,7 +166,7 @@ class SynctlTests(unittest.TestCase):
         return [p for m, p, _, _ in self.fake.calls if method is None or m == method]
 
     def writes(self) -> List[str]:
-        return [p for m, p, _, _ in self.fake.calls if m == "POST" and p != "/auth/token"]
+        return [p for m, p, _, _ in self.fake.calls if m == "POST" and not p.startswith("/api/v1/")]
 
     # ------------------------------------------------------------ reads
 
@@ -180,42 +193,80 @@ class SynctlTests(unittest.TestCase):
 
     # ------------------------------------------------------------ login
 
-    def test_bad_login_stops_after_one_token_attempt(self) -> None:
+    def test_login_then_token_then_deploy_then_logout(self) -> None:
+        code, out = self.run_cli("deploy", str(self.site), "--force")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DEPLOY OK", out)
+        paths = self.paths()
+        self.assertEqual(paths[:2], ["/api/v1/login", "/api/v1/nodered/url"])
+        self.assertEqual(paths[-1], "/api/v1/logout")
+        self.assertEqual(paths.count("/api/v1/login"), 1)
+        editor = [c for c in self.fake.calls if not c[1].startswith("/api/v1/")]
+        self.assertTrue(editor)
+        self.assertTrue(all(c[3].get("authorization") == f"Bearer {TOKEN}" for c in editor))
+        logout = self.fake.calls[-1]
+        self.assertEqual(logout[3].get("authorization"), f"Bearer {WEB_TOKEN}")
+
+    def test_logout_still_happens_when_the_command_fails(self) -> None:
+        code, out = self.run_cli("deploy", str(self.site))  # foreign tab, refused
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertEqual(self.paths()[-1], "/api/v1/logout")
+
+    def test_bad_credentials_stop_after_one_login_and_no_editor_calls(self) -> None:
         self.write_env(password="wrong")
         code, out = self.run_cli("deploy", str(self.site), "--force")
         self.assertEqual(code, 1, out)
-        self.assertIn("login was rejected", out)
+        self.assertIn("bad credentials", out)
         self.assertIn("will not retry", out)
-        self.assertEqual(self.fake.token_attempts, 1)
-        self.assertEqual(self.writes(), [])
+        self.assertEqual(self.paths(), ["/api/v1/login"])
         self.assertEqual(self.fake.flows[0]["id"], "old_tab")
 
-    def test_credentials_are_sent_only_to_the_token_endpoint(self) -> None:
-        self.assertEqual(self.run_cli("status", str(self.site))[0], 0)
-        for method, path, body, headers in self.fake.calls:
-            if path != "/auth/token":
-                self.assertNotIn(PASSWORD, json.dumps(body) + json.dumps(headers))
-        self.assertEqual(self.fake.token_attempts, 1)
-        with self.assertRaises(synctl.SynctlError):
-            synctl.AdminApi(synctl.Connection("http://127.0.0.1:1", "127.0.0.1", USER, PASSWORD)).call("POST", "/auth/token", {})
+    def test_locked_out_reports_the_seconds(self) -> None:
+        self.fake.login_result = {"result": 2, "lockTime": 287}
+        code, out = self.run_cli("status", str(self.site))
+        self.assertEqual(code, 1, out)
+        self.assertIn("locked out for 287 seconds", out)
+        self.assertEqual(self.paths(), ["/api/v1/login"])
 
-    def test_never_calls_the_vendor_api(self) -> None:
-        self.assertEqual(self.run_cli("deploy", str(self.site), "--force")[0], 0)
-        self.assertFalse(any("/api/v1" in p for p in self.paths()))
+    def test_password_change_required_says_to_use_a_browser(self) -> None:
+        for result in ({"result": 3}, {"result": 0, "firstlogin": 1, "token": WEB_TOKEN}):
+            self.fake.calls.clear()
+            self.fake.login_result = result
+            code, out = self.run_cli("status", str(self.site))
+            self.assertEqual(code, 1, out)
+            self.assertIn("log in once in a browser", out)
+            self.assertEqual(self.paths(), ["/api/v1/login"])
 
-    def test_controller_without_auth_needs_no_token(self) -> None:
+    def test_editor_url_mode_makes_no_api_v1_calls(self) -> None:
+        self.write_env(editorUrl=f"http://127.0.0.1:{self.server.server_port}", username="", password="")
         self.fake.auth = False
-        self.write_env(username="", password="")
         code, out = self.run_cli("deploy", str(self.site), "--force")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.fake.token_attempts, 0)
+        self.assertEqual(self.paths("POST"), ["/flows"])
+        self.assertFalse(any(p.startswith("/api/v1") for p in self.paths()))
 
-    def test_login_required_but_no_credentials_in_env(self) -> None:
+    def test_web_password_only_appears_in_the_login_body(self) -> None:
+        self.assertEqual(self.run_cli("deploy", str(self.site), "--force")[0], 0)
+        for method, path, body, headers in self.fake.calls:
+            seen = json.dumps(body) + json.dumps(headers)
+            for secret in (PASSWORD, _b64(PASSWORD)):
+                if path == "/api/v1/login":
+                    self.assertIn(_b64(PASSWORD), seen)
+                else:
+                    self.assertNotIn(secret, seen)
+
+    def test_editor_calls_refuse_web_and_auth_paths(self) -> None:
+        api = synctl.AdminApi(synctl.Connection("http://127.0.0.1:1", "127.0.0.1", USER, PASSWORD, "http://127.0.0.1:1"))
+        for path in ("/api/v1/login", "/auth/token", "/auth/login"):
+            with self.assertRaises(synctl.SynctlError):
+                api.call("POST", path, {})
+
+    def test_login_needs_credentials_in_env(self) -> None:
         self.write_env(username="", password="")
         code, out = self.run_cli("status", str(self.site))
         self.assertEqual(code, 1, out)
         self.assertIn("nodeRed.username", out)
-        self.assertEqual(self.fake.token_attempts, 0)
+        self.assertEqual(self.fake.calls, [])
 
     # ------------------------------------------------------------ deploy guards
 
@@ -277,7 +328,7 @@ class SynctlTests(unittest.TestCase):
         self.fake.projects_on = True
         code, out = self.run_cli("deploy", str(self.site), "--force")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.writes(), ["/flows", "/projects/proj/stage/flows.json", "/projects/proj/commit"])
+        self.assertEqual(self.writes(), ["/flows", "/projects/proj/stage/flow.json", "/projects/proj/commit"])
         self.assertEqual(self.fake.commits[0], "stage")
         self.assertTrue(self.fake.commits[1].startswith("commit:deploy: lock-demo/"))
         last = json.loads((self.site / "backups" / "last-deploy.json").read_text())
@@ -357,10 +408,11 @@ class SynctlTests(unittest.TestCase):
         self.assertEqual(code, synctl.EXIT_REFUSED, out)
 
     def test_parse_connection(self) -> None:
-        self.assertEqual(synctl.parse_connection({"host": "10.0.0.5"}).base, "https://10.0.0.5:1880")
-        self.assertEqual(synctl.parse_connection({"host": "10.0.0.5", "tls": False}).base, "http://10.0.0.5:1880")
-        self.assertEqual(synctl.parse_connection({"host": "10.0.0.5", "tls": "false", "port": "8080"}).base, "http://10.0.0.5:8080")
-
+        self.assertEqual(synctl.parse_connection({"host": "10.0.0.5"}).web_base, "https://10.0.0.5")
+        self.assertEqual(synctl.parse_connection({"host": "10.0.0.5", "port": None}).web_base, "https://10.0.0.5")
+        self.assertEqual(synctl.parse_connection({"host": "10.0.0.5", "tls": False}).web_base, "http://10.0.0.5")
+        conn = synctl.parse_connection({"host": "10.0.0.5", "tls": "false", "port": "8080", "editorUrl": "http://h:1/"})
+        self.assertEqual((conn.web_base, conn.editor_url), ("http://10.0.0.5:8080", "http://h:1"))
 
 if __name__ == "__main__":
     unittest.main()
