@@ -284,6 +284,51 @@ deploy flow:
     just validate {{quote(flow)}}
     {{nr}} deploy {{quote(flow)}}
 
+# Run lock-demo locally with its panel and a dedicated NetworkHD simulator
+[group('site')]
+dev-lock:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! {{nr}} status | grep -q '^HTTP: *ready'; then
+        {{nr}} start
+    fi
+    {{nr}} panels sites/lock-demo
+    host=127.0.0.14
+    running=$({{nr}} sim list | python3 -c 'import json,sys; print(next((s["host"] for s in json.load(sys.stdin) if s["name"] == "lock-nhd"), ""))')
+    if [ -z "$running" ]; then
+        {{nr}} sim start nhd-ctl lock-nhd "$host"
+    elif [ "$running" != "$host" ]; then
+        echo "lock-nhd is on $running. Run runtime/nr sim stop lock-nhd and retry." >&2
+        exit 1
+    else
+        echo "lock-nhd already running"
+    fi
+    {{nr}} sim set lock-nhd aliases '{
+        "NHD-500-TX-000000000001":"IN1-Media",
+        "NHD-500-TX-000000000002":"IN2-BYOD",
+        "NHD-500-RX-000000000001":"OUT1-TL",
+        "NHD-500-RX-000000000002":"OUT2-TR",
+        "NHD-500-RX-000000000003":"OUT3-BL",
+        "NHD-500-RX-000000000004":"OUT4-BR",
+        "NHD-500-RX-000000000005":"OUT5"
+    }' >/dev/null
+    tmp=$(mktemp "${TMPDIR:-/tmp}/lock-demo-dev.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    python3 - "$tmp" "$host" <<'PY'
+    import json, sys
+    with open("sites/lock-demo/flows/lock-demo.json") as f:
+        flow = json.load(f)
+    for node in flow:
+        for env in node.get("env") or []:
+            if env.get("name") == "NHD_IP":
+                env["value"] = sys.argv[2]
+    with open(sys.argv[1], "w") as f:
+        json.dump(flow, f)
+    PY
+    {{nr}} deploy "$tmp"
+    {{nr}} reset
+    echo "Panel stand-in: http://127.0.0.1:${NR_PORT:-1880}/panel-standin/"
+
 # Bring up E4 Boston locally: Node-RED, panels, sims, sim-patched flow (git file untouched)
 [group('site')]
 dev-e4 debug_raw="false":
