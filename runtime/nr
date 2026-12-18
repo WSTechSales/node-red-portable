@@ -40,8 +40,8 @@ Usage: $(basename -- "$0") <command> [args]
 Manage the local Node-RED portable container ($IMAGE_NAME).
 
 Commands:
-  setup [--yes]                   Prepare dependencies, vendor files and image (install missing Mac tools with consent)
-  update [--yes]                  Fast-forward this checkout and run setup again
+  setup [--yes] [--demo]          Prepare tools and deploy the demo once (--demo redeploys it)
+  update [--yes]                  Fast-forward and refresh tools without deploying the demo
   uninstall [--all] [--yes]       Remove local Node-RED and setup additions (--all also asks to delete data and exports)
   report [--kind KIND] [--log FILE] [--label test] MESSAGE  File a private diagnostic issue
   build                           Build the container image ($IMAGE_NAME)
@@ -507,11 +507,46 @@ setup_npm() (
   printf '%s\n' "$digest" > "$stamp"
 )
 
-cmd_setup() {
-  local yes=0
-  if [[ "${1:-}" == --yes ]]; then yes=1; shift; fi
-  require_no_args "$@"
-  if [[ "$(uname -s)" == Darwin ]]; then setup_mac "$yes"; fi
+setup_demo() {
+  local os="$1" force="$2" verify_port=1890 previous=""
+  if grep -Fxq $'demo\tdone' "$SETUP_STATE" 2>/dev/null; then
+    previous=done
+  elif grep -Fxq -e $'demo\tskipped' -e $'report\tfirst-setup' "$SETUP_STATE" 2>/dev/null; then
+    previous=skipped
+  fi
+  # A skipped first run must not replace flows later when the demo becomes available.
+  if [[ "$force" == 0 && -n "$previous" ]]; then return 0; fi
+
+  cd "$REPO_ROOT"
+  if [[ "${NR_SETUP_FROM_UPDATE:-}" == 1 ]]; then
+    echo "Update leaves local flows unchanged. Run runtime/nr setup --demo to deploy the demo."
+  elif [[ ! -d sites/lock-demo ]]; then
+    echo "Skipping demo: sites/lock-demo is missing."
+  elif [[ "$os" == Linux ]] && ! command -v just >/dev/null; then
+    echo "Skipping demo: install just to run the demo, then run runtime/nr setup --demo."
+  else
+    # A previous demo can still own NR_PORT. Only setup should report a failed check.
+    if [[ "$NR_PORT" == "$verify_port" ]]; then verify_port=1891; fi
+    NR_PORT="$verify_port" NR_NO_REPORT=1 tests/verify.sh
+    just dev-lock
+    if [[ "$os" == Darwin ]]; then open "http://127.0.0.1:$NR_PORT/panel-standin/"; fi
+    if [[ "$previous" != done ]]; then record_setup demo done; fi
+    return 0
+  fi
+  if [[ -z "$previous" ]]; then record_setup demo skipped; fi
+}
+
+setup_steps() {
+  local yes=0 demo=0 os arg
+  for arg in "$@"; do
+    case "$arg" in
+      --yes) yes=1 ;;
+      --demo) demo=1 ;;
+      *) echo "Usage: runtime/nr setup [--yes] [--demo]" >&2; return 1 ;;
+    esac
+  done
+  os="$(uname -s)"
+  if [[ "$os" == Darwin ]]; then setup_mac "$yes"; fi
   check_setup_engine
   if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
     echo "Error: setup needs Python 3.9+ on PATH as python3 (brew install python)." >&2
@@ -534,8 +569,25 @@ cmd_setup() {
   local hash
   hash="$(build_hash)"
   ensure_image "$hash"
-  echo "Everything is ready. Run 'runtime/nr start' to start Node-RED."
+  setup_demo "$os" "$demo"
 }
+
+cmd_setup() (
+  local log="$SCRIPT_DIR/setup.log" issue
+  # Keep vendor cleanup traps inside the pipeline and let tee finish before reporting.
+  trap 'auto_report setup-failure "$log"' EXIT
+  (set -e; setup_steps "$@") 2>&1 | tee "$log"
+  trap - EXIT
+
+  if [[ "${NR_SETUP_FROM_UPDATE:-}" != 1 ]] && ! grep -Fxq $'report\tfirst-setup' "$SETUP_STATE" 2>/dev/null; then
+    issue="$(auto_report first-setup "$log")"
+    # Disabled or offline reports return no URL. Leave the next run eligible.
+    if [[ -n "$issue" ]]; then
+      echo "$issue"
+      record_setup report first-setup
+    fi
+  fi
+)
 
 cmd_update() {
   if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --yes ) ]]; then
@@ -544,7 +596,7 @@ cmd_update() {
   fi
   (cd "$REPO_ROOT" && git pull --ff-only)
   # Use the setup code from the new revision.
-  exec "$SCRIPT_DIR/nr" setup "$@"
+  NR_SETUP_FROM_UPDATE=1 exec "$SCRIPT_DIR/nr" setup "$@"
 }
 
 remove_runtime() {
@@ -609,7 +661,7 @@ undo_setup() {
           brew uninstall "$value"
         fi
         ;;
-      report|notice) ;;
+      report|notice|demo) ;;
       *) echo "Error: unknown record in $SETUP_STATE." >&2; return 1 ;;
     esac
     remaining="$(mktemp "$SETUP_STATE.XXXXXX")"

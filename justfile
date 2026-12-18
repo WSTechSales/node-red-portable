@@ -17,12 +17,12 @@ default:
 report +args:
     {{nr}} report "$@"
 
-# Prepare tools, vendor files and image, prompting once for missing Mac tools (optional --yes)
+# Prepare tools and deploy the demo once (--yes approves installs, --demo redeploys)
 [group('runtime')]
 setup *args:
     {{nr}} setup {{args}}
 
-# Fast-forward the checkout and rerun setup (optional --yes)
+# Fast-forward and refresh tools without changing local flows (optional --yes)
 [group('runtime')]
 update *args:
     {{nr}} update {{args}}

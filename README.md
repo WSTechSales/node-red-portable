@@ -8,42 +8,53 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 
 ## Quick start on macOS + Claude Code
 
-On an Apple Silicon Mac with Homebrew, use a GitHub account with read access to the private `WSTechSales/node-red-portable-vendor` repository.
+On an Apple Silicon Mac, install [Homebrew](https://brew.sh/) if needed and follow its **Next steps** to add `brew` to your shell.
 
 ~~~bash
-brew install podman python node uv gh
-brew install --cask claude-code
-podman machine init
-podman machine start
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+~~~
+
+Sign in with a GitHub account that can read `WSTechSales/node-red-portable-vendor`.
+
+~~~bash
+brew install gh
 gh auth login
 ~~~
 
-After signing in, run this once. The demo replaces any flows in the local Node-RED container.
+Setup asks once about missing tools and installs Synergy Designer. The first setup verifies the simulators, deploys the offline lock demo and opens the stand-in.
 
 ~~~bash
-git clone https://github.com/WSTechSales/node-red-portable.git
+gh repo clone WSTechSales/node-red-portable
 cd node-red-portable
 runtime/nr setup
-runtime/nr start
-runtime/nr panels sites/lock-demo
-runtime/nr deploy sites/lock-demo/flows/lock-demo.json
-open http://127.0.0.1:1880/panel-standin/
 claude
 ~~~
 
-In the stand-in, press `LOCK1_K1` through `LOCK1_K4` in order. Look for `lastPage: P3`. The keypad works offline. Routing needs a NetworkHD controller or simulator.
+In the [stand-in](http://127.0.0.1:1880/panel-standin/), press `LOCK1_K1` through `LOCK1_K4` in order. Look for `lastPage: P3`. Routing uses a simulated NetworkHD controller.
 
-Claude Code asks you to trust the checkout before using its [local command permissions](.claude/settings.json).
+### Updating
 
-**Docker Desktop option** — omit `podman` and both machine commands. Run `brew install --cask docker-desktop`, then `open -a Docker` and wait for startup. If both engines are installed, run `export CONTAINER_ENGINE=docker` in each shell.
+Run `runtime/nr update` to fast-forward the checkout and refresh the tools. Updates and repeat setup leave your local flows alone. To replace them with the demo again, run `runtime/nr setup --demo`.
+
+### Uninstalling
+
+`runtime/nr uninstall` removes local Node-RED containers and images, vendor downloads, test dependencies and Mac tools installed by setup. It keeps the checkout and sites. Add `--all` to also remove runtime data and exports after confirmation.
+
+### Reports
+
+The first successful setup and any setup or verification failures send diagnostics, logs and recent verification evidence to the private `WSTechSales/node-red-portable-reports` repository. Run `export NR_NO_REPORT=1` before setup to disable automatic reports in that shell. The latest setup log is in `runtime/setup.log`.
+
+### Real hardware
+
+Run `runtime/nr site new boardroom` in Terminal, replacing `boardroom` with your site name. Enter the controller and panel details when prompted.
 
 ## System requirements
 
 On macOS, install [Homebrew](https://brew.sh/), run `brew install gh` and sign in with `gh auth login` for access to the private vendor release. `runtime/nr setup` (or `just setup`) checks the Brewfile tools (Podman, Python, Node.js with npm, uv, GitHub CLI, just and Claude Code) and the Podman machine. It lists missing items and asks once before installing them. Pass `--yes` to approve unattended installation. Setup starts the machine and records additions in `runtime/.setup-state`.
 
-On Linux, install Podman or Docker, Python, Node.js with npm and either uvx or pytest first. On both systems setup installs test dependencies, runs `runtime/nr vendor` and builds the image as needed. The vendor files include the Synergy Designer disk image on every platform. On macOS, setup includes a missing Designer in the same prompt and uses the built-in `hdiutil` and `ditto` tools to install it in `/Applications`. Windows has no `setup` command. Use the manual steps below.
+On Linux, install Podman or Docker, Python, Node.js with npm and either uvx or pytest first. On both systems setup installs test dependencies, runs `runtime/nr vendor` and builds the image as needed. The first setup runs `tests/verify.sh` and `just dev-lock` when the demo is available. Packaged copies omit the demo. Linux users without `just` can install it later and run `runtime/nr setup --demo`.
 
-Run `runtime/nr update [--yes]` to pull with Git in fast-forward mode and rerun setup. `runtime/nr uninstall` removes local Node-RED containers and images, vendor assets, test dependencies and the Mac tools, app and machine recorded by setup. It keeps the checkout, sites, runtime data and exports. `--yes` skips the uninstall prompt. `--all` also removes runtime data and exports after a separate interactive confirmation.
+The vendor files include the Synergy Designer disk image on every platform. On macOS, setup includes a missing Designer in the same prompt and uses the built-in `hdiutil` and `ditto` tools to install it in `/Applications`. Windows has no `setup` command. Use the manual steps below.
 
 ### Required (build, validate, and test flows or Control drivers)
 | Requirement | Purpose |
@@ -65,7 +76,7 @@ Run `runtime/nr update [--yes]` to pull with Git in fast-forward mode and rerun 
 ### Optional (workflow-dependent)
 | Requirement | Purpose |
 | --- | --- |
-| **[`just`](https://github.com/casey/just)** | Shortcut recipes (`just check`, `just driver-test`, `just nhd-generate`, `just nhd-deploy`, `just dev-e4`). |
+| **[`just`](https://github.com/casey/just)** | Runs the offline demo and shortcut recipes such as `just check` and `just dev-e4`. |
 | **GitHub CLI (`gh`)** | Required for downloading missing or changed WyreStorm files with `runtime/nr vendor`. Requires read access to `WSTechSales/node-red-portable-vendor`. Complete packaged copies work offline. |
 | **SHA-256 tools** | `runtime/nr vendor` checks files with `sha256sum` or `shasum` on Linux/macOS and `Get-FileHash` on Windows. |
 | **SYN-CTL web interface account + network access** | Needed only for `runtime/nr synctl` (deploy to a real SYN-CTL through its Node-RED editor); the account is created under Access Control and kept in the gitignored `sites/<site>/env.json`. |
