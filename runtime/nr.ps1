@@ -47,6 +47,8 @@ Commands:
   panel build SITE                Inject sites\SITE\env.json into each *.panel.json, validate, encrypt to .wtp, regenerate manifests
   panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
+  synctl status|export|deploy|rollback|activate SITE [opts]
+                                  Real SYN-CTL from sites\SITE\env.json (see tools\synctl.py; deploy: --new-project [NAME] | --force, --yes)
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
   sim start PROFILE [NAME] [HOST] Start a device simulator (default host: 127.0.0.11+)
@@ -780,6 +782,26 @@ function Invoke-Panel {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
+# Deploy and inspect Site flows on a real SYN-CTL (tools/synctl.py, ADR 0016).
+# tests/check.sh is Bash-only, so on Windows deploy relies on the validation inside synctl.py.
+function Invoke-Synctl {
+    param([string[]]$ExtraArgs)
+    if (-not $ExtraArgs -or $ExtraArgs.Count -eq 0) {
+        Write-Stderr "Error: Usage: $ScriptName synctl status|export|deploy|rollback|activate SITE [options]"
+        exit 1
+    }
+    $python = @('py', 'python3', 'python') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+    if (-not $python) {
+        Write-Stderr "Error: Python 3 is required for 'synctl'."
+        exit 1
+    }
+    $pythonArgs = if ($python -eq 'py') { @('-3') } else { @() }
+    $tool = Join-Path (Join-Path $RepoRoot 'tools') 'synctl.py'
+    $toolArgs = @($ExtraArgs | Where-Object { $_ -ne '--skip-check' })
+    & $python @pythonArgs $tool @toolArgs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 function Invoke-Vendor {
     param([string[]]$ExtraArgs)
     Assert-NoArgs -ExtraArgs $ExtraArgs
@@ -1095,6 +1117,7 @@ function Main {
         'sim'     { Invoke-Sim -ExtraArgs $rest }
         'vendor'  { Invoke-Vendor -ExtraArgs $rest }
         'panel'   { Invoke-Panel -ExtraArgs $rest }
+        'synctl'  { Invoke-Synctl -ExtraArgs $rest }
         'help'    { Show-Usage }
         '-h'      { Show-Usage }
         '--help'  { Show-Usage }

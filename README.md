@@ -11,7 +11,7 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 | --- | --- |
 | **OS:** Linux, macOS, or Windows | Linux/macOS use `runtime/nr` (Bash 3.2+); Windows uses `runtime\nr.cmd` / `nr.ps1`. |
 | **Podman or Docker** | Runs the local Node-RED 4.0.9 container (`127.0.0.1:1880`), `/panel-standin/`, and in-container device simulators. |
-| **Python 3.9+** (stdlib only) | Runs `tools/validate_flow.py`, `tools/panel_source.py`, and `drivers/networkhd/nhd-ctl/generate.py`. |
+| **Python 3.9+** (stdlib only) | Runs `tools/validate_flow.py`, `tools/panel_source.py`, `tools/synctl.py`, and `drivers/networkhd/nhd-ctl/generate.py`. |
 | **Device API PDF** | Official command/reply reference in `api/` (or user-supplied docs) for every device in the flow. |
 | **AI coding agent** | Claude Code, Codex, or Antigravity/Gemini opened at the workspace root. |
 
@@ -19,7 +19,7 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 | Requirement | Purpose |
 | --- | --- |
 | **Node.js + npm** | Runs unit tests in `components/`, `palette/node-red-device-sim/`, and `palette/node-red-panel-standin/` (run `npm ci` once in each) plus the `expect-confirm` and `lock-screen` formal verifiers. |
-| **`pytest`** (or `uvx`) | Runs `tools/test_validate_flow.py` and `tools/test_panel_source.py`. |
+| **`pytest`** (or `uvx`) | Runs `tools/test_validate_flow.py`, `tools/test_panel_source.py`, and `tools/test_synctl.py`. |
 | **Git** | Pre-commit staged checks (`tests/check.sh --staged`) and release packaging. |
 
 ### Optional (workflow-dependent)
@@ -27,6 +27,7 @@ It runs Node-RED 4.0.9 locally with a stand-in touch panel (`ui command` and `ui
 | --- | --- |
 | **[`just`](https://github.com/casey/just)** | Shortcut recipes (`just check`, `just driver-test`, `just nhd-generate`, `just nhd-deploy`, `just dev-e4`). |
 | **WyreStorm zips in `vendor/`** | Included in packaged copies (`runtime/nr vendor`); needed only for `.wtp` panel design, `runtime/nr panel build`, and `runtime/nr panel import`. |
+| **SYN-CTL API key + network access** | Needed only for `runtime/nr synctl` (deploy to a real SYN-CTL); the key is created in the SYN-CTL web UI and kept in the gitignored `sites/<site>/env.json`. |
 | **Synergy Designer** | Native Windows (or Bottles/Wine on Linux); needed only to visually edit or preview `.wtp` / `.preview.wtp` panel files. |
 | **`zip`** | Needed only for `scripts/package.sh` and `scripts/package-skill.sh`. |
 

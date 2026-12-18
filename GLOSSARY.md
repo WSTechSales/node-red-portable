@@ -7,6 +7,14 @@ Node-RED flows that control WyreStorm AV devices from a Synergy touch panel, bui
 **SYN-CTL**:
 The WyreStorm controller that runs Node-RED in production and receives each **Site flow** by `Import > Replace`.
 
+**Project**:
+A named set of flows stored on a **SYN-CTL**, one of which is active and running; each deploy is committed in the active project's history.
+_Avoid_: workspace
+
+**Bench controller**:
+A **SYN-CTL** used for testing, not a room in use, which its **Site** marks as one an agent may deploy to without asking.
+_Avoid_: test controller, lab unit
+
 **Touch panel**:
 The Synergy touch panel (for example SYN-TP10-B) whose `.wtp` design defines the **Panel paths** a flow drives.
 _Avoid_: Synergy (on its own; it also names Synergy Designer)

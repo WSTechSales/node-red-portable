@@ -9,6 +9,7 @@ User-facing features covered by `verify-node-red-portable`:
 | Device simulator loop | [device-simulator-loop.md](device-simulator-loop.md) | Running in-container device simulators (`runtime/nr sim`) and verifying command/reply state |
 | Isolated E2E suite | [isolated-e2e-suite.md](isolated-e2e-suite.md) | Full automated `tests/verify.sh` run with evidence archiving |
 | Setup wizard | [setup-wizard.md](setup-wizard.md) | `/setup-wizard/` probe, generate and deploy of the stored NHD driver against the `nhd-ctl` simulator (ADR 0014) |
+| SYN-CTL deploy | [synctl-deploy.md](synctl-deploy.md) | `runtime/nr synctl` status, export, deploy, rollback and activate against a real SYN-CTL (ADR 0016); offline against the fake API in `tools/test_synctl.py` |
 | Driver tests and panel build | [driver-tests-and-panel-build.md](driver-tests-and-panel-build.md) | `just driver-test <driver>` and `runtime/nr panel build <site>` producing `.preview.wtp` for the placeholder SYN-CTL address |
 
 The lock screen component is a scenario inside the stand-in touch panel feature, not its own file.

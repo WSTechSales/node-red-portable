@@ -170,6 +170,33 @@ sim-e4:
 vendor:
     {{nr}} vendor
 
+# ---------------------------------------------------------------- synctl
+
+# Show a real SYN-CTL's runtime, projects and live tabs vs the site flow (read-only; needs sites/<site>/env.json apiKey)
+[group('synctl')]
+synctl-status site:
+    {{nr}} synctl status {{quote(site)}}
+
+# Save a real SYN-CTL's live flows into sites/<site>/backups/ (read-only)
+[group('synctl')]
+synctl-export site:
+    {{nr}} synctl export {{quote(site)}}
+
+# Check, validate, back up, deploy, verify and commit the site flow on its SYN-CTL (args: --new-project [NAME] | --force, --yes)
+[group('synctl')]
+synctl-deploy site *args:
+    {{nr}} synctl deploy {{quote(site)}} {{args}}
+
+# Redeploy the backup taken by the site's last SYN-CTL deploy (args: --backup FILE, --yes)
+[group('synctl')]
+synctl-rollback site *args:
+    {{nr}} synctl rollback {{quote(site)}} {{args}}
+
+# Switch the SYN-CTL's active project (args: --yes)
+[group('synctl')]
+synctl-activate site project *args:
+    {{nr}} synctl activate {{quote(site)}} {{quote(project)}} {{args}}
+
 # ---------------------------------------------------------------- panel
 
 # Load a site's panel manifests into /panel-standin/

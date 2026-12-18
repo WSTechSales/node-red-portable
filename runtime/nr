@@ -52,6 +52,11 @@ Commands:
   panel build SITE                Inject sites/SITE/env.json into each *.panel.json, validate, encrypt to .wtp, regenerate manifests
   panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
+  synctl status SITE              Real SYN-CTL (sites/SITE/env.json): runtime, projects, live tabs vs the Site flow (read-only)
+  synctl export SITE [-o OUT]     Save the SYN-CTL's live flows (default: sites/SITE/backups/)
+  synctl deploy SITE [opts]       check.sh, validate, back up, deploy, verify, commit (--new-project [NAME] | --force, --yes, --skip-check)
+  synctl rollback SITE [--yes]    Redeploy the backup taken by the last deploy
+  synctl activate SITE PROJECT    Switch the SYN-CTL's active project
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
   sim start PROFILE [NAME] [HOST] Start a device simulator
@@ -766,6 +771,29 @@ cmd_panel() {
   esac
 }
 
+# Deploy and inspect Site flows on a real SYN-CTL (tools/synctl.py, ADR 0016).
+# `synctl deploy` runs tests/check.sh first unless --skip-check is given.
+cmd_synctl() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "Error: python3 is required for 'synctl'." >&2
+    exit 1
+  fi
+  if [[ $# -eq 0 ]]; then
+    echo "Error: Usage: $(basename -- "$0") synctl status|export|deploy|rollback|activate SITE [options]" >&2
+    exit 1
+  fi
+  local args=() skip_check=0 a
+  for a in "$@"; do
+    if [[ "$a" == "--skip-check" ]]; then skip_check=1; else args+=("$a"); fi
+  done
+  if [[ "${args[0]:-}" == "deploy" && "$skip_check" -eq 0 ]]; then
+    echo "Running tests/check.sh before deploy (pass --skip-check to skip)..."
+    "$REPO_ROOT/tests/check.sh" | tail -n 1
+    [[ "${PIPESTATUS[0]}" -eq 0 ]] || { echo "Error: tests/check.sh failed; not deploying." >&2; exit 1; }
+  fi
+  python3 "$REPO_ROOT/tools/synctl.py" ${args[@]+"${args[@]}"}
+}
+
 cmd_vendor() {
   require_no_args "$@"
   if ! command -v python3 >/dev/null 2>&1; then
@@ -1021,6 +1049,7 @@ main() {
     sim)     cmd_sim "$@" ;;
     vendor)  cmd_vendor "$@" ;;
     panel)   cmd_panel "$@" ;;
+    synctl)  cmd_synctl "$@" ;;
     help|-h|--help) usage ;;
     *)
       echo "Error: Unknown subcommand '$subcommand'." >&2
