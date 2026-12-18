@@ -2,7 +2,7 @@
 
 - Site: lock-demo
 - Rooms: Lock Demo Room (one touch panel, one NetworkHD system)
-- Node ID prefix for the room tab: `ldm_` (existing lock keypad), `nhdui_` (paged P3 Matrix UI, P4 Video Wall UI, `LOCK1_K0`), `nhdui2_` (`LOCK1_OPEN`, `NHD_BACK` / `NHD_VW_BACK` tap-Back / hold-Lock), `nhdui3_` (P4 Split-mode `Route display` link out). The NHD tab keeps the generator's `drv_nhd_` IDs.
+- Node ID prefix for the room tab: `ldm_` (existing lock keypad), `nhdui_` (paged P3 Matrix UI, `LOCK1_K0`, P4-P6 Video Wall group/subflow), `nhdui2_` (`LOCK1_OPEN`, P3 `NHD_BACK`), `nhdui3_` (P6 `Route display` link out), `nhdui4_` (6-page Video Wall wizard buttons, `Clear display` link out, and P4/P5/P6 Back hold-to-lock). The NHD tab keeps the generator's `drv_nhd_` IDs.
 
 ## Devices
 
