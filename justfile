@@ -17,12 +17,12 @@ default:
 report +args:
     {{nr}} report "$@"
 
-# Prepare tools, verify and replace local flows with the offline lock demo (optional --yes)
+# Prepare tools and deploy the demo once (--yes approves installs, --demo redeploys)
 [group('runtime')]
 setup *args:
     {{nr}} setup {{args}}
 
-# Fast-forward the checkout and rerun setup, replacing local flows with lock-demo (optional --yes)
+# Fast-forward and refresh tools without changing local flows (optional --yes)
 [group('runtime')]
 update *args:
     {{nr}} update {{args}}

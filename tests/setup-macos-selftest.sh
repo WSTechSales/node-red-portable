@@ -65,7 +65,7 @@ case "$cmd $*" in
       exit 1
     fi ;;
   'just dev-lock'|'open http://127.0.0.1:1897/panel-standin/') ;;
-  'uname -s') echo Darwin ;;
+  'uname -s') if [[ -e linux ]]; then echo Linux; else echo Darwin; fi ;;
   'uname -m') echo arm64 ;;
   'brew list '*) [[ -f "installed-$3" ]] ;;
   'brew install '*)
@@ -170,12 +170,52 @@ ln -s stub bin/podman
 echo 'work* true' > machine
 for name in python3 npm node uvx gh; do ln -s stub "bin/$name"; done
 ln -s stub bin/just
+
+# Packages omit the demo site. Restoring it later must not change deployed flows.
+run_nr setup --yes
+grep -Fq 'Skipping demo: sites/lock-demo is missing' out
+diff -u <(echo "$checks
+$machines
+$ready") log
+mkdir -p sites/lock-demo
+run_nr setup
+diff -u <(echo "$checks
+$machines
+$ready") log
+rm "$state"
+
+# Update must also protect work from before the demo marker existed.
+run_nr update
+diff -u <(echo "git pull --ff-only
+$checks
+$machines
+$ready") log
+rm "$state"
+
+# Linux without just still completes setup and can opt into the demo later.
+touch linux
+rm bin/just
+echo 'wyrestorm-syn-ctl-test.zip touch-ctl-cli-test-all-platforms.zip linux-arm64' > vendor/unpacked/.unpacked
+run_nr setup
+grep -Fq 'install just to run the demo' out
+diff -u <(echo "uname -s
+$ready") log
+ln -s stub bin/just
+run_nr setup --demo
+diff -u <(echo "uname -s
+$ready
+verify.sh
+just dev-lock") log
+rm linux "$state"
+echo 'wyrestorm-syn-ctl-test.zip touch-ctl-cli-test-all-platforms.zip darwin-arm64' > vendor/unpacked/.unpacked
+
 run_nr setup
 diff -u <(echo "$checks
 $machines
 $ready
 $demo") log
-[[ ! -e "$state" ]]
+diff -u <(printf 'demo\tdone\n') "$state"
+rm "$state"
 
 rm bin/just
 if run_nr setup >/dev/null; then exit 1; fi
@@ -193,19 +233,18 @@ $machines
 brew install just
 $ready
 $demo") log
-diff -u <(printf 'brew\tjust\n') "$state"
+diff -u <(printf 'brew\tjust\ndemo\tdone\n') "$state"
 run_nr setup
 diff -u <(echo "$checks
 $machines
-$ready
-$demo") log
-diff -u <(printf 'brew\tjust\n') "$state"
+$ready") log
+diff -u <(printf 'brew\tjust\ndemo\tdone\n') "$state"
 
 # An offline first run must not consume the one-time success report.
 touch offline
 NR_NO_REPORT=0 run_nr setup
 grep -Fxq 'report first-setup' log
-diff -u <(printf 'brew\tjust\nnotice\treports\n') "$state"
+diff -u <(printf 'brew\tjust\ndemo\tdone\nnotice\treports\n') "$state"
 rm offline
 
 rmdir "$app"
@@ -214,7 +253,7 @@ if NR_NO_REPORT=0 run_nr setup --yes >/dev/null; then exit 1; fi
 grep -Fxq "hdiutil detach $(cat mount)" log
 diff -u <(echo 'report setup-failure') <(grep '^report ' log)
 [[ ! -e "$app" && ! -e "$(cat mount)" ]]
-diff -u <(printf 'brew\tjust\nnotice\treports\n') "$state"
+diff -u <(printf 'brew\tjust\ndemo\tdone\nnotice\treports\n') "$state"
 rm bin/{python3,npm,node,uvx,gh,claude,podman,just} installed-just machine "$state" fail-copy vendor/SynergyDesigner-test.dmg
 unset NR_NO_REPORT
 run_nr setup --yes
@@ -243,10 +282,15 @@ $demo
 report first-setup") normalized
 diff -u <(printf 'brew\t%s\n' podman python node uv gh just
           printf 'cask\tclaude-code\npodman-machine\tpodman-machine-default\napp\t%s\n' "$app"
-          printf 'notice\treports\nreport\tfirst-setup\n') "$state"
+          printf 'demo\tdone\nnotice\treports\nreport\tfirst-setup\n') "$state"
 grep -Fxq 'Verifying simulators' reported.log
 cp "$state" expected
 run_nr setup
+diff -u <(echo "$checks
+$machines
+$ready") log
+diff -u expected "$state"
+run_nr setup --demo --yes
 diff -u <(echo "$checks
 $machines
 $ready
@@ -254,7 +298,7 @@ $demo") log
 diff -u expected "$state"
 
 touch fail-verify
-if run_nr setup --yes >/dev/null; then exit 1; fi
+if run_nr setup --yes --demo >/dev/null; then exit 1; fi
 diff -u <(echo "$checks
 $machines
 $ready
@@ -264,7 +308,7 @@ diff -u runtime/setup.log reported.log
 grep -Fxq 'Verification broke' reported.log
 grep -Fxq 'Vendor tools already unpacked.' reported.log
 rm reported.log
-if NR_NO_REPORT=1 run_nr setup --yes >/dev/null; then exit 1; fi
+if NR_NO_REPORT=1 run_nr setup --demo >/dev/null; then exit 1; fi
 [[ ! -e reported.log ]]
 rm fail-verify
 
@@ -294,8 +338,7 @@ uname -m
 hdiutil attach -nobrowse -readonly -mountpoint $root/nr-designer.XXXXXX $root/vendor/SynergyDesigner-test.dmg
 ditto $root/nr-designer.XXXXXX/${app##*/} $root/Applications/.nr-designer.XXXXXX/${app##*/}
 hdiutil detach $root/nr-designer.XXXXXX
-$image
-$demo") normalized
+$image") normalized
 printf 'app\t%s\n' "$app" >> expected
 diff -u expected "$state"
 

@@ -21,7 +21,7 @@ brew install gh
 gh auth login
 ~~~
 
-Setup asks once about missing tools, installs Synergy Designer, verifies the simulators and opens the offline demo. **Setup and update replace flows in the local Node-RED container.** Export any work you want to keep first.
+Setup asks once about missing tools and installs Synergy Designer. The first setup verifies the simulators, deploys the offline lock demo and opens the stand-in.
 
 ~~~bash
 gh repo clone WSTechSales/node-red-portable
@@ -34,7 +34,7 @@ In the [stand-in](http://127.0.0.1:1880/panel-standin/), press `LOCK1_K1` throug
 
 ### Updating
 
-Run `runtime/nr update` to fast-forward the checkout and rerun setup.
+Run `runtime/nr update` to fast-forward the checkout and refresh the tools. Updates and repeat setup leave your local flows alone. To replace them with the demo again, run `runtime/nr setup --demo`.
 
 ### Uninstalling
 
@@ -52,7 +52,9 @@ Run `runtime/nr site new boardroom` in Terminal, replacing `boardroom` with your
 
 On macOS, install [Homebrew](https://brew.sh/), run `brew install gh` and sign in with `gh auth login` for access to the private vendor release. `runtime/nr setup` (or `just setup`) checks the Brewfile tools (Podman, Python, Node.js with npm, uv, GitHub CLI, just and Claude Code) and the Podman machine. It lists missing items and asks once before installing them. Pass `--yes` to approve unattended installation. Setup starts the machine and records additions in `runtime/.setup-state`.
 
-On Linux, install Podman or Docker, Python, Node.js with npm, [just](https://github.com/casey/just) and either uvx or pytest first. On both systems setup installs test dependencies, runs `runtime/nr vendor`, builds the image as needed, runs `tests/verify.sh` and starts the demo with `just dev-lock`. The vendor files include the Synergy Designer disk image on every platform. On macOS, setup includes a missing Designer in the same prompt and uses the built-in `hdiutil` and `ditto` tools to install it in `/Applications`. Windows has no `setup` command. Use the manual steps below.
+On Linux, install Podman or Docker, Python, Node.js with npm and either uvx or pytest first. On both systems setup installs test dependencies, runs `runtime/nr vendor` and builds the image as needed. The first setup runs `tests/verify.sh` and `just dev-lock` when the demo is available. Packaged copies omit the demo. Linux users without `just` can install it later and run `runtime/nr setup --demo`.
+
+The vendor files include the Synergy Designer disk image on every platform. On macOS, setup includes a missing Designer in the same prompt and uses the built-in `hdiutil` and `ditto` tools to install it in `/Applications`. Windows has no `setup` command. Use the manual steps below.
 
 ### Required (build, validate, and test flows or Control drivers)
 | Requirement | Purpose |
@@ -74,7 +76,7 @@ On Linux, install Podman or Docker, Python, Node.js with npm, [just](https://git
 ### Optional (workflow-dependent)
 | Requirement | Purpose |
 | --- | --- |
-| **[`just`](https://github.com/casey/just)** | Required for setup and update. Also provides shortcut recipes such as `just check` and `just dev-e4`. |
+| **[`just`](https://github.com/casey/just)** | Runs the offline demo and shortcut recipes such as `just check` and `just dev-e4`. |
 | **GitHub CLI (`gh`)** | Required for downloading missing or changed WyreStorm files with `runtime/nr vendor`. Requires read access to `WSTechSales/node-red-portable-vendor`. Complete packaged copies work offline. |
 | **SHA-256 tools** | `runtime/nr vendor` checks files with `sha256sum` or `shasum` on Linux/macOS and `Get-FileHash` on Windows. |
 | **SYN-CTL web interface account + network access** | Needed only for `runtime/nr synctl` (deploy to a real SYN-CTL through its Node-RED editor); the account is created under Access Control and kept in the gitignored `sites/<site>/env.json`. |
