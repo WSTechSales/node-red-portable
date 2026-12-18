@@ -1,12 +1,18 @@
 # Site folder template
 
-Copy this directory to sites/<site-name>/ for each new job:
+Back to [README](../../README.md). See also [Daily workflows](../../docs/workflows.md).
+
+On macOS and Linux, create a new site with:
+
+~~~bash
+runtime/nr site new <site-name>
+~~~
+
+On Windows (or offline without prompts), copy this directory to `sites/<site-name>/`, delete the copied `README.md` and `panels/example-panel.json`, and copy `env.example.json` to `env.json` (gitignored):
 
 ~~~bash
 cp -R sites/_template sites/<site-name>
 ~~~
-
-After copying, replace this README with a short summary of the site (or delete it), and delete `panels/example-panel.json` once the real panel manifests are in place: `runtime/nr panels` loads every manifest in `panels/`, so a leftover example shows up on the stand-in page. Copy `env.example.json` to `env.json` (gitignored) when the site has a panel source.
 
 ## Folder layout
 

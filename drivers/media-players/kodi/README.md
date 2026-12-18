@@ -1,5 +1,7 @@
 # Kodi Control Driver
 
+Back to [Control drivers](../../README.md) and [README](../../../README.md).
+
 - **Category:** `media-players`
 - **Flow:** `kodi.json` (`Driver version: 1.0.0`, node-ID prefix `drv_kodi_`)
 - **Transport:** WebSocket `:9090` (`ws://<ip>:9090/jsonrpc`, JSON-RPC 2.0)

@@ -1,5 +1,7 @@
 # node-red-panel-standin
 
+Back to [README](../../README.md). See also [Runtime CLI reference](../../runtime/README.md) and [Device simulator](../node-red-device-sim/README.md).
+
 A lightweight Node-RED palette (`>= 4.0.0`, Node `>= 18`, no runtime dependencies) that stands in for a touch panel vendor's proprietary nodes so flows can be deployed and tested on stock Node-RED 4.0.9 without a physical touch panel attached.
 
 **This is a stand-in, not the vendor palette.** It contains no vendor code and makes no network calls or filesystem writes. It registers the exact same node type names (`ui command` and `ui feedback`) and config fields so flows can be moved to the real controller unchanged.

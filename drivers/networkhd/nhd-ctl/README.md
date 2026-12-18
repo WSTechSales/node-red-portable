@@ -1,5 +1,7 @@
 # NHD-CTL-PROv2 Control Driver
 
+Back to [Control drivers](../../README.md) and [README](../../../README.md). See also [Setup wizard](../../../palette/node-red-setup-wizard/README.md).
+
 - **Category:** `networkhd`
 - **Flow:** `nhd-ctl.json` (`Driver version: 2.2.0`, node-ID prefix `drv_nhd_`)
 - **Transport:** TCP `:23` (raw Telnet, no login)

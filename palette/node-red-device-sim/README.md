@@ -1,5 +1,7 @@
 # node-red-device-sim
 
+Back to [README](../../README.md). See also [Runtime CLI reference](../../runtime/README.md) and [Stand-in](../node-red-panel-standin/README.md).
+
 In-container TCP and WebSocket device simulator plugin for Node-RED (`>= 4.0.0`, Node `>= 18`, no runtime dependencies).
 
 ## What it is

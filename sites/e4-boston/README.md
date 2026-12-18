@@ -1,5 +1,7 @@
 # E4 Boston Site
 
+Back to [README](../../README.md). See also [Site template](../_template/README.md).
+
 Node-RED AV control flow and touch panel contract for E4 Boston, rebuilt from `sites/e4-boston/source/E4 Boston v14.json`.
 
 ## Contents

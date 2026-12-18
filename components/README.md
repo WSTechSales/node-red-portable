@@ -1,5 +1,7 @@
 # AV Flow Components
 
+Back to [README](../README.md). See also [Style guide](../docs/style-guide.md) and [ADR 0008](../docs/adr/0008-components-embedded-per-site.md).
+
 Reusable Node-RED subflows for WyreStorm AV control flows. Each component lives in `components/<kebab-name>.json` as a standard Node-RED export containing one subflow definition plus its internal nodes, under category `AV components` with shared colour `#d1c4e9`.
 
 ## Available components
@@ -65,7 +67,7 @@ The flow validator warns about feedback-only displays. The vendor validator requ
 Component unit tests (using `mocha`, `node-red` 4.0.9, and `node-red-node-test-helper`):
 
 ```bash
-cd components && npm install && npm test
+cd components && npm ci && npm test
 ```
 
 Validator tests and example flow checks:
