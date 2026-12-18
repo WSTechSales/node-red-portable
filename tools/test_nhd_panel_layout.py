@@ -41,25 +41,28 @@ class NhdPanelLayoutTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.base_panel = json.loads(BASE_PANEL_PATH.read_text(encoding="utf-8"))
 
+    def _pages(self, include_videowall: bool = True) -> Dict[str, List[Dict[str, Any]]]:
+        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=include_videowall)
+        return {p["tab"]["componentID"]: p["layout"]["elements"] for p in panel["pages"]}
+
+    def _by_path(self, include_videowall: bool = True) -> Dict[str, Dict[str, Any]]:
+        return {
+            el["button"]["path"]: el
+            for els in self._pages(include_videowall).values()
+            for el in els
+        }
+
     def test_geometry_safe_frame_and_element_counts(self) -> None:
         for include_videowall in (True, False):
             with self.subTest(include_videowall=include_videowall):
-                panel = nhd_panel_layout.build_nhd_panel(
-                    self.base_panel, include_videowall=include_videowall
-                )
-                pages = panel["pages"]
-                self.assertEqual(len(pages), 4 if include_videowall else 3)
-
-                expected_counts = {"P1": 2, "P2": 13, "P3": 17 if include_videowall else 16}
+                pages = self._pages(include_videowall)
+                expected_counts = {"P1": 2, "P2": 13, "P3": 18}
                 if include_videowall:
-                    expected_counts["P4"] = 18
+                    expected_counts.update({"P4": 12, "P5": 12, "P6": 18})
+                self.assertEqual({cid: len(els) for cid, els in pages.items()}, expected_counts)
 
-                for page in pages:
-                    cid = page["tab"]["componentID"]
-                    elements = page["layout"]["elements"]
+                for cid, elements in pages.items():
                     self.assertLessEqual(len(elements), 18)
-                    self.assertEqual(len(elements), expected_counts[cid])
-
                     rects: List[List[float]] = []
                     has_flip = False
                     for el in elements:
@@ -90,11 +93,10 @@ class NhdPanelLayoutTest(unittest.TestCase):
                     self.assertTrue(has_flip, f"Page {cid} has no pageFlipEnabled button")
 
     def test_icons_valid_touch_icon_schema(self) -> None:
-        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=True)
+        pages = self._pages()
         icon_count = 0
-        for page in panel["pages"]:
-            cid = page["tab"]["componentID"]
-            for el in page["layout"]["elements"]:
+        for cid, elements in pages.items():
+            for el in elements:
                 btn = el["button"]
                 path = btn["path"]
                 for st in btn["statuses"]:
@@ -104,7 +106,10 @@ class NhdPanelLayoutTest(unittest.TestCase):
                     icon_count += 1
                     self.assertEqual(icon.get("type"), "svg", f"Bad icon type on {cid}/{path}")
                     self.assertIsInstance(icon.get("name"), str)
-                    self.assertTrue(icon["name"], f"Empty icon name on {cid}/{path}")
+                    self.assertTrue(
+                        (nhd_panel_layout.ICONS_DIR / f"{icon['name']}.svg").is_file(),
+                        f"Icon {icon['name']!r} not in assets/panel-icons on {cid}/{path}",
+                    )
                     xml = icon.get("xml")
                     self.assertIsInstance(xml, str)
                     self.assertIn("<svg", xml, f"Invalid SVG xml on {cid}/{path}")
@@ -123,18 +128,19 @@ class NhdPanelLayoutTest(unittest.TestCase):
                         )
                         self.assertGreater(val, 0.0)
 
-        self.assertGreater(icon_count, 50)
+        self.assertGreater(icon_count, 100)
 
-        # Verify empty slots (status 3) have icon=None and icon-only pager arrows have text1="".
+        # Empty slots (status 3) have icon=None; icon-only pager arrows have text1="".
         arrow_paths = {
             "NHD_IN_UP", "NHD_IN_DN", "NHD_OUT_PREV", "NHD_OUT_NEXT",
-            "NHD_VW_SC_UP", "NHD_VW_SC_DN",
+            "NHD_VW_W_PREV", "NHD_VW_W_NEXT",
+            "NHD_VW_SC_PREV", "NHD_VW_SC_NEXT",
             "NHD_VW_IN_UP", "NHD_VW_IN_DN",
-            "NHD_VW_LS_UP", "NHD_VW_LS_DN",
+            "NHD_VW_TG_PREV", "NHD_VW_TG_NEXT",
         }
         seen_arrows: Set[str] = set()
-        for page in panel["pages"]:
-            for el in page["layout"]["elements"]:
+        for elements in pages.values():
+            for el in elements:
                 btn = el["button"]
                 path = btn["path"]
                 if path in arrow_paths:
@@ -185,6 +191,8 @@ class NhdPanelLayoutTest(unittest.TestCase):
         manifest = panel_source.manifest_from_panel(panel)
         self.assertEqual(manifest["tpId"], "1")
 
+        pager = [1, 2]
+        slot = [1, 2, 3]
         expected_statuses: Dict[str, List[int]] = {
             "P1_TITLE": [1],
             "LOCK1_OPEN": [1],
@@ -192,28 +200,44 @@ class NhdPanelLayoutTest(unittest.TestCase):
             "LOCK1_BACK": [1],
             "LOCK1_DEL": [1],
             **{f"LOCK1_K{d}": [1] for d in range(10)},
+            # P3 Displays
             "NHD_BACK": [1],
             "P3_MODE_DISP": [1],
             "P3_MODE_VW": [1],
-            "NHD_IN_UP": [1, 2],
-            "NHD_IN_DN": [1, 2],
-            **{f"NHD_IN{i}": [1, 2, 3] for i in range(1, 5)},
-            "NHD_OUT_PREV": [1, 2],
-            "NHD_OUT_NEXT": [1, 2],
-            **{f"NHD_OUT{i}": [1, 2, 3] for i in range(1, 7)},
-            "NHD_VW_BACK": [1],
+            "P3_MODE_MV": [1],
+            "NHD_IN_UP": pager,
+            "NHD_IN_DN": pager,
+            **{f"NHD_IN{i}": slot for i in range(1, 5)},
+            "NHD_OUT_PREV": pager,
+            "NHD_OUT_NEXT": pager,
+            **{f"NHD_OUT{i}": slot for i in range(1, 7)},
+            # P4 Video Walls
+            "NHD_VW_BACK_W": [1],
             "P4_MODE_DISP": [1],
             "P4_MODE_VW": [1],
-            "NHD_VW_WALL": [1, 2],
-            "NHD_VW_SC_UP": [1, 2],
-            "NHD_VW_SC_DN": [1, 2],
-            **{f"NHD_VW_SC{i}": [1, 2, 3] for i in range(1, 3)},
-            "NHD_VW_IN_UP": [1, 2],
-            "NHD_VW_IN_DN": [1, 2],
-            **{f"NHD_VW_IN{i}": [1, 2, 3] for i in range(1, 4)},
-            "NHD_VW_LS_UP": [1, 2],
-            "NHD_VW_LS_DN": [1, 2],
-            **{f"NHD_VW_LS{i}": [1, 2, 3] for i in range(1, 4)},
+            "P4_MODE_MV": [1],
+            "NHD_VW_W_PREV": pager,
+            "NHD_VW_W_NEXT": pager,
+            **{f"NHD_VW_W{i}": slot for i in range(1, 7)},
+            # P5 Scenes
+            "NHD_VW_BACK_SC": [1],
+            "P5_MODE_DISP": [1],
+            "P5_MODE_VW": [1],
+            "P5_MODE_MV": [1],
+            "NHD_VW_SC_PREV": pager,
+            "NHD_VW_SC_NEXT": pager,
+            **{f"NHD_VW_SC{i}": slot for i in range(1, 7)},
+            # P6 Wall Routing
+            "NHD_VW_BACK_TG": [1],
+            "P6_MODE_DISP": [1],
+            "P6_MODE_VW": [1],
+            "P6_MODE_MV": [1],
+            "NHD_VW_IN_UP": pager,
+            "NHD_VW_IN_DN": pager,
+            **{f"NHD_VW_IN{i}": slot for i in range(1, 5)},
+            "NHD_VW_TG_PREV": pager,
+            "NHD_VW_TG_NEXT": pager,
+            **{f"NHD_VW_TG{i}": slot for i in range(1, 7)},
         }
 
         self.assertEqual(set(manifest["buttons"].keys()), set(expected_statuses.keys()))
@@ -228,42 +252,42 @@ class NhdPanelLayoutTest(unittest.TestCase):
         panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=False)
         manifest = panel_source.manifest_from_panel(panel)
         self.assertFalse(any(path.startswith("NHD_VW_") for path in manifest["buttons"]))
+        self.assertFalse(any(path[:2] in ("P4", "P5", "P6") for path in manifest["buttons"]))
         self.assertIn("LOCK1_OPEN", manifest["buttons"])
         self.assertIn("NHD_BACK", manifest["buttons"])
         self.assertIn("NHD_IN1", manifest["buttons"])
 
+        by_path = self._by_path(include_videowall=False)
         # Without Video Wall, NHD_BACK must locally pageFlip to P1 so P3 has a local pageFlip.
-        p3 = next(p for p in panel["pages"] if p["tab"]["componentID"] == "P3")
-        nhd_back = next(el for el in p3["layout"]["elements"] if el["button"]["path"] == "NHD_BACK")
-        self.assertTrue(nhd_back["button"]["pageFlipEnabled"])
-        self.assertEqual(nhd_back["button"]["pageFlipToId"], "P1")
+        nhd_back = by_path["NHD_BACK"]["button"]
+        self.assertTrue(nhd_back["pageFlipEnabled"])
+        self.assertEqual(nhd_back["pageFlipToId"], "P1")
+        # The bar keeps its four buttons; Video Wall becomes a disabled placeholder like Multiview.
+        for path in ("P3_MODE_VW", "P3_MODE_MV"):
+            btn = by_path[path]["button"]
+            self.assertFalse(btn["pageFlipEnabled"], path)
+            self.assertTrue(btn["statuses"][0]["disableComponent"], path)
+            self.assertEqual(btn["statuses"][0]["backgroundFill"]["value"], 0xFF16181C, path)
 
     def test_back_buttons_defer_to_flow_when_videowall_present(self) -> None:
-        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=True)
-        p3 = next(p for p in panel["pages"] if p["tab"]["componentID"] == "P3")
-        p4 = next(p for p in panel["pages"] if p["tab"]["componentID"] == "P4")
-        nhd_back = next(el for el in p3["layout"]["elements"] if el["button"]["path"] == "NHD_BACK")
-        vw_back = next(el for el in p4["layout"]["elements"] if el["button"]["path"] == "NHD_VW_BACK")
-        self.assertFalse(nhd_back["button"]["pageFlipEnabled"])
-        self.assertFalse(vw_back["button"]["pageFlipEnabled"])
+        by_path = self._by_path()
+        for path in ("NHD_BACK", "NHD_VW_BACK_W", "NHD_VW_BACK_SC", "NHD_VW_BACK_TG"):
+            btn = by_path[path]["button"]
+            self.assertFalse(btn["pageFlipEnabled"], path)
+            self.assertEqual(btn["pageFlipToId"], "", path)
 
     def test_no_lock_bypass_via_local_page_flip(self) -> None:
         for include_videowall in (True, False):
             with self.subTest(include_videowall=include_videowall):
-                panel = nhd_panel_layout.build_nhd_panel(
-                    self.base_panel, include_videowall=include_videowall
-                )
                 edges: Dict[str, Set[str]] = {}
-                for page in panel["pages"]:
-                    cid = page["tab"]["componentID"]
-                    targets: Set[str] = set()
-                    for el in page["layout"]["elements"]:
-                        btn = el["button"]
-                        if btn.get("pageFlipEnabled") and btn.get("pageFlipToId"):
-                            targets.add(btn["pageFlipToId"])
-                    edges[cid] = targets
+                for cid, elements in self._pages(include_videowall).items():
+                    edges[cid] = {
+                        el["button"]["pageFlipToId"]
+                        for el in elements
+                        if el["button"].get("pageFlipEnabled") and el["button"].get("pageFlipToId")
+                    }
 
-                # BFS from P1: neither P1 nor P2 may locally pageFlip to P3 or P4.
+                # BFS from P1: neither P1 nor P2 may locally pageFlip to P3..P6.
                 visited: Set[str] = set()
                 stack = ["P1"]
                 while stack:
@@ -273,20 +297,14 @@ class NhdPanelLayoutTest(unittest.TestCase):
                     visited.add(cur)
                     stack.extend(edges.get(cur, set()) - visited)
 
-                self.assertNotIn("P3", visited)
-                self.assertNotIn("P4", visited)
                 self.assertEqual(visited, {"P1", "P2"})
 
     def test_every_element_has_unique_non_empty_path(self) -> None:
         for include_videowall in (True, False):
             with self.subTest(include_videowall=include_videowall):
-                panel = nhd_panel_layout.build_nhd_panel(
-                    self.base_panel, include_videowall=include_videowall
-                )
                 seen: Set[str] = set()
-                for page in panel["pages"]:
-                    cid = page["tab"]["componentID"]
-                    for el in page["layout"]["elements"]:
+                for cid, elements in self._pages(include_videowall).items():
+                    for el in elements:
                         path = el["button"].get("path", "")
                         self.assertIsInstance(path, str)
                         self.assertTrue(
@@ -298,86 +316,210 @@ class NhdPanelLayoutTest(unittest.TestCase):
 
                 self.assertIn("P1_TITLE", seen)
                 self.assertIn("P3_MODE_DISP", seen)
-                if include_videowall:
-                    self.assertIn("P3_MODE_VW", seen)
-                    self.assertIn("P4_MODE_DISP", seen)
-                    self.assertIn("P4_MODE_VW", seen)
-                else:
-                    self.assertNotIn("P3_MODE_VW", seen)
+                self.assertIn("P3_MODE_VW", seen)
+                self.assertIn("P3_MODE_MV", seen)
+                for path in ("P4_MODE_VW", "P5_MODE_VW", "P6_MODE_VW", "NHD_VW_BACK_TG"):
+                    self.assertEqual(path in seen, include_videowall, path)
 
-    def test_top_bar_spacing_and_ux_styling(self) -> None:
-        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=True)
-        by_page = {p["tab"]["componentID"]: p["layout"]["elements"] for p in panel["pages"]}
+    def test_top_bar_identical_on_p3_to_p6(self) -> None:
+        pages = self._pages()
+        bar_x = {
+            "BACK": (92.0, 302.0),
+            "MODE_DISP": (318.0, 616.0),
+            "MODE_VW": (632.0, 930.0),
+            "MODE_MV": (946.0, 1244.0),
+        }
+        back_paths = {
+            "P3": "NHD_BACK", "P4": "NHD_VW_BACK_W", "P5": "NHD_VW_BACK_SC", "P6": "NHD_VW_BACK_TG",
+        }
+        bar_styles: Dict[str, List[Any]] = {}
+        for cid in ("P3", "P4", "P5", "P6"):
+            by_path = {el["button"]["path"]: el for el in pages[cid]}
+            bar = {
+                "BACK": by_path[back_paths[cid]],
+                **{key: by_path[f"{cid}_{key}"] for key in ("MODE_DISP", "MODE_VW", "MODE_MV")},
+            }
+            for key, el in bar.items():
+                left, top, right, bottom = el["position"]
+                self.assertAlmostEqual(left, bar_x[key][0], places=3, msg=f"{cid}/{key}")
+                self.assertAlmostEqual(right, bar_x[key][1], places=3, msg=f"{cid}/{key}")
+                self.assertAlmostEqual(top, 24.0, places=3, msg=f"{cid}/{key}")
+                self.assertAlmostEqual(bottom, 116.0, places=3, msg=f"{cid}/{key}")
+            bar_paths = {el["button"]["path"] for el in bar.values()}
+            for el in pages[cid]:
+                if el["button"]["path"] not in bar_paths:
+                    _, top, _, bottom = el["position"]
+                    self.assertGreaterEqual(top, 132.0 - EPS, f"{cid} content overlaps top bar")
 
-        # Top bar y=24..108 (height 84), main content y=124..732 on P3 and P4.
-        for cid, top_paths in (
-            ("P3", {"NHD_BACK", "P3_MODE_DISP", "P3_MODE_VW"}),
-            ("P4", {"NHD_VW_BACK", "P4_MODE_DISP", "P4_MODE_VW", "NHD_VW_WALL"}),
-        ):
-            for el in by_page[cid]:
-                path = el["button"]["path"]
-                _, top, _, bottom = el["position"]
-                if path in top_paths:
-                    self.assertAlmostEqual(top, 24.0, places=3, msg=f"{cid}/{path} top")
-                    self.assertAlmostEqual(bottom, 108.0, places=3, msg=f"{cid}/{path} bottom")
-                else:
-                    self.assertGreaterEqual(top, 124.0 - EPS, msg=f"{cid}/{path} overlaps top bar")
-                    self.assertLessEqual(bottom, 732.0 + EPS, msg=f"{cid}/{path} below safe frame")
-
-        all_els = {el["button"]["path"]: el for els in by_page.values() for el in els}
-
-        # High-contrast Back buttons on P3 and P4.
-        for back_path in ("NHD_BACK", "NHD_VW_BACK"):
-            st = all_els[back_path]["button"]["statuses"][0]
+            # Back: high-contrast slate, white arrow, "Back" / "Hold: Lock".
+            st = bar["BACK"]["button"]["statuses"][0]
             self.assertEqual(st["backgroundFill"]["value"], 0xFF363E4B)
             self.assertEqual(st["backgroundFillOpacity"], 98)
             self.assertEqual(st["icon"]["name"], "btn-left-arrow")
             self.assertEqual(st["icon"]["color"], 0xFFFFFFFF)
-            self.assertEqual(st["text1"], "Back")
-            self.assertEqual(st["text1FontSize"], 24)
+            self.assertEqual(st["icon"]["height"], nhd_panel_layout._f(16))
+            self.assertEqual((st["text1"], st["text1FontSize"]), ("Back", 18))
             self.assertEqual(st["text1Color"]["value"], 0xFFFFFFFF)
-            self.assertEqual(st["text2"], "Hold to lock")
-            self.assertEqual(st["text2FontSize"], 15)
+            self.assertEqual((st["text2"], st["text2FontSize"]), ("Hold: Lock", 12))
             self.assertEqual(st["text2Color"]["value"], 0xFFD0D7E2)
 
-        # Clean mode tabs without redundant subtitles.
-        for tab_path in ("P3_MODE_DISP", "P3_MODE_VW", "P4_MODE_DISP", "P4_MODE_VW"):
-            st = all_els[tab_path]["button"]["statuses"][0]
-            self.assertEqual(st["text1FontSize"], 26)
-            self.assertEqual(st["text2"], "")
+            for key, label, icon in (
+                ("MODE_DISP", "Displays", "btn-all-display"),
+                ("MODE_VW", "Video Wall", "btn-multiview"),
+                ("MODE_MV", "Multiview", "btn-full-screen"),
+            ):
+                tab = bar[key]["button"]["statuses"][0]
+                self.assertEqual((tab["text1"], tab["text1FontSize"], tab["text2"]), (label, 22, ""))
+                self.assertEqual(tab["icon"]["name"], icon)
+                self.assertEqual(tab["icon"]["height"], nhd_panel_layout._f(22))
+
+            # Pixel-identical: same rects across pages; Back styling identical too.
+            bar_styles.setdefault("rects", []).append(
+                [bar[k]["position"] for k in ("BACK", "MODE_DISP", "MODE_VW", "MODE_MV")]
+            )
+            bar_styles.setdefault("back", []).append(st)
+        self.assertTrue(all(r == bar_styles["rects"][0] for r in bar_styles["rects"]))
+        self.assertTrue(all(b == bar_styles["back"][0] for b in bar_styles["back"]))
+
+    def test_top_bar_tab_states(self) -> None:
+        by_path = self._by_path()
+        mint, elevated, dark = 0xFF2DFFD8, 0xFF20232A, 0xFF16181C
+
+        def tab(path: str) -> Dict[str, Any]:
+            return by_path[path]["button"]
+
+        def assert_active(path: str, flip_to: str) -> None:
+            btn = tab(path)
+            st = btn["statuses"][0]
+            self.assertEqual(st["backgroundFill"]["value"], mint, path)
+            self.assertEqual(st["backgroundFillOpacity"], 100, path)
+            self.assertEqual(st["icon"]["color"], dark, path)
+            self.assertEqual(st["text1Color"]["value"], dark, path)
+            self.assertEqual(btn["pageFlipEnabled"], bool(flip_to), path)
+            self.assertEqual(btn["pageFlipToId"], flip_to, path)
+            self.assertEqual(st["disableComponent"], not flip_to, path)
+
+        def assert_inactive(path: str, flip_to: str) -> None:
+            btn = tab(path)
+            st = btn["statuses"][0]
+            self.assertEqual(st["backgroundFill"]["value"], elevated, path)
+            self.assertEqual(st["backgroundFillOpacity"], 90, path)
+            self.assertEqual(st["icon"]["color"], 0xFFC8D0DA, path)
+            self.assertEqual(st["text1Color"]["value"], 0xFFE3E3E3, path)
+            self.assertFalse(st["disableComponent"], path)
+            self.assertTrue(btn["pageFlipEnabled"], path)
+            self.assertEqual(btn["pageFlipToId"], flip_to, path)
+
+        assert_active("P3_MODE_DISP", "")
+        assert_inactive("P3_MODE_VW", "P4")
+        assert_active("P4_MODE_VW", "")
+        for cid in ("P4", "P5", "P6"):
+            assert_inactive(f"{cid}_MODE_DISP", "P3")
+        for cid in ("P5", "P6"):
+            assert_active(f"{cid}_MODE_VW", "P4")
+
+        for cid in ("P3", "P4", "P5", "P6"):
+            btn = tab(f"{cid}_MODE_MV")
+            st = btn["statuses"][0]
+            self.assertEqual(st["backgroundFill"]["value"], dark)
+            self.assertEqual(st["backgroundFillOpacity"], 45)
+            self.assertEqual(st["icon"]["color"], 0xFF7F8A98)
+            self.assertEqual(st["text1Color"]["value"], 0xFF7F8A98)
+            self.assertTrue(st["disableComponent"])
+            self.assertFalse(btn["pageFlipEnabled"])
 
         # Brightened secondary and disabled arrow text/icon colors.
-        self.assertEqual(nhd_panel_layout.WS_TEXT_SECONDARY["value"], 0xFFC8D0DA)
-        self.assertEqual(nhd_panel_layout.WS_TEXT_DISABLED["value"], 0xFF9EA8B6)
-        disabled_arrow = all_els["NHD_IN_UP"]["button"]["statuses"][1]
+        disabled_arrow = by_path["NHD_IN_UP"]["button"]["statuses"][1]
         self.assertEqual(disabled_arrow["backgroundFillOpacity"], 45)
         self.assertEqual(disabled_arrow["icon"]["color"], 0xFF9EA8B6)
         self.assertEqual(disabled_arrow["text2Color"]["value"], 0xFF9EA8B6)
 
-        # NHD_VW_WALL interactive (status 1) vs single-wall disabled (status 2).
-        wall_s1, wall_s2 = all_els["NHD_VW_WALL"]["button"]["statuses"]
-        self.assertFalse(wall_s1["disableComponent"])
-        self.assertEqual(wall_s1["backgroundFill"]["value"], 0xFF20665A)
-        self.assertEqual(wall_s1["backgroundFillOpacity"], 95)
-        self.assertEqual(wall_s1["icon"]["name"], "btn-multiview")
-        self.assertEqual(wall_s1["icon"]["color"], 0xFF2DFFD8)
-        self.assertEqual(wall_s1["text1"], "Video Wall")
-        self.assertEqual(wall_s1["text1FontSize"], 22)
-        self.assertEqual(wall_s1["text1Color"]["value"], 0xFFFFFFFF)
-        self.assertEqual(wall_s1["text2"], "Switch wall")
-        self.assertEqual(wall_s1["text2FontSize"], 15)
-        self.assertEqual(wall_s1["text2Color"]["value"], 0xFFD0D7E2)
+    def test_card_grids_on_walls_and_scenes(self) -> None:
+        pages = self._pages()
+        for cid, prefix, label in (("P4", "NHD_VW_W", "Wall"), ("P5", "NHD_VW_SC", "Scene")):
+            by_path = {el["button"]["path"]: el for el in pages[cid]}
+            prev = by_path[f"{prefix}_PREV"]["position"]
+            nxt = by_path[f"{prefix}_NEXT"]["position"]
+            self.assertEqual([round(v) for v in prev], [92, 132, 174, 732])
+            self.assertEqual([round(v) for v in nxt], [1162, 132, 1244, 732])
+            for i in range(1, 7):
+                el = by_path[f"{prefix}{i}"]
+                left, top, right, bottom = el["position"]
+                self.assertAlmostEqual(right - left, 308.0, places=3)
+                self.assertAlmostEqual(bottom - top, 292.0, places=3)
+                btn = el["button"]
+                self.assertTrue(btn["allowingDynamicText"])
+                self.assertEqual([st["id"] for st in btn["statuses"]], [1, 2, 3])
+                self.assertEqual(btn["statuses"][0]["text1"], f"{label} {i}")
+                self.assertEqual(btn["statuses"][0]["icon"]["name"], "btn-multiview")
+                self.assertEqual(btn["statuses"][1]["backgroundFill"]["value"], 0xFF0B3530)
+                self.assertEqual(btn["statuses"][1]["text1Color"]["value"], 0xFF2DFFD8)
 
-        self.assertTrue(wall_s2["disableComponent"])
-        self.assertEqual(wall_s2["backgroundFill"]["value"], 0xFF20232A)
-        self.assertEqual(wall_s2["backgroundFillOpacity"], 88)
-        self.assertEqual(wall_s2["icon"]["color"], 0xFFC8D0DA)
-        self.assertEqual(wall_s2["text1"], "Video Wall")
-        self.assertEqual(wall_s2["text1FontSize"], 22)
-        self.assertEqual(wall_s2["text1Color"]["value"], 0xFFC8D0DA)
-        self.assertEqual(wall_s2["text2"], "Video Wall")
-        self.assertEqual(wall_s2["text2FontSize"], 15)
-        self.assertEqual(wall_s2["text2Color"]["value"], 0xFF9EA8B6)
+    def test_wall_routing_matches_displays_geometry(self) -> None:
+        pages = self._pages()
+        p3 = {el["button"]["path"]: el["position"] for el in pages["P3"]}
+        p6 = {el["button"]["path"]: el["position"] for el in pages["P6"]}
+        pairs = [("NHD_IN_UP", "NHD_VW_IN_UP"), ("NHD_IN_DN", "NHD_VW_IN_DN")]
+        pairs += [(f"NHD_IN{i}", f"NHD_VW_IN{i}") for i in range(1, 5)]
+        pairs += [("NHD_OUT_PREV", "NHD_VW_TG_PREV"), ("NHD_OUT_NEXT", "NHD_VW_TG_NEXT")]
+        pairs += [(f"NHD_OUT{i}", f"NHD_VW_TG{i}") for i in range(1, 7)]
+        for p3_path, p6_path in pairs:
+            self.assertEqual(p3[p3_path], p6[p6_path], f"{p3_path} vs {p6_path}")
+        # Inputs column x=92..416, outputs/targets x=436..1244, both y=132..732.
+        self.assertEqual([round(v) for v in p3["NHD_IN_UP"]][:2], [92, 132])
+        self.assertEqual(round(p3["NHD_IN_DN"][2]), 416)
+        self.assertEqual(round(p3["NHD_IN_DN"][3]), 732)
+        self.assertEqual(round(p3["NHD_OUT_PREV"][0]), 436)
+        self.assertEqual(round(p3["NHD_OUT_NEXT"][2]), 1244)
+
+        by_path = self._by_path()
+        target = by_path["NHD_VW_TG1"]["button"]
+        self.assertEqual([st["id"] for st in target["statuses"]], [1, 2, 3])
+        self.assertEqual(target["statuses"][1]["backgroundFill"]["value"], 0xFF0B3530)
+        self.assertEqual(target["statuses"][1]["icon"]["color"], 0xFF2DFFD8)
+
+    def test_text_fits_every_button_and_status(self) -> None:
+        for include_videowall in (True, False):
+            with self.subTest(include_videowall=include_videowall):
+                panel = nhd_panel_layout.build_nhd_panel(
+                    self.base_panel, include_videowall=include_videowall
+                )
+                checked = 0
+                for page in panel["pages"]:
+                    for el in page["layout"]["elements"]:
+                        path = el["button"]["path"]
+                        samples = nhd_panel_layout.runtime_text_samples(path)
+                        self.assertEqual(
+                            nhd_panel_layout.check_button_text_fit(el, samples), [], path
+                        )
+                        # Realistic max-length runtime labels for the buttons that receive them.
+                        extras = [extra for applies, extra in (
+                            (path in nhd_panel_layout.BACK_PATHS, ("Back", "Hold: Lock")),
+                            (path[-1].isdigit() and path.startswith("NHD_"), ("Combined", "Multiview")),
+                            (path.endswith(("_UP", "_DN", "_PREV", "_NEXT")), ("", "1/1")),
+                        ) if applies]
+                        self.assertEqual(
+                            nhd_panel_layout.check_button_text_fit(el, extras), [], path
+                        )
+                        checked += len(el["button"]["statuses"])
+                self.assertGreater(checked, 50)
+                self.assertEqual(nhd_panel_layout.check_panel_text_fit(panel), [])
+
+        # Runtime samples cover pagers, slots, cards, Back and the PIN display.
+        for path in ("NHD_IN_UP", "NHD_VW_W_NEXT", "NHD_OUT3", "NHD_VW_SC6", "NHD_VW_TG2",
+                     "NHD_VW_BACK_SC", "LOCK1_PIN"):
+            self.assertTrue(nhd_panel_layout.runtime_text_samples(path), path)
+
+    def test_text_fit_detects_overflow(self) -> None:
+        el = self._by_path()["NHD_IN1"]
+        errors = nhd_panel_layout.check_button_text_fit(el, [("X" * 40, "")])
+        self.assertTrue(any("width" in e for e in errors), errors)
+        tall = json.loads(json.dumps(el))
+        tall["button"]["statuses"][0]["text1FontSize"] = 60
+        errors = nhd_panel_layout.check_button_text_fit(tall)
+        self.assertTrue(any("height" in e for e in errors), errors)
+        with self.assertRaises(ValueError):
+            nhd_panel_layout.build_nhd_panel(self.base_panel, title="T" * 60)
 
     def test_keypad_digits_size_and_font(self) -> None:
         panel = nhd_panel_layout.build_nhd_panel(self.base_panel)

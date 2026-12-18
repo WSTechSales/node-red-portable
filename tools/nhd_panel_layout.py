@@ -4,6 +4,11 @@
 Produces a Synergy Touch Panel `.panel.json` (with blanked device credentials) preserving the base
 panel's metadata (background, device UUID/tpID/presetCommandsTab, theme, network, etc.).
 
+Pages: P1 Home, P2 Lock, P3 Displays, and (unless --no-videowall) P4 Video Walls, P5 Scenes and
+P6 Wall Routing. P3..P6 share one 92 px top bar: Back | Displays | Video Wall | Multiview.
+Every status of every button must pass `check_button_text_fit`, also with the longest runtime
+labels the flow components push (`runtime_text_samples`); `build_nhd_panel` raises otherwise.
+
 Usage:
   python3 tools/nhd_panel_layout.py --base BASE.panel.json --out OUT.panel.json \
       [--title "Lock demo"] [--subtitle "Enter the PIN to reach Routing"] [--no-videowall]
@@ -14,6 +19,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import re
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -61,6 +67,7 @@ WS_TEXT_PRIMARY = _color("WsTextPrimary", 0xE3, 0xE3, 0xE3)        # #e3e3e3
 WS_TEXT_SUBTLE = _color("WsTextSubtle", 0xD0, 0xD7, 0xE2)          # #d0d7e2
 WS_TEXT_SECONDARY = _color("WsTextSecondary", 0xC8, 0xD0, 0xDA)    # #c8d0da
 WS_TEXT_DISABLED = _color("WsTextDisabled", 0x9E, 0xA8, 0xB6)      # #9ea8b6
+WS_TEXT_MUTED = _color("WsTextMuted", 0x7F, 0x8A, 0x98)            # #7f8a98
 WS_ERROR_BG = _color("WsErrorBg", 0x3B, 0x16, 0x1A)                # #3b161a
 WS_ERROR_FG = _color("WsErrorFg", 0xFF, 0x6B, 0x6B)                # #ff6b6b
 
@@ -167,11 +174,105 @@ def _page(component_id: str, name: str, elements: List[Dict[str, Any]]) -> Dict[
     }
 
 
+
+
+# ---------------------------------------------------------------------------
+# Text fit
+# ---------------------------------------------------------------------------
+
+LINE_HEIGHT = 1.35   # rendered line height per point of font size
+CHAR_WIDTH = 0.62    # average glyph advance per point of font size
+ITEM_GAP = 8         # vertical gap between stacked icon / text1 / text2
+PAD_V = 16           # total vertical padding inside a button
+PAD_H = 20           # total horizontal padding inside a button
+
+# Longest realistic labels the flow components push at runtime (feedback replaces text1/text2).
+RUNTIME_LABEL = "Conference PC 12"
+RUNTIME_PAGE = "10/12"
+BACK_PATHS = ("NHD_BACK", "NHD_VW_BACK_W", "NHD_VW_BACK_SC", "NHD_VW_BACK_TG")
+_PAGER_RE = re.compile(r"_(UP|DN|PREV|NEXT)$")
+_SLOT_RE = re.compile(r"^NHD_(IN|OUT|VW_W|VW_SC|VW_IN|VW_TG)\d+$")
+
+
+def runtime_text_samples(path: str) -> List[Tuple[str, str]]:
+    """Worst-case (text1, text2) pairs the flow can push to the button at `path`."""
+    if _PAGER_RE.search(path):
+        return [("", "1/1"), ("", RUNTIME_PAGE)]
+    if _SLOT_RE.match(path):
+        return [
+            (RUNTIME_LABEL, RUNTIME_LABEL),
+            (RUNTIME_LABEL, "Unrouted"),
+            ("Combined", "Multiview"),
+        ]
+    if path in BACK_PATHS:
+        return [("Back", "Hold: Lock"), ("Back", "Hold to lock")]
+    if path == "LOCK1_PIN":
+        return [("Wrong PIN", ""), ("•" * 8, "")]
+    return []
+
+
+def _status_fit_errors(
+    where: str, status: Dict[str, Any], width: float, height: float, text1: str, text2: str
+) -> List[str]:
+    icon = status.get("icon")
+    icon_h = float(icon["height"]) if icon else 0.0
+    f1 = float(status["text1FontSize"])
+    f2 = float(status["text2FontSize"])
+    items = (1 if icon else 0) + (1 if text1 else 0) + (1 if text2 else 0)
+    need_h = (
+        icon_h
+        + (f1 * LINE_HEIGHT if text1 else 0.0)
+        + (f2 * LINE_HEIGHT if text2 else 0.0)
+        + ITEM_GAP * max(0, items - 1)
+        + PAD_V
+    )
+    need_w = max(len(text1) * f1 * CHAR_WIDTH, len(text2) * f2 * CHAR_WIDTH) + PAD_H
+    errors = []
+    if need_h > height:
+        errors.append(f"{where}: needs {need_h:.1f}px height, has {height:.1f}px")
+    if need_w > width:
+        errors.append(f"{where}: needs {need_w:.1f}px width, has {width:.1f}px")
+    return errors
+
+
+def check_button_text_fit(
+    el: Dict[str, Any], runtime_texts: Sequence[Tuple[str, str]] = ()
+) -> List[str]:
+    """Return overflow errors for every status of `el`, with its own text and each runtime pair."""
+    left, top, right, bottom = el["position"]
+    width, height = right - left, bottom - top
+    btn = el["button"]
+    errors: List[str] = []
+    for st in btn["statuses"]:
+        texts = [(st["text1"], st["text2"])] + list(runtime_texts)
+        for text1, text2 in texts:
+            where = f"{btn['path']} status {st['id']} ({text1!r}, {text2!r})"
+            errors.extend(_status_fit_errors(where, st, width, height, text1, text2))
+    return errors
+
+
+def check_panel_text_fit(panel: Dict[str, Any]) -> List[str]:
+    """Text-fit errors for every button on every page, including runtime label samples."""
+    errors: List[str] = []
+    for page in panel["pages"]:
+        cid = page["tab"]["componentID"]
+        for el in page["layout"]["elements"]:
+            path = el["button"]["path"]
+            errors.extend(f"{cid}/{e}" for e in check_button_text_fit(el, runtime_text_samples(path)))
+    return errors
+
+
+# ---------------------------------------------------------------------------
+# Shared status sets
+# ---------------------------------------------------------------------------
+
+
 def _pager_statuses(
     icon_name: str,
     page_text: str,
     *,
-    icon_size: int = 24,
+    icon_size: int,
+    text2_size: int,
 ) -> List[Dict[str, Any]]:
     return [
         _status(
@@ -180,12 +281,11 @@ def _pager_statuses(
             opacity=88,
             icon=_icon(icon_name, WS_TEXT_SECONDARY, icon_size),
             text1="",
-            text1_size=24,
+            text1_size=text2_size,
             text1_color=WS_TEXT_PRIMARY,
             text2=page_text,
-            text2_size=16,
+            text2_size=text2_size,
             text2_color=WS_TEXT_SECONDARY,
-            disable=False,
         ),
         _status(
             2,
@@ -193,10 +293,10 @@ def _pager_statuses(
             opacity=45,
             icon=_icon(icon_name, WS_TEXT_DISABLED, icon_size),
             text1="",
-            text1_size=24,
+            text1_size=text2_size,
             text1_color=WS_TEXT_DISABLED,
             text2=page_text,
-            text2_size=16,
+            text2_size=text2_size,
             text2_color=WS_TEXT_DISABLED,
             disable=True,
         ),
@@ -207,10 +307,11 @@ def _slot_statuses(
     label: str,
     *,
     icon_name: str,
-    icon_size: int = 28,
-    text1_size: int = 28,
-    text2_size: int = 18,
+    icon_size: int,
+    text1_size: int,
+    text2_size: int,
 ) -> List[Dict[str, Any]]:
+    """Status 1 standby, 2 selected/active (teal + mint), 3 empty (hidden, disabled)."""
     return [
         _status(
             1,
@@ -223,7 +324,6 @@ def _slot_statuses(
             text2="",
             text2_size=text2_size,
             text2_color=WS_TEXT_SECONDARY,
-            disable=False,
         ),
         _status(
             2,
@@ -236,7 +336,6 @@ def _slot_statuses(
             text2="",
             text2_size=text2_size,
             text2_color=WS_TEXT_PRIMARY,
-            disable=False,
         ),
         _status(
             3,
@@ -254,6 +353,11 @@ def _slot_statuses(
     ]
 
 
+# ---------------------------------------------------------------------------
+# P1 Home and P2 Lock
+# ---------------------------------------------------------------------------
+
+
 def _build_home_page(title: str, subtitle: str) -> Dict[str, Any]:
     elements = [
         _element(
@@ -267,7 +371,6 @@ def _build_home_page(title: str, subtitle: str) -> Dict[str, Any]:
                     1,
                     bg=WS_SURFACE_DARK,
                     opacity=80,
-                    icon=None,
                     text1=title,
                     text1_size=52,
                     text1_color=WS_TEXT_PRIMARY,
@@ -303,7 +406,45 @@ def _build_home_page(title: str, subtitle: str) -> Dict[str, Any]:
     return _page("P1", "Home", elements)
 
 
+def _digit_key(rect: Sequence[int], digit: str) -> Dict[str, Any]:
+    return _element(
+        rect,
+        page_path="P2",
+        path=f"LOCK1_K{digit}",
+        name=digit,
+        statuses=[
+            _status(
+                1,
+                bg=WS_SURFACE_DARK,
+                opacity=90,
+                text1=digit,
+                text1_size=68,
+                text1_color=WS_TEXT_PRIMARY,
+            )
+        ],
+    )
+
+
 def _build_lock_page() -> Dict[str, Any]:
+    pin_statuses = [
+        _status(
+            status_id,
+            bg=bg,
+            opacity=opacity,
+            icon=_icon("btn-lock", icon_color, 28),
+            text1="Enter PIN",
+            text1_size=40,
+            text1_color=text_color,
+            text2="",
+            text2_size=20,
+            text2_color=text_color,
+            disable=True,
+        )
+        for status_id, bg, opacity, icon_color, text_color in (
+            (1, WS_SURFACE_DARK, 90, WS_MINT, WS_TEXT_PRIMARY),
+            (2, WS_ERROR_BG, 95, WS_ERROR_FG, WS_ERROR_FG),
+        )
+    ]
     elements: List[Dict[str, Any]] = [
         _element(
             [SAFE_LEFT, SAFE_TOP, SAFE_RIGHT, 140],
@@ -312,78 +453,25 @@ def _build_lock_page() -> Dict[str, Any]:
             name="PIN Display",
             dynamic_text=True,
             show_pressed=False,
-            statuses=[
-                _status(
-                    1,
-                    bg=WS_SURFACE_DARK,
-                    opacity=90,
-                    icon=_icon("btn-lock", WS_MINT, 32),
-                    text1="Enter PIN",
-                    text1_size=44,
-                    text1_color=WS_TEXT_PRIMARY,
-                    text2="",
-                    text2_size=20,
-                    text2_color=WS_TEXT_SECONDARY,
-                    disable=True,
-                ),
-                _status(
-                    2,
-                    bg=WS_ERROR_BG,
-                    opacity=95,
-                    icon=_icon("btn-lock", WS_ERROR_FG, 32),
-                    text1="Enter PIN",
-                    text1_size=44,
-                    text1_color=WS_ERROR_FG,
-                    text2="",
-                    text2_size=20,
-                    text2_color=WS_ERROR_FG,
-                    disable=True,
-                ),
-            ],
+            statuses=pin_statuses,
         )
     ]
 
-    # 3x4 keypad filling [92, 158, 1244, 732]: 372x130 keys, 18px h-gap, 18px v-gap.
+    # 3x4 keypad filling [92, 158, 1244, 732]: 372x130 keys, 18 px gaps.
     col_x = (92, 482, 872)
     col_w = 372
     row_y = (158, 306, 454, 602)
     row_h = 130
 
-    digits: List[Tuple[int, int, str]] = [
-        (0, 0, "1"), (0, 1, "2"), (0, 2, "3"),
-        (1, 0, "4"), (1, 1, "5"), (1, 2, "6"),
-        (2, 0, "7"), (2, 1, "8"), (2, 2, "9"),
-    ]
-    for row, col, digit in digits:
-        x0, y0 = col_x[col], row_y[row]
-        elements.append(
-            _element(
-                [x0, y0, x0 + col_w, y0 + row_h],
-                page_path="P2",
-                path=f"LOCK1_K{digit}",
-                name=digit,
-                statuses=[
-                    _status(
-                        1,
-                        bg=WS_SURFACE_DARK,
-                        opacity=90,
-                        icon=None,
-                        text1=digit,
-                        text1_size=68,
-                        text1_color=WS_TEXT_PRIMARY,
-                        text2="",
-                        text2_size=18,
-                        text2_color=WS_TEXT_SECONDARY,
-                    )
-                ],
-            )
-        )
+    def key_rect(row: int, col: int) -> List[int]:
+        return [col_x[col], row_y[row], col_x[col] + col_w, row_y[row] + row_h]
 
-    # Row 4: Back | 0 | Delete
-    y3 = row_y[3]
+    for n in range(9):
+        elements.append(_digit_key(key_rect(n // 3, n % 3), str(n + 1)))
+
     elements.append(
         _element(
-            [col_x[0], y3, col_x[0] + col_w, y3 + row_h],
+            key_rect(3, 0),
             page_path="P2",
             path="LOCK1_BACK",
             name="Back",
@@ -397,38 +485,14 @@ def _build_lock_page() -> Dict[str, Any]:
                     text1="Back",
                     text1_size=34,
                     text1_color=WS_TEXT_PRIMARY,
-                    text2="",
-                    text2_size=18,
-                    text2_color=WS_TEXT_SECONDARY,
                 )
             ],
         )
     )
+    elements.append(_digit_key(key_rect(3, 1), "0"))
     elements.append(
         _element(
-            [col_x[1], y3, col_x[1] + col_w, y3 + row_h],
-            page_path="P2",
-            path="LOCK1_K0",
-            name="0",
-            statuses=[
-                _status(
-                    1,
-                    bg=WS_SURFACE_DARK,
-                    opacity=90,
-                    icon=None,
-                    text1="0",
-                    text1_size=68,
-                    text1_color=WS_TEXT_PRIMARY,
-                    text2="",
-                    text2_size=18,
-                    text2_color=WS_TEXT_SECONDARY,
-                )
-            ],
-        )
-    )
-    elements.append(
-        _element(
-            [col_x[2], y3, col_x[2] + col_w, y3 + row_h],
+            key_rect(3, 2),
             page_path="P2",
             path="LOCK1_DEL",
             name="Delete",
@@ -437,12 +501,12 @@ def _build_lock_page() -> Dict[str, Any]:
                     1,
                     bg=WS_SURFACE_ELEVATED,
                     opacity=88,
-                    icon=_icon("btn-backspace", WS_TEXT_PRIMARY, 30),
+                    icon=_icon("btn-backspace", WS_TEXT_PRIMARY, 24),
                     text1="Delete",
-                    text1_size=34,
+                    text1_size=30,
                     text1_color=WS_TEXT_PRIMARY,
                     text2="Hold to clear",
-                    text2_size=18,
+                    text2_size=16,
                     text2_color=WS_TEXT_SECONDARY,
                 )
             ],
@@ -451,320 +515,291 @@ def _build_lock_page() -> Dict[str, Any]:
     return _page("P2", "Lock", elements)
 
 
-def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
-    # Top bar: y=24..108 (height 84).
-    elements: List[Dict[str, Any]] = [
-        _element(
-            [92, 24, 292, 108],
-            page_path="P3",
-            path="NHD_BACK",
-            name="Back",
-            page_flip_to="" if include_videowall else "P1",
-            statuses=[
-                _status(
-                    1,
-                    bg=WS_SURFACE_ACTION,
-                    opacity=98,
-                    icon=_icon("btn-left-arrow", WS_TEXT_WHITE, 24),
-                    text1="Back",
-                    text1_size=24,
-                    text1_color=WS_TEXT_WHITE,
-                    text2="Hold to lock",
-                    text2_size=15,
-                    text2_color=WS_TEXT_SUBTLE,
-                )
-            ],
-        ),
-        _element(
-            [314, 24, 768 if include_videowall else SAFE_RIGHT, 108],
-            page_path="P3",
-            path="P3_MODE_DISP",
-            name="Displays",
-            show_pressed=False,
-            statuses=[
-                _status(
-                    1,
-                    bg=WS_MINT,
-                    opacity=100,
-                    icon=_icon("btn-all-display", WS_SURFACE_DARK, 26),
-                    text1="Displays",
-                    text1_size=26,
-                    text1_color=WS_SURFACE_DARK,
-                    text2="",
-                    text2_size=16,
-                    text2_color=WS_SURFACE_DARK,
-                    disable=True,
-                )
-            ],
-        ),
+# ---------------------------------------------------------------------------
+# Shared 92 px top bar (P3..P6): Back | Displays | Video Wall | Multiview
+# ---------------------------------------------------------------------------
+
+TOP_BAR_TOP = SAFE_TOP
+TOP_BAR_BOTTOM = 116
+CONTENT_TOP = 132
+
+BACK_X = (92, 302)
+TAB_DISP_X = (318, 616)
+TAB_VW_X = (632, 930)
+TAB_MV_X = (946, 1244)
+
+TAB_ICON_SIZE = 22
+TAB_TEXT_SIZE = 22
+
+BACK_PATH_BY_PAGE = dict(zip(("P3", "P4", "P5", "P6"), BACK_PATHS))
+
+# Mode tab styles: (bg, opacity, icon color, text color, disabled).
+_TAB_ACTIVE = (WS_MINT, 100, WS_SURFACE_DARK, WS_SURFACE_DARK)
+_TAB_INACTIVE = (WS_SURFACE_ELEVATED, 90, WS_TEXT_SECONDARY, WS_TEXT_PRIMARY)
+_TAB_PLACEHOLDER = (WS_SURFACE_DARK, 45, WS_TEXT_MUTED, WS_TEXT_MUTED)
+
+
+def _back_button(page_path: str, page_flip_to: str = "") -> Dict[str, Any]:
+    """Tap = back one step, hold 600 ms = Lock (P2); both handled by the flow unless page_flip_to."""
+    return _element(
+        [BACK_X[0], TOP_BAR_TOP, BACK_X[1], TOP_BAR_BOTTOM],
+        page_path=page_path,
+        path=BACK_PATH_BY_PAGE[page_path],
+        name="Back",
+        page_flip_to=page_flip_to,
+        statuses=[
+            _status(
+                1,
+                bg=WS_SURFACE_ACTION,
+                opacity=98,
+                icon=_icon("btn-left-arrow", WS_TEXT_WHITE, 16),
+                text1="Back",
+                text1_size=18,
+                text1_color=WS_TEXT_WHITE,
+                text2="Hold: Lock",
+                text2_size=12,
+                text2_color=WS_TEXT_SUBTLE,
+            )
+        ],
+    )
+
+
+def _mode_tab(
+    x: Tuple[int, int],
+    *,
+    page_path: str,
+    path: str,
+    label: str,
+    icon_name: str,
+    style: Tuple[Dict[str, Any], int, Dict[str, Any], Dict[str, Any]],
+    page_flip_to: str = "",
+) -> Dict[str, Any]:
+    bg, opacity, icon_color, text_color = style
+    disabled = not page_flip_to
+    return _element(
+        [x[0], TOP_BAR_TOP, x[1], TOP_BAR_BOTTOM],
+        page_path=page_path,
+        path=path,
+        name=label,
+        page_flip_to=page_flip_to,
+        show_pressed=not disabled,
+        statuses=[
+            _status(
+                1,
+                bg=bg,
+                opacity=opacity,
+                icon=_icon(icon_name, icon_color, TAB_ICON_SIZE),
+                text1=label,
+                text1_size=TAB_TEXT_SIZE,
+                text1_color=text_color,
+                text2="",
+                text2_size=12,
+                text2_color=text_color,
+                disable=disabled,
+            )
+        ],
+    )
+
+
+def _top_bar(page_path: str, include_videowall: bool = True) -> List[Dict[str, Any]]:
+    on_displays = page_path == "P3"
+    if on_displays:
+        disp = dict(style=_TAB_ACTIVE)
+        vw = dict(style=_TAB_INACTIVE, page_flip_to="P4") if include_videowall else dict(style=_TAB_PLACEHOLDER)
+    else:
+        disp = dict(style=_TAB_INACTIVE, page_flip_to="P3")
+        # P4 is the wall picker itself; from P5/P6 the active tab returns to it.
+        vw = dict(style=_TAB_ACTIVE, page_flip_to="" if page_path == "P4" else "P4")
+    back_flip = "" if include_videowall else "P1"
+    return [
+        _back_button(page_path, back_flip),
+        _mode_tab(TAB_DISP_X, page_path=page_path, path=f"{page_path}_MODE_DISP",
+                  label="Displays", icon_name="btn-all-display", **disp),
+        _mode_tab(TAB_VW_X, page_path=page_path, path=f"{page_path}_MODE_VW",
+                  label="Video Wall", icon_name="btn-multiview", **vw),
+        _mode_tab(TAB_MV_X, page_path=page_path, path=f"{page_path}_MODE_MV",
+                  label="Multiview", icon_name="btn-full-screen", style=_TAB_PLACEHOLDER),
     ]
 
-    if include_videowall:
-        elements.append(
-            _element(
-                [790, 24, SAFE_RIGHT, 108],
-                page_path="P3",
-                path="P3_MODE_VW",
-                name="Video Wall",
-                page_flip_to="P4",
-                statuses=[
-                    _status(
-                        1,
-                        bg=WS_SURFACE_ELEVATED,
-                        opacity=88,
-                        icon=_icon("btn-multiview", WS_TEXT_SECONDARY, 26),
-                        text1="Video Wall",
-                        text1_size=26,
-                        text1_color=WS_TEXT_PRIMARY,
-                        text2="",
-                        text2_size=16,
-                        text2_color=WS_TEXT_SECONDARY,
-                    )
-                ],
-            )
-        )
 
-    # Left column Inputs: x=92..424 (width 332), y=124..732 (height 608).
-    elements.append(
+# ---------------------------------------------------------------------------
+# Content blocks
+# ---------------------------------------------------------------------------
+
+# Inputs column (P3, P6): x=92..416, y=132..732. 64 px pagers, four 108 px slots, 8 px gaps.
+INPUTS_X = (92, 416)
+INPUT_PAGER_H = 64
+INPUT_SLOT_H = 108
+INPUT_GAP = 8
+
+# Targets grid (P3 outputs, P6 targets): x=436..1244. 72 px pagers, 2x3 grid of 314x192, 12 px gaps.
+TARGETS_PREV_X = (436, 508)
+TARGETS_COLS = ((520, 834), (846, 1160))
+TARGETS_ROWS = ((132, 324), (336, 528), (540, 732))
+TARGETS_NEXT_X = (1172, 1244)
+
+# Card grid (P4 walls, P5 scenes): 82 px pagers, 3x2 grid of 308x292 cards, 16 px gaps.
+CARDS_PREV_X = (92, 174)
+CARDS_COLS = ((190, 498), (514, 822), (838, 1146))
+CARDS_ROWS = ((132, 424), (440, 732))
+CARDS_NEXT_X = (1162, 1244)
+
+
+def _inputs_column(page_path: str, prefix: str) -> List[Dict[str, Any]]:
+    x0, x1 = INPUTS_X
+    pager = dict(icon_size=18, text2_size=13)
+    top = CONTENT_TOP
+    elements = [
         _element(
-            [92, 124, 424, 179],
-            page_path="P3",
-            path="NHD_IN_UP",
+            [x0, top, x1, top + INPUT_PAGER_H],
+            page_path=page_path,
+            path=f"{prefix}_UP",
             name="Inputs Up",
             dynamic_text=True,
-            statuses=_pager_statuses("btn-up-arrow", "1/1", icon_size=22),
+            statuses=_pager_statuses("btn-up-arrow", "1/1", **pager),
         )
-    )
-    for idx in range(4):
-        top = 189 + idx * (112 + 10)
+    ]
+    top += INPUT_PAGER_H + INPUT_GAP
+    for idx in range(1, 5):
         elements.append(
             _element(
-                [92, top, 424, top + 112],
-                page_path="P3",
-                path=f"NHD_IN{idx + 1}",
-                name=f"Input {idx + 1}",
+                [x0, top, x1, top + INPUT_SLOT_H],
+                page_path=page_path,
+                path=f"{prefix}{idx}",
+                name=f"Input {idx}",
                 dynamic_text=True,
                 statuses=_slot_statuses(
-                    f"Input {idx + 1}",
-                    icon_name="btn-hdmi",
-                    icon_size=28,
-                    text1_size=28,
-                    text2_size=18,
+                    f"Input {idx}", icon_name="btn-hdmi", icon_size=20, text1_size=22, text2_size=14
                 ),
             )
         )
+        top += INPUT_SLOT_H + INPUT_GAP
     elements.append(
         _element(
-            [92, 677, 424, 732],
-            page_path="P3",
-            path="NHD_IN_DN",
+            [x0, top, x1, top + INPUT_PAGER_H],
+            page_path=page_path,
+            path=f"{prefix}_DN",
             name="Inputs Down",
             dynamic_text=True,
-            statuses=_pager_statuses("btn-down-arrow", "", icon_size=22),
+            statuses=_pager_statuses("btn-down-arrow", "", **pager),
         )
     )
+    return elements
 
-    # Right area Outputs: x=448..1244, y=124..732.
-    elements.append(
+
+def _paged_grid(
+    page_path: str,
+    *,
+    prev_path: str,
+    slot_prefix: str,
+    next_path: str,
+    label: str,
+    icon_name: str,
+    prev_x: Tuple[int, int],
+    cols: Sequence[Tuple[int, int]],
+    rows: Sequence[Tuple[int, int]],
+    next_x: Tuple[int, int],
+    slot_sizes: Dict[str, int],
+) -> List[Dict[str, Any]]:
+    pager = dict(icon_size=26, text2_size=14)
+    elements = [
         _element(
-            [448, 124, 520, 732],
-            page_path="P3",
-            path="NHD_OUT_PREV",
-            name="Outputs Prev",
+            [prev_x[0], CONTENT_TOP, prev_x[1], SAFE_BOTTOM],
+            page_path=page_path,
+            path=prev_path,
+            name=f"{label}s Prev",
             dynamic_text=True,
-            statuses=_pager_statuses("btn-left-arrow", "1/1", icon_size=26),
+            statuses=_pager_statuses("btn-left-arrow", "1/1", **pager),
         )
-    )
-    out_cols = (534, 853)
-    out_rows = (124, 331, 538)
-    out_num = 1
-    for y0 in out_rows:
-        for x0 in out_cols:
+    ]
+    num = 1
+    for y0, y1 in rows:
+        for x0, x1 in cols:
             elements.append(
                 _element(
-                    [x0, y0, x0 + 305, y0 + 194],
-                    page_path="P3",
-                    path=f"NHD_OUT{out_num}",
-                    name=f"Output {out_num}",
+                    [x0, y0, x1, y1],
+                    page_path=page_path,
+                    path=f"{slot_prefix}{num}",
+                    name=f"{label} {num}",
                     dynamic_text=True,
-                    statuses=_slot_statuses(
-                        f"Output {out_num}",
-                        icon_name="btn-all-display",
-                        icon_size=30,
-                        text1_size=28,
-                        text2_size=20,
-                    ),
+                    statuses=_slot_statuses(f"{label} {num}", icon_name=icon_name, **slot_sizes),
                 )
             )
-            out_num += 1
+            num += 1
     elements.append(
         _element(
-            [1172, 124, SAFE_RIGHT, 732],
-            page_path="P3",
-            path="NHD_OUT_NEXT",
-            name="Outputs Next",
+            [next_x[0], CONTENT_TOP, next_x[1], SAFE_BOTTOM],
+            page_path=page_path,
+            path=next_path,
+            name=f"{label}s Next",
             dynamic_text=True,
-            statuses=_pager_statuses("btn-right-arrow", "1/1", icon_size=26),
+            statuses=_pager_statuses("btn-right-arrow", "1/1", **pager),
         )
     )
+    return elements
 
+
+def _targets_grid(page_path: str, prefix: str, label: str, icon_name: str) -> List[Dict[str, Any]]:
+    return _paged_grid(
+        page_path,
+        prev_path=f"{prefix}_PREV",
+        slot_prefix=prefix,
+        next_path=f"{prefix}_NEXT",
+        label=label,
+        icon_name=icon_name,
+        prev_x=TARGETS_PREV_X,
+        cols=TARGETS_COLS,
+        rows=TARGETS_ROWS,
+        next_x=TARGETS_NEXT_X,
+        slot_sizes=dict(icon_size=28, text1_size=24, text2_size=18),
+    )
+
+
+def _cards_grid(page_path: str, prefix: str, label: str) -> List[Dict[str, Any]]:
+    return _paged_grid(
+        page_path,
+        prev_path=f"{prefix}_PREV",
+        slot_prefix=prefix,
+        next_path=f"{prefix}_NEXT",
+        label=label,
+        icon_name="btn-multiview",
+        prev_x=CARDS_PREV_X,
+        cols=CARDS_COLS,
+        rows=CARDS_ROWS,
+        next_x=CARDS_NEXT_X,
+        slot_sizes=dict(icon_size=48, text1_size=26, text2_size=18),
+    )
+
+
+# ---------------------------------------------------------------------------
+# P3..P6
+# ---------------------------------------------------------------------------
+
+
+def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
+    elements = (
+        _top_bar("P3", include_videowall)
+        + _inputs_column("P3", "NHD_IN")
+        + _targets_grid("P3", "NHD_OUT", "Output", "btn-all-display")
+    )
     return _page("P3", "Displays", elements)
 
 
-def _build_videowall_page() -> Dict[str, Any]:
-    # Top bar: y=24..108 (height 84), 4 elements.
-    elements: List[Dict[str, Any]] = [
-        _element(
-            [92, 24, 262, 108],
-            page_path="P4",
-            path="NHD_VW_BACK",
-            name="Back",
-            page_flip_to="",
-            statuses=[
-                _status(
-                    1,
-                    bg=WS_SURFACE_ACTION,
-                    opacity=98,
-                    icon=_icon("btn-left-arrow", WS_TEXT_WHITE, 24),
-                    text1="Back",
-                    text1_size=24,
-                    text1_color=WS_TEXT_WHITE,
-                    text2="Hold to lock",
-                    text2_size=15,
-                    text2_color=WS_TEXT_SUBTLE,
-                )
-            ],
-        ),
-        _element(
-            [280, 24, 580, 108],
-            page_path="P4",
-            path="P4_MODE_DISP",
-            name="Displays",
-            page_flip_to="P3",
-            statuses=[
-                _status(
-                    1,
-                    bg=WS_SURFACE_ELEVATED,
-                    opacity=88,
-                    icon=_icon("btn-all-display", WS_TEXT_SECONDARY, 26),
-                    text1="Displays",
-                    text1_size=26,
-                    text1_color=WS_TEXT_PRIMARY,
-                    text2="",
-                    text2_size=16,
-                    text2_color=WS_TEXT_SECONDARY,
-                )
-            ],
-        ),
-        _element(
-            [598, 24, 898, 108],
-            page_path="P4",
-            path="P4_MODE_VW",
-            name="Video Wall",
-            show_pressed=False,
-            statuses=[
-                _status(
-                    1,
-                    bg=WS_MINT,
-                    opacity=100,
-                    icon=_icon("btn-multiview", WS_SURFACE_DARK, 26),
-                    text1="Video Wall",
-                    text1_size=26,
-                    text1_color=WS_SURFACE_DARK,
-                    text2="",
-                    text2_size=16,
-                    text2_color=WS_SURFACE_DARK,
-                    disable=True,
-                )
-            ],
-        ),
-        _element(
-            [916, 24, SAFE_RIGHT, 108],
-            page_path="P4",
-            path="NHD_VW_WALL",
-            name="Video Wall Selector",
-            dynamic_text=True,
-            statuses=[
-                _status(
-                    1,
-                    bg=WS_TEAL_ACTION,
-                    opacity=95,
-                    icon=_icon("btn-multiview", WS_MINT, 26),
-                    text1="Video Wall",
-                    text1_size=22,
-                    text1_color=WS_TEXT_WHITE,
-                    text2="Switch wall",
-                    text2_size=15,
-                    text2_color=WS_TEXT_SUBTLE,
-                    disable=False,
-                ),
-                _status(
-                    2,
-                    bg=WS_SURFACE_ELEVATED,
-                    opacity=88,
-                    icon=_icon("btn-multiview", WS_TEXT_SECONDARY, 26),
-                    text1="Video Wall",
-                    text1_size=22,
-                    text1_color=WS_TEXT_SECONDARY,
-                    text2="Video Wall",
-                    text2_size=15,
-                    text2_color=WS_TEXT_DISABLED,
-                    disable=True,
-                ),
-            ],
-        ),
-    ]
+def _build_walls_page() -> Dict[str, Any]:
+    return _page("P4", "Video Walls", _top_bar("P4") + _cards_grid("P4", "NHD_VW_W", "Wall"))
 
-    # Three equal columns across [92..1244], y=124..732 (width 372 each, 18px gap).
-    col_w = 372
-    columns: List[Tuple[int, str, str, str, int, Sequence[int], int, int]] = [
-        # (x0, prefix, label, icon_name, icon_size, slot_ys, slot_h, text2_size)
-        (92, "NHD_VW_SC", "Scene", "btn-multiview", 32, (191, 434), 231, 18),
-        (482, "NHD_VW_IN", "Input", "btn-hdmi", 28, (188, 351, 514), 154, 18),
-        (872, "NHD_VW_LS", "Screen", "btn-full-screen", 28, (188, 351, 514), 154, 20),
-    ]
 
-    for x0, prefix, label, icon_name, icon_size, slot_ys, slot_h, text2_size in columns:
-        x1 = x0 + col_w
-        elements.append(
-            _element(
-                [x0, 124, x1, 179],
-                page_path="P4",
-                path=f"{prefix}_UP",
-                name=f"{label}s Up",
-                dynamic_text=True,
-                statuses=_pager_statuses("btn-up-arrow", "1/1", icon_size=22),
-            )
-        )
-        for idx, y0 in enumerate(slot_ys, start=1):
-            elements.append(
-                _element(
-                    [x0, y0, x1, y0 + slot_h],
-                    page_path="P4",
-                    path=f"{prefix}{idx}",
-                    name=f"{label} {idx}",
-                    dynamic_text=True,
-                    statuses=_slot_statuses(
-                        f"{label} {idx}",
-                        icon_name=icon_name,
-                        icon_size=icon_size,
-                        text1_size=28,
-                        text2_size=text2_size,
-                    ),
-                )
-            )
-        elements.append(
-            _element(
-                [x0, 677, x1, 732],
-                page_path="P4",
-                path=f"{prefix}_DN",
-                name=f"{label}s Down",
-                dynamic_text=True,
-                statuses=_pager_statuses("btn-down-arrow", "", icon_size=22),
-            )
-        )
+def _build_scenes_page() -> Dict[str, Any]:
+    return _page("P5", "Scenes", _top_bar("P5") + _cards_grid("P5", "NHD_VW_SC", "Scene"))
 
-    return _page("P4", "Video Wall", elements)
+
+def _build_wall_routing_page() -> Dict[str, Any]:
+    elements = (
+        _top_bar("P6")
+        + _inputs_column("P6", "NHD_VW_IN")
+        + _targets_grid("P6", "NHD_VW_TG", "Target", "btn-full-screen")
+    )
+    return _page("P6", "Wall Routing", elements)
 
 
 def build_nhd_panel(
@@ -774,7 +809,10 @@ def build_nhd_panel(
     subtitle: str = "Enter the PIN to reach Routing",
     include_videowall: bool = True,
 ) -> Dict[str, Any]:
-    """Build a 1280x800 NetworkHD + Lock Screen (+ optional Video Wall) panel from base_panel."""
+    """Build a 1280x800 NetworkHD + Lock Screen (+ optional Video Wall) panel from base_panel.
+
+    Raises ValueError when any button's text (static or runtime sample) would overflow it.
+    """
     panel = copy.deepcopy(base_panel)
     device = panel.get("device")
     if isinstance(device, dict):
@@ -787,9 +825,12 @@ def build_nhd_panel(
         _build_displays_page(include_videowall),
     ]
     if include_videowall:
-        pages.append(_build_videowall_page())
+        pages += [_build_walls_page(), _build_scenes_page(), _build_wall_routing_page()]
 
     panel["pages"] = pages
+    errors = check_panel_text_fit(panel)
+    if errors:
+        raise ValueError("Text does not fit its button:\n  " + "\n  ".join(errors))
     return panel
 
 
@@ -799,16 +840,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--out", type=Path, required=True, help="Output .panel.json path")
     parser.add_argument("--title", default="Lock demo", help="Home page title")
     parser.add_argument("--subtitle", default="Enter the PIN to reach Routing", help="Home page subtitle")
-    parser.add_argument("--no-videowall", action="store_true", help="Omit P4 (Video Wall) and its nav button")
+    parser.add_argument(
+        "--no-videowall", action="store_true", help="Omit P4..P6 (Video Wall pages); the Video Wall tab is disabled"
+    )
     args = parser.parse_args(argv)
 
     base_panel = json.loads(args.base.read_text(encoding="utf-8"))
-    out_panel = build_nhd_panel(
-        base_panel,
-        title=args.title,
-        subtitle=args.subtitle,
-        include_videowall=not args.no_videowall,
-    )
+    try:
+        out_panel = build_nhd_panel(
+            base_panel,
+            title=args.title,
+            subtitle=args.subtitle,
+            include_videowall=not args.no_videowall,
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(out_panel, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return 0
