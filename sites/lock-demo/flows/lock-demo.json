@@ -8869,7 +8869,7 @@
         "id": "avcomp_lock_screen",
         "type": "subflow",
         "name": "lock-screen",
-        "info": "Wire Push for K1–K9, RELOCK and optional BACK. Wire both DEL outputs (push_release). Use LOCK to select the LOCK<n>_ prefix and PIN for four digits 1–9. Blank RETURN_PAGE selects home mode. Set LOCK_PAGE to the keypad and UNLOCK_PAGE to its destination.\n\nWire outputs 1 and 2 to LOCK<n>_PIN (status 1 normal, 2 error). Output 3 reports unlocked, wrong, lockout, back or relock.\n\n**Changelog**\n- 2.0.0 submits digit four, adds prompt, idle clear, held Delete, timed lockout and navigation on PIN.\n- 1.0.0 adds masked entry, strike counting and page navigation.\n- 1.0.1 reads msg.path and msg.websocket.originalData.event. 1.0.0 read msg.payload, which the SYN-CTL node does not fill, so keypresses were ignored on hardware.",
+        "info": "Wire Push for K1–K9, RELOCK and optional BACK. Wire both DEL outputs (push_release). Use LOCK to select the LOCK<n>_ prefix and PIN for four digits 1–9. Blank RETURN_PAGE selects home mode. Set LOCK_PAGE to the keypad and UNLOCK_PAGE to its destination.\n\nWire outputs 1 and 2 to LOCK<n>_PIN (status 1 normal, 2 error). Output 3 reports unlocked, wrong, lockout, back or relock.\n\n**Changelog**\n- 2.0.0 submits digit four, adds prompt, idle clear, held Delete, timed lockout and navigation on PIN.\n- 1.0.1 reads msg.path and msg.websocket.originalData.event. 1.0.0 read msg.payload, which the SYN-CTL node does not fill, so keypresses were ignored on hardware.\n- 1.0.0 adds masked entry, strike counting and page navigation.",
         "category": "AV components",
         "in": [
             {
