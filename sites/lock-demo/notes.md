@@ -8,7 +8,7 @@
 
 | Model | Prefix | Env var | Firmware | API doc |
 | --- | --- | --- | --- | --- |
-| NHD-CTL-PROv2 (Driver `nhd-ctl` 2.2.0, generated 2 inputs, 5 outputs, no USB) | NHD | `NHD_IP` = `192.168.20.100` (NHD tab) | not recorded | `api/NetworkHD_API_v6.7.pdf` |
+| NHD-CTL-PROv2 (Driver `nhd-ctl` 2.2.0, generated 2 inputs, 5 outputs, no USB) | NHD | `NHD_IP` = `192.0.2.10` (NHD tab) | not recorded | `api/NetworkHD_API_v6.7.pdf` |
 | SYN-TP10-B touch panel | none | none | not recorded | none |
 
 The NHD tab also sets `NHD_INPUTS=2`, `NHD_OUTPUTS=5`, `NHD_VW_WALL=TestVW`, `NHD_VW_SCENE=Combined`, `NHD_VW_LSCREEN=Full` and `NHD_VW_WSCENE=Windows`. The four `NHD_VW_*` variables only feed the driver's video wall test buttons. The room tab sets `LOCK1_PIN=1234` (see Secrets below).
@@ -54,7 +54,7 @@ The NHD tab also carries the driver's generated test buttons (route, clear, CEC,
 
 ## Secrets
 
-`LOCK1_PIN=1234` is stored as a tab variable on `Lock Demo Room`, so it travels with every export. The owner approved this: a PIN is an access code, not a device secret. Change it in the tab properties. `NHD_IP` is the owner's controller address and lives only in the NHD tab environment.
+`LOCK1_PIN=1234` is stored as a tab variable on `Lock Demo Room`, so it travels with every export. The owner approved this: a PIN is an access code, not a device secret. Change it in the tab properties. Before deploying, replace the example `NHD_IP` on the NHD tab with the NetworkHD controller address in your local flow. Keep the real address out of Git. The `nodeRed.host` setting in `env.json` selects the SYN-CTL and does not override `NHD_IP`.
 
 ## Open items
 
