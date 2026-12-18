@@ -10,7 +10,7 @@ const template = definitions.find(n => n.type === "subflow");
 helper.init(require.resolve("node-red"));
 
 function envList(values) {
-  const types = { IN_SLOTS: "num", OUT_SLOTS: "num", CLEAR_HOLD_MS: "num" };
+  const types = { IN_SLOTS: "num", OUT_SLOTS: "num", CLEAR_HOLD_MS: "num", EXPECT_TIMEOUT_MS: "num" };
   return Object.entries(values).map(([name, value]) => ({
     name,
     type: types[name] || "str",
@@ -279,5 +279,83 @@ describe("nhd-matrix-ui component subflow", function () {
     assert.equal(received.byPath.NHD_OUT1.text1, "BL");
     assert.equal(received.byPath.NHD_OUT2.text1, "OUT5");
     assert.equal(received.byPath.NHD_OUT3.status, 3);
+  });
+
+  it("emits instant optimistic feedback on tap and hold, clears on confirmation, and reverts on timeout", async () => {
+    const state = {
+      online: true,
+      endpoints: {
+        inputs: { "1": "IN1-PC", "2": "IN2-Cam" },
+        outputs: { "1": "OUT1-Main", "2": "OUT2-Aux" },
+      },
+      routes: { video: { out1: "in1", out2: "in2" } },
+    };
+    const { received, globalCtx } = await loadMatrix(
+      { IN_SLOTS: 2, OUT_SLOTS: 2, CLEAR_HOLD_MS: 50, EXPECT_TIMEOUT_MS: 120 },
+      state
+    );
+
+    sendRefresh();
+    await wait(20);
+    sendPanel("NHD_IN2", "Push");
+    await wait(20);
+    assert.equal(received.byPath.NHD_OUT1.text2, "PC");
+    assert.equal(received.byPath.NHD_OUT1.status, 1);
+
+    // 1. Tap OUT1 -> instant optimistic feedback before any device refresh
+    sendPanel("NHD_OUT1", "Push");
+    await wait(15);
+    sendPanel("NHD_OUT1", "Release");
+    await wait(20);
+    assert.deepEqual(received.route, [{ input: 2, output: 1, stream: "all" }]);
+    assert.equal(received.byPath.NHD_OUT1.text2, "Cam");
+    assert.equal(received.byPath.NHD_OUT1.status, 2);
+
+    // Unrelated refresh while device still reports in1 keeps optimistic state
+    sendRefresh("nhd.routes");
+    await wait(20);
+    assert.equal(received.byPath.NHD_OUT1.text2, "Cam");
+    assert.equal(received.byPath.NHD_OUT1.status, 2);
+
+    // Timeout expires without confirmation -> reverts to device truth (in1 / PC)
+    await wait(120);
+    assert.equal(received.byPath.NHD_OUT1.text2, "PC");
+    assert.equal(received.byPath.NHD_OUT1.status, 1);
+
+    // 2. Tap OUT1 again and confirm early via global.nhd update
+    sendPanel("NHD_OUT1", "Push");
+    await wait(15);
+    sendPanel("NHD_OUT1", "Release");
+    await wait(20);
+    assert.equal(received.byPath.NHD_OUT1.text2, "Cam");
+    assert.equal(received.byPath.NHD_OUT1.status, 2);
+
+    const updated = {
+      ...state,
+      routes: { video: { out1: "in2", out2: "in2" } },
+    };
+    globalCtx.set("nhd", updated);
+    const fbCountBeforeConfirm = received.feedback.length;
+    sendRefresh("nhd.routes");
+    await wait(20);
+    const fbCountAfterConfirm = received.feedback.length;
+    assert.ok(fbCountAfterConfirm > fbCountBeforeConfirm);
+    assert.equal(received.byPath.NHD_OUT1.text2, "Cam");
+
+    // Wait past EXPECT_TIMEOUT_MS -> no timeout re-emission because confirmation cleared timer
+    await wait(140);
+    assert.equal(received.feedback.length, fbCountAfterConfirm);
+
+    // 3. Hold OUT2 to clear -> instant optimistic "Unrouted", then reverts on timeout
+    sendPanel("NHD_OUT2", "Push");
+    await wait(70);
+    assert.deepEqual(received.clear, [{ output: 2, stream: "all" }]);
+    assert.equal(received.byPath.NHD_OUT2.text2, "Unrouted");
+    assert.equal(received.byPath.NHD_OUT2.status, 1);
+    sendPanel("NHD_OUT2", "Release");
+
+    await wait(140);
+    assert.equal(received.byPath.NHD_OUT2.text2, "Cam");
+    assert.equal(received.byPath.NHD_OUT2.status, 2);
   });
 });

@@ -615,6 +615,7 @@ These were found while building WyreStorm's internal reference flows. Each one b
 | COM-MIC-HUB | API PDF writes `--show –ceiling-mic-mute` with an en dash | Two hyphens used |
 | CAM-420-PTZ | API v2.1 spells errors both `ERR_CAMERA_MODE_NOT_NORMAL` and `CAMERA_MODE_NOT_NORMAL` | Neither matches `^CAMERA_MODE\s`; both land in the error debug |
 | SYN-TP10-B | Its clock resets to 2026-05-07 on boot. Once, a push succeeded (`File received and verified`, copied to the cache) but the app reloaded an older `/storage/emulated/0/lock-demo.wtp` whose timestamp was later than the new file, and kept dialing the old SYN-CTL address. Its log read `cacheFileTime is null` then `loadAsInstance file:/storage/emulated/0/<name>.wtp`. The cause is inferred from the app log (confirmed on hardware, 2026-12-18) | After `panel push`, check that a press reaches the flow; if it still shows the old design, push once from Synergy Designer, which applied it here |
+| SYN-TP10-B | A button with a blank Component ID (`path: ""`) displays a highlighted outline on the touch panel even when decorative or local-only (confirmed on hardware, 2026-12-18) | Assign a non-empty Component ID (`P1_TITLE`, `P3_MODE_DISP`, `P3_MODE_VW`, etc.) to every button in the panel design |
 
 An undocumented command is tested with raw replies on before its parser rule is written.
 

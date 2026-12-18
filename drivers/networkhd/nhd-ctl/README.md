@@ -54,7 +54,7 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
   - `NHD: Window source` (`msg.window`, `msg.input`)
   - `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`)
   - `NHD: Window layer` (`msg.window`, `msg.layer` = `"up"` | `"down"` | `"top"` | `"bottom"`)
-- **Link in `NHD Poll Now`:** triggers a 3 s-collapsed poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).
+- **Link in `NHD Poll Now`:** triggers a 500 ms-collapsed poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).
 - **Link in `NHD Discover`:** triggers a 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).
 - **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowall.<wall>.active`, `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>`, `nhd.videowall.<wall>.window.<window>`.
 
@@ -109,7 +109,7 @@ global.nhd.videowalls = {
 
 - **`active`** comes only from success acks, because the controller has no active-scene query. It is empty until the flow itself activates a scene, and it does not notice a scene recalled from elsewhere.
 - **`lscreens`** is refreshed by `vw get` in every poll. After `scene active` succeeds the flow re-queries through `NHD Poll Now`, because activation resets the logical screens to the scene's defaults.
-- **`global.nhd.videowallOutputs`** maps output numbers (`"1": true`, ...) discovered from `Row n:` lines in `vw get` (resolved through `global.nhd.ids`, including combined TRX `<alias> rx` keys) and emits `nhd.videowallOutputs` on `-> NHD State Changed`. Matrix UI components use it to hide video wall decoders from standard output routing.
+- **`global.nhd.videowallOutputs`** and **`global.nhd.videowalls.<wall>.outputs`** map output numbers (`"1": true`, ...) discovered from `Row n:` lines in `vw get` (resolved through `global.nhd.ids`, including combined TRX `<alias> rx` keys) and emit `nhd.videowallOutputs` on `-> NHD State Changed`. Matrix UI components use `videowallOutputs` to hide video wall decoders from standard output routing, and Video Wall UI uses per-wall `outputs` for Split-mode per-display routing.
 - **`windows`** is only meaningful while `active.type` is `"wscene"`. Activating a wscene clears the wall's windows without per-window messages. Windows opened elsewhere are not visible: there is no window query.
 - **TX aliases** in replies are stored as `in<n>` through `global.nhd.ids`; an alias the discovery does not know is stored as sent.
 - **State-changed topics** (through `Only real changes`): `nhd.videowall.<wall>.active` (`{type, name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`"in<n>"` or the alias) and `nhd.videowall.<wall>.window.<window>` (the window object, `null` when closed).
