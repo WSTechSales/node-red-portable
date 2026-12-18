@@ -210,7 +210,6 @@ on_exit() {
     run_cleanup || cleanup_rc=$?
   fi
 
-  rm -rf "$WORK_DIR"
   if [[ "$KEEP" -eq 0 || "$STARTED_RUNTIME" -eq 0 ]]; then
     rm -rf "$NR_DATA"
   fi
@@ -229,8 +228,6 @@ on_exit() {
     exit 1
   fi
 }
-
-trap on_exit EXIT
 
 step_launch() {
   CURRENT_STEP="Launch"
@@ -724,4 +721,15 @@ main() {
   OVERALL_OK=1
 }
 
-main
+trap 'rm -rf "$WORK_DIR"' EXIT
+set +e
+(
+  set -e
+  trap on_exit EXIT
+  main
+) 2>&1 | tee "$WORK_DIR/verify.log"
+rc=$?
+if [[ "$rc" -ne 0 ]]; then
+  "$NR" auto-report verify-failure "$WORK_DIR/verify.log"
+fi
+exit "$rc"

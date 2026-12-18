@@ -33,6 +33,7 @@ GLOSSARY.md / docs/adr/           project terms and architecture decisions (from
 ~~~
 
 ## Hard rules
+- When workspace tooling (runtime/nr, tests, validators, setup) fails in a way you cannot fix within the user’s request, run `runtime/nr report "<what failed>"` and tell the user.
 - Commands: use only commands from an official API PDF in `api/` (or user-supplied docs). Test any undocumented command with `<PREFIX> raw replies` on first and record it in the style guide's quirks table.
 - Nodes: core Node-RED nodes only on tabs; no `function` nodes on tabs. `function` nodes are allowed only inside reusable component subflows in `components/` (small, single-purpose, named for what they do, with a Description). Touch panel `ui command` and `ui feedback` are the panel exception.
 - Connections: one `tcp request` node per device in the whole workspace. Put the address only in the tab env var `<PREFIX>_IP` (or `<PREFIX>_URL`). Never put an IP in a node.
