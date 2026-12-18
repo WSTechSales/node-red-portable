@@ -182,6 +182,45 @@ describe("nhd-videowall-ui component subflow", function () {
     assert.equal(received.status.at(-1).text, "MainWall | Combined | IN1");
   });
 
+  it("P5 tap on the already-active scene flips to P6 without resending scene active", async () => {
+    const { received } = await loadVideowall({}, wallState({ type: "scene", name: "Split" }));
+    sendRefresh();
+    await wait(20);
+    sendPanel("NHD_VW_W2", "Push");
+    await wait(20);
+
+    // Active scene: navigate only, so live Split-mode routes are not reset
+    sendPanel("NHD_VW_SC2", "Push");
+    await wait(20);
+    assert.deepEqual(received.scene, []);
+    assert.deepEqual(received.pages.at(-1), { path: "NHD_VW_SC2", page: "P6" });
+    assert.equal(received.byPath.NHD_VW_SC2.status, 2);
+    assert.equal(targets(received).length, 4);
+
+    // A different scene still recalls and flips
+    sendPanel("NHD_VW_SC1", "Push");
+    await wait(20);
+    assert.deepEqual(received.scene, [{ wall: "MainWall", scene: "Combined" }]);
+    assert.deepEqual(received.pages.at(-1), { path: "NHD_VW_SC1", page: "P6" });
+
+    // While Combined is pending, tapping the device's Split scene recalls it again
+    sendPanel("NHD_VW_SC2", "Push");
+    await wait(20);
+    assert.deepEqual(received.scene.at(-1), { wall: "MainWall", scene: "Split" });
+    assert.equal(received.scene.length, 2);
+  });
+
+  it("P5 scene tap recalls the scene when the wall's active scene is unknown", async () => {
+    const { received } = await loadVideowall({}, wallState(undefined));
+    sendRefresh();
+    await wait(20);
+    sendPanel("NHD_VW_W2", "Push");
+    sendPanel("NHD_VW_SC2", "Push");
+    await wait(20);
+    assert.deepEqual(received.scene, [{ wall: "MainWall", scene: "Split" }]);
+    assert.deepEqual(received.pages.at(-1), { path: "NHD_VW_SC2", page: "P6" });
+  });
+
   it("P6 Combined scene shows only its Logical Screen and routes it on Push (Port 1)", async () => {
     const { received } = await loadVideowall({}, wallState({ type: "scene", name: "Combined" }));
     sendRefresh();

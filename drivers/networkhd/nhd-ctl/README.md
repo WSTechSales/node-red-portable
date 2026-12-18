@@ -54,7 +54,7 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
   - `NHD: Window source` (`msg.window`, `msg.input`)
   - `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`)
   - `NHD: Window layer` (`msg.window`, `msg.layer` = `"up"` | `"down"` | `"top"` | `"bottom"`)
-- **Link in `NHD Poll Now`:** triggers a 500 ms-collapsed poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).
+- **Link in `NHD Poll Now`:** triggers a 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`). Each request restarts the 2 s timer, so a burst of `matrix set` and `notify` lines runs one poll.
 - **Link in `NHD Discover`:** triggers a 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).
 - **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowall.<wall>.active`, `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>`, `nhd.videowall.<wall>.window.<window>`.
 
