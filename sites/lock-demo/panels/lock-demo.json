@@ -1,6 +1,7 @@
 {
   "tpId": "1",
   "buttons": {
+    "P1_TITLE": { "type": "Button", "statuses": [1] },
     "LOCK1_OPEN": { "type": "Button", "statuses": [1] },
     "LOCK1_PIN": { "type": "Button", "statuses": [1, 2] },
     "LOCK1_K1": { "type": "Button", "statuses": [1] },
@@ -16,6 +17,8 @@
     "LOCK1_K0": { "type": "Button", "statuses": [1] },
     "LOCK1_DEL": { "type": "Button", "statuses": [1] },
     "NHD_BACK": { "type": "Button", "statuses": [1] },
+    "P3_MODE_DISP": { "type": "Button", "statuses": [1] },
+    "P3_MODE_VW": { "type": "Button", "statuses": [1] },
     "NHD_IN_UP": { "type": "Button", "statuses": [1, 2] },
     "NHD_IN1": { "type": "Button", "statuses": [1, 2, 3] },
     "NHD_IN2": { "type": "Button", "statuses": [1, 2, 3] },
@@ -31,6 +34,8 @@
     "NHD_OUT6": { "type": "Button", "statuses": [1, 2, 3] },
     "NHD_OUT_NEXT": { "type": "Button", "statuses": [1, 2] },
     "NHD_VW_BACK": { "type": "Button", "statuses": [1] },
+    "P4_MODE_DISP": { "type": "Button", "statuses": [1] },
+    "P4_MODE_VW": { "type": "Button", "statuses": [1] },
     "NHD_VW_WALL": { "type": "Button", "statuses": [1, 2] },
     "NHD_VW_SC_UP": { "type": "Button", "statuses": [1, 2] },
     "NHD_VW_SC1": { "type": "Button", "statuses": [1, 2, 3] },

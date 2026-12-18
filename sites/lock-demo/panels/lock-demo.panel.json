@@ -33681,7 +33681,7 @@
             "button": {
               "device": null,
               "type": "setAndGet",
-              "path": "",
+              "path": "P1_TITLE",
               "pagePath": "P1",
               "name": "Title",
               "surname": "",
@@ -33715,7 +33715,7 @@
                   "text2FontSize": 24,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -33869,7 +33869,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -33967,7 +33967,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34028,7 +34028,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34089,7 +34089,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34150,7 +34150,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34211,7 +34211,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34272,7 +34272,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34333,7 +34333,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34394,7 +34394,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34455,7 +34455,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34499,7 +34499,7 @@
                     "type": "svg",
                     "name": "btn-left-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 28.000000001,
                     "height": 28.000000001
                   },
@@ -34523,7 +34523,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34584,7 +34584,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34652,7 +34652,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34684,13 +34684,13 @@
               92.000000001,
               24.000000001,
               292.000000001,
-              100.000000001
+              108.000000001
             ],
             "outRect": [
               92.000000001,
               24.000000001,
               292.000000001,
-              100.000000001
+              108.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -34714,22 +34714,22 @@
                     "type": "svg",
                     "name": "btn-left-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4294967295,
                     "width": 24.000000001,
                     "height": 24.000000001
                   },
                   "backgroundFill": {
-                    "name": "WsSurfaceElevated",
-                    "value": 4280296234,
+                    "name": "WsSurfaceAction",
+                    "value": 4281744971,
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 88,
+                  "backgroundFillOpacity": 98,
                   "text1": "Back",
-                  "text1FontSize": 26,
+                  "text1FontSize": 24,
                   "text1Color": {
-                    "name": "WsTextPrimary",
-                    "value": 4293125091,
+                    "name": "WsTextWhite",
+                    "value": 4294967295,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34737,8 +34737,8 @@
                   "text2": "Hold to lock",
                   "text2FontSize": 15,
                   "text2Color": {
-                    "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "name": "WsTextSubtle",
+                    "value": 4291876834,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34752,20 +34752,20 @@
               314.000000001,
               24.000000001,
               768.000000001,
-              100.000000001
+              108.000000001
             ],
             "outRect": [
               314.000000001,
               24.000000001,
               768.000000001,
-              100.000000001
+              108.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
             "button": {
               "device": null,
               "type": "setAndGet",
-              "path": "",
+              "path": "P3_MODE_DISP",
               "pagePath": "P3",
               "name": "Displays",
               "surname": "",
@@ -34783,8 +34783,8 @@
                     "name": "btn-all-display",
                     "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
                     "color": 4279638044,
-                    "width": 28.000000001,
-                    "height": 28.000000001
+                    "width": 26.000000001,
+                    "height": 26.000000001
                   },
                   "backgroundFill": {
                     "name": "WsMint",
@@ -34794,7 +34794,7 @@
                   },
                   "backgroundFillOpacity": 100,
                   "text1": "Displays",
-                  "text1FontSize": 28,
+                  "text1FontSize": 26,
                   "text1Color": {
                     "name": "WsSurfaceDark",
                     "value": 4279638044,
@@ -34802,7 +34802,7 @@
                     "flag": 0
                   },
                   "text1Alignment": "center",
-                  "text2": "Individual screens",
+                  "text2": "",
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsSurfaceDark",
@@ -34820,20 +34820,20 @@
               790.000000001,
               24.000000001,
               1244.000000001,
-              100.000000001
+              108.000000001
             ],
             "outRect": [
               790.000000001,
               24.000000001,
               1244.000000001,
-              100.000000001
+              108.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
             "button": {
               "device": null,
               "type": "setAndGet",
-              "path": "",
+              "path": "P3_MODE_VW",
               "pagePath": "P3",
               "name": "Video Wall",
               "surname": "",
@@ -34850,9 +34850,9 @@
                     "type": "svg",
                     "name": "btn-multiview",
                     "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">\n    <title>5D670FF4-65DC-4F4F-8A9F-54AF16B4B443</title>\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-137.000000, -455.000000)\" fill=\"#F2F2F2\" fill-rule=\"nonzero\">\n            <g id=\"Icon-multiview\" transform=\"translate(137.000000, 455.000000)\">\n                <path d=\"M40,7 L40,29 C40,31.209139 38.209139,33 36,33 L4,33 C1.790861,33 2.705415e-16,31.209139 0,29 L0,7 C-2.705415e-16,4.790861 1.790861,3 4,3 L36,3 C38.209139,3 40,4.790861 40,7 Z M19,6 L5,6 C3.8954305,6 3,6.8954305 3,8 L3,28 C3,29.1045695 3.8954305,30 5,30 L19,30 C20.1045695,30 21,29.1045695 21,28 L21,8 C21,6.8954305 20.1045695,6 19,6 Z M35,6 L26,6 C24.8954305,6 24,6.8954305 24,8 L24,14.5 C24,15.6045695 24.8954305,16.5 26,16.5 L35,16.5 C36.1045695,16.5 37,15.6045695 37,14.5 L37,8 C37,6.8954305 36.1045695,6 35,6 Z M35,19.5 L26,19.5 C24.8954305,19.5 24,20.3954305 24,21.5 L24,28 C24,29.1045695 24.8954305,30 26,30 L35,30 C36.1045695,30 37,29.1045695 37,28 L37,21.5 C37,20.3954305 36.1045695,19.5 35,19.5 Z\" id=\"Screen3-0\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
-                    "color": 4288190616,
-                    "width": 28.000000001,
-                    "height": 28.000000001
+                    "color": 4291350746,
+                    "width": 26.000000001,
+                    "height": 26.000000001
                   },
                   "backgroundFill": {
                     "name": "WsSurfaceElevated",
@@ -34862,7 +34862,7 @@
                   },
                   "backgroundFillOpacity": 88,
                   "text1": "Video Wall",
-                  "text1FontSize": 28,
+                  "text1FontSize": 26,
                   "text1Color": {
                     "name": "WsTextPrimary",
                     "value": 4293125091,
@@ -34870,11 +34870,11 @@
                     "flag": 0
                   },
                   "text1Alignment": "center",
-                  "text2": "Scenes & screens",
+                  "text2": "",
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34886,15 +34886,15 @@
           {
             "position": [
               92.000000001,
-              118.000000001,
+              124.000000001,
               424.000000001,
-              174.000000001
+              179.000000001
             ],
             "outRect": [
               92.000000001,
-              118.000000001,
+              124.000000001,
               424.000000001,
-              174.000000001
+              179.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -34918,7 +34918,7 @@
                     "type": "svg",
                     "name": "btn-up-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -34942,7 +34942,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34955,7 +34955,7 @@
                     "type": "svg",
                     "name": "btn-up-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -34965,12 +34965,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34979,7 +34979,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -34991,15 +34991,15 @@
           {
             "position": [
               92.000000001,
-              184.000000001,
+              189.000000001,
               424.000000001,
-              297.000000001
+              301.000000001
             ],
             "outRect": [
               92.000000001,
-              184.000000001,
+              189.000000001,
               424.000000001,
-              297.000000001
+              301.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -35047,7 +35047,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35105,7 +35105,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35114,7 +35114,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35126,15 +35126,15 @@
           {
             "position": [
               92.000000001,
-              307.000000001,
+              311.000000001,
               424.000000001,
-              420.000000001
+              423.000000001
             ],
             "outRect": [
               92.000000001,
-              307.000000001,
+              311.000000001,
               424.000000001,
-              420.000000001
+              423.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -35182,7 +35182,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35240,7 +35240,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35249,7 +35249,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35261,15 +35261,15 @@
           {
             "position": [
               92.000000001,
-              430.000000001,
+              433.000000001,
               424.000000001,
-              543.000000001
+              545.000000001
             ],
             "outRect": [
               92.000000001,
-              430.000000001,
+              433.000000001,
               424.000000001,
-              543.000000001
+              545.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -35317,7 +35317,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35375,7 +35375,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35384,7 +35384,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35396,15 +35396,15 @@
           {
             "position": [
               92.000000001,
-              553.000000001,
+              555.000000001,
               424.000000001,
-              666.000000001
+              667.000000001
             ],
             "outRect": [
               92.000000001,
-              553.000000001,
+              555.000000001,
               424.000000001,
-              666.000000001
+              667.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -35452,7 +35452,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35510,7 +35510,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35519,7 +35519,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35531,13 +35531,13 @@
           {
             "position": [
               92.000000001,
-              676.000000001,
+              677.000000001,
               424.000000001,
               732.000000001
             ],
             "outRect": [
               92.000000001,
-              676.000000001,
+              677.000000001,
               424.000000001,
               732.000000001
             ],
@@ -35563,7 +35563,7 @@
                     "type": "svg",
                     "name": "btn-down-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -35587,7 +35587,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35600,7 +35600,7 @@
                     "type": "svg",
                     "name": "btn-down-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -35610,12 +35610,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35624,7 +35624,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35636,13 +35636,13 @@
           {
             "position": [
               448.000000001,
-              118.000000001,
+              124.000000001,
               520.000000001,
               732.000000001
             ],
             "outRect": [
               448.000000001,
-              118.000000001,
+              124.000000001,
               520.000000001,
               732.000000001
             ],
@@ -35668,7 +35668,7 @@
                     "type": "svg",
                     "name": "btn-left-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 26.000000001,
                     "height": 26.000000001
                   },
@@ -35692,7 +35692,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35705,7 +35705,7 @@
                     "type": "svg",
                     "name": "btn-left-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 26.000000001,
                     "height": 26.000000001
                   },
@@ -35715,12 +35715,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35729,7 +35729,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35741,15 +35741,15 @@
           {
             "position": [
               534.000000001,
-              118.000000001,
+              124.000000001,
               839.000000001,
-              314.000000001
+              318.000000001
             ],
             "outRect": [
               534.000000001,
-              118.000000001,
+              124.000000001,
               839.000000001,
-              314.000000001
+              318.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -35797,7 +35797,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35855,7 +35855,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35864,7 +35864,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35876,15 +35876,15 @@
           {
             "position": [
               853.000000001,
-              118.000000001,
+              124.000000001,
               1158.000000001,
-              314.000000001
+              318.000000001
             ],
             "outRect": [
               853.000000001,
-              118.000000001,
+              124.000000001,
               1158.000000001,
-              314.000000001
+              318.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -35932,7 +35932,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35990,7 +35990,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -35999,7 +35999,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36011,15 +36011,15 @@
           {
             "position": [
               534.000000001,
-              327.000000001,
+              331.000000001,
               839.000000001,
-              523.000000001
+              525.000000001
             ],
             "outRect": [
               534.000000001,
-              327.000000001,
+              331.000000001,
               839.000000001,
-              523.000000001
+              525.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -36067,7 +36067,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36125,7 +36125,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36134,7 +36134,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36146,15 +36146,15 @@
           {
             "position": [
               853.000000001,
-              327.000000001,
+              331.000000001,
               1158.000000001,
-              523.000000001
+              525.000000001
             ],
             "outRect": [
               853.000000001,
-              327.000000001,
+              331.000000001,
               1158.000000001,
-              523.000000001
+              525.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -36202,7 +36202,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36260,7 +36260,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36269,7 +36269,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36281,13 +36281,13 @@
           {
             "position": [
               534.000000001,
-              536.000000001,
+              538.000000001,
               839.000000001,
               732.000000001
             ],
             "outRect": [
               534.000000001,
-              536.000000001,
+              538.000000001,
               839.000000001,
               732.000000001
             ],
@@ -36337,7 +36337,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36395,7 +36395,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36404,7 +36404,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36416,13 +36416,13 @@
           {
             "position": [
               853.000000001,
-              536.000000001,
+              538.000000001,
               1158.000000001,
               732.000000001
             ],
             "outRect": [
               853.000000001,
-              536.000000001,
+              538.000000001,
               1158.000000001,
               732.000000001
             ],
@@ -36472,7 +36472,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36530,7 +36530,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36539,7 +36539,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36551,13 +36551,13 @@
           {
             "position": [
               1172.000000001,
-              118.000000001,
+              124.000000001,
               1244.000000001,
               732.000000001
             ],
             "outRect": [
               1172.000000001,
-              118.000000001,
+              124.000000001,
               1244.000000001,
               732.000000001
             ],
@@ -36583,7 +36583,7 @@
                     "type": "svg",
                     "name": "btn-right-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<g>\n\t\t<polygon fill=\"#FFF\" points=\"247.8,8.1 175.4,82.1 295.1,199.1 0,199.1 0,306.1 279.5,306.1 175.4,407.9 247.8,481.9 490,245\n\t\t\t\"/>\n\t</g>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 26.000000001,
                     "height": 26.000000001
                   },
@@ -36607,7 +36607,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36620,7 +36620,7 @@
                     "type": "svg",
                     "name": "btn-right-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<g>\n\t\t<polygon fill=\"#FFF\" points=\"247.8,8.1 175.4,82.1 295.1,199.1 0,199.1 0,306.1 279.5,306.1 175.4,407.9 247.8,481.9 490,245\n\t\t\t\"/>\n\t</g>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 26.000000001,
                     "height": 26.000000001
                   },
@@ -36630,12 +36630,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36644,7 +36644,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36676,13 +36676,13 @@
               92.000000001,
               24.000000001,
               262.000000001,
-              100.000000001
+              108.000000001
             ],
             "outRect": [
               92.000000001,
               24.000000001,
               262.000000001,
-              100.000000001
+              108.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -36706,22 +36706,22 @@
                     "type": "svg",
                     "name": "btn-left-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4294967295,
                     "width": 24.000000001,
                     "height": 24.000000001
                   },
                   "backgroundFill": {
-                    "name": "WsSurfaceElevated",
-                    "value": 4280296234,
+                    "name": "WsSurfaceAction",
+                    "value": 4281744971,
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 88,
+                  "backgroundFillOpacity": 98,
                   "text1": "Back",
-                  "text1FontSize": 26,
+                  "text1FontSize": 24,
                   "text1Color": {
-                    "name": "WsTextPrimary",
-                    "value": 4293125091,
+                    "name": "WsTextWhite",
+                    "value": 4294967295,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36729,8 +36729,8 @@
                   "text2": "Hold to lock",
                   "text2FontSize": 15,
                   "text2Color": {
-                    "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "name": "WsTextSubtle",
+                    "value": 4291876834,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36744,20 +36744,20 @@
               280.000000001,
               24.000000001,
               580.000000001,
-              100.000000001
+              108.000000001
             ],
             "outRect": [
               280.000000001,
               24.000000001,
               580.000000001,
-              100.000000001
+              108.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
             "button": {
               "device": null,
               "type": "setAndGet",
-              "path": "",
+              "path": "P4_MODE_DISP",
               "pagePath": "P4",
               "name": "Displays",
               "surname": "",
@@ -36774,7 +36774,7 @@
                     "type": "svg",
                     "name": "btn-all-display",
                     "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 26.000000001,
                     "height": 26.000000001
                   },
@@ -36798,7 +36798,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36812,20 +36812,20 @@
               598.000000001,
               24.000000001,
               898.000000001,
-              100.000000001
+              108.000000001
             ],
             "outRect": [
               598.000000001,
               24.000000001,
               898.000000001,
-              100.000000001
+              108.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
             "button": {
               "device": null,
               "type": "setAndGet",
-              "path": "",
+              "path": "P4_MODE_VW",
               "pagePath": "P4",
               "name": "Video Wall",
               "surname": "",
@@ -36880,13 +36880,13 @@
               916.000000001,
               24.000000001,
               1244.000000001,
-              100.000000001
+              108.000000001
             ],
             "outRect": [
               916.000000001,
               24.000000001,
               1244.000000001,
-              100.000000001
+              108.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -36915,26 +36915,26 @@
                     "height": 26.000000001
                   },
                   "backgroundFill": {
-                    "name": "WsSurfaceElevated",
-                    "value": 4280296234,
+                    "name": "WsTealAction",
+                    "value": 4280313434,
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 88,
+                  "backgroundFillOpacity": 95,
                   "text1": "Video Wall",
-                  "text1FontSize": 24,
+                  "text1FontSize": 22,
                   "text1Color": {
-                    "name": "WsTextPrimary",
-                    "value": 4293125091,
+                    "name": "WsTextWhite",
+                    "value": 4294967295,
                     "opacity": 100,
                     "flag": 0
                   },
                   "text1Alignment": "center",
-                  "text2": "Wall",
-                  "text2FontSize": 16,
+                  "text2": "Switch wall",
+                  "text2FontSize": 15,
                   "text2Color": {
-                    "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "name": "WsTextSubtle",
+                    "value": 4291876834,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36947,31 +36947,31 @@
                     "type": "svg",
                     "name": "btn-multiview",
                     "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">\n    <title>5D670FF4-65DC-4F4F-8A9F-54AF16B4B443</title>\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-137.000000, -455.000000)\" fill=\"#F2F2F2\" fill-rule=\"nonzero\">\n            <g id=\"Icon-multiview\" transform=\"translate(137.000000, 455.000000)\">\n                <path d=\"M40,7 L40,29 C40,31.209139 38.209139,33 36,33 L4,33 C1.790861,33 2.705415e-16,31.209139 0,29 L0,7 C-2.705415e-16,4.790861 1.790861,3 4,3 L36,3 C38.209139,3 40,4.790861 40,7 Z M19,6 L5,6 C3.8954305,6 3,6.8954305 3,8 L3,28 C3,29.1045695 3.8954305,30 5,30 L19,30 C20.1045695,30 21,29.1045695 21,28 L21,8 C21,6.8954305 20.1045695,6 19,6 Z M35,6 L26,6 C24.8954305,6 24,6.8954305 24,8 L24,14.5 C24,15.6045695 24.8954305,16.5 26,16.5 L35,16.5 C36.1045695,16.5 37,15.6045695 37,14.5 L37,8 C37,6.8954305 36.1045695,6 35,6 Z M35,19.5 L26,19.5 C24.8954305,19.5 24,20.3954305 24,21.5 L24,28 C24,29.1045695 24.8954305,30 26,30 L35,30 C36.1045695,30 37,29.1045695 37,28 L37,21.5 C37,20.3954305 36.1045695,19.5 35,19.5 Z\" id=\"Screen3-0\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 26.000000001,
                     "height": 26.000000001
                   },
                   "backgroundFill": {
-                    "name": "WsSurfaceDark",
-                    "value": 4279638044,
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 80,
+                  "backgroundFillOpacity": 88,
                   "text1": "Video Wall",
-                  "text1FontSize": 24,
+                  "text1FontSize": 22,
                   "text1Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
                   "text1Alignment": "center",
-                  "text2": "Wall",
-                  "text2FontSize": 16,
+                  "text2": "Video Wall",
+                  "text2FontSize": 15,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -36983,15 +36983,15 @@
           {
             "position": [
               92.000000001,
-              118.000000001,
+              124.000000001,
               464.000000001,
-              174.000000001
+              179.000000001
             ],
             "outRect": [
               92.000000001,
-              118.000000001,
+              124.000000001,
               464.000000001,
-              174.000000001
+              179.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -37015,7 +37015,7 @@
                     "type": "svg",
                     "name": "btn-up-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -37039,7 +37039,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37052,7 +37052,7 @@
                     "type": "svg",
                     "name": "btn-up-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -37062,12 +37062,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37076,7 +37076,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37088,15 +37088,15 @@
           {
             "position": [
               92.000000001,
-              186.000000001,
+              191.000000001,
               464.000000001,
-              419.000000001
+              422.000000001
             ],
             "outRect": [
               92.000000001,
-              186.000000001,
+              191.000000001,
               464.000000001,
-              419.000000001
+              422.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -37144,7 +37144,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37202,7 +37202,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37211,7 +37211,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37223,15 +37223,15 @@
           {
             "position": [
               92.000000001,
-              431.000000001,
+              434.000000001,
               464.000000001,
-              664.000000001
+              665.000000001
             ],
             "outRect": [
               92.000000001,
-              431.000000001,
+              434.000000001,
               464.000000001,
-              664.000000001
+              665.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -37279,7 +37279,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37337,7 +37337,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37346,7 +37346,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37358,13 +37358,13 @@
           {
             "position": [
               92.000000001,
-              676.000000001,
+              677.000000001,
               464.000000001,
               732.000000001
             ],
             "outRect": [
               92.000000001,
-              676.000000001,
+              677.000000001,
               464.000000001,
               732.000000001
             ],
@@ -37390,7 +37390,7 @@
                     "type": "svg",
                     "name": "btn-down-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -37414,7 +37414,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37427,7 +37427,7 @@
                     "type": "svg",
                     "name": "btn-down-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -37437,12 +37437,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37451,7 +37451,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37463,15 +37463,15 @@
           {
             "position": [
               482.000000001,
-              118.000000001,
+              124.000000001,
               854.000000001,
-              174.000000001
+              179.000000001
             ],
             "outRect": [
               482.000000001,
-              118.000000001,
+              124.000000001,
               854.000000001,
-              174.000000001
+              179.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -37495,7 +37495,7 @@
                     "type": "svg",
                     "name": "btn-up-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -37519,7 +37519,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37532,7 +37532,7 @@
                     "type": "svg",
                     "name": "btn-up-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -37542,12 +37542,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37556,7 +37556,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37568,15 +37568,15 @@
           {
             "position": [
               482.000000001,
-              184.000000001,
+              188.000000001,
               854.000000001,
-              338.000000001
+              342.000000001
             ],
             "outRect": [
               482.000000001,
-              184.000000001,
+              188.000000001,
               854.000000001,
-              338.000000001
+              342.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -37624,7 +37624,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37682,7 +37682,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37691,7 +37691,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37703,15 +37703,15 @@
           {
             "position": [
               482.000000001,
-              348.000000001,
+              351.000000001,
               854.000000001,
-              502.000000001
+              505.000000001
             ],
             "outRect": [
               482.000000001,
-              348.000000001,
+              351.000000001,
               854.000000001,
-              502.000000001
+              505.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -37759,7 +37759,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37817,7 +37817,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37826,7 +37826,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37838,15 +37838,15 @@
           {
             "position": [
               482.000000001,
-              512.000000001,
+              514.000000001,
               854.000000001,
-              666.000000001
+              668.000000001
             ],
             "outRect": [
               482.000000001,
-              512.000000001,
+              514.000000001,
               854.000000001,
-              666.000000001
+              668.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -37894,7 +37894,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37952,7 +37952,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37961,7 +37961,7 @@
                   "text2FontSize": 18,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -37973,13 +37973,13 @@
           {
             "position": [
               482.000000001,
-              676.000000001,
+              677.000000001,
               854.000000001,
               732.000000001
             ],
             "outRect": [
               482.000000001,
-              676.000000001,
+              677.000000001,
               854.000000001,
               732.000000001
             ],
@@ -38005,7 +38005,7 @@
                     "type": "svg",
                     "name": "btn-down-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -38029,7 +38029,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38042,7 +38042,7 @@
                     "type": "svg",
                     "name": "btn-down-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -38052,12 +38052,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38066,7 +38066,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38078,15 +38078,15 @@
           {
             "position": [
               872.000000001,
-              118.000000001,
+              124.000000001,
               1244.000000001,
-              174.000000001
+              179.000000001
             ],
             "outRect": [
               872.000000001,
-              118.000000001,
+              124.000000001,
               1244.000000001,
-              174.000000001
+              179.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -38110,7 +38110,7 @@
                     "type": "svg",
                     "name": "btn-up-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -38134,7 +38134,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38147,7 +38147,7 @@
                     "type": "svg",
                     "name": "btn-up-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -38157,12 +38157,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38171,7 +38171,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38183,15 +38183,15 @@
           {
             "position": [
               872.000000001,
-              184.000000001,
+              188.000000001,
               1244.000000001,
-              338.000000001
+              342.000000001
             ],
             "outRect": [
               872.000000001,
-              184.000000001,
+              188.000000001,
               1244.000000001,
-              338.000000001
+              342.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -38239,7 +38239,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38297,7 +38297,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38306,7 +38306,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38318,15 +38318,15 @@
           {
             "position": [
               872.000000001,
-              348.000000001,
+              351.000000001,
               1244.000000001,
-              502.000000001
+              505.000000001
             ],
             "outRect": [
               872.000000001,
-              348.000000001,
+              351.000000001,
               1244.000000001,
-              502.000000001
+              505.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -38374,7 +38374,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38432,7 +38432,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38441,7 +38441,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38453,15 +38453,15 @@
           {
             "position": [
               872.000000001,
-              512.000000001,
+              514.000000001,
               1244.000000001,
-              666.000000001
+              668.000000001
             ],
             "outRect": [
               872.000000001,
-              512.000000001,
+              514.000000001,
               1244.000000001,
-              666.000000001
+              668.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -38509,7 +38509,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38567,7 +38567,7 @@
                   "text1FontSize": 28,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38576,7 +38576,7 @@
                   "text2FontSize": 20,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38588,13 +38588,13 @@
           {
             "position": [
               872.000000001,
-              676.000000001,
+              677.000000001,
               1244.000000001,
               732.000000001
             ],
             "outRect": [
               872.000000001,
-              676.000000001,
+              677.000000001,
               1244.000000001,
               732.000000001
             ],
@@ -38620,7 +38620,7 @@
                     "type": "svg",
                     "name": "btn-down-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
-                    "color": 4288190616,
+                    "color": 4291350746,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -38644,7 +38644,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextSecondary",
-                    "value": 4288190616,
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38657,7 +38657,7 @@
                     "type": "svg",
                     "name": "btn-down-arrow",
                     "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
-                    "color": 4285756275,
+                    "color": 4288587958,
                     "width": 22.000000001,
                     "height": 22.000000001
                   },
@@ -38667,12 +38667,12 @@
                     "opacity": 100,
                     "flag": 0
                   },
-                  "backgroundFillOpacity": 40,
+                  "backgroundFillOpacity": 45,
                   "text1": "",
                   "text1FontSize": 24,
                   "text1Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -38681,7 +38681,7 @@
                   "text2FontSize": 16,
                   "text2Color": {
                     "name": "WsTextDisabled",
-                    "value": 4285756275,
+                    "value": 4288587958,
                     "opacity": 100,
                     "flag": 0
                   },
