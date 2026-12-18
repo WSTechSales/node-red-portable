@@ -51,6 +51,7 @@ Commands:
   panels SITE_DIR                 Copy SITE_DIR/panels/*.json manifests into NR_DATA/panels/ and reload
   panel build SITE                Inject sites/SITE/env.json into each *.panel.json, validate, encrypt to .wtp, regenerate manifests
   panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
+  panel push SITE [--panel NAME] [--yes]  Push SITE's built .wtp to its touch panel through Synergy Designer (Bench controller or --yes)
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
   synctl status SITE              Real SYN-CTL's Node-RED (sites/SITE/env.json): version, projects, live tabs vs the Site flow (read-only)
   synctl export SITE [-o OUT]     Save the SYN-CTL's live flows (default: sites/SITE/backups/)
@@ -764,8 +765,15 @@ cmd_panel() {
       fi
       run_panel_tool import "$1" "$2"
       ;;
+    push)
+      if [[ $# -lt 1 ]]; then
+        echo "Error: Usage: $(basename -- "$0") panel push SITE [--panel NAME] [--yes]" >&2
+        exit 1
+      fi
+      run_panel_tool push "$@"
+      ;;
     *)
-      echo "Error: Usage: $(basename -- "$0") panel build SITE | panel import FILE.wtp SITE" >&2
+      echo "Error: Usage: $(basename -- "$0") panel build SITE | panel import FILE.wtp SITE | panel push SITE [--panel NAME] [--yes]" >&2
       exit 1
       ;;
   esac

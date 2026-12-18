@@ -46,6 +46,7 @@ Commands:
   panels SITE_DIR                 Copy SITE_DIR\panels\*.json manifests to NR_DATA\panels and reload
   panel build SITE                Inject sites\SITE\env.json into each *.panel.json, validate, encrypt to .wtp, regenerate manifests
   panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
+  panel push SITE [--panel NAME] [--yes]  Push SITE's built .wtp to its touch panel through Synergy Designer (Bench controller or --yes)
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
   synctl status|export|deploy|rollback|activate SITE [opts]
                                   Real SYN-CTL from sites\SITE\env.json (see tools\synctl.py; deploy: --force, --yes)
@@ -762,11 +763,12 @@ function Invoke-Panels {
 
 function Invoke-Panel {
     param([string[]]$ExtraArgs)
-    $usage = "Error: Usage: $ScriptName panel build SITE | panel import FILE.wtp SITE"
+    $usage = "Error: Usage: $ScriptName panel build SITE | panel import FILE.wtp SITE | panel push SITE [--panel NAME] [--yes]"
     $sub = if ($ExtraArgs -and $ExtraArgs.Count -gt 0) { $ExtraArgs[0] } else { '' }
     $rest = @(if ($ExtraArgs -and $ExtraArgs.Count -gt 1) { $ExtraArgs[1..($ExtraArgs.Count - 1)] })
-    $expected = switch ($sub) { 'build' { 1 } 'import' { 2 } default { -1 } }
-    if ($expected -lt 0 -or $rest.Count -ne $expected) {
+    $expected = switch ($sub) { 'build' { 1 } 'import' { 2 } 'push' { 1 } default { -1 } }
+    $badCount = if ($sub -eq 'push') { $rest.Count -lt 1 } else { $rest.Count -ne $expected }
+    if ($expected -lt 0 -or $badCount) {
         Write-Stderr $usage
         exit 1
     }

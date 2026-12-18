@@ -214,6 +214,11 @@ panel-build site:
 panel-import wtp site:
     {{nr}} panel import {{quote(wtp)}} {{quote(site)}}
 
+# Push a site's built .wtp to its touch panel through Synergy Designer (Bench controller or --yes; Designer running, no unsaved changes)
+[group('panel')]
+panel-push site *args:
+    {{nr}} panel push {{quote(site)}} {{args}}
+
 # Print recorded panel state
 [group('panel')]
 panel-state:
