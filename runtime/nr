@@ -40,7 +40,7 @@ Usage: $(basename -- "$0") <command> [args]
 Manage the local Node-RED portable container ($IMAGE_NAME).
 
 Commands:
-  setup [--yes]                   Prepare dependencies, vendor files and image (install missing Mac tools with consent)
+  setup [--yes]                   Prepare tools, verify and replace local flows with the offline lock demo
   update [--yes]                  Fast-forward this checkout and run setup again
   uninstall [--all] [--yes]       Remove local Node-RED and setup additions (--all also asks to delete data and exports)
   report [--kind KIND] [--log FILE] [--label test] MESSAGE  File a private diagnostic issue
@@ -507,11 +507,12 @@ setup_npm() (
   printf '%s\n' "$digest" > "$stamp"
 )
 
-cmd_setup() {
-  local yes=0
+setup_steps() {
+  local yes=0 os verify_port=1890
   if [[ "${1:-}" == --yes ]]; then yes=1; shift; fi
   require_no_args "$@"
-  if [[ "$(uname -s)" == Darwin ]]; then setup_mac "$yes"; fi
+  os="$(uname -s)"
+  if [[ "$os" == Darwin ]]; then setup_mac "$yes"; fi
   check_setup_engine
   if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
     echo "Error: setup needs Python 3.9+ on PATH as python3 (brew install python)." >&2
@@ -534,8 +535,30 @@ cmd_setup() {
   local hash
   hash="$(build_hash)"
   ensure_image "$hash"
-  echo "Everything is ready. Run 'runtime/nr start' to start Node-RED."
+  cd "$REPO_ROOT"
+  # A previous demo can still own NR_PORT. Only setup should report a failed check.
+  if [[ "$NR_PORT" == "$verify_port" ]]; then verify_port=1891; fi
+  NR_PORT="$verify_port" NR_NO_REPORT=1 tests/verify.sh
+  just dev-lock
+  if [[ "$os" == Darwin ]]; then open "http://127.0.0.1:$NR_PORT/panel-standin/"; fi
 }
+
+cmd_setup() (
+  local log="$SCRIPT_DIR/setup.log" issue
+  # Keep vendor cleanup traps inside the pipeline and let tee finish before reporting.
+  trap 'auto_report setup-failure "$log"' EXIT
+  (set -e; setup_steps "$@") 2>&1 | tee "$log"
+  trap - EXIT
+
+  if ! grep -Fxq $'report\tfirst-setup' "$SETUP_STATE" 2>/dev/null; then
+    issue="$(auto_report first-setup "$log")"
+    # Disabled or offline reports return no URL. Leave the next run eligible.
+    if [[ -n "$issue" ]]; then
+      echo "$issue"
+      record_setup report first-setup
+    fi
+  fi
+)
 
 cmd_update() {
   if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --yes ) ]]; then

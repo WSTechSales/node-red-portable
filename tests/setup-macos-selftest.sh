@@ -2,17 +2,18 @@
 # Run the real CLI against a disposable checkout and only the listed commands.
 set -euo pipefail
 unset CONTAINER_ENGINE NR_DATA NODE_RED_CREDENTIAL_SECRET TZ
+export NR_NO_REPORT=1
 cd "$(dirname "$0")/.."
 root="$(mktemp -d "${TMPDIR:-/tmp}/nr-mac.XXXXXX")"
 trap 'rm -rf "$root"' EXIT
 root="$(cd "$root" && pwd)"
 bin="$root/bin"
-mkdir -p "$bin" "$root/runtime" "$root/vendor"
+mkdir -p "$bin" "$root/runtime" "$root/vendor" "$root/tests"
 cp Brewfile "$root/"
 sed 's|^APPLICATIONS_DIR=/Applications$|APPLICATIONS_DIR="$TEST_ROOT/Applications"|' runtime/nr > "$root/runtime/nr"
 grep -Fq 'APPLICATIONS_DIR="$TEST_ROOT/Applications"' "$root/runtime/nr"
 chmod +x "$root/runtime/nr"
-for cmd in bash dirname basename awk cat sort mkdir mktemp mv rmdir rm chmod ln grep sed tail; do # portable: symlink only
+for cmd in bash dirname basename awk cat sort mkdir mktemp mv rmdir rm chmod ln grep sed tail tee; do # portable: symlink only
   ln -s "$(command -v "$cmd")" "$bin/$cmd"
 done
 
@@ -41,11 +42,29 @@ set -eu
 cmd="${0##*/}"
 case "$cmd" in
   sha256sum) cat >/dev/null; echo hash; exit ;;
-  find|node|python3|uvx|curl) exit 0 ;;
+  python3)
+    if [[ "$1" == - ]]; then
+      echo "report $5" >> "$TEST_ROOT/log"
+      [[ "$4" == --kind && "$6" == --log && "$7" == "$TEST_ROOT/runtime/setup.log" ]]
+      cat "$7" > "$TEST_ROOT/reported.log"
+      [[ ! -e offline ]] || exit 1
+      echo "https://example.test/issues/1"
+    fi
+    exit 0 ;;
+  find|node|uvx|curl) exit 0 ;;
   npm) if [[ "$1" == ci ]]; then mkdir -p node_modules; fi; exit 0 ;;
 esac
-echo "$cmd $*" >> "$TEST_ROOT/log"
+echo "$cmd${*:+ $*}" >> "$TEST_ROOT/log"
 case "$cmd $*" in
+  'verify.sh ')
+    [[ "$NR_PORT" != 1897 && "$NR_NO_REPORT" == 1 ]]
+    echo "Verifying simulators"
+    if [[ -e fail-verify ]]; then
+      echo "Verification broke" >&2
+      runtime/nr auto-report verify-failure "$TEST_ROOT/runtime/setup.log"
+      exit 1
+    fi ;;
+  'just dev-lock'|'open http://127.0.0.1:1897/panel-standin/') ;;
   'uname -s') echo Darwin ;;
   'uname -m') echo arm64 ;;
   'brew list '*) [[ -f "installed-$3" ]] ;;
@@ -100,7 +119,8 @@ case "$cmd $*" in
 esac
 STUB
 chmod +x bin/stub
-for cmd in uname find sha256sum curl hdiutil ditto git; do ln -s stub "bin/$cmd"; done
+for cmd in uname find sha256sum curl hdiutil ditto git open; do ln -s stub "bin/$cmd"; done
+ln -s ../bin/stub tests/verify.sh
 
 run_nr() {
   : > log
@@ -135,6 +155,9 @@ ready="podman info
 uname -s
 uname -m
 $image"
+demo="verify.sh
+just dev-lock
+open http://127.0.0.1:1897/panel-standin/"
 state=runtime/.setup-state
 trap 'cat out >&2; echo "Failed at line $LINENO" >&2' ERR
 
@@ -146,14 +169,15 @@ ln -s stub bin/claude
 ln -s stub bin/podman
 echo 'work* true' > machine
 for name in python3 npm node uvx gh; do ln -s stub "bin/$name"; done
-touch installed-just
+ln -s stub bin/just
 run_nr setup
 diff -u <(echo "$checks
 $machines
-$ready") log
+$ready
+$demo") log
 [[ ! -e "$state" ]]
 
-rm installed-just
+rm bin/just
 if run_nr setup >/dev/null; then exit 1; fi
 grep -q 'brew just' out
 grep -q 'pass --yes' out
@@ -167,21 +191,32 @@ interactive y setup
 diff -u <(echo "$checks
 $machines
 brew install just
-$ready") log
+$ready
+$demo") log
 diff -u <(printf 'brew\tjust\n') "$state"
 run_nr setup
 diff -u <(echo "$checks
 $machines
-$ready") log
+$ready
+$demo") log
 diff -u <(printf 'brew\tjust\n') "$state"
+
+# An offline first run must not consume the one-time success report.
+touch offline
+NR_NO_REPORT=0 run_nr setup
+grep -Fxq 'report first-setup' log
+diff -u <(printf 'brew\tjust\nnotice\treports\n') "$state"
+rm offline
 
 rmdir "$app"
 touch fail-copy
-if run_nr setup --yes >/dev/null; then exit 1; fi
+if NR_NO_REPORT=0 run_nr setup --yes >/dev/null; then exit 1; fi
 grep -Fxq "hdiutil detach $(cat mount)" log
+diff -u <(echo 'report setup-failure') <(grep '^report ' log)
 [[ ! -e "$app" && ! -e "$(cat mount)" ]]
-diff -u <(printf 'brew\tjust\n') "$state"
+diff -u <(printf 'brew\tjust\nnotice\treports\n') "$state"
 rm bin/{python3,npm,node,uvx,gh,claude,podman,just} installed-just machine "$state" fail-copy vendor/SynergyDesigner-test.dmg
+unset NR_NO_REPORT
 run_nr setup --yes
 sed -E 's/(tmp|nr-designer)\.[a-zA-Z0-9]{6}/\1.XXXXXX/g' log > normalized
 diff -u <(echo "$checks
@@ -203,15 +238,35 @@ uname -m
 hdiutil attach -nobrowse -readonly -mountpoint $root/nr-designer.XXXXXX $root/vendor/SynergyDesigner-test.dmg
 ditto $root/nr-designer.XXXXXX/${app##*/} $root/Applications/.nr-designer.XXXXXX/${app##*/}
 hdiutil detach $root/nr-designer.XXXXXX
-$image") normalized
+$image
+$demo
+report first-setup") normalized
 diff -u <(printf 'brew\t%s\n' podman python node uv gh just
-          printf 'cask\tclaude-code\npodman-machine\tpodman-machine-default\napp\t%s\n' "$app") "$state"
+          printf 'cask\tclaude-code\npodman-machine\tpodman-machine-default\napp\t%s\n' "$app"
+          printf 'notice\treports\nreport\tfirst-setup\n') "$state"
+grep -Fxq 'Verifying simulators' reported.log
 cp "$state" expected
 run_nr setup
 diff -u <(echo "$checks
 $machines
-$ready") log
+$ready
+$demo") log
 diff -u expected "$state"
+
+touch fail-verify
+if run_nr setup --yes >/dev/null; then exit 1; fi
+diff -u <(echo "$checks
+$machines
+$ready
+verify.sh
+report setup-failure") log
+diff -u runtime/setup.log reported.log
+grep -Fxq 'Verification broke' reported.log
+grep -Fxq 'Vendor tools already unpacked.' reported.log
+rm reported.log
+if NR_NO_REPORT=1 run_nr setup --yes >/dev/null; then exit 1; fi
+[[ ! -e reported.log ]]
+rm fail-verify
 
 echo 'other false
 work* false' > machine
@@ -239,7 +294,8 @@ uname -m
 hdiutil attach -nobrowse -readonly -mountpoint $root/nr-designer.XXXXXX $root/vendor/SynergyDesigner-test.dmg
 ditto $root/nr-designer.XXXXXX/${app##*/} $root/Applications/.nr-designer.XXXXXX/${app##*/}
 hdiutil detach $root/nr-designer.XXXXXX
-$image") normalized
+$image
+$demo") normalized
 printf 'app\t%s\n' "$app" >> expected
 diff -u expected "$state"
 
@@ -258,7 +314,6 @@ podman rmi localhost/node-red-portable:4.0.9
 podman rmi node-red-portable-sim:latest"
 mkdir -p runtime/data runtime/exports sites/example Applications/Unrelated.app
 touch sites/example/keep runtime/data/keep runtime/exports/keep
-printf 'notice\treports\nreport\tfirst-setup\n' >> "$state"
 run_nr uninstall --yes
 diff -u <(echo "$cleanup
 podman machine rm -f podman-machine-default

@@ -2,6 +2,15 @@
   "permissions": {
     "allow": [
       "Bash(runtime/nr setup)",
+      "Bash(runtime/nr update)",
+      "Bash(runtime/nr report *)",
+      "Bash(runtime/nr site new *)",
+      "Bash(just dev-lock)",
+      "Bash(just dev-e4)",
+      "Bash(just sim-*)",
+      "Bash(just validate *)",
+      "Bash(just check)",
+      "Bash(just panel-load *)",
       "Bash(runtime/nr vendor)",
       "Bash(runtime/nr build)",
       "Bash(runtime/nr start)",

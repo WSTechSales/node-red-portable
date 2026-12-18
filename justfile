@@ -17,12 +17,12 @@ default:
 report +args:
     {{nr}} report "$@"
 
-# Prepare tools, vendor files and image, prompting once for missing Mac tools (optional --yes)
+# Prepare tools, verify and replace local flows with the offline lock demo (optional --yes)
 [group('runtime')]
 setup *args:
     {{nr}} setup {{args}}
 
-# Fast-forward the checkout and rerun setup (optional --yes)
+# Fast-forward the checkout and rerun setup, replacing local flows with lock-demo (optional --yes)
 [group('runtime')]
 update *args:
     {{nr}} update {{args}}
