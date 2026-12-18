@@ -1,4 +1,5 @@
 vendor/*.zip
+vendor/*.dmg
 sample-design/
 dist/
 runtime/data/

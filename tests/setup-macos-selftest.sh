@@ -9,16 +9,23 @@ root="$(cd "$root" && pwd)"
 bin="$root/bin"
 mkdir -p "$bin" "$root/runtime" "$root/vendor"
 cp Brewfile "$root/"
-cp runtime/nr "$root/runtime/"
+sed 's|^APPLICATIONS_DIR=/Applications$|APPLICATIONS_DIR="$TEST_ROOT/Applications"|' runtime/nr > "$root/runtime/nr"
+grep -Fq 'APPLICATIONS_DIR="$TEST_ROOT/Applications"' "$root/runtime/nr"
+chmod +x "$root/runtime/nr"
 for cmd in bash dirname basename awk cat sort mkdir mktemp mv rmdir rm chmod ln grep; do # portable: symlink only
   ln -s "$(command -v "$cmd")" "$bin/$cmd"
 done
 
 cd "$root"
+export TMPDIR="$root"
+app="$root/Applications/WyreStorm Synergy Designer Test.app"
+mkdir -p "$app"
 for dir in components palette/node-red-device-sim palette/node-red-panel-standin; do
   mkdir -p "$dir"
   touch "$dir/package.json" "$dir/package-lock.json"
 done
+printf 'SynergyDesigner-test.dmg\thash\tvendor/SynergyDesigner-test.dmg\n' >> vendor/assets.tsv
+touch vendor/SynergyDesigner-test.dmg
 for asset in wyrestorm-syn-ctl-test.zip touch-ctl-cli-test-all-platforms.zip; do
   printf '%s\thash\tvendor/%s\n' "$asset" "$asset" >> vendor/assets.tsv
   touch "vendor/$asset"
@@ -58,11 +65,28 @@ case "$cmd $*" in
   'podman machine start '*) echo "$3* true" > machine ;;
   'podman info') grep -q true machine ;;
   'podman image inspect '*) echo hash ;;
+  'podman inspect -f {{.State.Status}} '*) echo running ;;
+  'podman inspect -f {{index '*) echo hash ;;
+  'gh release download '*) > "$9/$7" ;;
+  'hdiutil attach '*)
+    [[ $# == 6 && "$5" == "$TEST_ROOT"/nr-designer.* ]]
+    mkdir "$5/WyreStorm Synergy Designer Test.app"
+    echo "$5" > mount
+    ;;
+  'ditto '*)
+    [[ $# == 2 && "$1" == "$(cat mount)/WyreStorm Synergy Designer Test.app" ]]
+    [[ ! -e fail-copy ]] || exit 1
+    mkdir "$2"
+    ;;
+  'hdiutil detach '*)
+    [[ $# == 2 && "$2" == "$(cat mount)" ]]
+    rmdir "$2/WyreStorm Synergy Designer Test.app"
+    ;;
   *) echo "Unexpected call: $cmd $*" >&2; exit 1 ;;
 esac
 STUB
 chmod +x bin/stub
-for cmd in uname find sha256sum curl; do ln -s stub "bin/$cmd"; done
+for cmd in uname find sha256sum curl hdiutil ditto git; do ln -s stub "bin/$cmd"; done
 
 run_nr() {
   : > log
@@ -137,8 +161,15 @@ $machines
 $ready") log
 diff -u <(printf 'brew\tjust\n') "$state"
 
-rm bin/{python3,npm,node,uvx,gh,claude,podman,just} installed-just machine "$state"
+rmdir "$app"
+touch fail-copy
+if run_nr setup --yes >/dev/null; then exit 1; fi
+grep -Fxq "hdiutil detach $(cat mount)" log
+[[ ! -e "$app" && ! -e "$(cat mount)" ]]
+diff -u <(printf 'brew\tjust\n') "$state"
+rm bin/{python3,npm,node,uvx,gh,claude,podman,just} installed-just machine "$state" fail-copy vendor/SynergyDesigner-test.dmg
 run_nr setup --yes
+sed -E 's/(tmp|nr-designer)\.[a-zA-Z0-9]{6}/\1.XXXXXX/g' log > normalized
 diff -u <(echo "$checks
 brew install podman
 brew install python
@@ -151,7 +182,30 @@ $machines
 podman machine init
 $machines
 podman machine start podman-machine-default
-$ready") log
+podman info
+gh release download v1 --repo WSTechSales/node-red-portable-vendor --pattern SynergyDesigner-test.dmg --dir $root/vendor/tmp.XXXXXX
+uname -s
+uname -m
+hdiutil attach -nobrowse -readonly -mountpoint $root/nr-designer.XXXXXX $root/vendor/SynergyDesigner-test.dmg
+ditto $root/nr-designer.XXXXXX/${app##*/} $root/Applications/.nr-designer.XXXXXX/${app##*/}
+hdiutil detach $root/nr-designer.XXXXXX
+$image") normalized
 diff -u <(printf 'brew\t%s\n' podman python node uv gh just
-          printf 'cask\tclaude-code\npodman-machine\tpodman-machine-default\n') "$state"
+          printf 'cask\tclaude-code\npodman-machine\tpodman-machine-default\napp\t%s\n' "$app") "$state"
+cp "$state" expected
+run_nr setup
+diff -u <(echo "$checks
+$machines
+$ready") log
+diff -u expected "$state"
+
+echo 'other false
+work* false' > machine
+run_nr start
+diff -u <(echo "uname -s
+$machines
+podman machine start work
+$image
+podman inspect -f {{.State.Status}} nr-macos-test
+podman inspect -f {{index .Config.Labels \"org.wyrestorm.nrp.build-hash\"}} nr-macos-test") log
 echo "PASS macOS setup"

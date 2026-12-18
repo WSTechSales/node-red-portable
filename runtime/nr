@@ -24,6 +24,9 @@ EXPORTS_DIR="$REPO_ROOT/runtime/exports"
 VENDOR_DIR="$REPO_ROOT/vendor"
 UNPACK_DIR="$VENDOR_DIR/unpacked"
 SETUP_STATE="$SCRIPT_DIR/.setup-state"
+APPLICATIONS_DIR=/Applications
+INSTALL_DESIGNER=0
+DESIGNER_DMG=""
 
 IMAGE_NAME="node-red-portable:4.0.9"
 NR_PORT="${NR_PORT:-1880}"
@@ -39,7 +42,7 @@ Manage the local Node-RED portable container ($IMAGE_NAME).
 Commands:
   setup [--yes]                   Prepare dependencies, vendor files and image (install missing Mac tools with consent)
   build                           Build the container image ($IMAGE_NAME)
-  start                           Build if needed, start the container, and wait until ready
+  start                           Start the Mac Podman machine if stopped, build if needed and start Node-RED
   stop                            Stop the running container
   restart                         Stop and start the container
   status                          Show engine, image, container, and HTTP readiness status
@@ -387,6 +390,42 @@ start_mac_machine() {
   fi
 }
 
+designer_present() {
+  local app
+  for app in "$APPLICATIONS_DIR"/*Synergy*Designer*.app; do
+    if [[ -d "$app" ]]; then return 0; fi
+  done
+  return 1
+}
+
+install_designer() (
+  local mount stage="" dest apps attached=0
+  cleanup_designer() {
+    if [[ -n "$stage" ]]; then rm -rf "$stage"; fi
+    if [[ "$attached" == 1 ]]; then hdiutil detach "$mount"; fi
+    rmdir "$mount" 2>/dev/null || true
+  }
+  mount="$(mktemp -d "${TMPDIR:-/tmp}/nr-designer.XXXXXX")"
+  trap cleanup_designer EXIT
+  hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$DESIGNER_DMG"
+  attached=1
+  apps=("$mount"/*.app)
+  if [[ "${#apps[@]}" != 1 || ! -d "${apps[0]}" || -L "${apps[0]}" ]]; then
+    echo "Error: expected a single application in $DESIGNER_DMG." >&2
+    exit 1
+  fi
+  dest="$APPLICATIONS_DIR/${apps[0]##*/}"
+  if [[ -e "$dest" || -L "$dest" ]]; then
+    echo "Error: refusing to overwrite $dest." >&2
+    exit 1
+  fi
+  # A failed copy must not leave an incomplete app that the next setup skips.
+  stage="$(mktemp -d "$APPLICATIONS_DIR/.nr-designer.XXXXXX")"
+  ditto "${apps[0]}" "$stage/${dest##*/}"
+  mv "$stage/${dest##*/}" "$dest"
+  record_setup app "$dest"
+)
+
 setup_mac() {
   local yes="$1" kind name machines=""
   local missing=()
@@ -411,6 +450,9 @@ setup_mac() {
   if [[ -z "$machines" ]]; then
     missing+=("podman-machine default")
   fi
+  if ! designer_present; then
+    missing+=("app Synergy Designer")
+  fi
   if [[ "${#missing[@]}" -gt 0 ]]; then
     echo "Missing tools:"
     printf '  %s\n' "${missing[@]+"${missing[@]}"}"
@@ -422,6 +464,7 @@ setup_mac() {
       case "$kind" in
         brew) brew install "$name" ;;
         cask) brew install --cask "$name" ;;
+        app) INSTALL_DESIGNER=1; continue ;; # Wait for the verified disk image.
         podman-machine)
           # Reinstalling the CLI can reveal a machine that already existed.
           machines="$(podman_machines)"
@@ -482,6 +525,7 @@ cmd_setup() {
   setup_npm palette/node-red-device-sim
   setup_npm palette/node-red-panel-standin
   cmd_vendor
+  if [[ "$INSTALL_DESIGNER" == 1 ]]; then install_designer; fi
   local hash
   hash="$(build_hash)"
   ensure_image "$hash"
@@ -491,6 +535,11 @@ cmd_setup() {
 cmd_start() {
   require_no_args "$@"
   detect_engine
+  if is_podman && [[ "$(uname -s)" == Darwin ]]; then
+    local machines
+    machines="$(podman_machines)"
+    start_mac_machine "$machines"
+  fi
 
   local expected_hash
   expected_hash="$(build_hash)"
@@ -993,6 +1042,7 @@ cmd_vendor() {
     case "$asset" in
       wyrestorm-syn-ctl-*.zip) plugin_zip="$file" ;;
       touch-ctl-cli-*-all-platforms.zip) cli_zip="$file" ;;
+      SynergyDesigner-*.dmg) DESIGNER_DMG="$file" ;;
     esac
   done < "$VENDOR_DIR/assets.tsv"
 
