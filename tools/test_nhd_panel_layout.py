@@ -21,6 +21,12 @@ import panel_source  # noqa: E402
 BASE_PANEL_PATH = REPO_ROOT / "sites/lock-demo/panels/lock-demo.panel.json"
 VALIDATE_WTP_PATH = REPO_ROOT / "vendor/unpacked/wyrestorm-syn-ctl/scripts/validate-wtp.py"
 
+SAFE_LEFT = 92.0
+SAFE_TOP = 24.0
+SAFE_RIGHT = 1244.0
+SAFE_BOTTOM = 732.0
+EPS = 0.001
+
 
 def _rects_overlap(a: List[float], b: List[float]) -> bool:
     ax0, ay0, ax1, ay1 = a
@@ -35,7 +41,7 @@ class NhdPanelLayoutTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.base_panel = json.loads(BASE_PANEL_PATH.read_text(encoding="utf-8"))
 
-    def test_geometry_and_element_counts(self) -> None:
+    def test_geometry_safe_frame_and_element_counts(self) -> None:
         for include_videowall in (True, False):
             with self.subTest(include_videowall=include_videowall):
                 panel = nhd_panel_layout.build_nhd_panel(
@@ -44,7 +50,7 @@ class NhdPanelLayoutTest(unittest.TestCase):
                 pages = panel["pages"]
                 self.assertEqual(len(pages), 4 if include_videowall else 3)
 
-                expected_counts = {"P1": 2, "P2": 13, "P3": 16 if include_videowall else 15}
+                expected_counts = {"P1": 2, "P2": 13, "P3": 17 if include_videowall else 16}
                 if include_videowall:
                     expected_counts["P4"] = 18
 
@@ -63,8 +69,14 @@ class NhdPanelLayoutTest(unittest.TestCase):
                         self.assertEqual(len(pos), 4)
                         self.assertTrue(all(isinstance(v, float) for v in pos))
                         left, top, right, bottom = pos
-                        self.assertTrue(0.0 <= left < right <= 1280.001, f"Bad X on {cid}: {pos}")
-                        self.assertTrue(0.0 <= top < bottom <= 800.001, f"Bad Y on {cid}: {pos}")
+                        self.assertTrue(
+                            SAFE_LEFT - EPS <= left < right <= SAFE_RIGHT + EPS,
+                            f"X outside safe frame [92, 1244] on {cid}: {pos}",
+                        )
+                        self.assertTrue(
+                            SAFE_TOP - EPS <= top < bottom <= SAFE_BOTTOM + EPS,
+                            f"Y outside safe frame [24, 732] on {cid}: {pos}",
+                        )
                         for prev in rects:
                             self.assertFalse(
                                 _rects_overlap(prev, pos),
@@ -76,6 +88,68 @@ class NhdPanelLayoutTest(unittest.TestCase):
                         if btn.get("pageFlipEnabled") and btn.get("pageFlipToId"):
                             has_flip = True
                     self.assertTrue(has_flip, f"Page {cid} has no pageFlipEnabled button")
+
+    def test_icons_valid_touch_icon_schema(self) -> None:
+        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=True)
+        icon_count = 0
+        for page in panel["pages"]:
+            cid = page["tab"]["componentID"]
+            for el in page["layout"]["elements"]:
+                btn = el["button"]
+                path = btn["path"]
+                for st in btn["statuses"]:
+                    icon = st.get("icon")
+                    if icon is None:
+                        continue
+                    icon_count += 1
+                    self.assertEqual(icon.get("type"), "svg", f"Bad icon type on {cid}/{path}")
+                    self.assertIsInstance(icon.get("name"), str)
+                    self.assertTrue(icon["name"], f"Empty icon name on {cid}/{path}")
+                    xml = icon.get("xml")
+                    self.assertIsInstance(xml, str)
+                    self.assertIn("<svg", xml, f"Invalid SVG xml on {cid}/{path}")
+                    self.assertIn("</svg>", xml, f"Unclosed SVG xml on {cid}/{path}")
+                    color = icon.get("color")
+                    self.assertIsInstance(color, int)
+                    self.assertFalse(isinstance(color, bool))
+                    self.assertTrue(
+                        0xFF000000 <= color <= 0xFFFFFFFF,
+                        f"Icon color not opaque ARGB int on {cid}/{path}: {hex(color)}",
+                    )
+                    for dim in ("width", "height"):
+                        val = icon.get(dim)
+                        self.assertIsInstance(
+                            val, float, f"Icon {dim} must be float on {cid}/{path}: {val!r}"
+                        )
+                        self.assertGreater(val, 0.0)
+
+        self.assertGreater(icon_count, 50)
+
+        # Verify empty slots (status 3) have icon=None and icon-only pager arrows have text1="".
+        arrow_paths = {
+            "NHD_IN_UP", "NHD_IN_DN", "NHD_OUT_PREV", "NHD_OUT_NEXT",
+            "NHD_VW_SC_UP", "NHD_VW_SC_DN",
+            "NHD_VW_IN_UP", "NHD_VW_IN_DN",
+            "NHD_VW_LS_UP", "NHD_VW_LS_DN",
+        }
+        seen_arrows: Set[str] = set()
+        for page in panel["pages"]:
+            for el in page["layout"]["elements"]:
+                btn = el["button"]
+                path = btn["path"]
+                if path in arrow_paths:
+                    seen_arrows.add(path)
+                    for st in btn["statuses"]:
+                        self.assertEqual(st["text1"], "", f"Arrow {path} should have empty text1")
+                        self.assertIsNotNone(st["icon"], f"Arrow {path} missing SVG icon")
+                if len(btn["statuses"]) == 3:
+                    empty_st = btn["statuses"][2]
+                    self.assertEqual(empty_st["id"], 3)
+                    self.assertIsNone(empty_st["icon"])
+                    self.assertTrue(empty_st["disableComponent"])
+                    self.assertEqual(empty_st["text1"], "")
+                    self.assertEqual(empty_st["text2"], "")
+        self.assertEqual(seen_arrows, arrow_paths)
 
     def test_preserves_base_metadata_and_blanks_credentials(self) -> None:
         dirty = json.loads(json.dumps(self.base_panel))
@@ -112,21 +186,23 @@ class NhdPanelLayoutTest(unittest.TestCase):
         self.assertEqual(manifest["tpId"], "1")
 
         expected_statuses: Dict[str, List[int]] = {
+            "LOCK1_OPEN": [1],
             "LOCK1_PIN": [1, 2],
             "LOCK1_BACK": [1],
             "LOCK1_DEL": [1],
-            "LOCK1_RELOCK": [1],
             **{f"LOCK1_K{d}": [1] for d in range(10)},
+            "NHD_BACK": [1],
             "NHD_IN_UP": [1, 2],
             "NHD_IN_DN": [1, 2],
             **{f"NHD_IN{i}": [1, 2, 3] for i in range(1, 5)},
             "NHD_OUT_PREV": [1, 2],
             "NHD_OUT_NEXT": [1, 2],
             **{f"NHD_OUT{i}": [1, 2, 3] for i in range(1, 7)},
+            "NHD_VW_BACK": [1],
             "NHD_VW_WALL": [1, 2],
             "NHD_VW_SC_UP": [1, 2],
             "NHD_VW_SC_DN": [1, 2],
-            **{f"NHD_VW_SC{i}": [1, 2, 3] for i in range(1, 4)},
+            **{f"NHD_VW_SC{i}": [1, 2, 3] for i in range(1, 3)},
             "NHD_VW_IN_UP": [1, 2],
             "NHD_VW_IN_DN": [1, 2],
             **{f"NHD_VW_IN{i}": [1, 2, 3] for i in range(1, 4)},
@@ -147,34 +223,54 @@ class NhdPanelLayoutTest(unittest.TestCase):
         panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=False)
         manifest = panel_source.manifest_from_panel(panel)
         self.assertFalse(any(path.startswith("NHD_VW_") for path in manifest["buttons"]))
+        self.assertIn("LOCK1_OPEN", manifest["buttons"])
+        self.assertIn("NHD_BACK", manifest["buttons"])
         self.assertIn("NHD_IN1", manifest["buttons"])
-        self.assertIn("LOCK1_RELOCK", manifest["buttons"])
+
+        # Without Video Wall, NHD_BACK must locally pageFlip to P1 so P3 has a local pageFlip.
+        p3 = next(p for p in panel["pages"] if p["tab"]["componentID"] == "P3")
+        nhd_back = next(el for el in p3["layout"]["elements"] if el["button"]["path"] == "NHD_BACK")
+        self.assertTrue(nhd_back["button"]["pageFlipEnabled"])
+        self.assertEqual(nhd_back["button"]["pageFlipToId"], "P1")
+
+    def test_back_buttons_defer_to_flow_when_videowall_present(self) -> None:
+        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=True)
+        p3 = next(p for p in panel["pages"] if p["tab"]["componentID"] == "P3")
+        p4 = next(p for p in panel["pages"] if p["tab"]["componentID"] == "P4")
+        nhd_back = next(el for el in p3["layout"]["elements"] if el["button"]["path"] == "NHD_BACK")
+        vw_back = next(el for el in p4["layout"]["elements"] if el["button"]["path"] == "NHD_VW_BACK")
+        self.assertFalse(nhd_back["button"]["pageFlipEnabled"])
+        self.assertFalse(vw_back["button"]["pageFlipEnabled"])
 
     def test_no_lock_bypass_via_local_page_flip(self) -> None:
-        panel = nhd_panel_layout.build_nhd_panel(self.base_panel, include_videowall=True)
-        edges: Dict[str, Set[str]] = {}
-        for page in panel["pages"]:
-            cid = page["tab"]["componentID"]
-            targets: Set[str] = set()
-            for el in page["layout"]["elements"]:
-                btn = el["button"]
-                if btn.get("pageFlipEnabled") and btn.get("pageFlipToId"):
-                    targets.add(btn["pageFlipToId"])
-            edges[cid] = targets
+        for include_videowall in (True, False):
+            with self.subTest(include_videowall=include_videowall):
+                panel = nhd_panel_layout.build_nhd_panel(
+                    self.base_panel, include_videowall=include_videowall
+                )
+                edges: Dict[str, Set[str]] = {}
+                for page in panel["pages"]:
+                    cid = page["tab"]["componentID"]
+                    targets: Set[str] = set()
+                    for el in page["layout"]["elements"]:
+                        btn = el["button"]
+                        if btn.get("pageFlipEnabled") and btn.get("pageFlipToId"):
+                            targets.add(btn["pageFlipToId"])
+                    edges[cid] = targets
 
-        # BFS from P1: neither P1 nor P2 may locally pageFlip to P3 or P4.
-        visited: Set[str] = set()
-        stack = ["P1"]
-        while stack:
-            cur = stack.pop()
-            if cur in visited:
-                continue
-            visited.add(cur)
-            stack.extend(edges.get(cur, set()) - visited)
+                # BFS from P1: neither P1 nor P2 may locally pageFlip to P3 or P4.
+                visited: Set[str] = set()
+                stack = ["P1"]
+                while stack:
+                    cur = stack.pop()
+                    if cur in visited:
+                        continue
+                    visited.add(cur)
+                    stack.extend(edges.get(cur, set()) - visited)
 
-        self.assertNotIn("P3", visited)
-        self.assertNotIn("P4", visited)
-        self.assertEqual(visited, {"P1", "P2"})
+                self.assertNotIn("P3", visited)
+                self.assertNotIn("P4", visited)
+                self.assertEqual(visited, {"P1", "P2"})
 
     def test_keypad_digits_size_and_font(self) -> None:
         panel = nhd_panel_layout.build_nhd_panel(self.base_panel)
@@ -184,9 +280,9 @@ class NhdPanelLayoutTest(unittest.TestCase):
         for digit in range(10):
             el = by_path[f"LOCK1_K{digit}"]
             left, top, right, bottom = el["position"]
-            self.assertGreaterEqual(right - left, 300.0)
-            self.assertGreaterEqual(bottom - top, 120.0)
-            self.assertGreaterEqual(el["button"]["statuses"][0]["text1FontSize"], 64)
+            self.assertGreaterEqual(right - left, 360.0)
+            self.assertGreaterEqual(bottom - top, 128.0)
+            self.assertGreaterEqual(el["button"]["statuses"][0]["text1FontSize"], 68)
 
     @unittest.skipUnless(VALIDATE_WTP_PATH.is_file(), "vendor validate-wtp.py not unpacked")
     def test_validate_wtp_passes(self) -> None:
