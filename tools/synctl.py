@@ -1,32 +1,32 @@
 #!/usr/bin/env python3
-"""Deploy a Site flow to a real SYN-CTL through its REST API (stdlib only). See ADR 0016.
+"""Deploy a Site flow to a real SYN-CTL through stock Node-RED's admin API (stdlib only). See ADR 0016.
 
 Usage:
-  synctl.py status   SITE                      read-only: runtime, projects, live tabs vs the Site flow
+  synctl.py status   SITE                      read-only: Node-RED version, projects, live tabs vs the Site flow
   synctl.py export   SITE [-o OUT.json]        read-only: save the live flows as an importable flow file
-  synctl.py deploy   SITE [--flow FILE] [--new-project [NAME] | --force] [--yes]
+  synctl.py deploy   SITE [--flow FILE] [--force] [--yes]
   synctl.py rollback SITE [--backup FILE] [--yes]
-  synctl.py activate SITE PROJECT [--yes]
+  synctl.py activate SITE PROJECT [--yes]      not available yet (needs the projects API; exits 3)
 
 SITE is a site name under sites/ or a path to a site folder. Connection settings come from the
-gitignored sites/<site>/env.json (`nodeRed.host`, `port`, `tls`, `apiKey`). Writes (deploy,
-rollback, activate) need `--yes` unless env.json sets `"agentDeploy": true`.
+gitignored sites/<site>/env.json (`nodeRed.host`, `port` (1880), `tls` (true), `username`, `password`).
+Writes (deploy, rollback, activate) need `--yes` unless env.json sets `"agentDeploy": true`.
 
-The SYN-CTL API is authenticated with the API key only. This tool never calls `/auth/token`:
-one call rate-limits every SYN-CTL REST API for about ten minutes.
+Login is the Node-RED editor login: GET /auth/login, then exactly one POST /auth/token. A rejected
+login stops the run; this tool never retries or tries other credentials.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime as dt
 import ipaddress
 import json
-import re
 import ssl
 import sys
-import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -39,10 +39,11 @@ if str(TOOLS_DIR) not in sys.path:
 import validate_flow  # noqa: E402
 
 PLACEHOLDER_NET = ipaddress.ip_network("192.0.2.0/24")
-PROJECT_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-RUNNING_STATES = {"running", "started"}
 EXIT_REFUSED = 3  # nothing was changed on the controller
 EXIT_UNVERIFIED = 4  # the controller was changed but a post-deploy check failed
+NO_PROJECTS_API = (
+    "needs the Node-RED projects API and is not available until that API is probed on the real controller"
+)
 
 
 class SynctlError(Exception):
@@ -98,7 +99,15 @@ class Site:
         ]
 
 
-def base_url(node_red: Dict[str, Any]) -> str:
+@dataclasses.dataclass(frozen=True)
+class Connection:
+    base: str  # scheme://host:port, no path
+    host: str
+    username: str
+    password: str
+
+
+def parse_connection(node_red: Dict[str, Any]) -> Connection:
     host = str(node_red.get("host") or "").strip()
     if not host:
         raise SynctlError("env.json nodeRed.host (the SYN-CTL address) is empty")
@@ -108,30 +117,25 @@ def base_url(node_red: Dict[str, Any]) -> str:
     except ValueError:
         pass
     tls = node_red.get("tls", True) not in (False, "false")
-    scheme = "https" if tls else "http"
     port = node_red.get("port")
-    if port in (None, "", "null"):
-        port = 443 if tls else 80
-    port = int(port)
-    default = (tls and port == 443) or (not tls and port == 80)
-    return f"{scheme}://{host}/api/v1" if default else f"{scheme}://{host}:{port}/api/v1"
+    port = 1880 if port in (None, "", "null") else int(port)
+    base = f"{'https' if tls else 'http'}://{host}:{port}"
+    return Connection(base, host, str(node_red.get("username") or ""), str(node_red.get("password") or ""))
 
 
-# ---------------------------------------------------------------- REST client
+# ---------------------------------------------------------------- admin API client
 
 
-class Client:
-    def __init__(self, base: str, api_key: str, timeout: float = 30.0) -> None:
-        if not api_key:
-            raise SynctlError(
-                "env.json nodeRed.apiKey is empty. Create an API key in the SYN-CTL web UI "
-                "(permissions: flow-manager, project-manager, runtime) and paste it there."
-            )
-        self.base = base
-        self.api_key = api_key
+class AdminApi:
+    """Node-RED admin API client: one login per run, a Bearer token on every later call."""
+
+    def __init__(self, conn: Connection, timeout: float = 30.0) -> None:
+        self.conn = conn
+        self.base = conn.base
         self.timeout = timeout
+        self.token = ""
         handlers: List[Any] = [urllib.request.ProxyHandler({})]
-        if base.startswith("https://"):
+        if conn.base.startswith("https://"):
             # SYN-CTL ships a self-signed certificate.
             ctx = ssl.create_default_context()
             ctx.check_hostname = False
@@ -139,15 +143,22 @@ class Client:
             handlers.append(urllib.request.HTTPSHandler(context=ctx))
         self.opener = urllib.request.build_opener(*handlers)
 
-    def call(self, method: str, path: str, body: Any = None, timeout: Optional[float] = None) -> Tuple[int, Any]:
-        if "auth/" in path:
-            raise SynctlError("refusing to call an auth endpoint; the API key is the only login (ADR 0016)")
-        data = None if body is None else json.dumps(body).encode("utf-8")
-        req = urllib.request.Request(self.base + path, data=data, method=method)
-        req.add_header("Authorization", f"Bearer {self.api_key}")
-        req.add_header("Accept", "application/json")
-        if data is not None:
-            req.add_header("Content-Type", "application/json")
+    def _send(
+        self, method: str, path: str, body: Any = None, headers: Optional[Dict[str, str]] = None,
+        form: Optional[Dict[str, str]] = None, timeout: Optional[float] = None,
+    ) -> Tuple[int, Any]:
+        data: Optional[bytes] = None
+        req_headers = {"Accept": "application/json"}
+        if form is not None:
+            data = urllib.parse.urlencode(form).encode("utf-8")
+            req_headers["Content-Type"] = "application/x-www-form-urlencoded"
+        elif body is not None:
+            data = json.dumps(body).encode("utf-8")
+            req_headers["Content-Type"] = "application/json"
+        if self.token:
+            req_headers["Authorization"] = f"Bearer {self.token}"
+        req_headers.update(headers or {})
+        req = urllib.request.Request(self.base + path, data=data, method=method, headers=req_headers)
         try:
             with self.opener.open(req, timeout=timeout or self.timeout) as resp:
                 status, raw = resp.status, resp.read()
@@ -160,62 +171,86 @@ class Client:
             payload = json.loads(raw.decode("utf-8")) if raw else None
         except (UnicodeDecodeError, json.JSONDecodeError):
             payload = raw.decode("utf-8", "replace")
-        if status == 401:
-            raise SynctlError(
-                "the SYN-CTL rejected the API key (401). Check nodeRed.apiKey in env.json. "
-                "Do not try a username/password login or /auth/token."
-            )
-        if status == 403:
-            raise SynctlError(f"the API key lacks permission for {method} {path} (403): {_error_text(payload)}")
         return status, payload
 
-    def get_data(self, path: str) -> Any:
-        status, payload = self.call("GET", path)
+    def login(self) -> None:
+        status, info = self._send("GET", "/auth/login")
+        if status != 200 or not isinstance(info, dict):
+            raise SynctlError(f"GET /auth/login returned {status}: is {self.base} a Node-RED editor?")
+        if not info:
+            return  # adminAuth is off
+        if info.get("type") != "credentials":
+            raise SynctlError(f"the editor login type '{info.get('type')}' is not supported; only username/password")
+        if not (self.conn.username and self.conn.password):
+            raise SynctlError("the controller needs a login: set nodeRed.username and nodeRed.password in env.json")
+        status, token = self._send(
+            "POST", "/auth/token",
+            form={
+                "client_id": "node-red-admin", "grant_type": "password", "scope": "*",
+                "username": self.conn.username, "password": self.conn.password,
+            },
+        )
+        if status in (401, 403):
+            raise SynctlError(
+                f"the editor login was rejected ({status}). Check nodeRed.username and nodeRed.password in env.json. "
+                "synctl made one attempt and will not retry or try other credentials."
+            )
+        if status != 200 or not isinstance(token, dict) or not token.get("access_token"):
+            raise SynctlError(f"POST /auth/token returned {status}: {_error_text(token)}")
+        self.token = str(token["access_token"])
+
+    def call(
+        self, method: str, path: str, body: Any = None, headers: Optional[Dict[str, str]] = None,
+        timeout: Optional[float] = None,
+    ) -> Tuple[int, Any]:
+        if path.startswith("/auth/") or "/auth/" in path:
+            raise SynctlError("refusing to send credentials anywhere except through login()")
+        if "/api/v1" in path:
+            raise SynctlError("this controller has no /api/v1; use the Node-RED admin API paths")
+        status, payload = self._send(method, path, body, headers, timeout=timeout)
+        if status == 401:
+            raise SynctlError(f"the controller rejected the login token (401) on {method} {path}")
+        if status == 403:
+            raise SynctlError(f"this login lacks permission for {method} {path} (403): {_error_text(payload)}")
+        return status, payload
+
+    def get_json(self, path: str, headers: Optional[Dict[str, str]] = None) -> Any:
+        status, payload = self.call("GET", path, headers=headers)
         if status != 200:
             raise SynctlError(f"GET {path} returned {status}: {_error_text(payload)}")
-        return payload.get("data") if isinstance(payload, dict) else payload
+        return payload
 
 
 def _error_text(payload: Any) -> str:
     if isinstance(payload, dict):
-        return str(payload.get("error") or payload.get("message") or payload)
+        return str(payload.get("error") or payload.get("message") or payload.get("code") or payload)
     return str(payload)[:300]
+
+
+V2 = {"Node-RED-API-Version": "v2"}
 
 
 # ---------------------------------------------------------------- reads
 
 
-def runtime_state(client: Client) -> Dict[str, Any]:
-    data = client.get_data("/runtime/status")
-    return data if isinstance(data, dict) else {}
+def read_flows(api: AdminApi) -> Tuple[str, List[Dict[str, Any]]]:
+    data = api.get_json("/flows", headers=V2)
+    if not isinstance(data, dict) or not isinstance(data.get("flows"), list):
+        raise SynctlError("GET /flows (v2) did not return {rev, flows}")
+    return str(data.get("rev") or ""), data["flows"]
 
 
-def projects(client: Client) -> Tuple[str, List[str]]:
-    data = client.get_data("/project-manager/projects") or {}
-    return str(data.get("active") or ""), [str(p) for p in data.get("projects") or []]
+def node_red_version(api: AdminApi) -> str:
+    status, payload = api.call("GET", "/settings")
+    return str(payload.get("version") or "?") if status == 200 and isinstance(payload, dict) else "?"
 
 
-def live_flows(client: Client) -> List[Dict[str, Any]]:
-    data = client.get_data("/flow-manager/flows")
-    if not isinstance(data, list):
-        raise SynctlError("GET /flow-manager/flows did not return a flows array")
-    return data
-
-
-def error_log_total(client: Client) -> Optional[int]:
-    status, payload = client.call("GET", "/runtime/logs?level=ERROR&limit=1")
-    if status != 200 or not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
-        return None
-    total = payload["data"].get("total")
-    return total if isinstance(total, int) else None
-
-
-def recent_errors(client: Client, count: int) -> List[str]:
-    status, payload = client.call("GET", f"/runtime/logs?level=ERROR&limit={max(count, 1)}")
-    if status != 200 or not isinstance(payload, dict):
-        return []
-    entries = (payload.get("data") or {}).get("entries") or []
-    return [f"{e.get('timestamp', '')} {e.get('message', '')}" for e in entries if isinstance(e, dict)]
+def active_project(api: AdminApi) -> str:
+    """The active Node-RED project, or "" when the projects feature is off."""
+    status, payload = api.call("GET", "/projects")
+    if status == 200 and isinstance(payload, dict) and payload.get("active"):
+        return str(payload["active"])
+    return ""
 
 
 def tabs(flows: Sequence[Dict[str, Any]]) -> Dict[str, str]:
@@ -231,7 +266,12 @@ def now_stamp() -> str:
 
 def write_backup(site: Site, project: str, host: str, flows: List[Dict[str, Any]], kind: str = "backup") -> Path:
     site.backups.mkdir(parents=True, exist_ok=True)
-    path = site.backups / f"{now_stamp()}-{kind}-{project or 'unknown'}.json"
+    stem = f"{now_stamp()}-{kind}-{project or 'unknown'}"
+    path = site.backups / f"{stem}.json"
+    n = 2
+    while path.exists():  # two backups in one second must not overwrite each other
+        path = site.backups / f"{stem}-{n}.json"
+        n += 1
     record = {"site": site.name, "host": host, "project": project, "taken": dt.datetime.now().isoformat(timespec="seconds"), "flows": flows}
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return path
@@ -269,62 +309,55 @@ def require_write_ok(site: Site, yes: bool, action: str) -> None:
     )
 
 
-def wait_running(client: Client, seconds: float = 30.0) -> str:
-    deadline = time.monotonic() + seconds
-    state = ""
-    while True:
-        state = str(runtime_state(client).get("state") or "")
-        if state in RUNNING_STATES or time.monotonic() >= deadline:
-            return state
-        time.sleep(1.0)
-
-
-def push_flows(client: Client, flows: List[Dict[str, Any]]) -> None:
-    status, payload = client.call("POST", "/flow-manager/flows/deploy", {"flows": flows}, timeout=120)
-    if status not in (200, 201):
+def push_flows(api: AdminApi, flows: List[Dict[str, Any]], rev: str) -> None:
+    """Full deploy against the rev just read; a stale rev means someone else deployed in between."""
+    status, payload = api.call(
+        "POST", "/flows", {"flows": flows, "rev": rev},
+        headers={**V2, "Node-RED-Deployment-Type": "full"}, timeout=120,
+    )
+    if status == 409:
+        raise SynctlError(
+            "the controller's flows changed since they were read (version_mismatch: someone deployed in "
+            "between). Nothing was changed; run again.",
+            EXIT_REFUSED,
+        )
+    if status not in (200, 204):
         raise SynctlError(f"deploy returned {status}: {_error_text(payload)}")
 
 
-def verify_and_commit(
-    client: Client, project: str, expected: int, errors_before: Optional[int], message: str
-) -> List[str]:
+def _canonical(flows: Sequence[Dict[str, Any]]) -> str:
+    return json.dumps(sorted(flows, key=lambda n: str(n.get("id"))), sort_keys=True)
+
+
+def verify_and_commit(api: AdminApi, project: str, sent: List[Dict[str, Any]], message: str) -> List[str]:
     """Post-deploy checks; returns the list of problems (empty when every check passed)."""
     problems: List[str] = []
-    state = wait_running(client)
-    print(f"runtime: {state or 'unknown'}")
-    if state not in RUNNING_STATES:
-        problems.append(f"runtime state is '{state}', not running")
-    count = len(live_flows(client))
-    print(f"live nodes: {count} (expected {expected})")
-    if count != expected:
-        problems.append(f"live flow has {count} nodes, expected {expected}")
+    _, live = read_flows(api)
+    print(f"live nodes: {len(live)} (expected {len(sent)})")
+    if len(live) != len(sent):
+        problems.append(f"live flow has {len(live)} nodes, expected {len(sent)}")
+    elif _canonical(live) != _canonical(sent):
+        problems.append("the live flows differ from the flows that were sent")
+    if problems:
         return problems  # never commit a deploy that did not land as sent
 
-    status, payload = client.call("POST", f"/project-manager/project/{project}/git/stage", {"path": "flows.json"})
+    if not project:
+        print("projects are off on this controller; nothing to commit")
+        return problems
+    status, payload = api.call("POST", f"/projects/{project}/stage/flows.json")
     if status != 200:
         problems.append(
-            f"git/stage returned {status} ({_error_text(payload)}): the flow is deployed but not committed, "
-            "so a SYN-CTL restart can revert it"
+            f"stage flows.json returned {status} ({_error_text(payload)}): the flow is deployed but not "
+            "committed, so a SYN-CTL restart can revert it"
         )
+        return problems
+    status, payload = api.call("POST", f"/projects/{project}/commit", {"message": message})
+    if status == 200:
+        print(f"committed in project '{project}': {message}")
+    elif status == 400:
+        print(f"project '{project}' had nothing new to commit")
     else:
-        status, payload = client.call("POST", f"/project-manager/project/{project}/git/commit", {"message": message})
-        if status == 200:
-            print(f"committed in project '{project}': {message}")
-        elif status == 400:
-            print(f"project '{project}' had nothing new to commit")
-        else:
-            problems.append(f"git/commit returned {status}: {_error_text(payload)}")
-
-    if errors_before is not None:
-        time.sleep(2.0)
-        after = error_log_total(client)
-        if after is not None and after > errors_before:
-            new = after - errors_before
-            problems.append(f"{new} new ERROR log entr{'y' if new == 1 else 'ies'} since the deploy")
-            for line in recent_errors(client, min(new, 10)):
-                print(f"  log: {line}")
-    else:
-        print("error log: not available on this SYN-CTL; check the debug sidebar")
+        problems.append(f"commit returned {status}: {_error_text(payload)}")
     return problems
 
 
@@ -332,13 +365,13 @@ def verify_and_commit(
 
 
 def cmd_status(site: Site, connect: Any, args: argparse.Namespace) -> int:
-    client = connect()
-    state = runtime_state(client)
-    active, names = projects(client)
-    live = live_flows(client)
-    print(f"SYN-CTL:  {client.base}")
-    print(f"runtime:  {state.get('state', 'unknown')} (Node-RED {state.get('version', '?')}, {state.get('nodeCount', '?')} nodes)")
-    print(f"project:  {active or '(none)'}   all: {', '.join(names) or '(none)'}")
+    api = connect()
+    version = node_red_version(api)
+    project = active_project(api)
+    _, live = read_flows(api)
+    print(f"SYN-CTL:  {api.base}")
+    print(f"runtime:  Node-RED {version}, {len(live)} nodes")
+    print(f"project:  {project or '(projects are off)'}")
     print(f"agentDeploy: {'true' if site.agent_deploy else 'false'}")
     live_tabs = tabs(live)
     print(f"live tabs ({len(live_tabs)}): {', '.join(live_tabs.values()) or '(none)'}")
@@ -360,18 +393,14 @@ def cmd_status(site: Site, connect: Any, args: argparse.Namespace) -> int:
     return 0
 
 
-def _canonical(flows: Sequence[Dict[str, Any]]) -> str:
-    return json.dumps(sorted(flows, key=lambda n: str(n.get("id"))), sort_keys=True)
-
-
 def cmd_export(site: Site, connect: Any, args: argparse.Namespace) -> int:
-    client = connect()
-    active, _ = projects(client)
-    live = live_flows(client)
-    out = Path(args.output) if args.output else site.backups / f"{now_stamp()}-export-{active or 'unknown'}.json"
+    api = connect()
+    project = active_project(api)
+    _, live = read_flows(api)
+    out = Path(args.output) if args.output else site.backups / f"{now_stamp()}-export-{project or 'unknown'}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(live, indent=2) + "\n", encoding="utf-8")
-    print(f"exported {len(live)} nodes from project '{active}' to {out}")
+    print(f"exported {len(live)} nodes to {out}")
     return 0
 
 
@@ -380,71 +409,47 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
     flows = load_flow_file(flow_path)
     validate_site_flow(site, flow_path, flows)
     require_write_ok(site, args.yes, "deploy")
-    if args.new_project is not None and args.force:
-        raise SynctlError("use either --new-project or --force, not both", EXIT_REFUSED)
-
-    client = connect()
-    state = runtime_state(client).get("state")
-    if state not in RUNNING_STATES:
-        raise SynctlError(f"SYN-CTL runtime is '{state}'; not deploying", EXIT_REFUSED)
-    active, names = projects(client)
-    live = live_flows(client)
-    host = str(site.node_red.get("host"))
-    backup = write_backup(site, active, host, live)
-    print(f"backed up project '{active}' ({len(live)} nodes) to {backup}")
-
-    project = active
     if args.new_project is not None:
-        project = args.new_project or f"{site.name}-{dt.datetime.now().strftime('%Y%m%d-%H%M')}"
-        if not PROJECT_NAME_RE.match(project):
-            raise SynctlError(f"project name '{project}' may use only letters, digits, '-' and '_'", EXIT_REFUSED)
-        if project in names:
-            raise SynctlError(f"project '{project}' already exists on the SYN-CTL; pick another name", EXIT_REFUSED)
-        status, payload = client.call(
-            "POST", "/project-manager/project", {"name": project, "description": f"node-red-portable site {site.name}"}
-        )
-        if status not in (200, 201):
-            raise SynctlError(f"creating project '{project}' returned {status}: {_error_text(payload)}", EXIT_REFUSED)
-        print(f"created project '{project}' (now active); '{active}' is kept unchanged")
-    else:
-        ours = tabs(flows)
-        extra = [label for tid, label in tabs(live).items() if tid not in ours]
-        if extra and not args.force:
-            raise SynctlError(
-                f"project '{active}' has tabs that are not in {flow_path.name}: {', '.join(extra)}. "
-                "Deploy replaces the whole project, so nothing was sent. Choose one:\n"
-                f"  --new-project [NAME]  deploy into a new project and keep '{active}' as it is\n"
-                f"  --force               replace '{active}' (the backup above restores it)\n"
-                f"  synctl export {site.name}  to pull those tabs down first",
-                EXIT_REFUSED,
-            )
+        raise SynctlError(f"--new-project {NO_PROJECTS_API}; nothing was sent", EXIT_REFUSED)
 
-    errors_before = error_log_total(client)
-    push_flows(client, flows)
-    print(f"deployed {flow_path.name} ({len(flows)} nodes) to project '{project}'")
+    api = connect()
+    rev, live = read_flows(api)
+    project = active_project(api)
+    backup = write_backup(site, project, str(site.node_red.get("host")), live)
+    print(f"backed up {len(live)} live nodes to {backup}")
+
+    ours = tabs(flows)
+    extra = [label for tid, label in tabs(live).items() if tid not in ours]
+    if extra and not args.force:
+        raise SynctlError(
+            f"the controller has tabs that are not in {flow_path.name}: {', '.join(extra)}. "
+            "Deploy replaces all flows, so nothing was sent. Choose one:\n"
+            "  --force               replace them (the backup above restores them)\n"
+            f"  synctl export {site.name}  to pull those tabs down first",
+            EXIT_REFUSED,
+        )
+
+    push_flows(api, flows, rev)
+    print(f"deployed {flow_path.name} ({len(flows)} nodes)")
     message = f"deploy: {site.name}/{flow_path.name} [{dt.datetime.now().strftime('%Y-%m-%d %H:%M')}] via node-red-portable"
-    problems = verify_and_commit(client, project, len(flows), errors_before, message)
+    problems = verify_and_commit(api, project, flows, message)
     record = {
         "project": project,
-        "previous_project": active,
         "backup": str(backup),
         "flow": str(flow_path),
         "deployed": dt.datetime.now().isoformat(timespec="seconds"),
         "problems": problems,
     }
     (site.backups / "last-deploy.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    return _finish(problems, site, project != active, active)
+    return _finish(problems, site)
 
 
-def _finish(problems: List[str], site: Site, new_project: bool, previous: str) -> int:
+def _finish(problems: List[str], site: Site) -> int:
     if problems:
         print("DEPLOY NOT VERIFIED:")
         for p in problems:
             print(f"  - {p}")
-        if new_project:
-            print(f"  previous project '{previous}' is untouched: synctl activate {site.name} {previous}")
-        else:
-            print(f"  restore the previous flows with: synctl rollback {site.name}")
+        print(f"  restore the previous flows with: synctl rollback {site.name}")
         return EXIT_UNVERIFIED
     print("DEPLOY OK")
     return 0
@@ -452,7 +457,6 @@ def _finish(problems: List[str], site: Site, new_project: bool, previous: str) -
 
 def cmd_rollback(site: Site, connect: Any, args: argparse.Namespace) -> int:
     require_write_ok(site, args.yes, "rollback")
-    client = connect()
     if args.backup:
         backup_path = Path(args.backup)
     else:
@@ -464,41 +468,32 @@ def cmd_rollback(site: Site, connect: Any, args: argparse.Namespace) -> int:
     flows, project = record.get("flows"), str(record.get("project") or "")
     if not isinstance(flows, list):
         raise SynctlError(f"{backup_path} holds no flows array", EXIT_REFUSED)
-    active, _ = projects(client)
+    api = connect()
+    rev, live = read_flows(api)
+    active = active_project(api)
     if project != active:
         raise SynctlError(
-            f"the backup is of project '{project}' but '{active}' is active. That project was never "
-            f"overwritten; switch back with: synctl activate {site.name} {project}",
+            f"the backup is of project '{project or '(none)'}' but '{active or '(none)'}' is active; "
+            "switch projects in the editor first. Nothing was changed.",
             EXIT_REFUSED,
         )
-    live = live_flows(client)
     safety = write_backup(site, active, str(site.node_red.get("host")), live, kind="pre-rollback")
     print(f"saved the current flows to {safety}")
-    errors_before = error_log_total(client)
-    push_flows(client, flows)
-    print(f"restored {backup_path.name} ({len(flows)} nodes) to project '{project}'")
+    push_flows(api, flows, rev)
+    print(f"restored {backup_path.name} ({len(flows)} nodes)")
     message = f"rollback: {site.name} to {backup_path.name} via node-red-portable"
-    return _finish(verify_and_commit(client, project, len(flows), errors_before, message), site, False, project)
+    return _finish(verify_and_commit(api, project, flows, message), site)
 
 
 def cmd_activate(site: Site, connect: Any, args: argparse.Namespace) -> int:
     require_write_ok(site, args.yes, "activate")
-    client = connect()
-    _, names = projects(client)
-    if args.project not in names:
-        raise SynctlError(f"no project '{args.project}' on the SYN-CTL (have: {', '.join(names)})", EXIT_REFUSED)
-    status, payload = client.call("PUT", "/project-manager/active", {"projectName": args.project})
-    if status != 200:
-        raise SynctlError(f"switching to '{args.project}' returned {status}: {_error_text(payload)}")
-    state = wait_running(client)
-    print(f"active project: {args.project} (runtime {state or 'unknown'})")
-    return 0 if state in RUNNING_STATES else EXIT_UNVERIFIED
+    raise SynctlError(f"activate {NO_PROJECTS_API}; nothing was changed", EXIT_REFUSED)
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Deploy and inspect Site flows on a real SYN-CTL (ADR 0016).")
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("status", help="read-only: runtime, projects, live tabs vs the Site flow")
+    p = sub.add_parser("status", help="read-only: Node-RED version, projects, live tabs vs the Site flow")
     p.add_argument("site")
     p.add_argument("--flow")
     p = sub.add_parser("export", help="read-only: save the live flows as a flow file")
@@ -507,14 +502,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("deploy", help="validate, back up, deploy, verify and commit the Site flow")
     p.add_argument("site")
     p.add_argument("--flow")
-    p.add_argument("--new-project", nargs="?", const="", default=None, metavar="NAME")
-    p.add_argument("--force", action="store_true", help="replace a project that has tabs not in the Site flow")
+    p.add_argument("--new-project", nargs="?", const="", default=None, metavar="NAME", help="not available yet (exits 3)")
+    p.add_argument("--force", action="store_true", help="replace controller tabs that are not in the Site flow")
     p.add_argument("--yes", action="store_true", help="confirm a write when env.json does not set agentDeploy")
     p = sub.add_parser("rollback", help="redeploy the backup taken by the last deploy")
     p.add_argument("site")
     p.add_argument("--backup")
     p.add_argument("--yes", action="store_true")
-    p = sub.add_parser("activate", help="switch the SYN-CTL's active project")
+    p = sub.add_parser("activate", help="not available yet (exits 3)")
     p.add_argument("site")
     p.add_argument("project")
     p.add_argument("--yes", action="store_true")
@@ -532,8 +527,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         site = Site(args.site)
 
-        def connect() -> Client:
-            return Client(base_url(site.node_red), str(site.node_red.get("apiKey") or ""))
+        def connect() -> AdminApi:
+            api = AdminApi(parse_connection(site.node_red))
+            api.login()
+            return api
 
         return COMMANDS[args.command](site, connect, args)
     except SynctlError as exc:
