@@ -152,7 +152,7 @@ Node-RED cannot hide or show canvas nodes dynamically at runtime from environmen
 just nhd-generate 2 5 0 /tmp/nhd-2x5.json
 
 # Generate and deploy directly to local Node-RED for a live controller (git stays clean)
-just nhd-deploy 2 5 0 192.168.20.100 true
+just nhd-deploy 2 5 0 192.0.2.10 true
 
 # Regenerate the committed 2x2x1 baseline driver
 python3 drivers/networkhd/nhd-ctl/generate.py --inputs 2 --outputs 2 --usb 1 --out drivers/networkhd/nhd-ctl/nhd-ctl.json
