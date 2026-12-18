@@ -5,7 +5,7 @@
 - `synctl deploy <site>`: check.sh + validator, backup to `sites/<site>/backups/`, `POST /flows` against the revision just read, verify the live flows equal what was sent, then stage the active project's flow file and commit when Node-RED projects are on.
 - Login: one `POST /api/v1/login` on the web interface, then `GET /api/v1/nodered/url` for the editor address and Node-RED token, then `POST /api/v1/logout` at the end.
 - Guards: `--yes` unless `agentDeploy: true`; refuses foreign tabs unless `--force`; one login attempt, never retried.
-- `synctl rollback <site>`. `--new-project` and `activate` refuse with exit 3 (ADR 0016).
+- `synctl rollback <site>`. Use `synctl deploy SITE --new-project [NAME]` to preserve the previous Project. Verify the new flow with `status`, run the printed `synctl activate SITE PROJECT` command and check the old tabs return. Duplicate names and unknown switch targets exit 3.
 
 ## Offline (always)
 ```bash
@@ -23,7 +23,7 @@ runtime/nr synctl status lock-demo             # read-only first: version, proje
 runtime/nr synctl deploy lock-demo             # refuses foreign tabs; ask the user before --force
 runtime/nr synctl status lock-demo             # expect "matches the live flows"
 ```
-Observable end state: `DEPLOY OK`, exit 0, and `status` reports the Site flow matches. Exit 3 means nothing changed; exit 4 means deployed but unverified (run `synctl rollback`).
+Observable end state: `DEPLOY OK`, exit 0, and `status` reports the Site flow matches. Exit 3 means nothing changed; exit 4 means write unverified (switch back with `activate` after project creation, use `rollback` for an in-place deploy).
 
 ## Gotchas
 - Node-RED's own `/auth/token` rejects web interface accounts; only the web interface login works. A rejected login is final for that run (the web interface locks out); fix `env.json`, never retry with guesses.

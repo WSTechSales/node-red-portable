@@ -4,9 +4,9 @@
 Usage:
   synctl.py status   SITE                      read-only: Node-RED version, projects, live tabs vs the Site flow
   synctl.py export   SITE [-o OUT.json]        read-only: save the live flows as an importable flow file
-  synctl.py deploy   SITE [--flow FILE] [--force] [--yes]
+  synctl.py deploy   SITE [--flow FILE] [--force | --new-project [NAME]] [--yes]
   synctl.py rollback SITE [--backup FILE] [--yes]
-  synctl.py activate SITE PROJECT [--yes]      not available yet (needs the projects API; exits 3)
+  synctl.py activate SITE PROJECT [--yes]      switch to an existing project and verify
 
 SITE is a site name under sites/ or a path to a site folder. Connection settings come from the
 gitignored sites/<site>/env.json. `nodeRed` describes the controller's web interface:
@@ -30,6 +30,8 @@ import datetime as dt
 import ipaddress
 import json
 import re
+import secrets
+import shlex
 import ssl
 import sys
 import urllib.error
@@ -48,10 +50,7 @@ import validate_flow  # noqa: E402
 PLACEHOLDER_NET = ipaddress.ip_network("192.0.2.0/24")
 WEB_PATHS = ("/api/v1/login", "/api/v1/nodered/url", "/api/v1/logout")  # the only web interface calls
 EXIT_REFUSED = 3  # nothing was changed on the controller
-EXIT_UNVERIFIED = 4  # the controller was changed but a post-deploy check failed
-NO_PROJECTS_API = (
-    "needs the Node-RED projects API and is not available until that API is probed on the real controller"
-)
+EXIT_UNVERIFIED = 4  # a write was sent but the result could not be verified
 
 
 class SynctlError(Exception):
@@ -298,6 +297,19 @@ def active_project(api: AdminApi) -> str:
     return ""
 
 
+def project_list(api: AdminApi) -> Tuple[str, List[str]]:
+    status, data = api.call("GET", "/projects")
+    if status != 200 or not isinstance(data, dict) or not isinstance(data.get("projects"), list):
+        raise SynctlError("Node-RED projects API unavailable", EXIT_REFUSED)
+    return data.get("active") or "", data["projects"]
+
+
+def confirm_active(api: AdminApi, name: str) -> None:
+    active = active_project(api)
+    if active != name:
+        raise SynctlError(f"expected active project '{name}', found '{active or '(none)'}'")
+
+
 def tabs(flows: Sequence[Dict[str, Any]]) -> Dict[str, str]:
     return {str(n.get("id")): str(n.get("label") or n.get("id")) for n in flows if n.get("type") == "tab"}
 
@@ -363,7 +375,7 @@ def push_flows(api: AdminApi, flows: List[Dict[str, Any]], rev: str) -> None:
     if status == 409:
         raise SynctlError(
             "the controller's flows changed since they were read (version_mismatch: someone deployed in "
-            "between). Nothing was changed; run again.",
+            "between). No flows were written.",
             EXIT_REFUSED,
         )
     if status not in (200, 204):
@@ -390,19 +402,22 @@ def verify_and_commit(api: AdminApi, project: str, sent: List[Dict[str, Any]], m
         print("projects are off on this controller; nothing to commit")
         return problems
     # Each project names its own flow file (package.json node-red.settings.flowFile).
-    info = api.get_json(f"/projects/{project}")
+    if active_project(api) != project:
+        return [f"project '{project}' is no longer active, skipping commit"]
+    path = "/projects/" + urllib.parse.quote(project, safe="")
+    info = api.get_json(path)
     flow_file = str(((info or {}).get("files") or {}).get("flow") or "") if isinstance(info, dict) else ""
     if not flow_file:
         problems.append(f"project '{project}' reports no flow file: the flow is deployed but not committed")
         return problems
-    status, payload = api.call("POST", f"/projects/{project}/stage/{flow_file}")
+    status, payload = api.call("POST", f"{path}/stage/{flow_file}")
     if status != 200:
         problems.append(
             f"stage {flow_file} returned {status} ({_error_text(payload)}): the flow is deployed but not "
             "committed, so a SYN-CTL restart can revert it"
         )
         return problems
-    status, payload = api.call("POST", f"/projects/{project}/commit", {"message": message})
+    status, payload = api.call("POST", f"{path}/commit", {"message": message})
     if status == 200:
         print(f"committed in project '{project}': {message}")
     elif status == 400:
@@ -460,18 +475,26 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
     flows = load_flow_file(flow_path)
     validate_site_flow(site, flow_path, flows)
     require_write_ok(site, args.yes, "deploy")
-    if args.new_project is not None:
-        raise SynctlError(f"--new-project {NO_PROJECTS_API}; nothing was sent", EXIT_REFUSED)
-
     api = connect()
+    new = args.new_project
+    if new is not None:
+        new = new or f"{site.name}-{now_stamp()}"
+        if new.startswith((".", "-")) or "/" in new or "\\" in new or not new.strip():
+            raise SynctlError(f"invalid project name '{new}'", EXIT_REFUSED)
+        project, names = project_list(api)
+        if new in names:
+            raise SynctlError(f"project '{new}' already exists", EXIT_REFUSED)
+        if not project or project not in names:
+            raise SynctlError("no active project to switch back to", EXIT_REFUSED)
+    else:
+        project = active_project(api)
     rev, live = read_flows(api)
-    project = active_project(api)
     backup = write_backup(site, project, str(site.node_red.get("host")), live)
     print(f"backed up {len(live)} live nodes to {backup}")
 
     ours = tabs(flows)
     extra = [label for tid, label in tabs(live).items() if tid not in ours]
-    if extra and not args.force:
+    if new is None and extra and not args.force:
         raise SynctlError(
             f"the controller has tabs that are not in {flow_path.name}: {', '.join(extra)}. "
             "Deploy replaces all flows, so nothing was sent. Choose one:\n"
@@ -480,10 +503,33 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
             EXIT_REFUSED,
         )
 
-    push_flows(api, flows, rev)
-    print(f"deployed {flow_path.name} ({len(flows)} nodes)")
-    message = f"deploy: {site.name}/{flow_path.name} [{dt.datetime.now().strftime('%Y-%m-%d %H:%M')}] via node-red-portable"
-    problems = verify_and_commit(api, project, flows, message)
+    undo = ""
+    if new is not None:
+        confirm_active(api, project)
+        undo = f"synctl activate {shlex.quote(args.site)} {shlex.quote(project)}"
+        if not site.agent_deploy:
+            undo += " --yes"
+        print(f"previous project: {project}\nundo: {undo}")
+    try:
+        if new is not None:
+            status, _ = api.call("POST", "/projects", {
+                "name": new, "files": {"flow": "flow.json"}, "credentialSecret": secrets.token_hex(32),
+            }, timeout=120)
+            if status != 200:
+                raise SynctlError(f"create project '{new}' returned {status}")
+            project = new
+            rev, initial = read_flows(api)
+            confirm_active(api, project)
+            if initial or not rev:
+                raise SynctlError("expected an empty new project with a flow revision")
+        push_flows(api, flows, rev)
+        print(f"deployed {flow_path.name} ({len(flows)} nodes)")
+        message = f"deploy: {site.name}/{flow_path.name} [{dt.datetime.now().strftime('%Y-%m-%d %H:%M')}] via node-red-portable"
+        problems = verify_and_commit(api, project, flows, message)
+    except SynctlError as exc:
+        if new is None:
+            raise
+        return _finish([str(exc)], site, undo)
     record = {
         "project": project,
         "backup": str(backup),
@@ -492,15 +538,16 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
         "problems": problems,
     }
     (site.backups / "last-deploy.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    return _finish(problems, site)
+    return _finish(problems, site, undo)
 
 
-def _finish(problems: List[str], site: Site) -> int:
+def _finish(problems: List[str], site: Site, undo: str = "") -> int:
     if problems:
         print("DEPLOY NOT VERIFIED:")
         for p in problems:
             print(f"  - {p}")
-        print(f"  restore the previous flows with: synctl rollback {site.name}")
+        undo = undo or f"synctl rollback {site.name}"
+        print(f"  undo: {undo}")
         return EXIT_UNVERIFIED
     print("DEPLOY OK")
     return 0
@@ -538,7 +585,20 @@ def cmd_rollback(site: Site, connect: Any, args: argparse.Namespace) -> int:
 
 def cmd_activate(site: Site, connect: Any, args: argparse.Namespace) -> int:
     require_write_ok(site, args.yes, "activate")
-    raise SynctlError(f"activate {NO_PROJECTS_API}; nothing was changed", EXIT_REFUSED)
+    api = connect()
+    _, names = project_list(api)
+    if args.project not in names:
+        raise SynctlError(f"unknown project '{args.project}'", EXIT_REFUSED)
+    path = "/projects/" + urllib.parse.quote(args.project, safe="")
+    try:
+        status, _ = api.call("PUT", path, {"active": True}, timeout=120)
+        if status != 200:
+            raise SynctlError(f"switch returned {status}")
+        confirm_active(api, args.project)
+    except SynctlError as exc:
+        raise SynctlError(f"switch not verified: {exc}", EXIT_UNVERIFIED) from exc
+    print(f"active project: {args.project}")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -553,14 +613,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("deploy", help="validate, back up, deploy, verify and commit the Site flow")
     p.add_argument("site")
     p.add_argument("--flow")
-    p.add_argument("--new-project", nargs="?", const="", default=None, metavar="NAME", help="not available yet (exits 3)")
-    p.add_argument("--force", action="store_true", help="replace controller tabs that are not in the Site flow")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--new-project", nargs="?", const="", default=None, metavar="NAME", help="create and activate a project (default: SITE-date-time)")
+    mode.add_argument("--force", action="store_true", help="replace controller tabs that are not in the Site flow")
     p.add_argument("--yes", action="store_true", help="confirm a write when env.json does not set agentDeploy")
     p = sub.add_parser("rollback", help="redeploy the backup taken by the last deploy")
     p.add_argument("site")
     p.add_argument("--backup")
     p.add_argument("--yes", action="store_true")
-    p = sub.add_parser("activate", help="not available yet (exits 3)")
+    p = sub.add_parser("activate", help="switch to an existing project and verify")
     p.add_argument("site")
     p.add_argument("project")
     p.add_argument("--yes", action="store_true")
