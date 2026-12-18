@@ -153,7 +153,7 @@ function verify({ func, initialize }, quick = false) {
         else assert.equal(result, null);
         assert.equal(state.unlocked, true);
         press("RELOCK");
-        expect("", s, "relock", parent || "P2");
+        expect("", s, "relock", "P2");
         assert.equal(state.unlocked, false);
         press("OPEN");
         assert.equal(result, null);
@@ -197,7 +197,7 @@ if (args.includes("--self-test")) {
     ["Math.ceil(left / 1000)", "0"],
     ["state.strikes = 0", "state.strikes = 1"],
     ['action === "BACK" && !parent', "false"],
-    ['parent || env.get("LOCK_PAGE")', "parent"],
+    ['action === "RELOCK" ? env.get("LOCK_PAGE") : (parent || env.get("LOCK_PAGE"))', "parent"],
     ["slice(0, -1)", "slice(0, -2)"],
     ['Number(env.get("HOLD_MS"))', "601"],
     ["idle > 0", "false"],

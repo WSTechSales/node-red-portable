@@ -140,7 +140,7 @@ describe("lock-screen component subflow", function () {
       assert.equal(last(lock).text1, parent ? "Enter PIN" : "•");
       await press("RELOCK");
       assert.deepEqual(lock.event, parent ? ["back", "relock"] : ["relock"]);
-      assert.deepEqual(lock.page.map(p => p.page), parent ? [parent, parent] : ["P6"]);
+      assert.deepEqual(lock.page.map(p => p.page), parent ? [parent, "P6"] : ["P6"]);
       assert.deepEqual(last(lock), display("Enter PIN"));
     });
 
@@ -217,10 +217,10 @@ describe("lock-screen component subflow", function () {
 
     await press("RELOCK");
     assert.deepEqual(lock.event, ["unlocked", "back", "opened", "relock"]);
-    assert.deepEqual(lock.page.map(p => p.page), ["P3", "P1", "P3", "P1"]);
+    assert.deepEqual(lock.page.map(p => p.page), ["P3", "P1", "P3", "P2"]);
 
     await press("OPEN");
     assert.deepEqual(lock.event, ["unlocked", "back", "opened", "relock"]);
-    assert.deepEqual(lock.page.map(p => p.page), ["P3", "P1", "P3", "P1"]);
+    assert.deepEqual(lock.page.map(p => p.page), ["P3", "P1", "P3", "P2"]);
   });
 });

@@ -281,6 +281,87 @@ describe("nhd-matrix-ui component subflow", function () {
     assert.equal(received.byPath.NHD_OUT3.status, 3);
   });
 
+  describe("1.3.0 active Logical Screen exclusion", function () {
+    const wallState = active => ({
+      online: true,
+      endpoints: {
+        inputs: { "1": "IN1-Media" },
+        outputs: { "1": "OUT1-TL", "2": "OUT2-TR", "3": "OUT3-BL", "4": "OUT4-BR", "5": "OUT5-Lobby" },
+      },
+      routes: { video: {} },
+      videowallOutputs: { "1": true, "2": true, "3": true, "4": true },
+      videowalls: {
+        MainWall: {
+          scenes: ["Combined", "Split", "Hybrid"],
+          active,
+          lscreens: { Combined_Full: "in1", Hybrid_TopTwo: "in1" },
+          outputs: { "1": true, "2": true, "3": true, "4": true },
+          lscreenOutputs: {
+            Combined_Full: { "1": true, "2": true, "3": true, "4": true },
+            Hybrid_TopTwo: { "1": true, "2": true },
+          },
+        },
+      },
+    });
+
+    async function outputLabels(active) {
+      const { received } = await loadMatrix({ OUT_SLOTS: 6 }, wallState(active));
+      sendRefresh();
+      await wait(30);
+      const labels = [];
+      for (let s = 1; s <= 6; s++) {
+        const fb = received.byPath["NHD_OUT" + s];
+        if (fb.status !== 3) labels.push(fb.text1);
+      }
+      return labels;
+    }
+
+    it("hides every wall decoder while a Combined scene covers them", async () => {
+      assert.deepEqual(await outputLabels({ type: "scene", name: "Combined" }), ["Lobby"]);
+    });
+
+    it("shows every wall decoder in a Split scene with no Logical Screens", async () => {
+      assert.deepEqual(await outputLabels({ type: "scene", name: "Split" }), ["TL", "TR", "BL", "BR", "Lobby"]);
+    });
+
+    it("hides only the decoders a hybrid scene's Logical Screen covers", async () => {
+      assert.deepEqual(await outputLabels({ type: "scene", name: "Hybrid" }), ["BL", "BR", "Lobby"]);
+    });
+
+    it("hides every wall decoder while the active scene is unknown", async () => {
+      assert.deepEqual(await outputLabels(undefined), ["Lobby"]);
+    });
+
+    it("hides every wall decoder while a matching Logical Screen has no known decoders", async () => {
+      const state = wallState({ type: "scene", name: "Hybrid" });
+      delete state.videowalls.MainWall.lscreenOutputs.Hybrid_TopTwo;
+      const { received } = await loadMatrix({ OUT_SLOTS: 6 }, state);
+      sendRefresh();
+      await wait(30);
+      assert.equal(received.byPath.NHD_OUT1.text1, "Lobby");
+      assert.equal(received.byPath.NHD_OUT2.status, 3);
+    });
+
+    it("falls back to videowallOutputs for a wall without per-wall decoders", async () => {
+      const state = wallState(undefined);
+      delete state.videowalls.MainWall.outputs;
+      delete state.videowalls.MainWall.lscreenOutputs;
+      const { received } = await loadMatrix({ OUT_SLOTS: 6 }, state);
+      sendRefresh();
+      await wait(30);
+      assert.equal(received.byPath.NHD_OUT1.text1, "Lobby");
+      assert.equal(received.byPath.NHD_OUT2.status, 3);
+    });
+
+    it("shows wall decoders when EXCLUDE_VW_OUTPUTS is false", async () => {
+      const { received } = await loadMatrix({ OUT_SLOTS: 6, EXCLUDE_VW_OUTPUTS: "false" }, wallState({ type: "scene", name: "Combined" }));
+      sendRefresh();
+      await wait(30);
+      assert.equal(received.byPath.NHD_OUT1.text1, "TL");
+      assert.equal(received.byPath.NHD_OUT5.text1, "Lobby");
+    });
+  });
+
   it("emits instant optimistic feedback on tap and hold, clears on confirmation, and reverts on timeout", async () => {
     const state = {
       online: true,

@@ -4375,7 +4375,7 @@
                 "t": "set",
                 "p": "nhd.videowalls",
                 "pt": "global",
-                "to": "$merge($append([{}], $each($globalContext(\"nhd.videowalls\"), function($w, $n) {{$n: $merge([$w, {\"lscreens\": {}, \"outputs\": {}}])}})))",
+                "to": "$merge($append([{}], $each($globalContext(\"nhd.videowalls\"), function($w, $n) {{$n: $merge([$w, {\"lscreens\": {}, \"outputs\": {}, \"lscreenOutputs\": {}}])}})))",
                 "tot": "jsonata"
             },
             {
@@ -4541,6 +4541,13 @@
                 "pt": "msg",
                 "to": "$substringAfter(parts[0], \"-\")",
                 "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd._vwCurLscreen",
+                "pt": "global",
+                "to": "item",
+                "tot": "msg"
             },
             {
                 "t": "set",
@@ -7739,7 +7746,7 @@
                 "t": "set",
                 "p": "nhd.videowalls",
                 "pt": "global",
-                "to": "($w := $globalContext(\"nhd._vwCurWall\"); $all := $globalContext(\"nhd.videowalls\"); $cur := $exists($w) ? $lookup($all, $w) : null; $exists($cur) ? $merge([$all, {$w: $merge([$cur, {\"outputs\": $merge([$cur.outputs, rowMap])}])}]) : $all)",
+                "to": "($w := $globalContext(\"nhd._vwCurWall\"); $ls := $globalContext(\"nhd._vwCurLscreen\"); $all := $globalContext(\"nhd.videowalls\"); $cur := $exists($w) ? $lookup($all, $w) : null; $lsMap := $exists($cur) and $exists($ls) ? $merge([$cur.lscreenOutputs, {$ls: $merge([$lookup($cur.lscreenOutputs, $ls), rowMap])}]) : $cur.lscreenOutputs; $exists($cur) ? $merge([$all, {$w: $merge([$cur, {\"outputs\": $merge([$cur.outputs, rowMap]), \"lscreenOutputs\": $lsMap}])}]) : $all)",
                 "tot": "jsonata"
             }
         ],
