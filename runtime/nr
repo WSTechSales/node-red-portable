@@ -54,6 +54,7 @@ Commands:
   panel import FILE.wtp SITE      Decrypt a .wtp into SITE's panel source (credentials blanked) and regenerate its manifest
   panel push SITE [--panel NAME] [--yes]  Push SITE's built .wtp to its touch panel through Synergy Designer (Bench controller or --yes)
   reset                           DELETE /panel-standin/state to clear recorded panel feedback
+  site new SITE [options]         Create a site, save credentials and check SYN-CTL status (site new --help)
   synctl status SITE              Real SYN-CTL's Node-RED (sites/SITE/env.json): version, projects, live tabs vs the Site flow (read-only)
   synctl export SITE [-o OUT]     Save the SYN-CTL's live flows (default: sites/SITE/backups/)
   synctl deploy SITE [opts]       check.sh, validate, back up, deploy, verify, commit (--force, --yes, --skip-check)
@@ -846,6 +847,90 @@ cmd_panel() {
   esac
 }
 
+cmd_site() {
+  python3 -c '
+import argparse
+import getpass
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+root = Path(sys.argv[1])
+parser = argparse.ArgumentParser(prog="runtime/nr site")
+parser.add_argument("action", choices=["new"])
+parser.add_argument("name")
+parser.add_argument("--host", help="SYN-CTL address")
+parser.add_argument("--username", help="web interface account")
+parser.add_argument("--password-stdin", action="store_true", help="read one password line from a pipe")
+parser.add_argument("--tls", choices=["yes", "no"])
+parser.add_argument("--panel-host")
+parser.add_argument("--tp-id")
+parser.add_argument("--bench", choices=["yes", "no"], help="allow agent deployments without confirmation")
+args = parser.parse_args(sys.argv[2:])
+if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", args.name):
+    parser.error("start the site name with a letter or number and use only letters, numbers, dots, underscores and hyphens")
+sites = root / "sites"
+site = sites / args.name
+if site.exists() or site.is_symlink():
+    parser.error(f"{site} already exists")
+
+def field(value, prompt, default=""):
+    if value is None and sys.stdin.isatty():
+        value = input(prompt)
+    value = (value or "").strip() or default
+    if not value:
+        parser.error("Missing " + prompt.rstrip(": "))
+    return value
+
+def confirm(value, prompt, default):
+    answer = field(value, prompt, default).lower()
+    if answer not in ("yes", "y", "no", "n"):
+        parser.error("answer yes or no")
+    return answer in ("yes", "y")
+
+host = field(args.host, "SYN-CTL address: ")
+username = field(args.username, "Web interface username: ")
+if sys.stdin.isatty():
+    password = getpass.getpass("Web interface password: ")
+elif args.password_stdin:
+    password = sys.stdin.readline().rstrip("\r\n")
+else:
+    parser.error("pipe the web interface password with --password-stdin")
+if not password:
+    parser.error("a web interface password is required")
+tls = confirm(args.tls, "Use TLS? [Y/n] ", "yes")
+panel = field(args.panel_host, "Touch panel address: ")
+tp_id = field(args.tp_id, "Touch panel tpId [1]: ", "1")
+bench = confirm(args.bench, "Bench controller (allow agent deployments without confirmation)? [y/N] ", "no")
+
+template = sites / "_template"
+env = json.loads((template / "env.example.json").read_text(encoding="utf-8"))
+env.update(name=args.name, agentDeploy=bench)
+env["nodeRed"].update(host=host, username=username, password=password, tls=tls)
+env["devices"]["touch-panel"].update(host=panel, tpId=tp_id)
+site.mkdir()
+try:
+    shutil.copytree(template, site, dirs_exist_ok=True, ignore=shutil.ignore_patterns("env.json"))
+    (site / "README.md").unlink()
+    (site / "panels/example-panel.json").unlink()
+    with os.fdopen(os.open(site / "env.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+        json.dump(env, out, indent=2)
+        out.write("\n")
+except BaseException:
+    shutil.rmtree(site)
+    raise
+
+print(f"Created sites/{args.name}/env.json", flush=True)
+status = subprocess.run([root / "runtime/nr", "synctl", "status", args.name], cwd=sites)
+if status.returncode:
+    print("Warning: SYN-CTL status failed. The site was saved.", file=sys.stderr)
+' "$REPO_ROOT" "$@"
+}
+
 # Deploy and inspect Site flows on a real SYN-CTL (tools/synctl.py, ADR 0016).
 # `synctl deploy` runs tests/check.sh first unless --skip-check is given.
 cmd_synctl() {
@@ -1143,6 +1228,7 @@ main() {
     sim)     cmd_sim "$@" ;;
     vendor)  cmd_vendor "$@" ;;
     panel)   cmd_panel "$@" ;;
+    site)    cmd_site "$@" ;;
     synctl)  cmd_synctl "$@" ;;
     help|-h|--help) usage ;;
     *)

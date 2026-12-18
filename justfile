@@ -177,6 +177,11 @@ vendor:
 
 # ---------------------------------------------------------------- synctl
 
+# Create a site, prompt for controller and panel details, and check SYN-CTL status
+[group('synctl')]
+site-new site:
+    {{nr}} site new {{quote(site)}}
+
 # Show a real SYN-CTL's runtime, projects and live tabs vs the site flow (read-only; needs a web interface account in sites/<site>/env.json)
 [group('synctl')]
 synctl-status site:
