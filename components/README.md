@@ -9,7 +9,9 @@ Reusable Node-RED subflows for WyreStorm AV control flows. Each component lives 
 - `components/hold-press.json` (`hold-press`): Handles momentary `ui command` push/release events on one input and emits `Tap` (released before `HOLD_MS`), `Hold` (at `HOLD_MS`, then every `REPEAT_MS` when non-zero), and `Released after hold` (on release after hold or at `MAX_MS` safety stop). Setting `HOLD_MS = 0` selects repeat-only mode: emits `Hold` immediately on Push, repeats every `REPEAT_MS` while held, never emits `Tap`, and emits `Released after hold` on Release. Node status shows `idle` or `held`.
 - `components/expect-confirm.json` (`expect-confirm`): Tracks per-key pending expectations (`msg.topic === "expect"`, `{key, value, timeoutMs}`) against device-reported state (`msg.topic === "state"`, `{key, value}`, including `"offline"`). Output 1 (`Show`) emits `{key, value, pending}` with pending winning over differing state; Output 2 (`Timed out`) emits `{key, expected, actual}` on timeout (default `DEFAULT_TIMEOUT_MS = 8000`), followed by Output 1 emitting the last real value with `pending: false`. Node status shows `<n> pending`.
 - `components/watchdog.json` (`watchdog`): Owns a device's online state (`waiting` / `online` / `offline`). Every device reply resets it; a message with `msg.topic = "socket lost"` takes it offline at once. Emits `Offline` (`msg.payload = false`, once) on `socket lost` or when `TIMEOUT_MS` (default `60000`) passes with no reply, and `Back online` (`msg.payload = true`) on the first reply after deploy or after going offline. Node status shows `waiting`, `online`, `offline – no reply <TIMEOUT_MS/1000> s` or `offline – socket lost`.
-- [Lock screen](lock-screen.json) (`lock-screen`) checks a four-digit PIN before it opens a protected page. Each instance keeps its own entry and strike count.
+- [Lock screen](lock-screen.json) (`lock-screen`, 2.1.0) checks a four-digit PIN (`0`–`9`, `LOCK<n>_K0`..`K9`) before it opens a protected page. Each instance keeps its own entry and strike count.
+- [NHD Matrix UI](nhd-matrix-ui.json) (`nhd-matrix-ui`, 1.0.0): drives a paged 10-inch NetworkHD matrix page (`IN_SLOTS` inputs on the left with Up/Down arrows, `OUT_SLOTS` outputs on the right with Left/Right arrows) directly from `global.nhd`. Tap an input to select it, tap an output to route, hold an output for `CLEAR_HOLD_MS` (default `800`) to clear.
+- [NHD Video Wall UI](nhd-videowall-ui.json) (`nhd-videowall-ui`, 1.0.0): drives a paged 10-inch NetworkHD video wall page (wall switcher + `SCENE_SLOTS` scenes, `IN_SLOTS` inputs, and `LSCREEN_SLOTS` logical screens) directly from `global.nhd.videowalls` and `global.nhd.endpoints.inputs`.
 
 ## Lock screen
 
@@ -24,7 +26,7 @@ Replace the sample PINs before use. The PIN lives in a tab variable such as `LOC
 
 1. Copy the keypad page into your panel. Give each keypad a unique number in all its `LOCK<n>_` paths. Point local navigation at the keypad. A local `pageFlip` to the protected page would bypass the PIN.
 2. Set `LOCK` to that number (default `1`). The instance checks the prefix on every press so a stray first press cannot select another keypad.
-3. Set `PIN` to an environment variable reference (default `${LOCK1_PIN}`). For the second instance use `${LOCK2_PIN}`. Use exactly four digits from 1 through 9. An invalid PIN shows `PIN config error` and blocks entry.
+3. Set `PIN` to an environment variable reference (default `${LOCK1_PIN}`). For the second instance use `${LOCK2_PIN}`. Use exactly four digits from 0 through 9. An invalid PIN shows `PIN config error` and blocks entry.
 4. Set `UNLOCK_PAGE` (default `P3`). In home mode leave `RETURN_PAGE` blank and set `LOCK_PAGE` (default `P2`) to the keypad. In called mode set `RETURN_PAGE` (default `P1`) to the calling page.
 
 ### Migrating from 1.x to 2.0.0

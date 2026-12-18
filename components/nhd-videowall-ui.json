@@ -1,0 +1,183 @@
+[
+    {
+        "id": "avcomp_nhd_videowall_ui",
+        "type": "subflow",
+        "name": "nhd-videowall-ui",
+        "info": "Scalable paged NetworkHD video wall UI for 10-inch Synergy touch panels.\n\n**Interface**\n- **Input (1):** Touch panel `ui command` Push events (`<PATH_PREFIX>_WALL`, `SC_UP`/`SC_DN`/`SC1..n`, `IN_UP`/`IN_DN`/`IN1..m`, `LS_UP`/`LS_DN`/`LS1..k`) and state refresh triggers (`NHD State Changed` or `msg.topic === \"refresh\"`).\n- **Output 1 (Scene active):** `{ wall, scene }`.\n- **Output 2 (Logical screen source):** `{ wall, scene, lscreen, input }`.\n- **Output 3 (Feedback):** Per-button `{ path, payload: { status, text1, text2, value: \"\" } }`.\n- **Status:** Current wall, active scene, and selected input (green online, red offline).\n\n**Properties**\n- `SCENE_SLOTS` (default `3`): Visible scene slots per page.\n- `IN_SLOTS` (default `3`): Visible input slots per page.\n- `LSCREEN_SLOTS` (default `3`): Visible logical screen slots per page.\n- `PREFIX` (default `nhd`): Global state key (`global.<PREFIX>`).\n- `PATH_PREFIX` (default `NHD_VW`): Button path prefix.\n\n**Changelog**\n- `1.0.0`: Initial release.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nvu_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 60,
+                "wires": [
+                    {
+                        "id": "avcomp_nvu_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nvu_fn",
+                        "port": 1
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 140,
+                "wires": [
+                    {
+                        "id": "avcomp_nvu_fn",
+                        "port": 2
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "SCENE_SLOTS",
+                "type": "num",
+                "value": "3",
+                "ui": {
+                    "label": {
+                        "en-US": "Scene slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "IN_SLOTS",
+                "type": "num",
+                "value": "3",
+                "ui": {
+                    "label": {
+                        "en-US": "Input slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "LSCREEN_SLOTS",
+                "type": "num",
+                "value": "3",
+                "ui": {
+                    "label": {
+                        "en-US": "Logical screen slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PREFIX",
+                "type": "str",
+                "value": "nhd",
+                "ui": {
+                    "label": {
+                        "en-US": "Global state prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PATH_PREFIX",
+                "type": "str",
+                "value": "NHD_VW",
+                "ui": {
+                    "label": {
+                        "en-US": "Button path prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-nhd-videowall-ui",
+            "type": "nhd-videowall-ui",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "Paged NetworkHD video wall UI for wall selection, scene recall, and logical screen source routing."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Panel / State"
+        ],
+        "outputLabels": [
+            "Scene active",
+            "Logical screen source",
+            "Feedback"
+        ],
+        "icon": "font-awesome/fa-th-large",
+        "status": {
+            "x": 460,
+            "y": 200,
+            "wires": [
+                {
+                    "id": "avcomp_nvu_fn",
+                    "port": 3
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_nvu_fn",
+        "type": "function",
+        "z": "avcomp_nhd_videowall_ui",
+        "name": "Video wall paging and control UI",
+        "info": "Tracks selected wall, scene/input/logical-screen pages, and selection state in node context, emitting scene activation, logical screen source routing, and paged button feedback from global.<PREFIX>.",
+        "func": "function readPosInt(name, fallback) {\n    const n = Number(env.get(name));\n    return Number.isSafeInteger(n) && n > 0 ? n : fallback;\n}\n\nfunction displayLabel(alias, role) {\n    if (!alias || typeof alias !== \"string\") return \"\";\n    const trx = /^IN\\d+OUT\\d+(?:-(.*))?$/i.exec(alias);\n    if (trx) {\n        const rest = trx[1];\n        if (!rest) return alias;\n        const idx = rest.indexOf(\"-\");\n        if (idx === -1) return rest || alias;\n        const inName = rest.slice(0, idx);\n        const outName = rest.slice(idx + 1);\n        if (role === \"in\") return inName || alias;\n        if (role === \"out\") return outName || alias;\n        return rest;\n    }\n    const single = /^(?:IN|OUT)\\d+-(.+)$/i.exec(alias);\n    return single ? single[1] : alias;\n}\n\nfunction sortedNumericKeys(obj) {\n    if (!obj || typeof obj !== \"object\") return [];\n    return Object.keys(obj)\n        .map(Number)\n        .filter(n => Number.isSafeInteger(n) && n > 0)\n        .sort((a, b) => a - b);\n}\n\nconst state = context.get(\"state\") || {\n    wallIdx: 0,\n    scenePage: 0,\n    inPage: 0,\n    lsPage: 0,\n    selectedInput: null,\n    selectedScene: null\n};\ncontext.set(\"state\", state);\n\nconst sceneSlots = readPosInt(\"SCENE_SLOTS\", 3);\nconst inSlots = readPosInt(\"IN_SLOTS\", 3);\nconst lsSlots = readPosInt(\"LSCREEN_SLOTS\", 3);\nconst prefix = String(env.get(\"PREFIX\") || \"nhd\");\nconst pathPrefix = String(env.get(\"PATH_PREFIX\") || \"NHD_VW\");\n\nconst nhd = global.get(prefix) || {};\nconst videowalls = nhd.videowalls || {};\nconst inputs = (nhd.endpoints && nhd.endpoints.inputs) || {};\nconst online = nhd.online;\n\nconst walls = Object.keys(videowalls).sort();\nconst inKeys = sortedNumericKeys(inputs);\n\nfunction computeView() {\n    if (walls.length === 0) {\n        state.wallIdx = 0;\n    } else {\n        state.wallIdx = Math.max(0, Math.min(state.wallIdx, walls.length - 1));\n    }\n    const currentWall = walls[state.wallIdx] || null;\n    const vw = currentWall ? (videowalls[currentWall] || {}) : {};\n    const scenes = Array.isArray(vw.scenes) ? vw.scenes : [];\n    const scenePages = Math.max(1, Math.ceil(scenes.length / sceneSlots));\n    state.scenePage = Math.max(0, Math.min(state.scenePage, scenePages - 1));\n\n    const inPages = Math.max(1, Math.ceil(inKeys.length / inSlots));\n    state.inPage = Math.max(0, Math.min(state.inPage, inPages - 1));\n    if (state.selectedInput === null || !inKeys.includes(state.selectedInput)) {\n        state.selectedInput = inKeys.length > 0 ? inKeys[0] : null;\n    }\n\n    if (state.selectedScene && !scenes.includes(state.selectedScene)) {\n        state.selectedScene = null;\n    }\n    const activeScene = (vw.active && vw.active.type === \"scene\" && vw.active.name)\n        ? vw.active.name\n        : (state.selectedScene || scenes[0] || null);\n\n    const rawEntries = Object.entries(vw.lscreens || {});\n    let filtered = rawEntries;\n    if (activeScene) {\n        const pfxKey = activeScene + \"_\";\n        const matched = rawEntries.filter(([k]) => k.startsWith(pfxKey));\n        if (matched.length > 0) filtered = matched;\n    }\n    const lscreens = filtered.map(([key, rawSrc]) => {\n        const idx = key.lastIndexOf(\"_\");\n        const scene = idx > 0 ? key.slice(0, idx) : (activeScene || \"\");\n        const lscreen = idx > 0 ? key.slice(idx + 1) : key;\n        let srcNum = null;\n        let srcLabel = \"Unrouted\";\n        if (typeof rawSrc === \"string\" && rawSrc && rawSrc !== \"null\") {\n            const m = /^in([1-9]\\d*)$/i.exec(rawSrc);\n            if (m) {\n                srcNum = Number(m[1]);\n                srcLabel = displayLabel(inputs[String(srcNum)], \"in\") || (\"IN\" + srcNum);\n            } else {\n                srcLabel = rawSrc;\n            }\n        }\n        return { key, scene, lscreen, srcNum, srcLabel };\n    });\n\n    const lsPages = Math.max(1, Math.ceil(lscreens.length / lsSlots));\n    state.lsPage = Math.max(0, Math.min(state.lsPage, lsPages - 1));\n\n    return { currentWall, vw, scenes, scenePages, inPages, activeScene, lscreens, lsPages };\n}\n\nfunction emitFeedback(sceneMsg, lsMsg) {\n    const view = computeView();\n    const { currentWall, scenes, scenePages, inPages, activeScene, lscreens, lsPages } = view;\n    const fb = [];\n\n    fb.push({\n        path: pathPrefix + \"_WALL\",\n        payload: {\n            status: walls.length > 1 ? 1 : 2,\n            text1: currentWall || \"No Wall\",\n            text2: walls.length > 0 ? (state.wallIdx + 1) + \"/\" + walls.length : \"0/0\",\n            value: \"\"\n        }\n    });\n\n    const scPageText = (state.scenePage + 1) + \"/\" + scenePages;\n    fb.push(\n        { path: pathPrefix + \"_SC_UP\", payload: { status: state.scenePage > 0 ? 1 : 2, text1: \"▲\", text2: scPageText, value: \"\" } },\n        { path: pathPrefix + \"_SC_DN\", payload: { status: state.scenePage < scenePages - 1 ? 1 : 2, text1: \"▼\", text2: scPageText, value: \"\" } }\n    );\n    for (let s = 1; s <= sceneSlots; s++) {\n        const sceneName = scenes[state.scenePage * sceneSlots + (s - 1)];\n        const path = pathPrefix + \"_SC\" + s;\n        if (sceneName !== undefined) {\n            fb.push({\n                path,\n                payload: {\n                    status: online !== false && sceneName === activeScene ? 2 : 1,\n                    text1: sceneName,\n                    text2: \"\",\n                    value: \"\"\n                }\n            });\n        } else {\n            fb.push({ path, payload: { status: 3, text1: \"\", text2: \"\", value: \"\" } });\n        }\n    }\n\n    const inPageText = (state.inPage + 1) + \"/\" + inPages;\n    fb.push(\n        { path: pathPrefix + \"_IN_UP\", payload: { status: state.inPage > 0 ? 1 : 2, text1: \"▲\", text2: inPageText, value: \"\" } },\n        { path: pathPrefix + \"_IN_DN\", payload: { status: state.inPage < inPages - 1 ? 1 : 2, text1: \"▼\", text2: inPageText, value: \"\" } }\n    );\n    for (let s = 1; s <= inSlots; s++) {\n        const num = inKeys[state.inPage * inSlots + (s - 1)];\n        const path = pathPrefix + \"_IN\" + s;\n        if (num !== undefined) {\n            fb.push({\n                path,\n                payload: {\n                    status: online !== false && num === state.selectedInput ? 2 : 1,\n                    text1: displayLabel(inputs[String(num)], \"in\"),\n                    text2: \"IN\" + num,\n                    value: \"\"\n                }\n            });\n        } else {\n            fb.push({ path, payload: { status: 3, text1: \"\", text2: \"\", value: \"\" } });\n        }\n    }\n\n    const lsPageText = (state.lsPage + 1) + \"/\" + lsPages;\n    fb.push(\n        { path: pathPrefix + \"_LS_UP\", payload: { status: state.lsPage > 0 ? 1 : 2, text1: \"▲\", text2: lsPageText, value: \"\" } },\n        { path: pathPrefix + \"_LS_DN\", payload: { status: state.lsPage < lsPages - 1 ? 1 : 2, text1: \"▼\", text2: lsPageText, value: \"\" } }\n    );\n    for (let s = 1; s <= lsSlots; s++) {\n        const entry = lscreens[state.lsPage * lsSlots + (s - 1)];\n        const path = pathPrefix + \"_LS\" + s;\n        if (entry !== undefined) {\n            fb.push({\n                path,\n                payload: {\n                    status: online !== false && entry.srcNum !== null && entry.srcNum === state.selectedInput ? 2 : 1,\n                    text1: entry.lscreen,\n                    text2: online === false ? \"Offline\" : entry.srcLabel,\n                    value: \"\"\n                }\n            });\n        } else {\n            fb.push({ path, payload: { status: 3, text1: \"\", text2: \"\", value: \"\" } });\n        }\n    }\n\n    const selIn = state.selectedInput !== null ? \"IN\" + state.selectedInput : \"none\";\n    const statusObj = {\n        fill: online === false ? \"red\" : \"green\",\n        shape: \"dot\",\n        text: (currentWall || \"no wall\") + \" | \" + (activeScene || \"no scene\") + \" | \" + selIn\n    };\n    node.status(statusObj);\n    node.send([sceneMsg || null, lsMsg || null, fb, { payload: statusObj }]);\n}\n\nconst pfx = pathPrefix + \"_\";\nconst suffix = typeof msg.path === \"string\" && msg.path.startsWith(pfx) ? msg.path.slice(pfx.length) : null;\nconst event = msg.websocket && msg.websocket.originalData ? msg.websocket.originalData.event : undefined;\n\nconst scMatch = suffix ? /^SC([1-9]\\d*)$/.exec(suffix) : null;\nconst inMatch = suffix ? /^IN([1-9]\\d*)$/.exec(suffix) : null;\nconst lsMatch = suffix ? /^LS([1-9]\\d*)$/.exec(suffix) : null;\nconst isScSlot = Boolean(scMatch && Number(scMatch[1]) <= sceneSlots);\nconst isInSlot = Boolean(inMatch && Number(inMatch[1]) <= inSlots);\nconst isLsSlot = Boolean(lsMatch && Number(lsMatch[1]) <= lsSlots);\nconst isKnown = suffix === \"WALL\"\n    || suffix === \"SC_UP\" || suffix === \"SC_DN\"\n    || suffix === \"IN_UP\" || suffix === \"IN_DN\"\n    || suffix === \"LS_UP\" || suffix === \"LS_DN\"\n    || isScSlot || isInSlot || isLsSlot;\n\nif (!isKnown) {\n    const view = computeView();\n    if (view.vw.active && view.vw.active.type === \"scene\" && view.vw.active.name) {\n        state.selectedScene = view.vw.active.name;\n    }\n    emitFeedback(null, null);\n    return null;\n}\n\nif (event !== \"Push\") return null;\n\nconst view = computeView();\n\nif (suffix === \"WALL\") {\n    if (walls.length > 0) {\n        state.wallIdx = (state.wallIdx + 1) % walls.length;\n        state.scenePage = 0;\n        state.lsPage = 0;\n        state.selectedScene = null;\n    }\n    emitFeedback(null, null);\n    return null;\n}\n\nif (suffix === \"SC_UP\") {\n    if (state.scenePage > 0) state.scenePage--;\n    emitFeedback(null, null);\n    return null;\n}\nif (suffix === \"SC_DN\") {\n    if (state.scenePage < view.scenePages - 1) state.scenePage++;\n    emitFeedback(null, null);\n    return null;\n}\nif (isScSlot) {\n    const slot = Number(scMatch[1]);\n    const sceneName = view.scenes[state.scenePage * sceneSlots + (slot - 1)];\n    if (sceneName !== undefined && view.currentWall) {\n        state.selectedScene = sceneName;\n        state.lsPage = 0;\n        emitFeedback({ wall: view.currentWall, scene: sceneName }, null);\n    }\n    return null;\n}\n\nif (suffix === \"IN_UP\") {\n    if (state.inPage > 0) state.inPage--;\n    emitFeedback(null, null);\n    return null;\n}\nif (suffix === \"IN_DN\") {\n    if (state.inPage < view.inPages - 1) state.inPage++;\n    emitFeedback(null, null);\n    return null;\n}\nif (isInSlot) {\n    const slot = Number(inMatch[1]);\n    const num = inKeys[state.inPage * inSlots + (slot - 1)];\n    if (num !== undefined) {\n        state.selectedInput = num;\n        emitFeedback(null, null);\n    }\n    return null;\n}\n\nif (suffix === \"LS_UP\") {\n    if (state.lsPage > 0) state.lsPage--;\n    emitFeedback(null, null);\n    return null;\n}\nif (suffix === \"LS_DN\") {\n    if (state.lsPage < view.lsPages - 1) state.lsPage++;\n    emitFeedback(null, null);\n    return null;\n}\nif (isLsSlot) {\n    const slot = Number(lsMatch[1]);\n    const entry = view.lscreens[state.lsPage * lsSlots + (slot - 1)];\n    if (entry && view.currentWall && state.selectedInput !== null && inKeys.includes(state.selectedInput)) {\n        emitFeedback(null, {\n            wall: view.currentWall,\n            scene: entry.scene,\n            lscreen: entry.lscreen,\n            input: state.selectedInput\n        });\n    }\n    return null;\n}\nreturn null;\n",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", { wallIdx: 0, scenePage: 0, inPage: 0, lsPage: 0, selectedInput: null, selectedScene: null });",
+        "finalize": "",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            [],
+            []
+        ]
+    }
+]

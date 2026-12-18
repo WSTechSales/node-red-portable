@@ -12,7 +12,7 @@ const source = JSON.parse(fs.readFileSync(file)).find(n => n.id === "avcomp_ls_f
 function pinPatterns() {
   const out = [];
   const go = (rgs) => {
-    if (rgs.length === 4) { out.push(rgs.map((d) => d + 1).join("")); return; }
+    if (rgs.length === 4) { out.push(rgs.map((d) => d).join("")); return; }
     for (let d = 0; d <= Math.max(-1, ...rgs) + 1; d++) go([...rgs, d]);
   };
   go([]);
@@ -20,16 +20,16 @@ function pinPatterns() {
 }
 function allPins() {
   const pins = [];
-  for (let n = 0; n < 9 ** 4; n++) pins.push(String(n.toString(9).padStart(4, "0")).replace(/./g, (c) => Number(c) + 1));
+  for (let n = 0; n < 10 ** 4; n++) pins.push(String(n).padStart(4, "0"));
   return pins;
 }
 
-// Every PIN (all 6561) and every MAX_TRIES 1..5, on the entries that can distinguish a wrong implementation:
+// Every PIN (all 10000) and every MAX_TRIES 1..5, on the entries that can distinguish a wrong implementation:
 // empty, the PIN prefixes, the PIN, two different one-digit changes at each position, and unrelated entries;
 // at strike counts 0 and MAX_TRIES-1 (the two ends, where an off-by-one shows).
 function entriesNear(pin) {
-  const set = new Set(["", "9999", "999", pin, pin.slice(0, 3), pin.slice(0, 2), pin.slice(0, 1), pin.slice(1), pin.split("").reverse().join("")]);
-  for (let i = 0; i < 4; i++) for (const d of [Number(pin[i]) % 9 + 1, (Number(pin[i]) + 3) % 9 + 1]) set.add(pin.slice(0, i) + d + pin.slice(i + 1));
+  const set = new Set(["", "9999", "0000", "999", pin, pin.slice(0, 3), pin.slice(0, 2), pin.slice(0, 1), pin.slice(1), pin.split("").reverse().join("")]);
+  for (let i = 0; i < 4; i++) for (const d of [(Number(pin[i]) + 1) % 10, (Number(pin[i]) + 4) % 10]) set.add(pin.slice(0, i) + d + pin.slice(i + 1));
   return [...set];
 }
 
@@ -89,13 +89,17 @@ function verify({ func, initialize }, quick = false) {
       expect("", strikes + 1, "lockout", cfg.RETURN_PAGE || undefined, "Too many tries, wait 30 s");
     else expect("", strikes + 1, "wrong", undefined, "Wrong PIN, " + (cfg.MAX_TRIES - strikes - 1) + " left");
   }
-  for (const pin of ["", "123", "12345", "1230", "abcd", " 1234"]) {
+  for (const pin of ["", "123", "12345", "123a", "abcd", " 1234"]) {
     cfg.PIN = pin;
     init();
     press("K1");
     assert.equal(state, null);
     assert.equal(result, null);
   }
+  cfg.PIN = "0120";
+  init();
+  assert.ok(state);
+  expect("", 0);
   cfg.PIN = "1234";
   init();
   expect("", 0);
@@ -115,7 +119,7 @@ function verify({ func, initialize }, quick = false) {
     assert.ok(!state.until);
     for (const entry of quick ? ["", "1", "12", "123", "999"] : prefixes) {
       for (let s = 0; s < 3; s++) {
-        for (let d = 1; d <= 9; d++) digit(entry, s, d);
+        for (let d = 0; d <= 9; d++) digit(entry, s, d);
         reset(entry, s);
         press("DEL");
         tick(599);
@@ -144,7 +148,7 @@ function verify({ func, initialize }, quick = false) {
   if (!quick) {
     for (const pin of pinPatterns()) {
       cfg.PIN = pin;
-      for (const prefix of prefixes) for (let d = 1; d <= 9; d++) digit(prefix, 1, d);
+      for (const prefix of prefixes) for (let d = 0; d <= 9; d++) digit(prefix, 1, d);
     }
     for (const pin of allPins()) {
       cfg.PIN = pin;
@@ -177,7 +181,7 @@ if (args.includes("--self-test")) {
     ["idle > 0", "false"],
     ["error ? 2", "error ? 1"],
     ["key[1] !==", "key[1] ==="],
-    ["[1-9]{4}", "[0-9]{4}", "initialize"],
+    ["[0-9]{4}", "[1-9]{4}", "initialize"],
   ];
   for (const [from, to, part = "func"] of breaks) {
     assert.ok(source[part].includes(from), "stale break " + from);

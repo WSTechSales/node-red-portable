@@ -94,8 +94,15 @@ describe("lock-screen component subflow", function () {
     const [lock] = await loadLocks();
     helper.getNode("input").send({ payload: { path: "LOCK1_K1", event: "Push" } });
     key("LOCK1_K2", "Release");
-    await press("K0", "ENTER", "K1");
+    await press("K10", "ENTER", "K1");
     assert.deepEqual(last(lock), display("•"));
+  });
+
+  it("accepts digit 0 in PINs and keypad entry", async () => {
+    const [lock] = await loadLocks([{ MASK: false }], { LOCK1_PIN: "0120" });
+    await press("K0", "K1", "K2", "K0");
+    assert.deepEqual(lock.event, ["unlocked"]);
+    assert.deepEqual(lock.page, [{ ...display("Enter PIN"), page: "P3" }]);
   });
 
   it("deletes on tap and clears before release on hold", async () => {
@@ -152,7 +159,7 @@ describe("lock-screen component subflow", function () {
     });
   }
   it("reports invalid PIN configuration and blocks input", async function () {
-    const [lock] = await loadLocks([{}], { LOCK1_PIN: "1230" });
+    const [lock] = await loadLocks([{}], { LOCK1_PIN: "123a" });
     await press(...wrong, ...wrong, ...wrong);
     assert.ok(lock.status.includes("PIN config error"));
     assert.deepEqual(lock.event, []);
