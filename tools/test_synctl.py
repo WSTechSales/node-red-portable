@@ -25,7 +25,7 @@ REPO_ROOT = TOOLS_DIR.parent
 LOCK_DEMO = REPO_ROOT / "sites" / "lock-demo"
 USER, PASSWORD = "admin", "s3cret"
 WEB_TOKEN = "web-tok"
-TOKEN = "tok-123"  # the Node-RED admin token the web interface hands out
+TOKEN = "nr+token/abc=="  # base64-style, as the real controller issues: "+" must survive parsing
 
 
 def _b64(text: str) -> str:

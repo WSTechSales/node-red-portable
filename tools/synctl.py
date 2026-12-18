@@ -29,6 +29,7 @@ import dataclasses
 import datetime as dt
 import ipaddress
 import json
+import re
 import ssl
 import sys
 import urllib.error
@@ -224,8 +225,9 @@ class AdminApi:
         result = info.get("result") if isinstance(info, dict) else None
         if status != 200 or not isinstance(result, dict):
             raise SynctlError(f"GET /api/v1/nodered/url returned {status}: {_error_text(info)}")
-        query = urllib.parse.urlparse(str(result.get("url") or "")).query
-        token = (urllib.parse.parse_qs(query).get("access_token") or [""])[0]
+        # Read the raw value: the token is base64 and contains "+", which parse_qs would turn into a space.
+        found = re.search(r"[?&]access_token=([^&#]+)", str(result.get("url") or ""))
+        token = urllib.parse.unquote(found.group(1)) if found else ""
         port = result.get("port")
         if not token or not port:
             raise SynctlError("the controller did not return a Node-RED address and access token")
