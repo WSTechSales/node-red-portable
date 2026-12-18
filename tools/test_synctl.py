@@ -22,8 +22,7 @@ if str(TOOLS_DIR) not in sys.path:
 
 import synctl
 
-REPO_ROOT = TOOLS_DIR.parent
-LOCK_DEMO = REPO_ROOT / "sites" / "lock-demo"
+SITE_FIXTURE = TOOLS_DIR.parent / "tests" / "fixtures" / "synctl"
 USER, PASSWORD = "admin", "s3cret"
 WEB_TOKEN = "web-tok"
 TOKEN = "nr+token/abc=="  # base64-style, as the real controller issues: "+" must survive parsing
@@ -180,15 +179,14 @@ class SynctlTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
-        self.site = self.tmp / "lock-demo"
-        shutil.copytree(LOCK_DEMO / "flows", self.site / "flows")
-        shutil.copytree(LOCK_DEMO / "panels", self.site / "panels", ignore=shutil.ignore_patterns("*.wtp"))
-        self.flow = json.loads((self.site / "flows" / "lock-demo.json").read_text(encoding="utf-8"))
+        self.site = shutil.copytree(SITE_FIXTURE, self.tmp / "test-site")
+        self.flow_path = self.site / "flows" / "room.json"
+        self.flow = json.loads(self.flow_path.read_text(encoding="utf-8"))
         self.write_env()
 
     def write_env(self, **node_red: Any) -> None:
         env = {
-            "name": "lock-demo",
+            "name": "test-site",
             "agentDeploy": node_red.pop("agentDeploy", True),
             "nodeRed": {
                 "host": "127.0.0.1", "port": self.server.server_port, "tls": False,
@@ -330,7 +328,7 @@ class SynctlTests(unittest.TestCase):
 
     def test_invalid_flow_is_refused_before_any_request(self) -> None:
         bad = self.flow + [dict(self.flow[-1])]  # a duplicate node ID is a validation error
-        (self.site / "flows" / "lock-demo.json").write_text(json.dumps(bad), encoding="utf-8")
+        self.flow_path.write_text(json.dumps(bad), encoding="utf-8")
         code, out = self.run_cli("deploy", str(self.site), "--force")
         self.assertEqual(code, synctl.EXIT_REFUSED, out)
         self.assertIn("fails validation", out)
@@ -368,7 +366,7 @@ class SynctlTests(unittest.TestCase):
         self.fake.projects_on = True
         code, out = self.run_cli("deploy", str(self.site), "--new-project")
         self.assertEqual(code, 0, out)
-        self.assertRegex(self.fake.active, r"^lock-demo-\d{8}-\d{6}$")
+        self.assertRegex(self.fake.active, r"^test-site-\d{8}-\d{6}$")
 
     def test_refused_project_writes(self) -> None:
         for enabled, allowed, new, target in [
@@ -509,7 +507,7 @@ class SynctlTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.writes(), ["/flows", "/projects/proj/stage/flow.json", "/projects/proj/commit"])
         self.assertEqual(self.fake.commits[0], "stage")
-        self.assertTrue(self.fake.commits[1].startswith("commit:deploy: lock-demo/"))
+        self.assertTrue(self.fake.commits[1].startswith("commit:deploy: test-site/"))
         last = json.loads((self.site / "backups" / "last-deploy.json").read_text())
         self.assertEqual(last["project"], "proj")
 
