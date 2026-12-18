@@ -6,6 +6,8 @@ Usage:
   synctl.py export   SITE [-o OUT.json]        read-only: save the live flows as an importable flow file
   synctl.py deploy   SITE [--flow FILE] [--force | --new-project [NAME]] [--yes]
   synctl.py rollback SITE [--backup FILE] [--yes]
+  synctl.py delete-project SITE NAME [--yes]
+  synctl.py prune SITE [--dry-run] [--yes]
   synctl.py activate SITE PROJECT [--yes]      switch to an existing project and verify
 
 SITE is a site name under sites/ or a path to a site folder. Connection settings come from the
@@ -13,7 +15,7 @@ gitignored sites/<site>/env.json. `nodeRed` describes the controller's web inter
 `host`, `tls` (true), `username`, `password`, and an optional `port` that only overrides the web
 interface port (443/80 by scheme). Optional `editorUrl` (for example http://127.0.0.1:1880) talks
 to that Node-RED editor directly with no login; it is for local proofs and tests only.
-Writes (deploy, rollback, activate) need `--yes` unless env.json sets `"agentDeploy": true`.
+Writes need `--yes` unless env.json sets `"agentDeploy": true`.
 
 Login is the web interface login: POST /api/v1/login (exactly one attempt per run; the web login
 locks out, so a rejected login stops the run and is never retried), then GET /api/v1/nodered/url
@@ -301,6 +303,8 @@ def project_list(api: AdminApi) -> Tuple[str, List[str]]:
     status, data = api.call("GET", "/projects")
     if status != 200 or not isinstance(data, dict) or not isinstance(data.get("projects"), list):
         raise SynctlError("Node-RED projects API unavailable", EXIT_REFUSED)
+    if not all(isinstance(name, str) for name in data["projects"]):
+        raise SynctlError("unexpected project list", EXIT_REFUSED)
     return data.get("active") or "", data["projects"]
 
 
@@ -470,6 +474,86 @@ def cmd_export(site: Site, connect: Any, args: argparse.Namespace) -> int:
     return 0
 
 
+def created_projects(site: Site) -> List[str]:
+    path = site.backups / "created-projects.json"
+    try:
+        names = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        raise SynctlError(f"cannot read {path}: {exc}", EXIT_REFUSED) from exc
+    if not isinstance(names, list) or not all(isinstance(n, str) and n for n in names):
+        raise SynctlError(f"expected a list of project names in {path}", EXIT_REFUSED)
+    return list(dict.fromkeys(names))
+
+
+def save_created(site: Site, names: List[str]) -> None:
+    path = site.backups / "created-projects.json"
+    temp = path.with_suffix(".tmp")
+    try:
+        temp.write_text(json.dumps(names, indent=2) + "\n", encoding="utf-8")
+        temp.replace(path)
+    except OSError as exc:
+        raise SynctlError(f"cannot update {path}: {exc}", EXIT_UNVERIFIED) from exc
+
+
+def require_created(names: List[str], name: str) -> None:
+    if name not in names:
+        raise SynctlError(f"project '{name}' is unlisted. To remove it, delete it in the Node-RED editor.", EXIT_REFUSED)
+
+
+def delete_project(api: AdminApi, site: Site, created: List[str], name: str, active: str) -> Tuple[str, List[str]]:
+    require_created(created, name)
+    if name == active:
+        raise SynctlError(f"cannot delete active project '{name}'", EXIT_REFUSED)
+    path = "/projects/" + urllib.parse.quote(name, safe="")
+    try:
+        status, payload = api.call("DELETE", path, timeout=120)
+        if status != 204:
+            raise SynctlError(f"DELETE returned {status}: {_error_text(payload)}")
+        current, projects = project_list(api)
+        if name in projects or name == current:
+            raise SynctlError("still present on controller")
+    except SynctlError as exc:
+        raise SynctlError(f"delete of '{name}' not verified: {exc}", EXIT_UNVERIFIED) from exc
+    print(f"deleted project: {name}")
+    created.remove(name)
+    save_created(site, created)
+    return current, projects
+
+
+def cmd_delete_project(site: Site, connect: Any, args: argparse.Namespace) -> int:
+    require_write_ok(site, args.yes, "delete-project")
+    created = created_projects(site)
+    require_created(created, args.project)
+    api = connect()
+    active, projects = project_list(api)
+    if args.project not in projects:
+        raise SynctlError(f"unknown project '{args.project}'", EXIT_REFUSED)
+    delete_project(api, site, created, args.project, active)
+    return 0
+
+
+def cmd_prune(site: Site, connect: Any, args: argparse.Namespace) -> int:
+    if not args.dry_run:
+        require_write_ok(site, args.yes, "prune")
+    created = created_projects(site)
+    api = connect()
+    active, projects = project_list(api)
+    for name in created.copy():
+        if name == active:
+            continue
+        if name not in projects:
+            if not args.dry_run:
+                created.remove(name)
+                save_created(site, created)
+        elif args.dry_run:
+            print(f"would delete project: {name}")
+        else:
+            active, projects = delete_project(api, site, created, name, active)
+    return 0
+
+
 def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
     flow_path = site.flow_path(args.flow)
     flows = load_flow_file(flow_path)
@@ -478,6 +562,7 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
     api = connect()
     new = args.new_project
     if new is not None:
+        created = created_projects(site)
         new = new or f"{site.name}-{now_stamp()}"
         if new.startswith((".", "-")) or "/" in new or "\\" in new or not new.strip():
             raise SynctlError(f"invalid project name '{new}'", EXIT_REFUSED)
@@ -498,18 +583,20 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
         raise SynctlError(
             f"the controller has tabs that are not in {flow_path.name}: {', '.join(extra)}. "
             "Deploy replaces all flows, so nothing was sent. Choose one:\n"
+            "  --new-project [NAME]  deploy in a new project without replacing anything\n"
             "  --force               replace them (the backup above restores them)\n"
             f"  synctl export {site.name}  to pull those tabs down first",
             EXIT_REFUSED,
         )
 
     undo = ""
+    previous = project
     if new is not None:
         confirm_active(api, project)
         undo = f"synctl activate {shlex.quote(args.site)} {shlex.quote(project)}"
         if not site.agent_deploy:
             undo += " --yes"
-        print(f"previous project: {project}\nundo: {undo}")
+        print(f"previous project: {project}\nswitch back without deleting: {undo}")
     try:
         if new is not None:
             status, _ = api.call("POST", "/projects", {
@@ -517,6 +604,9 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
             }, timeout=120)
             if status != 200:
                 raise SynctlError(f"create project '{new}' returned {status}")
+            if new not in created:
+                created.append(new)
+                save_created(site, created)
             project = new
             rev, initial = read_flows(api)
             confirm_active(api, project)
@@ -529,7 +619,9 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
     except SynctlError as exc:
         if new is None:
             raise
-        return _finish([str(exc)], site, undo)
+        if project != new:
+            return _finish([str(exc)], site, undo)
+        problems = [str(exc)]
     record = {
         "project": project,
         "backup": str(backup),
@@ -537,6 +629,11 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
         "deployed": dt.datetime.now().isoformat(timespec="seconds"),
         "problems": problems,
     }
+    if new is not None:
+        record["previous"] = previous
+        if not problems:
+            undo = f"synctl rollback {shlex.quote(args.site)}" + ("" if site.agent_deploy else " --yes")
+            print(f"undo and remove project: {undo}")
     (site.backups / "last-deploy.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return _finish(problems, site, undo)
 
@@ -561,7 +658,19 @@ def cmd_rollback(site: Site, connect: Any, args: argparse.Namespace) -> int:
         last = site.backups / "last-deploy.json"
         if not last.is_file():
             raise SynctlError(f"no {last}; pass --backup FILE", EXIT_REFUSED)
-        backup_path = Path(json.loads(last.read_text(encoding="utf-8"))["backup"])
+        deployment = json.loads(last.read_text(encoding="utf-8"))
+        if "previous" in deployment:
+            name, previous = deployment["project"], deployment["previous"]
+            created = created_projects(site)
+            require_created(created, name)
+            api = connect()
+            active, projects = project_list(api)
+            if active != name or previous not in projects or previous == name:
+                raise SynctlError(f"cannot roll back '{name}' to '{previous}' with '{active}' active", EXIT_REFUSED)
+            switch_project(api, previous)
+            delete_project(api, site, created, name, previous)
+            return 0
+        backup_path = Path(deployment["backup"])
     record = json.loads(backup_path.read_text(encoding="utf-8"))
     flows, project = record.get("flows"), str(record.get("project") or "")
     if not isinstance(flows, list):
@@ -589,16 +698,20 @@ def cmd_activate(site: Site, connect: Any, args: argparse.Namespace) -> int:
     _, names = project_list(api)
     if args.project not in names:
         raise SynctlError(f"unknown project '{args.project}'", EXIT_REFUSED)
-    path = "/projects/" + urllib.parse.quote(args.project, safe="")
+    switch_project(api, args.project)
+    return 0
+
+
+def switch_project(api: AdminApi, name: str) -> None:
+    path = "/projects/" + urllib.parse.quote(name, safe="")
     try:
         status, _ = api.call("PUT", path, {"active": True}, timeout=120)
         if status != 200:
             raise SynctlError(f"switch returned {status}")
-        confirm_active(api, args.project)
+        confirm_active(api, name)
     except SynctlError as exc:
         raise SynctlError(f"switch not verified: {exc}", EXIT_UNVERIFIED) from exc
-    print(f"active project: {args.project}")
-    return 0
+    print(f"active project: {name}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -617,7 +730,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--new-project", nargs="?", const="", default=None, metavar="NAME", help="create and activate a project (default: SITE-date-time)")
     mode.add_argument("--force", action="store_true", help="replace controller tabs that are not in the Site flow")
     p.add_argument("--yes", action="store_true", help="confirm a write when env.json does not set agentDeploy")
-    p = sub.add_parser("rollback", help="redeploy the backup taken by the last deploy")
+    p = sub.add_parser("rollback", help="restore the backup or switch back and delete the new project")
     p.add_argument("site")
     p.add_argument("--backup")
     p.add_argument("--yes", action="store_true")
@@ -625,10 +738,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("site")
     p.add_argument("project")
     p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("delete-project", help="delete one inactive project created by synctl")
+    p.add_argument("site")
+    p.add_argument("project", metavar="NAME")
+    p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("prune", help="remove inactive projects created by synctl")
+    p.add_argument("site")
+    p.add_argument("--dry-run", action="store_true", help="list projects without deleting them")
+    p.add_argument("--yes", action="store_true")
     return parser
 
 
-COMMANDS = {"status": cmd_status, "export": cmd_export, "deploy": cmd_deploy, "rollback": cmd_rollback, "activate": cmd_activate}
+COMMANDS = {
+    "status": cmd_status, "export": cmd_export, "deploy": cmd_deploy, "rollback": cmd_rollback,
+    "activate": cmd_activate, "delete-project": cmd_delete_project, "prune": cmd_prune,
+}
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
