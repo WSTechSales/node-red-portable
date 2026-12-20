@@ -13,11 +13,26 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-## queued
-
 - **Q2** [followup] Check whether the E4 Boston review-nit polish (2026-12-16 redesign) is still outstanding; queue each remaining nit or close this (2026-12-20)
+  - branch: chore/q2-e4-boston-review-nits
+  - dispatch: ctx_d6de12171eeb
 - **Q4** [bug] Make just check work in a fresh worktree: install components/ and palette/* node_modules when missing (or add an orca.yaml setup hook) (2026-12-20)
   - Found 2026-12-20 by ship: check failed in a new worktree on missing node_modules; every dispatched worker would hit it.
+  - branch: fix/q4-worktree-node-modules
+  - dispatch: ctx_80b848c980d6
+
+## queued
+
+- **Q5** [bug] E4 Boston discovery should report aliases containing spaces as unrecognised and exclude them from routing (2026-12-20)
+  - Q2 item 1. Add a sixth TX named IN3-West Hall to the five valid E4 aliases. Collect hostname → alias silently drops it. Assert a hostname-specific problem, no IN3 mapping and intact valid endpoints in sites/e4-boston/test.sh.
+- **Q6** [bug] E4 Boston should report no endpoints discovered after a silent config get name at startup (2026-12-20)
+  - Q2 item 2. Seed empty nhd-ctl aliases before deploy. After the 3 s discovery window expect a visible problem even without an alias line. Verify a valid discovery clears it.
+- **Q7** [followup] Split E4 Boston NHD alias classification and count comparisons into short named JSONata steps (2026-12-20)
+  - Q2 item 3. Classify each alias and Compare counts with NHD_INPUTS / NHD_OUTPUTS have 510 and 618 characters. Aim below 200 per expression and preserve versioned hostnames and blank count guards.
+- **Q8** [followup] Assert the E4 Boston NHD problems debug status in sites/e4-boston/test.sh (2026-12-20)
+  - Q2 item 5. Observe the node status through the Node-RED admin interface. Check red with the problem count on invalid discovery and green endpoints ok after DISC-CLEAR. Current checks only inspect global.nhd.problems.
+- **Q9** [chore] Clarify the test-only scope of nr sim set in the device simulator README (2026-12-20)
+  - Q2 item 7. The command table already says it replaces one top-level key. Make explicit that this is test data only and setting aliases replaces the entire map, so omitted entries disappear.
 
 ## approved
 
