@@ -13,8 +13,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 - **Q2** [followup] Check whether the E4 Boston review-nit polish (2026-12-16 redesign) is still outstanding; queue each remaining nit or close this (2026-12-20)
   - dispatch: ctx_d6de12171eeb
-  - branch: chore/q2-e4-boston-review-nits
   - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.); claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review this read-only: check the links, commits and claims in the doc, and run the repo checks.))
+  - branch: chore/q2-e4-boston-review-nits
+  - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.); claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review the diff read-only. I won't write a plan artifact, since this review changes nothing.))
 
 ## claimed
 
