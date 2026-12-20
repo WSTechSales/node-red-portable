@@ -510,12 +510,12 @@ grill-every n:
 
 # ---------------------------------------------------------------- factory
 
-# Land a branch on main: check, other-family review, merge, push (args: --item Q3, --author codex, --dry-run)
+# Land a branch on main: check, other-family review, merge, push (args: --item Q3, --author codex)
 [group('factory')]
 ship branch *args:
     python3 -I {{env("HOME")}}/AI-Engineering/Projects/factory/ship/ship.py {{quote(branch)}} --repo {{justfile_directory()}} {{args}}
 
-# Show this project's open queue items
+# Show this project's open queue items (the queue lives in the main checkout, read from any worktree)
 [group('factory')]
 queue:
-    @python3 -I {{env("HOME")}}/AI-Engineering/Projects/factory/queue/queuefile.py list node-red-portable
+    @python3 -I {{env("HOME")}}/AI-Engineering/Projects/factory/queue/queuefile.py list "$(git -C {{justfile_directory()}} worktree list --porcelain | head -1 | cut -d' ' -f2-)"
