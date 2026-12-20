@@ -48,4 +48,4 @@ For Linux, Windows, updating, uninstalling, or troubleshooting reports, see [Set
 
 ## System requirements
 
-Required on every platform: Podman or Docker, Python 3.9+, an official device API PDF in `api/`, and an AI coding agent opened at the workspace root. Full platform matrices, offline test dependencies (`Node.js 18+`, `pytest` or `uvx`, `git`), and optional tools (`just`, `gh`, **Synergy Designer**) live in [Setup and requirements](docs/setup.md#system-requirements).
+Required on every platform: Podman or Docker, Python 3.9+, an official device API PDF in `api/`, and an AI coding agent opened at the workspace root. Full platform matrices, offline test dependencies (`Node.js 18+`, `pytest` or `uvx`, `git`), and optional tools (`just`, `gh`, **Synergy Designer**) live in [Setup and requirements](docs/setup.md#system-requirements). The `factory` recipes (`just ship`, `just queue`) are maintainer-only: they need the maintainer's separate factory checkout and do nothing without it.

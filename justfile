@@ -507,3 +507,29 @@ grill-due:
 [group('maintenance')]
 grill-every n:
     @python3 -c 'import json,sys; p=".grilling/config.json"; c=json.load(open(p)); c["every"]=int(sys.argv[1]); assert c["every"]>0, "must be at least 1"; json.dump(c,open(p,"w"),indent=2); open(p,"a").write("\n"); print("grill cadence: every", c["every"], "PRs")' {{quote(n)}}
+
+# ---------------------------------------------------------------- factory
+# Maintainer-only: these use the factory in Ryan's AI-Engineering workspace and are not
+# part of the shared kit. Without it they say so and exit.
+
+factory := env("HOME", "") / "AI-Engineering/Projects/factory"
+
+# Land a branch on main: check, other-family review, merge, push (maintainer only; args: --item Q3, --author codex)
+[group('factory')]
+[positional-arguments]
+ship branch *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    f={{quote(factory)}}
+    [ -f "$f/ship/ship.py" ] || { echo "ship needs the maintainer's factory at $f; not part of the shared kit"; exit 0; }
+    python3 -I "$f/ship/ship.py" "$1" --repo {{quote(justfile_directory())}} "${@:2}"
+
+# Show this project's open queue items (maintainer only; read from the main checkout in any worktree)
+[group('factory')]
+queue:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    f={{quote(factory)}}
+    [ -f "$f/queue/queuefile.py" ] || { echo "queue needs the maintainer's factory at $f; not part of the shared kit"; exit 0; }
+    main=$(git -C {{quote(justfile_directory())}} worktree list --porcelain | head -1 | cut -d' ' -f2-)
+    python3 -I "$f/queue/queuefile.py" list "$main"
