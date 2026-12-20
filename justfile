@@ -512,7 +512,7 @@ grill-every n:
 # Maintainer-only: these use the factory in Ryan's AI-Engineering workspace and are not
 # part of the shared kit. Without it they say so and exit.
 
-factory := env("HOME") / "AI-Engineering/Projects/factory"
+factory := env("HOME", "") / "AI-Engineering/Projects/factory"
 
 # Land a branch on main: check, other-family review, merge, push (maintainer only; args: --item Q3, --author codex)
 [group('factory')]
