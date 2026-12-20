@@ -11,11 +11,13 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
+- **Q2** [followup] Check whether the E4 Boston review-nit polish (2026-12-16 redesign) is still outstanding; queue each remaining nit or close this (2026-12-20)
+  - dispatch: ctx_d6de12171eeb
+  - branch: chore/q2-e4-boston-review-nits
+  - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.); claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review this read-only: check the links, commits and claims in the doc, and run the repo checks.))
+
 ## claimed
 
-- **Q2** [followup] Check whether the E4 Boston review-nit polish (2026-12-16 redesign) is still outstanding; queue each remaining nit or close this (2026-12-20)
-  - branch: chore/q2-e4-boston-review-nits
-  - dispatch: ctx_d6de12171eeb
 - **Q4** [bug] Make just check work in a fresh worktree: install components/ and palette/* node_modules when missing (or add an orca.yaml setup hook) (2026-12-20)
   - Found 2026-12-20 by ship: check failed in a new worktree on missing node_modules; every dispatched worker would hit it.
   - branch: fix/q4-worktree-node-modules
