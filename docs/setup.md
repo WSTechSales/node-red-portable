@@ -76,13 +76,15 @@ Complete packaged zips include these files and work offline.
 | **Device API PDF** | Official command and reply reference in `api/` (or user-supplied docs) for every device in the flow. |
 | **AI coding agent** | Claude Code, Codex, or Antigravity opened at the workspace root. |
 
-### Required for the offline check suite (`tests/check.sh`)
+### Required for the container-free check suite (`tests/check.sh`)
 
 | Requirement | Purpose |
 | --- | --- |
 | **Node.js 18+ and npm** | Runs unit tests in `components/`, `palette/node-red-device-sim/`, `palette/node-red-panel-standin/`, and `palette/node-red-setup-wizard/`, plus the formal verifiers. |
 | **`pytest`** (or `uvx`) | Runs `tools/test_validate_flow.py`, `tools/test_panel_source.py`, and `tools/test_synctl.py`. |
 | **Git** | Pre-commit staged checks (`tests/check.sh --staged`) and release packaging. |
+
+The check suite installs missing npm test dependencies from the lockfiles. It reuses existing `node_modules` directories and may contact the npm registry if the cache lacks packages.
 
 ### Optional (workflow-dependent)
 

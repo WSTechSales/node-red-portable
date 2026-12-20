@@ -58,7 +58,7 @@ Run `just` in the repository root to list every grouped recipe (`runtime`, `sim`
 - `just sim-start` opens an interactive menu to start a simulator profile.
 - `just sim-toggle cam-420 cam1 127.0.0.20` starts a simulator or stops it if running.
 - `just validate sites/e4-boston/flows/e4-boston.json` validates a flow against its matching panel manifest.
-- `just check` runs the offline check suite (`tests/check.sh`).
+- `just check` runs the container-free check suite (`tests/check.sh`) and installs missing npm test dependencies.
 
 ## Deploy to a SYN-CTL and push panels
 

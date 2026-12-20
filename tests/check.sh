@@ -95,8 +95,8 @@ run_pytest() {
 run_npm() {
   local pkg="$1"
   if [[ ! -d "$pkg/node_modules" ]]; then
-    echo "missing $pkg/node_modules. run: (cd $pkg && npm ci)"
-    return 1
+    echo "Installing test dependencies in $pkg..."
+    npm --prefix "$pkg" ci --include=dev --prefer-offline --no-audit --no-fund || return 1
   fi
   (cd "$pkg" && npm test --silent)
 }
