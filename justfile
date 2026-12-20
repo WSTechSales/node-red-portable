@@ -507,3 +507,16 @@ grill-due:
 [group('maintenance')]
 grill-every n:
     @python3 -c 'import json,sys; p=".grilling/config.json"; c=json.load(open(p)); c["every"]=int(sys.argv[1]); assert c["every"]>0, "must be at least 1"; json.dump(c,open(p,"w"),indent=2); open(p,"a").write("\n"); print("grill cadence: every", c["every"], "PRs")' {{quote(n)}}
+
+# ---------------------------------------------------------------- factory
+
+# Land a branch on main: check, other-family review, merge, push (args: --item Q3, --author codex, --dry-run)
+[group('factory')]
+ship branch *args:
+    python3 -I {{env("HOME")}}/AI-Engineering/Projects/factory/ship/ship.py {{quote(branch)}} --repo {{justfile_directory()}} {{args}}
+
+# Show this project's open queue items
+[group('factory')]
+queue:
+    @python3 -I {{env("HOME")}}/AI-Engineering/Projects/factory/queue/queuefile.py list node-red-portable
+
