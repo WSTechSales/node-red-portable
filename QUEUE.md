@@ -16,6 +16,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 ## queued
 
 - **Q2** [followup] Check whether the E4 Boston review-nit polish (2026-12-16 redesign) is still outstanding; queue each remaining nit or close this (2026-12-20)
+- **Q4** [bug] Make just check work in a fresh worktree: install components/ and palette/* node_modules when missing (or add an orca.yaml setup hook) (2026-12-20)
+  - Found 2026-12-20 by ship: check failed in a new worktree on missing node_modules; every dispatched worker would hit it.
 
 ## approved
 
