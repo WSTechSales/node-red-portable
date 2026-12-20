@@ -2,6 +2,11 @@
 # Offline self-test for runtime/nr check-update using a local bare git remote.
 set -euo pipefail
 
+# A pre-commit hook can export Git variables that redirect git -C to the caller's repository.
+while IFS= read -r git_var; do
+  unset "$git_var"
+done < <(git rev-parse --local-env-vars)
+
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/nr-check-update.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT

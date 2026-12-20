@@ -390,7 +390,7 @@ dev-e4 debug_raw="false":
 
 # ---------------------------------------------------------------- test
 
-# Run offline checks including component examples, panel manifests, lint, and unit tests
+# Run container-free checks, installing missing npm test dependencies
 [group('test')]
 check:
     bash tests/check.sh
@@ -400,7 +400,7 @@ check:
 test-site-new:
     bash tests/site-new-selftest.sh
 
-# Run checks for staged files, including example panels when components change
+# Run checks for staged files, installing missing npm dependencies for selected tests
 [group('test')]
 check-staged:
     bash tests/check.sh --staged

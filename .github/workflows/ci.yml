@@ -23,11 +23,6 @@ jobs:
         with:
           node-version: 'lts/*'
       - uses: astral-sh/setup-uv@v7
-      - name: Install test dependencies
-        run: |
-          npm ci --prefix components
-          npm ci --prefix palette/node-red-device-sim
-          npm ci --prefix palette/node-red-panel-standin
       - name: Check portability and run tests with Apple's Bash
         run: |
           # Nested scripts also resolve bash through PATH.
