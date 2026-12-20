@@ -519,4 +519,3 @@ ship branch *args:
 [group('factory')]
 queue:
     @python3 -I {{env("HOME")}}/AI-Engineering/Projects/factory/queue/queuefile.py list node-red-portable
-
