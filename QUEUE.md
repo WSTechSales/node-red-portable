@@ -18,11 +18,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-- **Q4** [bug] Make just check work in a fresh worktree: install components/ and palette/* node_modules when missing (or add an orca.yaml setup hook) (2026-12-20)
-  - Found 2026-12-20 by ship: check failed in a new worktree on missing node_modules; every dispatched worker would hit it.
-  - branch: fix/q4-worktree-node-modules
-  - dispatch: ctx_80b848c980d6
-
 ## queued
 
 - **Q5** [bug] E4 Boston discovery should report aliases containing spaces as unrecognised and exclude them from routing (2026-12-20)
@@ -44,3 +39,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Ryan 2026-12-18: Windows confirmation will wait.
 
 ## done
+
+- **Q4** [bug] Make just check work in a fresh worktree: install components/ and palette/* node_modules when missing (or add an orca.yaml setup hook) (2026-12-20)
+  - Found 2026-12-20 by ship: check failed in a new worktree on missing node_modules; every dispatched worker would hit it.
+  - dispatch: ctx_80b848c980d6
+  - branch: fix/q4-worktree-node-modules
+  - shipped dd225cf; reviewed by gemini-4-neon via antigravity
