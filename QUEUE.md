@@ -33,6 +33,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 - **Q3** [test] Confirm nr.ps1 on Windows, setup on macOS, and the Docker engine path (2026-12-20)
   - Ryan 2026-12-18: Windows confirmation will wait.
+- **Q10** [followup] Tighten NHD alias whitespace regex outside E4 Boston (nhd-ctl, lock-demo, nhd-probe) (2026-12-21)
+  - Found during Q5 (6a76fbe): drivers/networkhd/nhd-ctl/nhd-ctl.json, sites/lock-demo/flows/lock-demo.json, and palette/node-red-setup-wizard/lib/nhd-probe.js share the same ^(in|out|usb)(\d+)(?:-|$)/i pattern that accepts aliases with spaces.
 
 ## done
 
