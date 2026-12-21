@@ -12,16 +12,19 @@ NR_DATA="$(mktemp -d "${TMPDIR:-/tmp}/nrp-drv-nhd-data.XXXXXX")"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/nrp-drv-nhd-work.XXXXXX")"
 export NR_CONTAINER NR_PORT NR_DATA
 STARTED=0
+ENGINE="${CONTAINER_ENGINE:-}"
+if [ -z "$ENGINE" ]; then
+  if command -v podman >/dev/null 2>&1; then ENGINE="podman"; elif command -v docker >/dev/null 2>&1; then ENGINE="docker"; fi
+fi
 
 cleanup() {
   set +e
   if [ "$STARTED" -eq 1 ]; then
+    if [ -n "$ENGINE" ]; then
+      "$ENGINE" exec "$NR_CONTAINER" sh -c 'kill $(cat /tmp/nrp-silent.pid 2>/dev/null) 2>/dev/null || true; rm -f /tmp/nrp-silent.pid /tmp/nrp-silent.port /tmp/nrp-silent.cmd' >/dev/null 2>&1 || true
+    fi
     "$NR" sim stop all >/dev/null 2>&1 || true
     "$NR" stop >/dev/null 2>&1 || true
-    ENGINE="${CONTAINER_ENGINE:-}"
-    if [ -z "$ENGINE" ]; then
-      if command -v podman >/dev/null 2>&1; then ENGINE="podman"; elif command -v docker >/dev/null 2>&1; then ENGINE="docker"; fi
-    fi
     if [ -n "$ENGINE" ]; then
       "$ENGINE" rm -f "$NR_CONTAINER" >/dev/null 2>&1 || true
     fi
@@ -32,38 +35,72 @@ trap cleanup EXIT
 
 python3 "$REPO_ROOT/tools/validate_flow.py" --driver "$FLOW_SRC"
 
+NHD_PROB_ID="$(python3 -c 'import json,sys; print(next(n["id"] for n in json.load(open(sys.argv[1])) if n.get("type")=="debug" and n.get("name")=="NHD problems"))' "$FLOW_SRC")"
+NHD_WD_ID="$(python3 -c 'import json,sys; print(next(n["id"] for n in json.load(open(sys.argv[1])) if n.get("name")=="NHD Watchdog"))' "$FLOW_SRC")"
+DISC_INJ_ID="$(python3 -c 'import json,sys; print(next(n["id"] for n in json.load(open(sys.argv[1])) if n.get("type")=="inject" and n.get("name")=="Discover 0.5s after deploy, then every 5 min"))' "$FLOW_SRC")"
+
 "$NR" start >/dev/null
 STARTED=1
 "$NR" sim stop all >/dev/null 2>&1 || true
 "$NR" sim start nhd-ctl >/dev/null
 
-# Seed standard IN1/IN2/OUT1/OUT2/USB1 aliases
-"$NR" sim set nhd-ctl aliases '{"NHD-510-TX-00000001":"IN1-PRESENT","NHD-500-TXv2-00000002":"IN2-COLLAB","NHD-500-RXv2-00000003":"OUT1-MAIN","NHD-500-RXv2-00000004":"OUT2-COLLAB","NHD-USB-TRX-00000005":"USB1-Camera","NHD-500-TRX-00000006":"IN3OUT3-HUDDLE-LOUNGE","NHD-500-TRX-00000007":"IN4OUTx","NHD-510-TX-00000008":"IN5OUT5-BAD"}' >/dev/null
-"$NR" sim set nhd-ctl all '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL","USB1-Camera":"NULL"}' >/dev/null
-"$NR" sim set nhd-ctl video '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL"}' >/dev/null
-"$NR" sim set nhd-ctl audio '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL"}' >/dev/null
-"$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
-"$NR" sim set nhd-ctl sinkpower '{"OUT1-MAIN":"off","OUT2-COLLAB":"off"}' >/dev/null
-"$NR" sim set nhd-ctl cec '{"OUT1-MAIN":"standby","OUT2-COLLAB":"standby"}' >/dev/null
+# Seed standard IN1/IN2/OUT1/OUT2/USB1 aliases plus combined TRX (IN3OUT3), partial (IN4OUTx), and TX-with-combo (IN5OUT5-BAD)
+BASE_ALIASES='{"NHD-510-TX-00000001":"IN1-PRESENT","NHD-500-TXv2-00000002":"IN2-COLLAB","NHD-500-RXv2-00000003":"OUT1-MAIN","NHD-500-RXv2-00000004":"OUT2-COLLAB","NHD-USB-TRX-00000005":"USB1-Camera","NHD-500-TRX-00000006":"IN3OUT3-HUDDLE-LOUNGE","NHD-500-TRX-00000007":"IN4OUTx","NHD-510-TX-00000008":"IN5OUT5-BAD"}'
+CLEAN_ALIASES='{"NHD-510-TX-00000001":"IN1-PRESENT","NHD-500-TXv2-00000002":"IN2-COLLAB","NHD-500-RXv2-00000003":"OUT1-MAIN","NHD-500-RXv2-00000004":"OUT2-COLLAB","NHD-USB-TRX-00000005":"USB1-Camera"}'
 VW_SEED='{"sceneList":" OfficeVW-Splitmode OfficeVW-Combined LobbyVW-Grid","wsceneList":" OfficeVW-windowscene LobbyVW-pip","active":"","lscreens":{"OfficeVW-Combined_TopTwo":"IN1-PRESENT","LobbyVW-Grid_Center":"IN1-PRESENT"},"sceneSources":{},"windows":{}}'
-"$NR" sim set nhd-ctl videowall "$VW_SEED" >/dev/null
+seed_nhd_state() {
+  "$NR" sim set nhd-ctl aliases "$BASE_ALIASES" >/dev/null
+  "$NR" sim set nhd-ctl all '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL","USB1-Camera":"NULL"}' >/dev/null
+  "$NR" sim set nhd-ctl video '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL"}' >/dev/null
+  "$NR" sim set nhd-ctl audio '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL"}' >/dev/null
+  "$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
+  "$NR" sim set nhd-ctl sinkpower '{"OUT1-MAIN":"off","OUT2-COLLAB":"off"}' >/dev/null
+  "$NR" sim set nhd-ctl cec '{"OUT1-MAIN":"standby","OUT2-COLLAB":"standby"}' >/dev/null
+  "$NR" sim set nhd-ctl videowall "$VW_SEED" >/dev/null
+}
+seed_nhd_state
 
 SIM_HOST="$(python3 -c 'import json,sys; print([s["host"] for s in json.loads(sys.argv[1]) if s["name"]=="nhd-ctl"][0])' "$("$NR" sim list)")"
 
-# Build a test copy of the driver: NHD_IP pointed at the simulator, optional video wall env values,
-# and a test-only function node that records every message sent to NHD State Changed.
+# Build a test copy of the driver: NHD_IP pointed at the simulator, optional video wall / env overrides,
+# optional watchdog timeout override, and test-only function nodes that record State Changed / unparsed lines.
 deploy_flow() {
-  local scene="${1:-}" wall="${2:-}" tmp="$WORK_DIR/nhd-ctl-sim.json"
-  python3 - "$FLOW_SRC" "$tmp" "$SIM_HOST" "$wall" "$scene" <<'PY'
+  local scene="${1:-}" wall="${2:-}" env_json="${3:-}" wd_ms="${4:-}" ip_override="${5:-}" disable_poll="${6:-0}" tmp="$WORK_DIR/nhd-ctl-sim.json"
+  python3 - "$FLOW_SRC" "$tmp" "${ip_override:-$SIM_HOST}" "$wall" "$scene" "$env_json" "$wd_ms" "$disable_poll" <<'PY'
 import json, sys
-src, dst, host, wall, scene = sys.argv[1:6]
+src, dst, host, wall, scene, env_json, wd_ms, disable_poll = sys.argv[1:9]
 flow = json.load(open(src))
-vals = {"NHD_IP": host, "NHD_VW_WALL": wall, "NHD_VW_SCENE": scene,
-        "NHD_VW_LSCREEN": "TopTwo" if wall else "", "NHD_VW_WSCENE": "windowscene" if wall else ""}
+vals = {
+    "NHD_IP": host,
+    "NHD_VW_WALL": wall,
+    "NHD_VW_SCENE": scene,
+    "NHD_VW_LSCREEN": "TopTwo" if wall else "",
+    "NHD_VW_WSCENE": "windowscene" if wall else "",
+}
 tab = next(n for n in flow if n.get("type") == "tab")
 for e in tab.get("env", []):
     if e.get("name") in vals:
         e["value"] = vals[e["name"]]
+if env_json:
+    overrides = json.loads(env_json)
+    by_name = {e["name"]: e for e in tab.get("env", [])}
+    for k, spec in overrides.items():
+        if isinstance(spec, dict):
+            v, t = spec["value"], spec.get("type", "str")
+        else:
+            v, t = spec, "num"
+        if k in by_name:
+            by_name[k]["value"] = v
+            by_name[k]["type"] = t
+        else:
+            tab["env"].append({"name": k, "value": v, "type": t})
+if wd_ms:
+    wd = next(n for n in flow if n.get("name") == "NHD Watchdog")
+    wd["env"] = [{"name": "TIMEOUT_MS", "value": str(wd_ms), "type": "num"}]
+if disable_poll == "1":
+    poll = next(n for n in flow if n.get("type") == "inject" and n.get("name") == "Poll every 30s")
+    poll["once"] = False
+    poll["repeat"] = ""
 tap = {"id": "test_tap", "type": "function", "z": tab["id"], "name": "test tap",
        "func": "const l = global.get('nhd_testlog') || [];\nl.push({t: msg.topic, p: msg.payload});\nglobal.set('nhd_testlog', l);\nreturn null;",
        "outputs": 1, "x": 100, "y": 100, "wires": [[]]}
@@ -88,7 +125,6 @@ wall_inject("test_lobby_wscene", "NHD: Wscene active", wall="LobbyVW", scene="pi
 wall_inject("test_lobby_lscreen_in2", "NHD: Logical screen source", wall="LobbyVW", scene="Grid", lscreen="Center", input=2)
 wall_inject("test_office_lscreen_in2", "NHD: Logical screen source", wall="OfficeVW", scene="Combined", lscreen="TopTwo", input=2)
 # second test-only tap: every line that reaches the "NHD unparsed / errors" debug node
-by_id = {n["id"]: n for n in flow}
 dbg = next(n["id"] for n in flow if n.get("type") == "debug" and n.get("name") == "NHD unparsed / errors")
 flow.append({"id": "test_tap_unparsed", "type": "function", "z": tab["id"], "name": "test tap unparsed",
              "func": "const l = global.get('nhd_unparsed') || [];\nl.push(msg.payload);\nglobal.set('nhd_unparsed', l);\nreturn null;",
@@ -105,8 +141,8 @@ PY
 deploy_flow
 
 wait_ctx() {
-  local key="$1" expr="$2" tries=0 raw="" val=""
-  while [ "$tries" -lt 20 ]; do
+  local key="$1" expr="$2" max_tries="${3:-20}" tries=0 raw="" val=""
+  while [ "$tries" -lt "$max_tries" ]; do
     raw="$(python3 -c '
 import sys, urllib.request
 try:
@@ -133,9 +169,176 @@ print(json.dumps(v))
   exit 1
 }
 
-wait_nhd() { wait_ctx nhd "$1"; }
+wait_nhd() { wait_ctx nhd "$1" "${2:-20}"; }
 # Messages the test tap saw on NHD State Changed: list of {t: topic, p: payload}; g is that list.
-wait_log() { wait_ctx nhd_testlog "$1"; }
+wait_log() { wait_ctx nhd_testlog "$1" "${2:-20}"; }
+
+# Wait until a node's status on Node-RED's /comms WebSocket matches fill, shape and text.
+# Uses Python stdlib only (no external websocket dependency).
+node_status_wait() {
+  local node_id="$1" want_fill="$2" want_shape="$3" want_text="$4" timeout_s="${5:-6}"
+  python3 - "$NR_PORT" "$node_id" "$want_fill" "$want_shape" "$want_text" "$timeout_s" <<'PY'
+import base64, hashlib, json, os, socket, struct, sys, time
+
+port = int(sys.argv[1])
+node_id = sys.argv[2]
+want_fill = sys.argv[3]
+want_shape = sys.argv[4]
+want_text = sys.argv[5]
+timeout_s = float(sys.argv[6])
+topic = "status/" + node_id
+deadline = time.monotonic() + timeout_s
+last = None
+
+def remaining():
+    return max(0.1, deadline - time.monotonic())
+
+def send_frame(sock, opcode, payload=b""):
+    mask = os.urandom(4)
+    n = len(payload)
+    hdr = bytearray([0x80 | opcode])
+    if n < 126:
+        hdr.append(0x80 | n)
+    elif n < 65536:
+        hdr.append(0x80 | 126)
+        hdr.extend(struct.pack("!H", n))
+    else:
+        hdr.append(0x80 | 127)
+        hdr.extend(struct.pack("!Q", n))
+    hdr.extend(mask)
+    sock.sendall(bytes(hdr) + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+def read_exact(sock, buf, n):
+    while len(buf) < n:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("deadline reached")
+        sock.settimeout(remaining())
+        chunk = sock.recv(max(4096, n - len(buf)))
+        if not chunk:
+            raise EOFError("connection closed")
+        buf.extend(chunk)
+    out = bytes(buf[:n])
+    del buf[:n]
+    return out
+
+def read_frame(sock, buf):
+    b0, b1 = read_exact(sock, buf, 2)
+    fin = (b0 & 0x80) != 0
+    opcode = b0 & 0x0F
+    masked = (b1 & 0x80) != 0
+    length = b1 & 0x7F
+    if length == 126:
+        length = struct.unpack("!H", read_exact(sock, buf, 2))[0]
+    elif length == 127:
+        length = struct.unpack("!Q", read_exact(sock, buf, 8))[0]
+    mask_key = read_exact(sock, buf, 4) if masked else None
+    payload = read_exact(sock, buf, length)
+    if mask_key is not None:
+        payload = bytes(b ^ mask_key[i % 4] for i, b in enumerate(payload))
+    return fin, opcode, payload
+
+def matches(st):
+    return (
+        isinstance(st, dict)
+        and st.get("fill") == want_fill
+        and st.get("shape") == want_shape
+        and st.get("text") == want_text
+    )
+
+sock = None
+try:
+    sock = socket.create_connection(("127.0.0.1", port), timeout=remaining())
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    req = (
+        "GET /comms HTTP/1.1\r\n"
+        f"Host: 127.0.0.1:{port}\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n"
+    )
+    sock.sendall(req.encode("ascii"))
+    buf = bytearray()
+    while b"\r\n\r\n" not in buf:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("handshake timeout")
+        sock.settimeout(remaining())
+        chunk = sock.recv(4096)
+        if not chunk:
+            raise EOFError("handshake closed")
+        buf.extend(chunk)
+    hdr_end = buf.index(b"\r\n\r\n")
+    hdr_text = bytes(buf[:hdr_end]).decode("iso-8859-1")
+    del buf[:hdr_end + 4]
+    lines = hdr_text.split("\r\n")
+    if not lines or " 101 " not in lines[0]:
+        raise RuntimeError(f"unexpected handshake status: {lines[0] if lines else 'empty'}")
+    headers = {}
+    for line in lines[1:]:
+        if ":" in line:
+            k, v = line.split(":", 1)
+            headers[k.strip().lower()] = v.strip()
+    expected_accept = base64.b64encode(
+        hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+    ).decode("ascii")
+    if headers.get("sec-websocket-accept") != expected_accept:
+        raise RuntimeError("invalid Sec-WebSocket-Accept")
+    send_frame(sock, 0x1, json.dumps({"subscribe": topic}).encode("utf-8"))
+    frag = bytearray()
+    frag_active = False
+    while time.monotonic() < deadline:
+        fin, opcode, payload = read_frame(sock, buf)
+        if opcode == 0x9:
+            send_frame(sock, 0xA, payload)
+            continue
+        if opcode == 0xA:
+            continue
+        if opcode == 0x8:
+            break
+        if opcode == 0x1:
+            frag = bytearray(payload)
+            frag_active = not fin
+        elif opcode == 0x0 and frag_active:
+            frag.extend(payload)
+            if fin:
+                frag_active = False
+        else:
+            continue
+        if frag_active:
+            continue
+        try:
+            msgs = json.loads(frag.decode("utf-8"))
+        except Exception:
+            continue
+        if isinstance(msgs, dict):
+            msgs = [msgs]
+        for m in msgs:
+            if isinstance(m, dict) and m.get("topic") == topic:
+                last = m.get("data")
+                if matches(last):
+                    print(json.dumps(last))
+                    sys.exit(0)
+except Exception as exc:
+    print(f"FAIL nhd-ctl status {topic}: want {want_fill}/{want_shape}/{want_text!r} last={last!r} err={exc}", file=sys.stderr)
+    sys.exit(1)
+finally:
+    if sock is not None:
+        try:
+            sock.close()
+        except Exception:
+            pass
+print(f"FAIL nhd-ctl status {topic}: want {want_fill}/{want_shape}/{want_text!r} last={last!r}", file=sys.stderr)
+sys.exit(1)
+PY
+}
+
+nhd_status_wait() {
+  node_status_wait "$NHD_PROB_ID" "$1" dot "$2" "${3:-6}" >/dev/null
+}
+
+wd_status_wait() {
+  node_status_wait "$NHD_WD_ID" "$1" "$2" "$3" "${4:-8}" >/dev/null
+}
 
 fire_inject() {
   local name="$1" inj_id=""
@@ -143,9 +346,49 @@ fire_inject() {
   python3 -c 'import sys,urllib.request; urllib.request.urlopen(urllib.request.Request(sys.argv[1], data=b"", method="POST"), timeout=5)' "http://127.0.0.1:${NR_PORT}/inject/${inj_id}"
 }
 
+nhd_discover() {
+  sleep 3.2
+  fire_inject_id "$DISC_INJ_ID"
+}
+
 # sim_in prints the commands the simulator received (one per line); sim_state prints one state key as JSON.
 sim_in() {
   "$NR" sim show nhd-ctl | python3 -c 'import json,sys; [print(e["text"]) for e in json.load(sys.stdin)["log"] if e["dir"] == "in"]'
+}
+sim_snapshot() {
+  "$NR" sim show nhd-ctl > "$1"
+}
+wait_sim_cmds_since() {
+  local snap="$1" timeout_s="$2" want_json="$3"
+  local deadline=$((SECONDS + timeout_s))
+  while [ "$SECONDS" -le "$deadline" ]; do
+    "$NR" sim show nhd-ctl > "$WORK_DIR/sim-after.json" 2>/dev/null || true
+    if python3 - "$snap" "$WORK_DIR/sim-after.json" "$want_json" <<'PY'
+import json, sys
+before = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[1])).get("log", [])]
+after = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[2])).get("log", [])]
+want = json.loads(sys.argv[3])
+overlap = 0
+for k in range(min(len(before), len(after)), 0, -1):
+    if before[-k:] == after[:k]:
+        overlap = k
+        break
+lines = [e[2].strip() for e in after[overlap:] if e[1] == "in"]
+remaining = list(lines)
+for cmd in want:
+    if cmd in remaining:
+        remaining.remove(cmd)
+    else:
+        sys.exit(1)
+sys.exit(0)
+PY
+    then
+      return 0
+    fi
+    sleep 0.2
+  done
+  printf 'FAIL nhd-ctl: timed out waiting for simulator commands %s\n' "$want_json" >&2
+  exit 1
 }
 assert_sent() {
   sim_in | grep -Fxq -- "$1" || { printf 'FAIL nhd-ctl: simulator never received: %s\n' "$1" >&2; exit 1; }
@@ -167,7 +410,8 @@ printf 'PASS nhd-ctl discovery + nested startup poll\n'
 
 # 1b. Combined TRX alias IN3OUT3-HUDDLE-LOUNGE registers as both IN3 and OUT3; IN4OUTx matches only in part, and a combined alias on a TX is refused once
 wait_nhd 'g["endpoints"]["inputs"].get("3") == "IN3OUT3-HUDDLE-LOUNGE" and g["endpoints"]["outputs"].get("3") == "IN3OUT3-HUDDLE-LOUNGE" and g["ids"].get("in3out3-huddle-lounge") == "in3" and g["ids"].get("in3out3-huddle-lounge rx") == "out3" and "4" not in g["endpoints"]["inputs"] and any("IN4OUTx" in p for p in g["problems"]) and "5" not in g["endpoints"]["inputs"] and "5" not in g["endpoints"]["outputs"] and [p for p in g["problems"] if "IN5OUT5-BAD" in p] == ["IN5OUT5-BAD: IN and OUT need a TRX endpoint, NHD-510-TX-00000008 is TX"]'
-printf 'PASS nhd-ctl combined TRX alias registers IN3 and OUT3; partial alias goes to problems\n'
+nhd_status_wait red "4 problem(s)"
+printf 'PASS nhd-ctl combined TRX alias registers IN3 and OUT3; partial/bad combo -> problems (red 4 problem(s))\n'
 
 # 1c. Route to the TRX as a decoder (RX side -> out3) and from it as an encoder (TX side -> in3)
 fire_inject_id test_trx_to
@@ -213,18 +457,228 @@ fire_inject "OUT1 Analog Mute"
 wait_nhd 'g.get("audioMute",{}).get("out1") is True'
 fire_inject "OUT1 Analog Unmute"
 wait_nhd 'g.get("audioMute",{}).get("out1") is False'
-SHOW="$("$NR" sim show nhd-ctl)"
-python3 -c '
-import json, sys
-log = json.loads(sys.argv[1]).get("log", [])
-assert any(e.get("dir") == "in" and e.get("text") == "config set device audio volume up analog OUT1-MAIN" for e in log), "missing volume up cmd"
-' "$SHOW"
+assert_sent 'config set device audio volume up analog OUT1-MAIN'
 printf 'PASS nhd-ctl analog volume up + mute/unmute\n'
+
+# 8. Display power (CEC onetouchplay / standby)
+fire_inject "Display on OUT1"
+wait_nhd 'g.get("displayPower",{}).get("out1") == "on"'
+wait_log "any(e['t'] == 'nhd.displayPower.out1' and e['p'] == 'on' for e in g)"
+assert_sent 'config set device cec onetouchplay OUT1-MAIN'
+fire_inject "Display standby OUT1"
+wait_nhd 'g.get("displayPower",{}).get("out1") == "standby"'
+wait_log "any(e['t'] == 'nhd.displayPower.out1' and e['p'] == 'standby' for e in g)"
+assert_sent 'config set device cec standby OUT1-MAIN'
+printf 'PASS nhd-ctl displayPower (CEC on/standby)\n'
+
+# 9. Input port (video_source_switch hdmi / usb-c)
+fire_inject "IN1 use USB-C"
+wait_nhd 'g.get("inputPort",{}).get("in1") == "usb-c"'
+wait_log "any(e['t'] == 'nhd.inputPort.in1' and e['p'] == 'usb-c' for e in g)"
+assert_sent 'config set device info video_source_switch=usb-c IN1-PRESENT'
+fire_inject "IN1 use HDMI"
+wait_nhd 'g.get("inputPort",{}).get("in1") == "hdmi"'
+wait_log "any(e['t'] == 'nhd.inputPort.in1' and e['p'] == 'hdmi' for e in g)"
+assert_sent 'config set device info video_source_switch=hdmi IN1-PRESENT'
+printf 'PASS nhd-ctl inputPort (video_source_switch hdmi/usb-c)\n'
+
+# 10. endpointsOnline (devicelist is ..., including combined TRX expanding to in3 + out3)
+"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+wait_nhd 'g.get("endpointsOnline") == ["in1","in2","out1","in3","out3"]'
+wait_log "any(e['t'] == 'nhd.endpointsOnline' and e['p'] == ['in1','in2','out1','in3','out3'] for e in g)"
+printf 'PASS nhd-ctl endpointsOnline (devicelist incl. combined TRX)\n'
+
+# 11. notify re-query (unsolicited notify video/endpoint triggers poll and refreshes state)
+"$NR" sim set nhd-ctl video '{"OUT1-MAIN":"IN2-COLLAB","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL"}' >/dev/null
+sim_snapshot "$WORK_DIR/notify-video-b.json"
+"$NR" sim send nhd-ctl 'notify video found OUT1-MAIN IN2-COLLAB' >/dev/null
+wait_sim_cmds_since "$WORK_DIR/notify-video-b.json" 8 '["matrix video get OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE","matrix usb get USB1-Camera","config get devicelist"]'
+wait_nhd 'g.get("routes",{}).get("video",{}).get("out1") == "in2"'
+sleep 2.5
+sim_snapshot "$WORK_DIR/notify-ep-b.json"
+"$NR" sim send nhd-ctl 'notify endpoint online OUT2-COLLAB' >/dev/null
+wait_sim_cmds_since "$WORK_DIR/notify-ep-b.json" 8 '["matrix video get OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE","matrix usb get USB1-Camera","config get devicelist"]'
+printf 'PASS nhd-ctl notify video + notify endpoint trigger re-query\n'
+
+# 12. Q5: Aliases with spaces (regular and combined) are reported as unrecognised and excluded; clean map turns green
+"$NR" sim set nhd-ctl aliases '{"NHD-510-TX-00000001":"IN1-PRESENT","NHD-500-TXv2-00000002":"IN2-COLLAB","NHD-500-TX-00000006":"IN3-West Hall","NHD-500-TRX-00000007":"IN4OUT4-East Wing","NHD-500-RXv2-00000003":"OUT1-MAIN","NHD-500-RXv2-00000004":"OUT2-COLLAB","NHD-USB-TRX-00000005":"USB1-Camera"}' >/dev/null
+nhd_discover
+wait_nhd 'sorted(g.get("problems", [])) == ["NHD-500-TRX-00000007: unrecognised alias IN4OUT4-East Wing", "NHD-500-TX-00000006: unrecognised alias IN3-West Hall"] and g.get("endpoints") == {"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and "3" not in g["endpoints"]["inputs"] and "4" not in g["endpoints"]["inputs"] and "4" not in g["endpoints"]["outputs"]'
+nhd_status_wait red "2 problem(s)"
+printf 'PASS nhd-ctl Q5 aliases with spaces (regular + combined) -> unrecognised (red 2 problem(s))\n'
+
+"$NR" sim set nhd-ctl aliases "$CLEAN_ALIASES" >/dev/null
+nhd_discover
+CLEAN_MAP='g.get("problems") == [] and g.get("endpoints") == {"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g.get("ids") == {"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"}'
+wait_nhd "$CLEAN_MAP"
+nhd_status_wait green "endpoints ok"
+printf 'PASS nhd-ctl Q8 clean discovery clears problems (green endpoints ok)\n'
+
+# 13. Q6: Silent discovery keeps confirmed endpoints/ids and reports "no endpoints discovered"
+SILENT_PRED='g.get("discovered") == {} and g.get("problems") == ["no endpoints discovered"] and g.get("endpoints") == {"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g.get("ids") == {"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"}'
+
+# 13a. Silent periodic rediscovery
+"$NR" sim set nhd-ctl aliases '{}' >/dev/null
+sim_snapshot "$WORK_DIR/disc-per-b.json"
+nhd_discover
+wait_sim_cmds_since "$WORK_DIR/disc-per-b.json" 8 '["config get name"]'
+wait_nhd "$SILENT_PRED" 8
+nhd_status_wait red "1 problem(s)"
+"$NR" sim set nhd-ctl aliases "$CLEAN_ALIASES" >/dev/null
+nhd_discover
+wait_nhd "$CLEAN_MAP" 8
+nhd_status_wait green "endpoints ok"
+printf 'PASS nhd-ctl Q6 silent periodic rediscovery keeps confirmed map, then clears\n'
+
+# 13b. Back-to-back paced discoveries (#1 answered, #2 silent 500 ms later)
+sleep 3.5
+sim_snapshot "$WORK_DIR/disc-b2b-b.json"
+for _i in 1 2 3 4 5 6 7 8 9 10; do
+  fire_inject "Sink power on OUT1" >/dev/null
+done
+fire_inject_id "$DISC_INJ_ID" >/dev/null
+sleep 3.2
+fire_inject_id "$DISC_INJ_ID" >/dev/null
+b2b_deadline=$((SECONDS + 12))
+ok_b2b_first=0
+while [ "$SECONDS" -le "$b2b_deadline" ]; do
+  "$NR" sim show nhd-ctl > "$WORK_DIR/disc-b2b-a.json" 2>/dev/null || true
+  if python3 - "$WORK_DIR/disc-b2b-b.json" "$WORK_DIR/disc-b2b-a.json" <<'PY'
+import json, sys
+before = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[1])).get("log", [])]
+after = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[2])).get("log", [])]
+overlap = 0
+for k in range(min(len(before), len(after)), 0, -1):
+    if before[-k:] == after[:k]:
+        overlap = k
+        break
+lines = [e[2].strip() for e in after[overlap:] if e[1] == "in"]
+sys.exit(0 if lines.count("config get name") >= 1 else 1)
+PY
+  then
+    "$NR" sim set nhd-ctl aliases '{}' >/dev/null
+    ok_b2b_first=1
+    break
+  fi
+  sleep 0.1
+done
+[ "$ok_b2b_first" -eq 1 ] || { printf 'FAIL nhd-ctl Q6 back-to-back: first config get name never observed\n' >&2; exit 1; }
+wait_sim_cmds_since "$WORK_DIR/disc-b2b-b.json" 10 '["config get name","config get name"]'
+wait_nhd "$SILENT_PRED" 8
+nhd_status_wait red "1 problem(s)"
+"$NR" sim set nhd-ctl aliases "$CLEAN_ALIASES" >/dev/null
+nhd_discover
+wait_nhd "$CLEAN_MAP" 8
+nhd_status_wait green "endpoints ok"
+printf 'PASS nhd-ctl Q6 back-to-back discoveries keep confirmed map, then clears\n'
+
+# 13c. Fresh deploy with empty aliases (startup discovery)
+"$NR" sim set nhd-ctl aliases '{}' >/dev/null
+sim_snapshot "$WORK_DIR/disc-empty-b.json"
+deploy_flow
+wait_sim_cmds_since "$WORK_DIR/disc-empty-b.json" 8 '["config get name"]'
+wait_nhd "$SILENT_PRED" 8
+nhd_status_wait red "1 problem(s)"
+"$NR" sim set nhd-ctl aliases "$CLEAN_ALIASES" >/dev/null
+nhd_discover
+wait_nhd "$CLEAN_MAP" 8
+nhd_status_wait green "endpoints ok"
+printf 'PASS nhd-ctl Q6 silent startup deploy keeps confirmed map, then clears\n'
+
+# 14. NHD_INPUTS / NHD_OUTPUTS count mismatch and blank/non-numeric guards
+deploy_flow "" "" '{"NHD_INPUTS":"3","NHD_OUTPUTS":"1"}'
+wait_nhd 'g.get("problems") == ["found 2 input(s) (IN<n>), NHD_INPUTS is 3", "found 2 output(s) (OUT<n>), NHD_OUTPUTS is 1"]' 12
+nhd_status_wait red "2 problem(s)"
+deploy_flow "" "" '{"NHD_INPUTS":{"value":"","type":"str"},"NHD_OUTPUTS":{"value":"abc","type":"str"}}'
+wait_nhd 'g.get("problems") == ["NHD_INPUTS is not set", "NHD_OUTPUTS is not set"]' 12
+nhd_status_wait red "2 problem(s)"
+printf 'PASS nhd-ctl NHD_INPUTS/NHD_OUTPUTS count mismatch + blank/non-numeric guards\n'
+
+# 15. Watchdog socket lost (simulator stopped) and recovery on reconnect
+deploy_flow
+wait_nhd 'g.get("online") is True'
+wd_status_wait green dot "online"
+"$NR" sim stop nhd-ctl >/dev/null
+wait_nhd 'g.get("online") is False' 10
+wd_status_wait red ring "offline – socket lost"
+"$NR" sim start nhd-ctl nhd-ctl "$SIM_HOST" >/dev/null
+seed_nhd_state
+wait_nhd 'g.get("online") is True' 35
+wd_status_wait green dot "online"
+printf 'PASS nhd-ctl watchdog socket lost -> offline and recovers on next reply\n'
+
+# 16. Watchdog offline on reply silence (TIMEOUT_MS=3000 with silent loopback TCP server inside the container)
+"$ENGINE" exec -d "$NR_CONTAINER" node -e '
+const fs = require("fs");
+const net = require("net");
+const conns = new Set();
+fs.writeFileSync("/tmp/nrp-silent.pid", String(process.pid));
+const srv = net.createServer((c) => {
+  conns.add(c);
+  c.on("data", () => {});
+  c.on("close", () => conns.delete(c));
+  c.on("error", () => conns.delete(c));
+});
+srv.listen(0, "127.0.0.1", () => {
+  fs.writeFileSync("/tmp/nrp-silent.port", String(srv.address().port));
+});
+setInterval(() => {
+  if (fs.existsSync("/tmp/nrp-silent.cmd")) {
+    const msg = fs.readFileSync("/tmp/nrp-silent.cmd");
+    fs.unlinkSync("/tmp/nrp-silent.cmd");
+    for (const c of conns) {
+      try { c.write(msg); } catch (_) {}
+    }
+  }
+}, 50);
+' >/dev/null
+SILENT_PORT=""
+for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  SILENT_PORT="$("$ENGINE" exec "$NR_CONTAINER" cat /tmp/nrp-silent.port 2>/dev/null || true)"
+  [ -n "$SILENT_PORT" ] && break
+  sleep 0.2
+done
+[ -n "$SILENT_PORT" ] || { printf 'FAIL nhd-ctl: in-container silent TCP server did not start\n' >&2; exit 1; }
+
+# Patch tcp request port temporarily to SILENT_PORT and watchdog TIMEOUT_MS=3000 (poll off so silence persists)
+python3 - "$FLOW_SRC" "$WORK_DIR/nhd-wd-silent.json" "$SILENT_PORT" <<'PY'
+import json, sys
+src, dst, port = sys.argv[1:4]
+flow = json.load(open(src))
+tab = next(n for n in flow if n.get("type") == "tab")
+for e in tab.get("env", []):
+    if e.get("name") == "NHD_IP":
+        e["value"] = "127.0.0.1"
+tcp = next(n for n in flow if n.get("type") == "tcp request")
+tcp["port"] = str(port)
+wd = next(n for n in flow if n.get("name") == "NHD Watchdog")
+wd["env"] = [{"name": "TIMEOUT_MS", "value": "3000", "type": "num"}]
+poll = next(n for n in flow if n.get("type") == "inject" and n.get("name") == "Poll every 30s")
+poll["once"] = False
+poll["repeat"] = ""
+json.dump(flow, open(dst, "w"))
+PY
+"$NR" deploy "$WORK_DIR/nhd-wd-silent.json" >/dev/null
+sleep 1
+"$ENGINE" exec "$NR_CONTAINER" sh -c 'printf "Welcome to NetworkHD\r\n" > /tmp/nrp-silent.cmd' >/dev/null
+wait_nhd 'g.get("online") is True' 8
+wd_status_wait green dot "online"
+wait_nhd 'g.get("online") is False' 10
+wd_status_wait red ring "offline – no reply 3 s"
+"$ENGINE" exec "$NR_CONTAINER" sh -c 'printf "Welcome to NetworkHD\r\n" > /tmp/nrp-silent.cmd' >/dev/null
+wait_nhd 'g.get("online") is True' 8
+wd_status_wait green dot "online"
+"$ENGINE" exec "$NR_CONTAINER" sh -c 'kill $(cat /tmp/nrp-silent.pid 2>/dev/null) 2>/dev/null || true; rm -f /tmp/nrp-silent.pid /tmp/nrp-silent.port /tmp/nrp-silent.cmd' >/dev/null 2>&1 || true
+printf 'PASS nhd-ctl watchdog reply-silence timeout -> offline and recovers on reply\n'
 
 # ---------------------------------------------------------------------------
 # Video walls (API Sections 10 and 13.4). The simulator profile seeds wall OfficeVW with scenes
 # Splitmode and Combined, logical screen Combined_TopTwo and wscene windowscene.
 # ---------------------------------------------------------------------------
+"$NR" sim set nhd-ctl aliases "$BASE_ALIASES" >/dev/null
+"$NR" sim set nhd-ctl videowall "$VW_SEED" >/dev/null
+deploy_flow
+wait_nhd 'g.get("online") is True'
 WALLS='g.get("videowalls",{}).get("OfficeVW",{})'
 
 # V1. Discovery reads the lists (names line has a leading space) and the poll reads the logical screens
