@@ -175,7 +175,8 @@ Integrators should never have to read or write JavaScript on a flow tab. Any log
 ### Component rules (the component exception)
 
 - **`function` nodes are allowed only inside `components/` subflows**, never on tabs.
-- Each `function` node inside a component must be small, single-purpose, named for what it does, and explain why in its Description.
+- Each `function` node inside a component must be named for what it does, have a non-empty Description (`info`), and stay small and single-purpose. A stateful UI component may use one `function` node instead when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour in `components/test/`. Current examples: `nhd-matrix-ui` and `nhd-videowall-ui`.
+- Six helpers are duplicated between `nhd-matrix-ui` and `nhd-videowall-ui`: `readPosInt`, `readMs`, `displayLabel`, `sortedNumericKeys`, `parseRouteInput`, and `clearAllHolds`. (`clearAllHolds` differs only in signature: `nhd-matrix-ui` passes `state`, `nhd-videowall-ui` closes over it.) Sharing them waits for a third NHD UI component. See [ADR 0021](adr/0021-single-function-node-for-stateful-ui-components.md).
 - Every component subflow carries:
   - A semver string in `meta.version` (for example `1.0.0`).
   - A changelog in its Description (`info`).
