@@ -1,6 +1,6 @@
 # Separating published `global.nhd` state from parser working state
 
-Lessons from Q13 (`drivers/networkhd/nhd-ctl/nhd-ctl.json`, [ADR 0021](../adr/0021-parser-working-state-separate-global.md)).
+Lessons from Q13 (`drivers/networkhd/nhd-ctl/nhd-ctl.json`, [ADR 0022](../adr/0022-parser-working-state-separate-global.md)).
 
 ## What to keep in mind
 

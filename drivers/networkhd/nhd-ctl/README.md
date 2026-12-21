@@ -142,7 +142,7 @@ global.nhd = {
 | `videowalls.<wall>.lscreenOutputs` | `nhd-matrix-ui`, `nhd-videowall-ui` | Maps each `<scene>_<lscreen>` key to the decoder numbers (`{ "<outNum>": true }`) its `Row n:` lines cover; committed on the blank-line end of `vw get`. |
 | `videowalls.<wall>.windows` | Room tabs | Only meaningful while `active.type` is `"wscene"`; activating a wscene clears it. |
 
-**Parser working state (`global.nhd_parser`).** Internal cursors and discovery staging live in a separate sibling global object (`matrixSection`, `vwSection`, `discovered`) per [ADR 0021](../../../docs/adr/0021-parser-working-state-separate-global.md). `Route by keyword` keeps all rules pure regex so lines remain strictly FIFO; multi-line `scene get`, `wscene2 get` and `vw get` body lines buffer in core `join` nodes and commit to `global.nhd` in one write on the blank line ending each reply. Room tabs and components never read `global.nhd_parser`.
+**Parser working state (`global.nhd_parser`).** Internal cursors and discovery staging live in a separate sibling global object (`matrixSection`, `vwSection`, `discovered`) per [ADR 0022](../../../docs/adr/0022-parser-working-state-separate-global.md). `Route by keyword` keeps all rules pure regex so lines remain strictly FIFO; multi-line `scene get`, `wscene2 get` and `vw get` body lines buffer in core `join` nodes and commit to `global.nhd` in one write on the blank line ending each reply. Room tabs and components never read `global.nhd_parser`.
 
 ## Video Walls
 

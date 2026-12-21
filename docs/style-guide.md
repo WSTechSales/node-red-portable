@@ -177,7 +177,7 @@ Integrators should never have to read or write JavaScript on a flow tab. Any log
 
 - **`function` nodes are allowed only inside `components/` subflows**, never on tabs.
 - Each `function` node inside a component must be named for what it does, have a non-empty Description (`info`), and stay small and single-purpose. A stateful UI component may use one `function` node instead when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour in `components/test/`. Current examples: `nhd-matrix-ui` and `nhd-videowall-ui`.
-- Six helpers are duplicated between `nhd-matrix-ui` and `nhd-videowall-ui`: `readPosInt`, `readMs`, `displayLabel`, `sortedNumericKeys`, `parseRouteInput`, and `clearAllHolds`. (`clearAllHolds` differs only in signature: `nhd-matrix-ui` passes `state`, `nhd-videowall-ui` closes over it.) Sharing them waits for a third NHD UI component. See [ADR 0021](adr/0021-single-function-node-for-stateful-ui-components.md).
+- Six helpers are duplicated between `nhd-matrix-ui` and `nhd-videowall-ui`: `readPosInt`, `readMs`, `displayLabel`, `sortedNumericKeys`, `parseRouteInput`, and `clearAllHolds`. (`clearAllHolds` differs only in signature: `nhd-matrix-ui` passes `state`, `nhd-videowall-ui` closes over it.) Sharing them waits for a third NHD UI component. See [ADR 0022](adr/0021-single-function-node-for-stateful-ui-components.md).
 - Every component subflow carries:
   - A semver string in `meta.version` (for example `1.0.0`).
   - A changelog in its Description (`info`).
@@ -400,7 +400,7 @@ State is written only from device replies, never from commands sent, and lives i
 ### The state object
 
 - **One published object per device** in global context, named by the lowercase prefix: `global.mx`, `global.nhd`, `global.apo`, `global.kodi`. Use global (not flow) context, so room tabs and touch panels on other tabs can read it.
-- **Parser working state** (section cursors, staging buffers for multi-line replies and discovery) lives in a separate sibling global object named `global.<prefix>_parser` (for example `global.nhd_parser`), never inside `global.<prefix>` (see [ADR 0021](adr/0021-parser-working-state-separate-global.md)). Room tabs and components never read `global.<prefix>_parser`.
+- **Parser working state** (section cursors, staging buffers for multi-line replies and discovery) lives in a separate sibling global object named `global.<prefix>_parser` (for example `global.nhd_parser`), never inside `global.<prefix>` (see [ADR 0022](adr/0022-parser-working-state-separate-global.md)). Room tabs and components never read `global.<prefix>_parser`.
 - **Stage multi-line polls until complete.** A multi-line poll that replaces a list or map builds the new value in `global.<prefix>_parser` and writes it to `global.<prefix>` in one update when the reply ends (for example on the blank line ending `scene get`, `wscene2 get` and `vw get`), never clearing published state on the header line.
 - **Store values, not flags.** Write `routes.out1 = "in2"` and `apo.cameraMode = "PRESENTER_TRACKING"`, never `in2ToOut1 = true` or `speakerTracking = true`. Mutually exclusive states then can't contradict each other. Booleans are only for true two-state values: `online`, `mute.zone1`, `avMute.out1`, `kodi.muted`.
 - **Maps for numbered things.** Outputs, zones and windows live under one key, for example `routes: {out1: "in1", out2: "in3"}`.
