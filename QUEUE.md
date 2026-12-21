@@ -14,14 +14,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_dcd46fb6feea (antigravity gemini-helium high; Codex near its limit)
   - branch: Messaiga/feat/q23-videowall-ui-formal
   - ship: no other-family reviewer available (claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review read-only: run the new verifier and the check, and confirm the claims against the repo.))
-
-## claimed
-
 - **Q27** [bug] Replace fixed 20 ms waits in nhd-videowall-ui and nhd-matrix-ui specs with waits for the expected message (2026-12-21)
   - CI run 50883908858 (Q17 merge, 2026-12-21) failed on macOS: 'P6 Combined scene shows only its Logical Screen and routes it on Push' saw ['Main','Laptop',1] instead of ['Full','Media',1] after await wait(20). Passed on the next macOS run and locally. 47 fixed waits in nhd-videowall-ui_spec.js, 36 in nhd-matrix-ui_spec.js. Wait on the received messages with a deadline instead; prove it by running each spec many times with CPU throttled (e.g. taskset/nice) and keeping assertions unchanged.
-  - branch: fix/q27-spec-event-waits
   - Ryan 2026-12-21: dispatch it; Q28 follows after it lands.
   - dispatch: ctx_ac85e9852c16 (antigravity gemini-helium high; Codex near its limit)
+  - branch: Messaiga/fix/q27-spec-event-waits
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+
+## claimed
 
 ## queued
 
