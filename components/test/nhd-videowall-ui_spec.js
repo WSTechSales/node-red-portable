@@ -534,6 +534,114 @@ describe("nhd-videowall-ui component subflow", function () {
     assert.deepEqual(received.clear, []);
   });
 
+  it("cancels an active decoder hold on external scene change so no stale clear fires at CLEAR_HOLD_MS", async () => {
+    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
+      { CLEAR_HOLD_MS: 200 },
+      wallState({ type: "scene", name: "Split" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall Split target list", { pages: 1 });
+    assert.equal(received.byPath.NHD_VW_TG1.text1, "TL");
+
+    // Queue a same-scene refresh as a FIFO barrier so TG1 Push runs before globalCtx mutates.
+    before = mark();
+    sendPanel("NHD_VW_TG1", "Push");
+    sendRefresh("sync");
+    await waitForEmit(before, "TG1 decoder hold Push barrier");
+
+    globalCtx.set("nhd", wallState({ type: "scene", name: "Combined" }));
+    before = mark();
+    sendRefresh("nhd.videowalls");
+    await waitForEmit(before, "Combined scene refresh feedback");
+    assert.equal(received.byPath.NHD_VW_TG1.text1, "Full");
+
+    before = mark();
+    sendPanel("NHD_VW_TG1", "Push");
+    await waitForEmit(before, "Combined Logical Screen route output", { lscreen: 1 });
+
+    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, [], "stale hold timer must not clear out1 after scene change");
+  });
+
+  it("cancels an active decoder hold on external scene change so Release emits no stale route", async () => {
+    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
+      { CLEAR_HOLD_MS: 200 },
+      wallState({ type: "scene", name: "Split" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall Split target list", { pages: 1 });
+    assert.equal(received.byPath.NHD_VW_TG1.text1, "TL");
+
+    before = mark();
+    sendPanel("NHD_VW_TG1", "Push");
+    sendRefresh("sync");
+    await waitForEmit(before, "TG1 decoder hold Push barrier");
+
+    globalCtx.set("nhd", wallState({ type: "scene", name: "Combined" }));
+    before = mark();
+    sendRefresh("nhd.videowalls");
+    await waitForEmit(before, "Combined scene refresh feedback");
+    assert.equal(received.byPath.NHD_VW_TG1.text1, "Full");
+
+    sendPanel("NHD_VW_TG1", "Release");
+
+    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.route, [], "Release after external scene change must not route old decoder out1");
+    assert.deepEqual(received.clear, [], "cancelled hold timer must not clear old decoder out1");
+  });
+
+  it("cancels an active decoder hold when the active scene changes without a prior refresh", async () => {
+    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
+      { CLEAR_HOLD_MS: 200 },
+      wallState({ type: "scene", name: "Split" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall Split target list", { pages: 1 });
+
+    // Silent global state change before Push on the new Logical Screen
+    before = mark();
+    sendPanel("NHD_VW_TG1", "Push");
+    sendRefresh("sync");
+    await waitForEmit(before, "TG1 decoder hold Push barrier");
+    globalCtx.set("nhd", wallState({ type: "scene", name: "Combined" }));
+    before = mark();
+    sendPanel("NHD_VW_TG1", "Push");
+    await waitForEmit(before, "Combined Logical Screen route without prior refresh", { lscreen: 1 });
+    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, [], "Push on new Logical Screen must cancel stale hold");
+
+    // Silent global state change leaving TG1 empty before CLEAR_HOLD_MS
+    globalCtx.set("nhd", wallState({ type: "scene", name: "Split" }));
+    before = mark();
+    sendRefresh("nhd.videowalls");
+    await waitForEmit(before, "restore Split scene");
+    before = mark();
+    sendPanel("NHD_VW_TG1", "Push");
+    sendRefresh("sync");
+    await waitForEmit(before, "second TG1 decoder hold Push barrier");
+    const removedOutputs = wallState({ type: "scene", name: "Split" });
+    removedOutputs.videowalls.MainWall.outputs = {};
+    removedOutputs.videowallOutputs = {};
+    globalCtx.set("nhd", removedOutputs);
+    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, [], "hold timer must not clear removed decoder");
+    sendPanel("NHD_VW_TG1", "Release");
+    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.route, [], "Release on removed decoder must not route");
+  });
+
   it("shows empty grids when there are no walls", async () => {
     const { received, mark, waitForEmit } = await loadVideowall({}, { online: true, endpoints: { inputs: {} }, videowalls: {} });
     const before = mark();

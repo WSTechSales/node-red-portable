@@ -8,11 +8,11 @@ disable-model-invocation: true
 
 ## Invariants
 
-Derived from `components/README.md`, the `nhd-videowall-ui` subflow `info` (v2.0.1), ADR 0005, ADR 0021, and the `NHD_VW_*` panel manifest in `sites/lock-demo/panels/lock-demo.json`:
+Derived from `components/README.md`, the `nhd-videowall-ui` subflow `info` (v2.0.2), ADR 0005, ADR 0021, and the `NHD_VW_*` panel manifest in `sites/lock-demo/panels/lock-demo.json`:
 
 1. **I1 — Pending lifecycle (confirm, timeout, never outlive):** Every pending expectation (`pendingScene`, `pendingLscreens`, `pendingRoutes`) is backed by one active timer (`EXPECT_TIMEOUT_MS`), clears on the first refresh whose device state matches `expected` (cancelling its timer), clears on timeout (reverting feedback to device state and clearing a matching `selectedScene` on the selected wall), and never outlives its timeout or a superseding expectation on the same key. Online pending state overrides differing device state; offline state hides active/selected highlights.
    - *Harm if broken:* buttons stay stuck showing an unconfirmed wall scene or source, revert to an outdated selection, or leak timers after rapid presses.
-2. **I2 — Hold-to-clear exclusivity:** A decoder hold (`CLEAR_HOLD_MS`) emits Output 4 (`clear: { output, stream: "all" }`) at most once per Push and never also emits Output 3 (`route`). A Release before `CLEAR_HOLD_MS` cancels the hold timer and routes only if `selectedInput` is valid. Target paging (`TG_PREV`/`TG_NEXT`), wall taps, and scene taps cancel every active hold timer. Logical Screen pushes emit Output 2 and never start a hold or route on Release.
+2. **I2 — Hold-to-clear exclusivity:** A decoder hold (`CLEAR_HOLD_MS`) emits Output 4 (`clear: { output, stream: "all" }`) at most once per Push and never also emits Output 3 (`route`). A Release before `CLEAR_HOLD_MS` cancels the hold timer and routes only if `selectedInput` is valid. Target paging (`TG_PREV`/`TG_NEXT`), wall taps, scene taps, and any view change that changes a held slot's wall, scene, page, or decoder cancel the stale hold timer. Logical Screen pushes emit Output 2 and never start a hold or route on Release.
    - *Harm if broken:* holding a display to clear it also routes the selected source right after, or a cancelled hold later clears a display on another page or scene.
 3. **I3 — Complete feedback messages and valid statuses:** Every Output 5 item carries `path` and `payload` with string `text1`, string `text2`, string `value`, and valid numeric `status`. Arrow buttons (`_PREV`/`_NEXT`/`_UP`/`_DN`) leave `text1` blank, set `text2` to `<page>/<pages>`, and use status `1` (enabled) or `2` (disabled). Card slots (`_W*`, `_SC*`, `_IN*`, `_TG*`) use status `1`, `2`, or `3` (`3` only when empty with blank strings). `payload.page` appears only on a tapped non-empty wall (`SCENES_PAGE`) or scene (`ROUTE_PAGE`) card.
    - *Harm if broken:* Synergy touch panels render blank/stale fields, wrong icon states, or unexpected page jumps during background refreshes.
@@ -37,15 +37,10 @@ Derived from `components/README.md`, the `nhd-videowall-ui` subflow `info` (v2.0
   - **Boundaries & edges (Suite 4):** exact `CLEAR_HOLD_MS` (799 ms vs 800 ms) and `EXPECT_TIMEOUT_MS` (7999 ms vs 8000 ms), superseded timers, empty walls/inputs, single-wall `videowallOutputs` fallback, foreign prefix / out-of-range slot treated as refresh, shrink while on page 2, removed wall/scene while pending, wall/scene tap cancelling holds, already-queued stale callbacks (defensive guards), and idle convergence.
 - **Out of scope:** Real Node-RED runtime timer jitter, concurrent multi-instance flows, `readPosInt`/`readMs`/`displayLabel` fuzzing beyond used cases, and real touch panel rendering. Run `cd components && npm test` for Node-RED integration behavior and verify panel behavior on hardware separately.
 
-## Known Finding
-
-- **Q28 (I2 — stale decoder hold after external scene change):** If `TG1` is pushed while it is a decoder target (`Split`), an external refresh changes the active scene so `TG1` becomes a Logical Screen (`Combined`) or empty, and `TG1` is pushed again, `avcomp_nvu_fn` returns early (lines 378 / 385) without clearing `state.holds[1]`. At `CLEAR_HOLD_MS`, the stale hold timer fires Output 4 (`clear`) on the old decoder. Releasing without a second Push also emits Output 3 (`route`) for the old decoder.
-  - Tracked as queue item `Q28` (`kind: bug`). Default verification excludes this check so `tests/check.sh` passes; reproduce with `--include-known-findings`. Do not weaken I2.
-
 ## Coverage Record
 
-- **Covered file:** `components/nhd-videowall-ui.json` (`avcomp_nvu_fn`: `initialize`, `func`, `finalize`)
-- **Sync commit:** `d95b73b` (component last modified in `46ebecf`)
+- **Covered file:** `components/nhd-videowall-ui.json` (`avcomp_nvu_fn`: `initialize`, `func`, `finalize`, v2.0.2)
+- **Sync commit:** `Q28` (fixed stale decoder holds on scene/target changes; previously `d95b73b` / `46ebecf`)
 
 Only advance the sync commit after confirming `verify_nhd_videowall_ui.mjs` still matches `avcomp_nvu_fn` and passes.
 
@@ -54,17 +49,13 @@ Only advance the sync commit after confirming `verify_nhd_videowall_ui.mjs` stil
 From the repository root:
 
 ```bash
-# Default check (also run by tests/check.sh):
+# Default check (also run by tests/check.sh; enforces all invariants including Q28's I2 checks):
 node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs
 
-# Prove every invariant has teeth (34 deliberate mutations of the real code):
+# Prove every invariant has teeth (deliberate mutations of the real code):
 node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --self-test
-
-# Reproduce known finding Q28 (expected to fail until Q28 is fixed):
-node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --include-known-findings
 ```
 
 An optional JSON path selects another export. Only run trusted Function code.
 
 - **Real bug vs modeling error:** On failure, replay the printed `trace` step by step against `components/nhd-videowall-ui.json` and the invariants above. If the component violates the documented contract, keep the invariant and fix the component (or file a bug). Only update the checker when an intended contract change alters an invariant or a mutation string becomes stale — then re-run `--self-test` and advance the sync commit.
-- Once Q28 is fixed in `components/nhd-videowall-ui.json`, remove the `if (showKnown)` gate so check 10 runs by default.

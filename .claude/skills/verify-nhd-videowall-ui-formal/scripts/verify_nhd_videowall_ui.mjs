@@ -6,7 +6,6 @@ import vm from "node:vm";
 
 const args = process.argv.slice(2);
 const selfTest = args.includes("--self-test");
-const showKnown = args.includes("--include-known-findings");
 const repoRoot = path.resolve(import.meta.dirname, "../../../..");
 const fileArg = args.find((a) => !a.startsWith("--"));
 const componentPath = fileArg
@@ -1192,20 +1191,72 @@ function runSuiteBoundariesAndEdges(fnNode) {
     checks += 3;
   }
 
-  // 10. Concurrent refresh switches TG1 from decoder to lscreen (or empty) while hold is active
-  if (showKnown) {
+  // 10. Active decoder hold invalidated when scene, target, or view changes (I2)
+  {
+    // Push on lscreen TG1 after external scene change must not leave a stale hold timer
     const h = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4 }, multiWallWorld());
     h.sendRefresh();
     h.sendPanel("W2", "Push"); // Split active -> TG1 is decoder 1
     h.sendPanel("TG1", "Push"); // starts hold timer on slot 1 for outNum=1
-    // External refresh switches device active scene to Combined (TG1 becomes lscreen Full)
     h.setNhd(multiWallWorld({ type: "scene", name: "Combined" }));
     h.sendRefresh();
-    h.sendPanel("TG1", "Push"); // routes lscreen Full — does NOT clear hold on slot 1!
+    assert.equal(Object.keys(h.getState().holds).length, 0, "b10: external scene change left hold active");
+    h.sendPanel("TG1", "Push"); // routes lscreen Full
     const t = h.tick(800);
-    assert.equal(t.clear.length, 0,
-      "KNOWN FINDING (I2): Push on lscreen TG1 after external scene change left prior decoder hold timer running and fired clear on out1");
-    checks += 1;
+    assert.equal(t.clear.length, 0, "b10: stale hold timer fired clear on out1 after scene change");
+
+    // Release without a second Push after external scene change must not route or clear old decoder
+    const h2 = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4 }, multiWallWorld());
+    h2.sendRefresh();
+    h2.sendPanel("W2", "Push");
+    h2.sendPanel("TG1", "Push");
+    h2.setNhd(multiWallWorld({ type: "scene", name: "Combined" }));
+    h2.sendRefresh();
+    const rel = h2.sendPanel("TG1", "Release");
+    assert.equal(rel.route.length, 0, "b10: Release after external scene change routed old decoder");
+    assert.equal(h2.tick(800).clear.length, 0, "b10: stale hold timer cleared old decoder after Release");
+
+    // Silent scene change (no refresh) before Push on lscreen TG1 or before hold expiry
+    const h3 = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4 }, multiWallWorld());
+    h3.sendRefresh();
+    h3.sendPanel("W2", "Push");
+    h3.sendPanel("TG1", "Push");
+    h3.setNhd(multiWallWorld({ type: "scene", name: "Combined" }));
+    h3.sendPanel("TG1", "Push");
+    assert.equal(h3.tick(800).clear.length, 0, "b10: Push after silent scene change left stale hold running");
+
+    // Silent scene change (no refresh, no second Push) before hold timer expires
+    const h3b = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4 }, multiWallWorld());
+    h3b.sendRefresh();
+    h3b.sendPanel("W2", "Push");
+    h3b.sendPanel("TG1", "Push");
+    h3b.setNhd(multiWallWorld({ type: "scene", name: "Combined" }));
+    assert.equal(h3b.tick(800).clear.length, 0, "b10: hold timer cleared old decoder after silent scene change");
+
+    // Already-queued stale hold callback must not fire clear
+    const h4 = createHarness(fnNode, { TARGET_SLOTS: 2 }, splitWorld({ out1: "in1" }));
+    h4.sendRefresh();
+    h4.sendPanel("TG1", "Push");
+    const oldHoldId = h4.getState().holds["1"].timer;
+    h4.sendPanel("TG1", "Release");
+    h4.sendPanel("TG1", "Push");
+    const stale = h4.fireTimerUnchecked(oldHoldId);
+    assert.equal(stale.clear.length, 0, "b10: stale hold timer callback emitted clear");
+    assert.equal(stale.feedback.length, 0, "b10: stale hold timer callback emitted feedback");
+    // Scene change where the same decoder remains at TG1 still cancels the hold
+    const sameOutWorld = multiWallWorld();
+    sameOutWorld.videowalls.Main.scenes.push("Split2");
+    const h5 = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4 }, sameOutWorld);
+    h5.sendRefresh();
+    h5.sendPanel("W2", "Push");
+    h5.sendPanel("TG1", "Push");
+    const split2World = multiWallWorld({ type: "scene", name: "Split2" });
+    split2World.videowalls.Main.scenes.push("Split2");
+    h5.setNhd(split2World);
+    h5.sendRefresh();
+    assert.equal(Object.keys(h5.getState().holds).length, 0, "b10: scene change with same decoder at TG1 left hold active");
+    assert.equal(h5.tick(800).clear.length, 0, "b10: hold timer cleared out1 after scene change to Split2");
+    checks += 6;
   }
 
   return checks;
@@ -1233,11 +1284,6 @@ console.log(
   `hybrid: ${res.suites.hybrid.transitions}/${res.suites.hybrid.statesVisited}, ` +
   `boundaries: ${res.suites.boundaries}) on ${path.relative(repoRoot, componentPath)} in ${elapsedMs} ms`,
 );
-if (!showKnown) {
-  console.log(
-    "NOTE: 1 known finding (I2: stale decoder hold after external scene change) excluded so check.sh passes; run with --include-known-findings to reproduce.",
-  );
-}
 
 if (selfTest) {
   const breaks = [
@@ -1267,18 +1313,15 @@ if (selfTest) {
     ["if (state.pendingRoutes[key] !== entry) return;", "if (false) return;"],
 
     // I2: hold-to-clear exclusivity
-    ["if (!entry.fired && selectedInputValid(computeView()))", "if (selectedInputValid(computeView()))"],
+    ["if (!entry.fired && selectedInputValid(view))", "if (selectedInputValid(view))"],
+    ["reconcileHolds(view);", ""],
+    ["if (state.holds[targetSlot] !== entry) return;\n            entry.timer = null;\n            computeView();\n            if (state.holds[targetSlot] !== entry) return;",
+     "entry.timer = null;"],
+    ["if (entry.wall !== view.currentWall || entry.scene !== view.activeScene || entry.targetPage !== state.targetPage) {\n        return false;\n    }", ""],
     ["if (entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }", ""],
     ["entry.fired = true;\n            setPendingRoute(outNum, null);", "setPendingRoute(outNum, null);"],
     ["if (previous && previous.timer) clearTimeout(previous.timer);", ""],
-    ["else if (suffix === \"TG_PREV\" && state.targetPage > 0) {\n        clearAllHolds();\n        state.targetPage--;",
-     "else if (suffix === \"TG_PREV\" && state.targetPage > 0) {\n        state.targetPage--;"],
-    ["else if (suffix === \"TG_NEXT\" && state.targetPage < view.targetPages - 1) {\n        clearAllHolds();\n        state.targetPage++;",
-     "else if (suffix === \"TG_NEXT\" && state.targetPage < view.targetPages - 1) {\n        state.targetPage++;"],
-    ["state.scenePage = 0;\n    state.targetPage = 0;\n    clearAllHolds();",
-     "state.scenePage = 0;\n    state.targetPage = 0;"],
-    ["state.selectedScene = scene;\n    state.targetPage = 0;\n    clearAllHolds();",
-     "state.selectedScene = scene;\n    state.targetPage = 0;"],
+    // Note: TG_PREV/TG_NEXT/wall/scene clearAllHolds() calls are now backed by reconcileHolds(view) in computeView().
 
     // I3: feedback fields & valid statuses / page nav
     ["{ status: page > 0 ? 1 : 2, text1: \"\", text2, value: \"\" }",
