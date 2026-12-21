@@ -12,6 +12,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued
 
+- **Q30** [test] Bench: recorded check of the Q28 stale-hold fix on the panel (2026-12-21)
+  - Ryan tested on 2026-12-21 after the 15:38 bench deploy, but nothing recorded the run. Next time: before testing, start a logger that captures the commands the flow sends to the NHD-CTL (not only 1 s samples of global.nhd, which can miss a clear followed by a route). Then on a Split scene, hold a TG target, switch the active scene from outside the panel, and press/release the target again. Pass = no matrix set/clear reaches the old decoder. Logger scripts from 2026-12-21: ~/.local/share/node-red-portable-bench/ (q26_watch.py samples global.nhd; watch_comms.py watches SYN-CTL /comms).
+
 ## approved
 
 ## filed
