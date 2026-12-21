@@ -515,7 +515,8 @@ nhd_status_wait green "endpoints ok"
 printf 'PASS nhd-ctl Q8 clean discovery clears problems (green endpoints ok)\n'
 
 # 13. Q6: Silent discovery keeps confirmed endpoints/ids and reports "no endpoints discovered"
-SILENT_PRED='g.get("discovered") == {} and g.get("problems") == ["no endpoints discovered"] and g.get("endpoints") == {"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g.get("ids") == {"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"}'
+SILENT_PRED='"discovered" not in g and g.get("problems") == ["no endpoints discovered"] and g.get("endpoints") == {"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g.get("ids") == {"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"}'
+wait_parser() { wait_ctx nhd_parser "$1" "${2:-20}"; }
 
 # 13a. Silent periodic rediscovery
 "$NR" sim set nhd-ctl aliases '{}' >/dev/null
@@ -523,6 +524,7 @@ sim_snapshot "$WORK_DIR/disc-per-b.json"
 nhd_discover
 wait_sim_cmds_since "$WORK_DIR/disc-per-b.json" 8 '["config get name"]'
 wait_nhd "$SILENT_PRED" 8
+wait_parser 'g.get("discovered") == {}' 8
 nhd_status_wait red "1 problem(s)"
 "$NR" sim set nhd-ctl aliases "$CLEAN_ALIASES" >/dev/null
 nhd_discover
@@ -565,6 +567,7 @@ done
 [ "$ok_b2b_first" -eq 1 ] || { printf 'FAIL nhd-ctl Q6 back-to-back: first config get name never observed\n' >&2; exit 1; }
 wait_sim_cmds_since "$WORK_DIR/disc-b2b-b.json" 10 '["config get name","config get name"]'
 wait_nhd "$SILENT_PRED" 8
+wait_parser 'g.get("discovered") == {}' 8
 nhd_status_wait red "1 problem(s)"
 "$NR" sim set nhd-ctl aliases "$CLEAN_ALIASES" >/dev/null
 nhd_discover
@@ -578,6 +581,7 @@ sim_snapshot "$WORK_DIR/disc-empty-b.json"
 deploy_flow
 wait_sim_cmds_since "$WORK_DIR/disc-empty-b.json" 8 '["config get name"]'
 wait_nhd "$SILENT_PRED" 8
+wait_parser 'g.get("discovered") == {}' 8
 nhd_status_wait red "1 problem(s)"
 "$NR" sim set nhd-ctl aliases "$CLEAN_ALIASES" >/dev/null
 nhd_discover
@@ -814,7 +818,147 @@ wait_nhd "$LOBBY.get('active') == {'type': 'wscene', 'name': 'pip'} and $LOBBY.g
 assert_sent 'wscene2 active LobbyVW-pip'
 printf 'PASS nhd-ctl two walls: wscene active on LobbyVW leaves OfficeVW alone\n'
 
-# V10. Every video wall reply was parsed: apart from a deliberate control line (proves the tap sees the debug input)
+# V9c. Q13: Published global.nhd holds no parser working state, and vw get / scene get / wscene2 get
+# stage in global.nhd_parser until the blank line ending each reply.
+get_ctx() {
+  python3 - "$1" "http://127.0.0.1:${NR_PORT}/context/global/${1}?store=default" <<'PY'
+import json, sys, urllib.request
+raw = urllib.request.urlopen(sys.argv[2], timeout=3).read().decode("utf-8").strip()
+d = json.loads(raw) if raw else {}
+if d.get("format") == "undefined" or "msg" not in d:
+    print("null")
+else:
+    print(d["msg"])
+PY
+}
+
+# Seed a baseline complete vw get with Row n: lines (including combined TRX IN3OUT3 -> out3)
+"$NR" sim send nhd-ctl \
+  'Video wall information:' \
+  'OfficeVW-Combined_TopTwo IN1-PRESENT' \
+  'Row 1: OUT1-MAIN OUT2-COLLAB' \
+  'LobbyVW-Grid_Center IN1-PRESENT' \
+  'Row 1: OUT2-COLLAB' \
+  '' >/dev/null
+wait_nhd "$WALLS.get('lscreens') == {'Combined_TopTwo': 'in1'} and $WALLS.get('outputs') == {'1': True, '2': True} and $WALLS.get('lscreenOutputs') == {'Combined_TopTwo': {'1': True, '2': True}} and g.get('videowallOutputs') == {'1': True, '2': True} and $LOBBY.get('outputs') == {'2': True} and $LOBBY.get('lscreenOutputs') == {'Grid_Center': {'2': True}}"
+
+# Verify zero private/working keys leaked into global.nhd
+FORBIDDEN_KEYS='["_vwSection","_vwCurWall","_vwCurLscreen","_matrixSection","discovered"]'
+wait_nhd "not any(k in g for k in $FORBIDDEN_KEYS)"
+LOG_BASE="$(get_ctx nhd_testlog | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')"
+
+assert_vw_unchanged_and_quiet() {
+  local step="$1"
+  python3 - "$step" "$LOG_BASE" "$(get_ctx nhd)" "$(get_ctx nhd_testlog)" <<'PY'
+import json, sys
+step, base, nhd, log = sys.argv[1], int(sys.argv[2]), json.loads(sys.argv[3]), json.loads(sys.argv[4])
+for k in ("_vwSection", "_vwCurWall", "_vwCurLscreen", "_matrixSection", "discovered"):
+    if k in nhd:
+        print(f"FAIL nhd-ctl Q13 ({step}): forbidden key {k!r} in global.nhd", file=sys.stderr)
+        sys.exit(1)
+vw = nhd.get("videowalls", {}).get("OfficeVW", {})
+if vw.get("lscreens") != {"Combined_TopTwo": "in1"}:
+    print(f"FAIL nhd-ctl Q13 ({step}): OfficeVW.lscreens changed early: {vw.get('lscreens')}", file=sys.stderr)
+    sys.exit(1)
+if vw.get("outputs") != {"1": True, "2": True}:
+    print(f"FAIL nhd-ctl Q13 ({step}): OfficeVW.outputs changed early: {vw.get('outputs')}", file=sys.stderr)
+    sys.exit(1)
+if vw.get("lscreenOutputs") != {"Combined_TopTwo": {"1": True, "2": True}}:
+    print(f"FAIL nhd-ctl Q13 ({step}): OfficeVW.lscreenOutputs changed early: {vw.get('lscreenOutputs')}", file=sys.stderr)
+    sys.exit(1)
+if nhd.get("videowallOutputs") != {"1": True, "2": True}:
+    print(f"FAIL nhd-ctl Q13 ({step}): videowallOutputs changed early: {nhd.get('videowallOutputs')}", file=sys.stderr)
+    sys.exit(1)
+new_events = [e for e in log[base:] if e["t"].startswith("nhd.videowall")]
+if new_events:
+    print(f"FAIL nhd-ctl Q13 ({step}): premature State Changed events: {new_events}", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+# Send a replacement vw get one line at a time (2 lscreens on OfficeVW + 1 on LobbyVW)
+"$NR" sim send nhd-ctl 'Video wall information:' >/dev/null
+wait_parser 'g.get("vwSection") == "vw"' 6
+sleep 0.3
+assert_vw_unchanged_and_quiet "after header"
+
+"$NR" sim send nhd-ctl 'OfficeVW-Combined_TopTwo IN2-COLLAB' >/dev/null
+sleep 0.3
+assert_vw_unchanged_and_quiet "after first lscreen"
+
+"$NR" sim send nhd-ctl 'Row 1: IN3OUT3-HUDDLE-LOUNGE OUT2-COLLAB' >/dev/null
+sleep 0.3
+assert_vw_unchanged_and_quiet "after Row 1"
+
+"$NR" sim send nhd-ctl 'OfficeVW-Combined_Bottom IN1-PRESENT' >/dev/null
+sleep 0.3
+assert_vw_unchanged_and_quiet "after second OfficeVW lscreen"
+
+"$NR" sim send nhd-ctl 'LobbyVW-Grid_Center IN2-COLLAB' >/dev/null
+sleep 0.3
+assert_vw_unchanged_and_quiet "after LobbyVW lscreen"
+
+# Blank line ends vw get and commits everything in one write
+"$NR" sim send nhd-ctl '' >/dev/null
+wait_nhd "$WALLS.get('lscreens') == {'Combined_TopTwo': 'in2', 'Combined_Bottom': 'in1'} and $WALLS.get('outputs') == {'2': True, '3': True} and $WALLS.get('lscreenOutputs') == {'Combined_TopTwo': {'2': True, '3': True}} and g.get('videowallOutputs') == {'2': True, '3': True} and $LOBBY.get('lscreens') == {'Grid_Center': 'in2'} and $LOBBY.get('outputs') == {} and $LOBBY.get('lscreenOutputs') == {} and not any(k in g for k in $FORBIDDEN_KEYS)" 8
+wait_parser 'g.get("vwSection") == ""' 6
+# Check State Changed emitted the new videowallOutputs and all 3 lscreens (flattened across 2 walls)
+python3 - "$LOG_BASE" "$(get_ctx nhd_testlog)" <<'PY'
+import json, sys
+base, log = int(sys.argv[1]), json.loads(sys.argv[2])
+new_ev = {(e["t"], json.dumps(e["p"], sort_keys=True)) for e in log[base:] if e["t"].startswith("nhd.videowall")}
+want = {
+    ("nhd.videowallOutputs", '{"2": true, "3": true}'),
+    ("nhd.videowall.OfficeVW.lscreen.Combined_TopTwo", '"in2"'),
+    ("nhd.videowall.OfficeVW.lscreen.Combined_Bottom", '"in1"'),
+    ("nhd.videowall.LobbyVW.lscreen.Grid_Center", '"in2"'),
+}
+missing = want - new_ev
+if missing:
+    print(f"FAIL nhd-ctl Q13 commit events missing: {missing} (got {new_ev})", file=sys.stderr)
+    sys.exit(1)
+PY
+printf 'PASS nhd-ctl Q13 vw get buffered until blank line, committed atomically\n'
+
+# Truncated vw get aborted by matrix header leaves published state intact
+"$NR" sim send nhd-ctl 'Video wall information:' 'OfficeVW-Combined_TopTwo IN1-PRESENT' >/dev/null
+wait_parser 'g.get("vwSection") == "vw"' 6
+"$NR" sim send nhd-ctl 'matrix video information:' '' >/dev/null
+wait_parser 'g.get("vwSection") == "" and g.get("matrixSection") == "video"' 6
+wait_nhd "$WALLS.get('lscreens') == {'Combined_TopTwo': 'in2', 'Combined_Bottom': 'in1'} and g.get('videowallOutputs') == {'2': True, '3': True}" 6
+printf 'PASS nhd-ctl Q13 truncated vw get discarded on matrix header\n'
+
+# scene get and wscene2 get also buffer until blank line (do not empty scenes/wscenes on header)
+"$NR" sim send nhd-ctl 'scene list:' >/dev/null
+wait_parser 'g.get("vwSection") == "scene"' 6
+sleep 0.3
+wait_nhd "$WALLS.get('scenes') == ['Splitmode','Combined'] and $LOBBY.get('scenes') == ['Grid']" 6
+"$NR" sim send nhd-ctl ' OfficeVW-OnlyOne' >/dev/null
+sleep 0.3
+wait_nhd "$WALLS.get('scenes') == ['Splitmode','Combined'] and $LOBBY.get('scenes') == ['Grid']" 6
+"$NR" sim send nhd-ctl '' >/dev/null
+wait_nhd "$WALLS.get('scenes') == ['OnlyOne'] and $LOBBY.get('scenes') == []" 6
+wait_parser 'g.get("vwSection") == ""' 6
+
+"$NR" sim send nhd-ctl 'wscene2 list:' >/dev/null
+wait_parser 'g.get("vwSection") == "wscene"' 6
+sleep 0.3
+wait_nhd "$WALLS.get('wscenes') == ['windowscene'] and $LOBBY.get('wscenes') == ['pip']" 6
+"$NR" sim send nhd-ctl ' OfficeVW-OnlyWin' >/dev/null
+sleep 0.3
+wait_nhd "$WALLS.get('wscenes') == ['windowscene'] and $LOBBY.get('wscenes') == ['pip']" 6
+"$NR" sim send nhd-ctl '' >/dev/null
+wait_nhd "$WALLS.get('wscenes') == ['OnlyWin'] and $LOBBY.get('wscenes') == []" 6
+wait_parser 'g.get("vwSection") == ""' 6
+printf 'PASS nhd-ctl Q13 scene get and wscene2 get buffer until blank line\n'
+
+# Stray Row n: outside vw get reaches unparsed debug
+"$NR" sim send nhd-ctl 'Row 1: OUT1-MAIN' >/dev/null
+sleep 0.5
+wait_ctx nhd_unparsed '"Row 1: OUT1-MAIN" in g' 6
+printf 'PASS nhd-ctl Q13 stray Row n: outside vw get goes to unparsed\n'
+
+# V10. Every video wall reply was parsed: apart from the deliberate control lines (proves the tap sees the debug input)
 # and the controller's own "unknown command", nothing reached the unparsed debug
 "$NR" sim send nhd-ctl 'zzz control line' >/dev/null
 sleep 1
@@ -824,9 +968,28 @@ body = urllib.request.urlopen(sys.argv[1], timeout=3).read().decode("utf-8").str
 d = json.loads(body) if body else {}
 lines = [] if d.get("format") == "undefined" else json.loads(d["msg"])   # undefined: nothing was ever unparsed
 bad = [l for l in lines if not l.startswith("unknown command")]
-if bad != ["zzz control line"]:
+if bad != ["Row 1: OUT1-MAIN", "zzz control line"]:
     print("unparsed:", bad, file=sys.stderr)
     sys.exit(1)
 PY
 printf 'PASS nhd-ctl no video wall reply reached the unparsed debug\n'
+
+# V9d. Q13 in-place upgrade: deploying over a pre-Q13 global.nhd removes the five legacy parser keys
+# while leaving published keys intact, and a second deploy is idempotent.
+cat > "$WORK_DIR/seed-legacy.json" <<'JSON'
+[
+  {"id": "seed_tab", "type": "tab", "label": "Seed legacy global.nhd"},
+  {"id": "seed_inj", "type": "inject", "z": "seed_tab", "name": "Seed", "props": [], "repeat": "", "crontab": "", "once": true, "onceDelay": "0.05", "topic": "", "x": 120, "y": 80, "wires": [["seed_set"]]},
+  {"id": "seed_set", "type": "change", "z": "seed_tab", "name": "Write legacy global.nhd", "rules": [{"t": "set", "p": "nhd", "pt": "global", "to": "{\"_vwSection\":\"vw\",\"_vwCurWall\":\"OldWall\",\"_vwCurLscreen\":\"OldLs\",\"_matrixSection\":\"audio\",\"discovered\":{\"OLD\":\"IN9\"},\"sinkPower\":{\"out9\":\"on\"}}", "tot": "json"}], "action": "", "property": "", "from": "", "to": "", "reg": false, "x": 340, "y": 80, "wires": [[]]}
+]
+JSON
+"$NR" deploy "$WORK_DIR/seed-legacy.json" >/dev/null
+wait_nhd 'all(k in g for k in ["_vwSection","_vwCurWall","_vwCurLscreen","_matrixSection","discovered"]) and g.get("sinkPower",{}).get("out9") == "on"' 8
+deploy_flow
+wait_nhd 'not any(k in g for k in ["_vwSection","_vwCurWall","_vwCurLscreen","_matrixSection","discovered"]) and g.get("sinkPower",{}).get("out9") == "on"' 8
+wait_nhd 'g.get("online") is True and g.get("endpoints",{}).get("inputs",{}).get("1") == "IN1-PRESENT" and g.get("sinkPower",{}).get("out9") == "on" and not any(k in g for k in ["_vwSection","_vwCurWall","_vwCurLscreen","_matrixSection","discovered"])' 12
+# Second deploy (already migrated) stays clean and preserves published state
+deploy_flow
+wait_nhd 'g.get("online") is True and g.get("sinkPower",{}).get("out9") == "on" and not any(k in g for k in ["_vwSection","_vwCurWall","_vwCurLscreen","_matrixSection","discovered"])' 12
+printf 'PASS nhd-ctl Q13 in-place upgrade deletes legacy keys and keeps published keys\n'
 printf 'DRIVER TEST PASS: nhd-ctl\n'
