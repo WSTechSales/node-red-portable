@@ -12,12 +12,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-- **Q19** [chore] Align drivers/README.md checklist and both node-red-flows SKILL.md files with the Q14 component rule (ADR 0021) (2026-12-21)
-  - From Q14 (1b6f98f). drivers/README.md:29 (Reference Driver Checklist bar 4), skills/node-red-flows/SKILL.md:18 and skill-package/wyrestorm-node-red-flows/SKILL.md:18 still say every component function node stays small and single-purpose. Copy the shared wording from docs/style-guide.md:178. Dispatch after Q13 lands, since Q13 edits drivers/.
-  - Ryan 2026-12-21: dispatch once Q13 lands.
-  - branch: chore/q19-align-component-rule-wording
-  - dispatch: ctx_46321a97e845 (Antigravity gemini-helium medium: Codex near its usage limit, Ryan 2026-12-21)
-
 ## queued
 
 ## approved
@@ -152,3 +146,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.); claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review this read-only: check the diff's assumptions against the generator, the checks and the downstream consumers.))
   - branch: refactor/q17-split-nhd-jsonata
   - shipped ad23d98; reviewed by gemini-4-neon via antigravity
+- **Q19** [chore] Align drivers/README.md checklist and both node-red-flows SKILL.md files with the Q14 component rule (ADR 0021) (2026-12-21)
+  - From Q14 (1b6f98f). drivers/README.md:29 (Reference Driver Checklist bar 4), skills/node-red-flows/SKILL.md:18 and skill-package/wyrestorm-node-red-flows/SKILL.md:18 still say every component function node stays small and single-purpose. Copy the shared wording from docs/style-guide.md:178. Dispatch after Q13 lands, since Q13 edits drivers/.
+  - Ryan 2026-12-21: dispatch once Q13 lands.
+  - dispatch: ctx_46321a97e845 (Antigravity gemini-helium medium: Codex near its usage limit, Ryan 2026-12-21)
+  - branch: Messaiga/chore/q19-align-component-rule-wording
+  - shipped d95b73b; reviewed by claude-opus-5-5 via antigravity
