@@ -101,9 +101,9 @@ class Site:
 
     @property
     def tab_env(self) -> Dict[str, Any]:
-        raw = self.env.get("tabEnv")
-        if raw is None:
+        if "tabEnv" not in self.env:
             return {}
+        raw = self.env["tabEnv"]
         if not isinstance(raw, dict):
             raise SynctlError("env.json tabEnv must be an object mapping tab env var names to values", EXIT_REFUSED)
         return raw

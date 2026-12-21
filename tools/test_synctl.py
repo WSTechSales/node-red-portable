@@ -732,11 +732,21 @@ class SynctlTests(unittest.TestCase):
 
     def test_tab_env_refuses_non_object_and_bad_value_type(self) -> None:
         self.write_device_flow()
-        self.write_env(tab_env=["NHD_IP=10.0.0.20"])
-        code, out = self.run_cli("deploy", str(self.site), "--force")
-        self.assertEqual(code, synctl.EXIT_REFUSED, out)
-        self.assertIn("tabEnv must be an object", out)
-        self.assertEqual(self.fake.calls, [])
+        for bad in (["NHD_IP=10.0.0.20"], None):
+            env = {
+                "name": "test-site",
+                "agentDeploy": True,
+                "nodeRed": {
+                    "host": "127.0.0.1", "port": self.server.server_port, "tls": False,
+                    "username": USER, "password": PASSWORD,
+                },
+                "tabEnv": bad,
+            }
+            (self.site / "env.json").write_text(json.dumps(env), encoding="utf-8")
+            code, out = self.run_cli("deploy", str(self.site), "--force")
+            self.assertEqual(code, synctl.EXIT_REFUSED, out)
+            self.assertIn("tabEnv must be an object", out)
+            self.assertEqual(self.fake.calls, [])
 
         self.write_env(tab_env={"NHD_IP": {"host": "10.0.0.20"}})
         code, out = self.run_cli("deploy", str(self.site), "--force")
