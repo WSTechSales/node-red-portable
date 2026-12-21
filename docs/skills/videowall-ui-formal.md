@@ -11,16 +11,20 @@ On Node.js `v26.15.1` running the real `initialize`, `func`, and `finalize` from
 
 For a 477-line stateful UI component, bounded virtual-timer verification is cheap enough to run on every relevant commit in `tests/check.sh` and gives strong confidence without installing TLA+ or SMT tools.
 
-## Real bug found (Q28)
+## Real bug found and fixed (Q28)
 
-`verify_nhd_videowall_ui.mjs --include-known-findings` reproduces a real I2 bug in `components/nhd-videowall-ui.json` (filed as `Q28`):
+`verify_nhd_videowall_ui.mjs` originally found an I2 bug in `components/nhd-videowall-ui.json` v2.0.1 (`Q28`):
 
 - Push `TG1` while it is a decoder target (`Split`) -> `state.holds[1]` starts an 800 ms hold timer for that decoder.
 - External refresh changes `active` so `TG1` becomes a Logical Screen (`Combined`) or empty.
-- Push `TG1` again -> lines 378 (`!target`) and 385 (`target.mode === "lscreen"`) return early without cancelling `state.holds[1]`.
-- At `CLEAR_HOLD_MS`, the stale hold timer fires `clear` on the old decoder. (Releasing without a second Push also emits `route` for the old decoder.)
+- Push `TG1` again -> lines 378 (`!target`) and 385 (`target.mode === "lscreen"`) returned early without cancelling `state.holds[1]`.
+- At `CLEAR_HOLD_MS`, the stale hold timer fired `clear` on the old decoder. (Releasing without a second Push also emitted `route` for the old decoder.)
 
-Unlike `pendingScene`, `pendingLscreens`, and `pendingRoutes`, the hold timeout callback also does not check `if (state.holds[targetSlot] !== entry) return;`.
+Fixed in `nhd-videowall-ui` v2.0.2 by recording `{ wall, scene, targetPage }` on each hold entry, reconciling `state.holds` against the computed view inside `computeView()` (covering refresh, pending timeouts, `Push`, `Release`, and hold expiry in one place), and guarding the hold timeout callback with `if (state.holds[targetSlot] !== entry) return;`. The I2 check now runs by default in `tests/check.sh`.
+
+## Testing timer-only `Push` events in `node-red-node-test-helper`
+
+On a decoder target, `Push` starts a hold timer without emitting feedback or status. Mutating `globalCtx.set("nhd", ...)` on the synchronous line right after `sendPanel("NHD_VW_TG1", "Push")` races with Node-RED's async delivery, so the `Push` sees the *new* scene and falsely passes negative assertions. Queue a same-scene `sendRefresh("sync")` right after the `Push` and `await waitForEmit(...)` as a FIFO barrier before mutating `globalCtx`.
 
 ## Pitfalls for the next verifier (e.g., `nhd-matrix-ui`)
 
