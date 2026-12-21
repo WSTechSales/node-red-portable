@@ -12,10 +12,10 @@ The `component-missing-spec` error runs only when `validate_flow.py` validates a
 
 Between `nhd-matrix-ui` and `nhd-videowall-ui`, five helpers are byte-identical (`readPosInt`, `readMs`, `displayLabel`, `sortedNumericKeys`, `parseRouteInput`). `clearAllHolds` differs only in signature: `nhd-matrix-ui` defines `clearAllHolds(state)`, while `nhd-videowall-ui` defines `clearAllHolds()` and closes over `state`.
 
-## Remaining places repeating the old wording
+## Skill copies are maintained separately
 
-Because Q14 avoided `drivers/` and `sites/` while Q13 ran in parallel, these files still state the shorter "small and single-purpose" wording and should be aligned in a follow-up:
+`skill-package/wyrestorm-node-red-flows/SKILL.md` is not generated from `skills/node-red-flows/SKILL.md`; `scripts/package-skill.sh` bundles it directly as `SKILL.md` alongside `docs/style-guide.md`. When rule wording changes, edit both SKILL.md files.
 
-- `drivers/README.md` (Reference Driver Checklist)
-- `skills/node-red-flows/SKILL.md`
-- `skill-package/wyrestorm-node-red-flows/SKILL.md`
+`scripts/package-skill.sh` fails if `skill-package/wyrestorm-node-red-flows/SKILL.md` contains any backticked `reference/...`, `components/...`, or `tools/...` path that is not copied into the bundle (for example `` `components/test/` ``). Leave unpackaged workspace paths unbackticked there, and run `bash scripts/package-skill.sh` after editing that file (remove the generated `dist/` zip afterwards if untracked).
+
+`drivers/README.md`, `skills/node-red-flows/SKILL.md`, and `skill-package/wyrestorm-node-red-flows/SKILL.md` now carry the same wording as `docs/style-guide.md`, `AGENTS.md`, and `components/README.md` (Q19).
