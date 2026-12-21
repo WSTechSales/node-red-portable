@@ -8,19 +8,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-- **Q28** [bug] nhd-videowall-ui: external scene change during active hold leaves stale decoder hold timer running (2026-12-21)
-  - Found by verify-nhd-videowall-ui-formal (Q23). If TG1 is pushed while it is a decoder target (Split), an external refresh switches the active scene so TG1 becomes a Logical Screen (Combined) or empty, and TG1 is pushed again, avcomp_nvu_fn returns early (lines 378 / 385) without cancelling state.holds[1]. At CLEAR_HOLD_MS the stale hold timer fires clear on the old decoder. Release without a second Push also emits route for the old decoder. Repro: node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --include-known-findings
-  - Ryan 2026-12-21: dispatch after Q27 lands (both touch nhd-videowall-ui spec/component).
-  - Ryan 2026-12-21: dispatch after Q27 (landed ab69112).
-  - dispatch: ctx_8b96d358ad66 (antigravity gemini-helium high; Codex near its limit)
-  - ship: no other-family reviewer available (claude-sonnet-5-5 via antigravity: exit 3, no verdict (RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 49h44m38s.","status":"RESOURCE_EXHAUSTED","error_code":429,"code_kind":"http","retryable":true,"error_id":"0615a32b-70a7-4ddc-b10a-af1dbda79077-5"}))
-  - ship: no other-family reviewer available (claude-sonnet-5-5 via antigravity: exit 3, no verdict (RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 49h43m47s.","status":"RESOURCE_EXHAUSTED","error_code":429,"code_kind":"http","retryable":true,"error_id":"42ba6231-5e91-4c43-916d-15374225db35-1"}))
-  - branch: Messaiga/fix/q28-videowall-stale-hold
-  - ship: no other-family reviewer available (claude-sonnet-5-5 via antigravity: exit 3, no verdict (RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 49h42m57s.","status":"RESOURCE_EXHAUSTED","error_code":429,"code_kind":"http","retryable":true,"error_id":"437693f9-ccbe-47af-afb3-f240100c9fb3-1"}); gpt-6.2-sol via codex: exit 1, no verdict (explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:00 PM.
-ERROR: You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:00 PM.
-tokens used
-71,169))
-
 ## claimed
 
 ## queued
@@ -178,3 +165,13 @@ tokens used
   - ship: no other-family reviewer available (claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review read-only: run the new verifier and the check, and confirm the claims against the repo.))
   - branch: Messaiga/feat/q23-videowall-ui-formal
   - shipped 7f78cb8; reviewed by claude-sonnet-5-5 via antigravity
+- **Q28** [bug] nhd-videowall-ui: external scene change during active hold leaves stale decoder hold timer running (2026-12-21)
+  - Found by verify-nhd-videowall-ui-formal (Q23). If TG1 is pushed while it is a decoder target (Split), an external refresh switches the active scene so TG1 becomes a Logical Screen (Combined) or empty, and TG1 is pushed again, avcomp_nvu_fn returns early (lines 378 / 385) without cancelling state.holds[1]. At CLEAR_HOLD_MS the stale hold timer fires clear on the old decoder. Release without a second Push also emits route for the old decoder. Repro: node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --include-known-findings
+  - Ryan 2026-12-21: dispatch after Q27 lands (both touch nhd-videowall-ui spec/component).
+  - Ryan 2026-12-21: dispatch after Q27 (landed ab69112).
+  - dispatch: ctx_8b96d358ad66 (antigravity gemini-helium high; Codex near its limit)
+  - ship: no other-family reviewer available (claude-sonnet-5-5 via antigravity: exit 3, no verdict (RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 49h44m38s.","status":"RESOURCE_EXHAUSTED","error_code":429,"code_kind":"http","retryable":true,"error_id":"0615a32b-70a7-4ddc-b10a-af1dbda79077-5"}))
+  - ship: no other-family reviewer available (claude-sonnet-5-5 via antigravity: exit 3, no verdict (RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 49h43m47s.","status":"RESOURCE_EXHAUSTED","error_code":429,"code_kind":"http","retryable":true,"error_id":"42ba6231-5e91-4c43-916d-15374225db35-1"}))
+  - ship: no other-family reviewer available (claude-sonnet-5-5 via antigravity: exit 3, no verdict (RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 49h42m57s.","status":"RESOURCE_EXHAUSTED","error_code":429,"code_kind":"http","retryable":true,"error_id":"437693f9-ccbe-47af-afb3-f240100c9fb3-1"}); gpt-6.2-sol via codex: exit 1, no verdict (explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:00 PM.
+  - branch: Messaiga/fix/q28-videowall-stale-hold
+  - shipped 51ba781; reviewed by skipped (--no-review, Ryan)
