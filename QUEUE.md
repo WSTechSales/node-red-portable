@@ -6,6 +6,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## needs-ryan
 
+- **Q18** [test] Confirm live NHD-CTL vw get, scene get and wscene2 get blank-line end behavior (Q13). Steps: enable DEBUG_RAW=true on NHD-CTL-PROv2 Control tab, run NHD Discover and NHD Poll Now, inspect raw replies and global.nhd / global.nhd_parser. Expected: no blank line between header/names or between vw get rows; one trailing blank line commits scenes, wscenes, lscreens, outputs, lscreenOutputs and videowallOutputs cleanly, and global.nhd contains no _vwSection/_vwCurWall/_vwCurLscreen/_matrixSection/discovered keys. (2026-12-21)
+
 ## queued-for-review
 
 ## claimed
@@ -15,12 +17,13 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Ryan 2026-12-21: dispatch it.
   - branch: feat/q13-nhd-published-state
   - dispatch: ctx_8b939e252f80
-
-## queued
-
 - **Q14** [chore] Amend the component function-node rule to allow one structured function node in stateful UI components (option B) (2026-12-21)
   - From the 2026-12-21 reference review. components/README.md says small, single-purpose; the reference components break it. Either split into named steps (paging, routing, feedback) or change the rule with the reason.
   - Ryan 2026-12-21 chose option B: amend the rule, do not split. In docs/style-guide.md (Component rules) and components/README.md, a stateful UI component may be one function node when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour; helper nodes stay small and single-purpose. Record the six helpers duplicated between nhd-matrix-ui and nhd-videowall-ui (readPosInt, readMs, displayLabel, sortedNumericKeys, parseRouteInput, clearAllHolds) and that sharing them waits for a third NHD UI component. Dispatch after Q15 lands (Q15 edits components/README.md).
+  - branch: chore/q14-component-rule-option-b
+  - dispatch: ctx_fbffadcd93ae
+
+## queued
 
 ## approved
 
