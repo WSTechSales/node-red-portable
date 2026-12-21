@@ -19,16 +19,20 @@ The physical CameraUSB rename stays with Q1.
    `runtime/nr sim set nhd-ctl aliases '{}'`. Previously, the three-second trigger only
    throttled requests and only a reply started the 500 ms timer that finished collection,
    so after seven seconds `discovered` was empty and `problems` was absent (or stale).
-   E4 now wires `NHD: config get name (start a new collection)` to `-> NHD Telnet` first
-   and then to `Wait for alias lines (2.5s)` (`trigger`, `duration: 2500`, `extend: true`,
-   `op1type: nul`, `op2type: pay`) -> `No alias lines?` (`switch` on
+   E4 now taps `Pace (2 msg/s)` (after pacing, before the wait can be starved by
+   queued commands) through `Discovery command?` (`msg.topic == "NHD: config get name"`)
+   -> `-> NHD Discover Sent` -> `NHD Discover Sent` -> `Wait for alias lines (2.5s)`
+   (`trigger`, `duration: 2500`, `extend: true`, `op1type: nul`, `op2type: pay`) ->
+   `No alias lines?` (`switch` on
    `$count($keys($globalContext("nhd.discovered"))) = 0`) -> `Classify each alias`, and
-   `Join all problems` emits `"no endpoints discovered"` when `items` is empty. Using
-   2.5 s (instead of 500 ms) avoids racing a busy 2 msg/s pace queue while firing at
-   ~3.0 s after deploy (`0.5 s` startup delay + `2.5 s`) and completing inside the 3 s
-   collapse window. When any alias line arrives first, `No alias lines?` drops the
-   fallback message without interfering. `DISC-EMPTY` and `DISC-EMPTY-CLEAR` in `test.sh`
-   verify both the silent startup problem and recovery after restoring `E4_ALIASES`.
+   `Join all problems` emits `"no endpoints discovered"` when `items` is empty.
+   Starting the 2.5 s timer **after** `Pace (2 msg/s)` ensures queued commands ahead of
+   `config get name` can never trigger a premature empty-discovery wipe of valid
+   endpoints; when idle, it fires at ~3.0 s after deploy (`0.5 s` startup delay + `2.5 s`)
+   and completes inside the 3 s collapse window. When any alias line arrives first,
+   `No alias lines?` drops the fallback message without interfering. `DISC-EMPTY` and
+   `DISC-EMPTY-CLEAR` in `test.sh` verify both the silent startup problem and recovery
+   after restoring `E4_ALIASES`.
    Note: `drivers/networkhd/nhd-ctl/nhd-ctl.json` and `sites/lock-demo/flows/lock-demo.json`
    still use the old reply-only discovery trigger.
 
