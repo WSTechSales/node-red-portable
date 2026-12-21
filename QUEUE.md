@@ -19,11 +19,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Kind corrected test -> followup 2026-12-21: this is a simulator harness, not a hardware check. Ryan asked to dispatch it.
   - branch: feat/q11-lock-demo-test
   - dispatch: ctx_04764e631135
-- **Q12** [feature] synctl deploy sets device tab env vars (NHD_IP) from sites/<site>/env.json (2026-12-21)
-  - From the 2026-12-21 reference review. Today a bench deploy of lock-demo needs a hand-patched temp flow (.claude/HANDOFF.md). Mirror how panel build injects env.json into the .wtp; keep the committed flow on the 192.0.2.x placeholder.
-  - Ryan 2026-12-21: dispatch it (approval given in chat).
-  - branch: feat/q12-synctl-device-env
-  - dispatch: ctx_377e03ca496b
 
 ## queued
 
@@ -94,3 +89,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - 2026-12-21 Claude rebased onto main (d74d4af), driver test 35 PASS; re-running ship.
   - branch: Messaiga/feat/q10-port-e4-nhd-fixes
   - shipped 02450f4; reviewed by gemini-4-neon via antigravity
+- **Q12** [feature] synctl deploy sets device tab env vars (NHD_IP) from sites/<site>/env.json (2026-12-21)
+  - From the 2026-12-21 reference review. Today a bench deploy of lock-demo needs a hand-patched temp flow (.claude/HANDOFF.md). Mirror how panel build injects env.json into the .wtp; keep the committed flow on the 192.0.2.x placeholder.
+  - Ryan 2026-12-21: dispatch it (approval given in chat).
+  - dispatch: ctx_377e03ca496b
+  - branch: Messaiga/feat/q12-synctl-device-env
+  - shipped 8ff3a0d; reviewed by gpt-6.3-astra via codex
