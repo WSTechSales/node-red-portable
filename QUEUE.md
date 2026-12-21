@@ -13,12 +13,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-## queued
-
 - **Q10** [followup] Port E4 Boston NHD fixes Q5-Q8 into nhd-ctl (generator + test), then regenerate lock-demo (2026-12-21)
   - Found during Q5 (6a76fbe): drivers/networkhd/nhd-ctl/nhd-ctl.json, sites/lock-demo/flows/lock-demo.json, and palette/node-red-setup-wizard/lib/nhd-probe.js share the same ^(in|out|usb)(\d+)(?:-|$)/i pattern that accepts aliases with spaces.
   - Ryan 2026-12-21: nhd-ctl-pro v2 and lock-demo set the bar for future drivers; this hardens both.
   - Widened 2026-12-21 (reference review, checklist in drivers/README.md): also port Q6 silent-discovery problem that keeps confirmed endpoints, Q7 JSONata split (Classify each alias 824 chars, Compare counts 618; aim <=200), and Q8 NHD problems status assertion. Extend drivers/networkhd/nhd-ctl/test.sh to cover watchdog offline and socket lost, displayPower (CEC), inputPort (video_source_switch), notify re-query, endpointsOnline and NHD_INPUTS/NHD_OUTPUTS count mismatch; sites/e4-boston/test.sh is the template. Make the change in generate.py, then regenerate lock-demo's NHD tab (2x5x0).
+  - branch: feat/q10-port-e4-nhd-fixes
+  - dispatch: ctx_791c49fb9dda
+
+## queued
 
 ## approved
 
