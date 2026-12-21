@@ -10,11 +10,19 @@ The physical CameraUSB rename stays with Q1.
 
 1. **Aliases with spaces (review 1, Q5).** Add a sixth TX with alias
    `IN3-West Hall` to the five valid entries. Keeping both expected inputs
-   prevents a count mismatch from masking the bug. Fire Discover and compare
-   `runtime/nr sim show nhd-ctl` with `global.nhd`. The simulator returned the
-   full line, but `Collect hostname → alias` matched only a single token.
-   The five valid aliases survived and `problems` was empty. Check that the
-   rejected alias appears in a problem and stays out of the route map.
+   prevents a count mismatch from masking the bug. Previously,
+   `Collect hostname → alias` matched only a single token (`\S+`) and silently
+   dropped the line, leaving `problems` empty. Fixing only collection is not
+   enough: `Classify each alias` used `^(in|out|usb)(\d+)(?:-|$)/i`, which
+   matches the `IN3-` prefix and would treat `IN3-West Hall` as a valid input.
+   Capture the trimmed remainder (`(\S.*?)`) in `Collect hostname → alias` and
+   forbid whitespace (`^(in|out|usb)(\d+)(?:-\S*)?$/i`) in
+   `Classify each alias`, then confirm `DISC-SPACE` in `test.sh` asserts the
+   hostname-specific problem, no `IN3` mapping, and intact valid endpoints.
+   The same single-token/prefix pattern still exists outside E4 Boston in
+   `drivers/networkhd/nhd-ctl/nhd-ctl.json`, `sites/lock-demo/flows/lock-demo.json`,
+   and `palette/node-red-setup-wizard/lib/nhd-probe.js` (also check the
+   combined `in<n>out<m>` regex in the first two and in `nhd-probe.js`).
 2. **No alias lines (review 2, Q6).** Before a fresh deploy, run
    `runtime/nr sim set nhd-ctl aliases '{}'`. After seven seconds the simulator
    had received `config get name`, yet `discovered` was empty and `problems`
