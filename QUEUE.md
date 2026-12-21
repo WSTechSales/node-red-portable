@@ -13,10 +13,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-- **Q7** [followup] Split E4 Boston NHD alias classification and count comparisons into short named JSONata steps (2026-12-21)
-  - Q2 item 3. Classify each alias and Compare counts with NHD_INPUTS / NHD_OUTPUTS have 510 and 618 characters. Aim below 200 per expression and preserve versioned hostnames and blank count guards.
-  - branch: feat/q7-split-nhd-jsonata
-  - dispatch: ctx_24c03ea9c6f1
 - **Q8** [followup] Assert the E4 Boston NHD problems debug status in sites/e4-boston/test.sh (2026-12-21)
   - Q2 item 5. Observe the node status through the Node-RED admin interface. Check red with the problem count on invalid discovery and green endpoints ok after DISC-CLEAR. Current checks only inspect global.nhd.problems.
   - branch: feat/q8-assert-nhd-debug-status
@@ -60,3 +56,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_470330e1dc73
   - branch: Messaiga/fix/q5-alias-spaces-unrecognised
   - shipped 6a76fbe; reviewed by gpt-6.3-astra via codex
+- **Q7** [followup] Split E4 Boston NHD alias classification and count comparisons into short named JSONata steps (2026-12-21)
+  - Q2 item 3. Classify each alias and Compare counts with NHD_INPUTS / NHD_OUTPUTS have 510 and 618 characters. Aim below 200 per expression and preserve versioned hostnames and blank count guards.
+  - dispatch: ctx_24c03ea9c6f1
+  - branch: Messaiga/feat/q7-split-nhd-jsonata
+  - shipped ae9567c; reviewed by gpt-6.3-astra via codex
