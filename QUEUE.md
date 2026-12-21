@@ -10,6 +10,13 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
+- **Q21** [followup] check.sh fails when a generated driver tab drifts from its generator (lock-demo NHD tab, 2x5x0) (2026-12-21)
+  - Grill 2026-12-21 Q2, ADR 0023. Compare the site's generated device tab with generate.py output, ignoring the site's tab env values and cross-tab links. Hand-built tabs (E4 Boston) are not checked.
+  - Ryan 2026-12-21: dispatch it. Held behind Q20 (both edit tests/check.sh) and the 2-workers-per-project cap; next slot after Q13 lands goes to Q17, then Q21, then Q19.
+  - dispatch: ctx_b15d47d4e02c
+  - branch: feat/q21-generated-tab-drift-check
+  - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.); claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review the change read-only. Starting with the check harness and the new test.))
+
 ## claimed
 
 - **Q17** [followup] Split the 14 nhd-ctl JSONata steps over 200 chars (after Q13 lands) (2026-12-21)
@@ -17,11 +24,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Ryan 2026-12-21: dispatch once Q13 lands.
   - branch: refactor/q17-split-nhd-jsonata
   - dispatch: ctx_dd3c8ca95b83 (12 rules over 200 chars on main after Q13)
-- **Q21** [followup] check.sh fails when a generated driver tab drifts from its generator (lock-demo NHD tab, 2x5x0) (2026-12-21)
-  - Grill 2026-12-21 Q2, ADR 0023. Compare the site's generated device tab with generate.py output, ignoring the site's tab env values and cross-tab links. Hand-built tabs (E4 Boston) are not checked.
-  - Ryan 2026-12-21: dispatch it. Held behind Q20 (both edit tests/check.sh) and the 2-workers-per-project cap; next slot after Q13 lands goes to Q17, then Q21, then Q19.
-  - branch: feat/q21-generated-tab-drift-check
-  - dispatch: ctx_b15d47d4e02c
 
 ## queued
 
