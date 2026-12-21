@@ -30,11 +30,20 @@ The physical CameraUSB rename stays with Q1.
    starts the 500 ms timer that finishes collection. Test recovery by restoring
    the full fixture and firing Discover again.
 
+## Split discovery change rules (Q7)
+
+`Classify each alias` (`e4d8803172172405`) and `Compare counts with NHD_INPUTS / NHD_OUTPUTS` (`e4d16f285e2414bd`) are split into short named `change` rules (<200 characters each) within the same node IDs:
+
+- **Classify each alias:** `discoveredEntries` -> `aliasMatches` (whitespace-forbidding `IN`/`OUT`/`USB` regex) -> `hostMatches` (allows versioned hostnames like `TXv2`/`RXv2`) -> `roleItems` -> `items`. Wrap `$each(...)` and array mappings in `[...]` so 0 entries yields `[]` and 1 entry stays an array instead of collapsing to a single object.
+- **Compare counts:** `inFound`, `inEnv`, `inWant`, `pIn`, then `outFound`, `outEnv`, `outWant`, `pOut`, then `pCount` (`[pIn, pOut]`). Check `$exists(inWant)` / `$exists(outWant)` rather than truthiness so `"0"` is treated as a valid count, while blank, whitespace, or non-numeric env vars report `NHD_INPUTS is not set` / `NHD_OUTPUTS is not set`. When a count matches, the `pIn` / `pOut` rule evaluates to `undefined` and `[pIn, pOut]` omits it.
+
+To verify blank count guards in a scratch container, deploy a temporary copy of `e4-boston.json` with `NHD_INPUTS` set to `""` and `NHD_OUTPUTS` set to `"   "` (or `"abc"`) with `type: "str"` (or removed entirely), run discovery, and confirm `global.nhd.problems` contains `"NHD_INPUTS is not set"` and `"NHD_OUTPUTS is not set"` without JSONata errors. Leaving `type: "num"` with a blank value causes Node-RED to evaluate it as `0` before JSONata runs.
+
 ## Other review items
 
 | Review | Finding | Disposition |
 | --- | --- | --- |
-| 3 | The JSONata expressions in `Classify each alias` and `Compare counts with NHD_INPUTS / NHD_OUTPUTS` measured 510 and 618 characters. Preserve the versioned hostnames and blank-count handling from `fe3202d` when splitting them. | Q7 |
+| 3 | The JSONata expressions in `Classify each alias` and `Compare counts with NHD_INPUTS / NHD_OUTPUTS` measured 513 (510 before Q5) and 618 characters. Split into named change rules under 200 characters each, preserving versioned hostnames and blank-count handling from `fe3202d`. | Q7 (done) |
 | 4 | In Node-RED 4.0.9, two three-command polls over the same TCP connection, more than three seconds apart, produced no extra `config get name`. The `sit` write path in `31-tcpin.js` emits green on connection, and subsequent writes reuse the socket. | No extra gate needed |
 | 5 | Discovery tests read `global.nhd.problems`. Also observe the `NHD problems` node itself for red `<n> problem(s)` and green `endpoints ok` after recovery. | Q8 |
 | 6 | `c669619` added filtered video and USB replies and a Mocha test. Since `48229de`, EC-HOME waits for the simulator poll to confirm the second route. Its remaining injected lines set up the partial and cleared states. | Covered |
