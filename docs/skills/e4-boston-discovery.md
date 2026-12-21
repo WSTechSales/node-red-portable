@@ -19,10 +19,11 @@ The physical CameraUSB rename stays with Q1.
    forbid whitespace (`^(in|out|usb)(\d+)(?:-\S*)?$/i`) in
    `Classify each alias`, then confirm `DISC-SPACE` in `test.sh` asserts the
    hostname-specific problem, no `IN3` mapping, and intact valid endpoints.
-   The same single-token/prefix pattern still exists outside E4 Boston in
-   `drivers/networkhd/nhd-ctl/nhd-ctl.json`, `sites/lock-demo/flows/lock-demo.json`,
-   and `palette/node-red-setup-wizard/lib/nhd-probe.js` (also check the
-   combined `in<n>out<m>` regex in the first two and in `nhd-probe.js`).
+   The same single-token/prefix pattern previously existed outside E4 Boston;
+   Q10 tightened both the regular and combined `in<n>out<m>` regexes in
+   `drivers/networkhd/nhd-ctl/nhd-ctl.json`,
+   `sites/lock-demo/flows/lock-demo.json` (regenerated from `generate.py`
+   at `2x5x0`), and `palette/node-red-setup-wizard/lib/nhd-probe.js`.
 2. **No alias lines (review 2, Q6 — fixed on E4 Boston).** Before a fresh deploy, run
    `runtime/nr sim set nhd-ctl aliases '{}'`. Previously, the three-second trigger only
    throttled requests and only a reply started the 500 ms timer that finished collection,
@@ -60,13 +61,26 @@ The physical CameraUSB rename stays with Q1.
    `DISC-EMPTY` / `DISC-EMPTY-CLEAR` in `test.sh` verify unanswered periodic rediscovery,
    back-to-back paced discoveries (first answered, second silent), and silent startup
    deploy (all keep the confirmed map and clear after restoring `E4_ALIASES`).
-   Note: `drivers/networkhd/nhd-ctl/nhd-ctl.json` and `sites/lock-demo/flows/lock-demo.json`
-   still use the old reply-only discovery trigger.
+   Q10 ported this silent-discovery flow and the split JSONata rules into
+   `drivers/networkhd/nhd-ctl/nhd-ctl.json` (keeping combined TRX alias
+   support in `Classify each alias` across 9 named rules, each <= 200 chars)
+   and regenerated `sites/lock-demo/flows/lock-demo.json`'s `drv_nhd_tab`.
 
 ## Editing tips
 
-- Keep `ensure_ascii=True` when rewriting `sites/e4-boston/flows/e4-boston.json` from Python
-  so existing `\u2192` and `\u2019` escapes on untouched nodes do not churn the diff.
+- Keep `ensure_ascii=True` when rewriting `sites/e4-boston/flows/e4-boston.json`,
+  `drivers/networkhd/nhd-ctl/nhd-ctl.json`, or `sites/lock-demo/flows/lock-demo.json`
+  from Python so existing `\u2192` and `\u2019` escapes on untouched nodes do not churn the diff.
+- When regenerating `sites/lock-demo/flows/lock-demo.json`'s `drv_nhd_tab` with
+  `drivers/networkhd/nhd-ctl/generate.py --inputs 2 --outputs 5 --usb 0`, preserve both
+  `drv_nhd_tab.env` and cross-tab `links` on `drv_nhd_tab` nodes referencing other tabs
+  (`drv_nhd_034`, `drv_nhd_043`, `drv_nhd_059`, `drv_nhd_064`, `drv_nhd_vw_p_state_out`).
+- In `drivers/networkhd/nhd-ctl/test.sh`, test watchdog reply-silence timeout
+  (`TIMEOUT_MS=3000`, `offline – no reply 3 s`) against a Node.js TCP server started
+  inside `$NR_CONTAINER` on `127.0.0.1` port `0` so it is reachable inside the container
+  network namespace on both podman and docker. After restarting the `nhd-ctl` simulator,
+  re-seed `all`/`video`/`audio`/`usb`/`sinkpower`/`cec`/`videowall` as well as `aliases`
+  (`seed_nhd_state`), or `matrix ... get` returns bare RX names that fall into `NHD unparsed / errors`.
 
 ## Split discovery change rules (Q7)
 

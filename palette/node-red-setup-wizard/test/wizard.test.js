@@ -107,6 +107,23 @@ test('parseAliasLines registers a combined TRX alias as both an input and an out
   assert.deepEqual(parsed.unrecognized.map((u) => u.alias), ['IN4OUTx', 'IN5OUT-Lounge']);
 });
 
+test('parseAliasLines flags aliases containing spaces as unrecognized', () => {
+  const raw = [
+    "NHD-500-TX-01's alias is IN1-Media",
+    "NHD-500-TX-02's alias is IN2-West Hall",
+    "NHD-500-TRX-03's alias is IN3OUT3-East Wing",
+    "NHD-500-RX-01's alias is OUT1-Main",
+  ].join('\n');
+  const parsed = parseAliasLines(raw);
+  assert.deepEqual(parsed.counts, { inputs: 1, outputs: 1, usb: 0 });
+  assert.deepEqual(parsed.inputs, { '1': 'IN1-Media' });
+  assert.deepEqual(parsed.outputs, { '1': 'OUT1-Main' });
+  assert.deepEqual(parsed.unrecognized, [
+    { hostname: 'NHD-500-TX-02', alias: 'IN2-West Hall' },
+    { hostname: 'NHD-500-TRX-03', alias: 'IN3OUT3-East Wing' },
+  ]);
+});
+
 test('probeNhdController queries TCP server and parses config get name response', async () => {
   const server = net.createServer((socket) => {
     socket.on('data', (chunk) => {

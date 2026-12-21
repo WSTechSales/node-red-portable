@@ -16,7 +16,7 @@ function parseAliasLines(text) {
 
   for (const raw of lines) {
     const line = raw.replace(/^[\s>]+/, '').trim();
-    const m = line.match(/^(\S+)['’]s alias is\s+(\S+)$/i);
+    const m = line.match(/^(\S+)['’]s alias is\s+(\S.*?)$/i);
     if (!m) continue;
     const hostname = m[1];
     const alias = m[2];
@@ -25,13 +25,13 @@ function parseAliasLines(text) {
       unrecognized.push({ hostname, alias });
       continue;
     }
-    const combined = alias.match(/^in(\d+)out(\d+)(?:-|$)/i);
+    const combined = alias.match(/^in(\d+)out(\d+)(?:-\S*)?$/i);
     if (combined) {
       inputs[String(parseInt(combined[1], 10))] = alias;
       outputs[String(parseInt(combined[2], 10))] = alias;
       continue;
     }
-    const am = alias.match(/^(in|out|usb)(\d+)(?:-|$)/i);
+    const am = alias.match(/^(in|out|usb)(\d+)(?:-\S*)?$/i);
     if (!am) {
       unrecognized.push({ hostname, alias });
       continue;
