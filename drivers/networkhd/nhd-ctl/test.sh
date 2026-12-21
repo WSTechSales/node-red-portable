@@ -507,6 +507,13 @@ wait_nhd 'sorted(g.get("problems", [])) == ["NHD-500-TRX-00000007: unrecognised 
 nhd_status_wait red "2 problem(s)"
 printf 'PASS nhd-ctl Q5 aliases with spaces (regular + combined) -> unrecognised (red 2 problem(s))\n'
 
+# A single discovered USB2 must still report the gap before it.
+"$NR" sim set nhd-ctl aliases "${CLEAN_ALIASES/USB1-Camera/USB2-Camera}" >/dev/null
+nhd_discover
+wait_nhd 'g.get("problems") == ["USB1 is missing (numbering has a gap)"] and g.get("endpoints", {}).get("usb") == {"2":"USB2-Camera"}'
+nhd_status_wait red "1 problem(s)"
+printf 'PASS nhd-ctl discovery reports missing USB1 when only USB2 is present\n'
+
 "$NR" sim set nhd-ctl aliases "$CLEAN_ALIASES" >/dev/null
 nhd_discover
 CLEAN_MAP='g.get("problems") == [] and g.get("endpoints") == {"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g.get("ids") == {"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"}'

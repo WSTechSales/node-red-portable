@@ -21,6 +21,20 @@ import validate_flow  # noqa: E402
 
 
 class GenerateDriverTests(unittest.TestCase):
+    def test_reference_driver_jsonata_fits_in_200_characters(self) -> None:
+        for node in json.loads(BASE_DRIVER.read_text(encoding="utf-8")):
+            if node["type"] not in ("change", "switch"):
+                continue
+            with self.subTest(node=node.get("name"), id=node["id"]):
+                if node.get("propertyType") == "jsonata":
+                    self.assertLessEqual(len(node["property"]), 200)
+                for index, rule in enumerate(node["rules"], 1):
+                    for field in ("to", "from", "v", "v2"):
+                        if rule.get(field + "t") == "jsonata" or (
+                            field == "v" and rule["t"] == "jsonata_exp"
+                        ):
+                            self.assertLessEqual(len(rule[field]), 200, f"rule {index} {field}")
+
     def test_regenerating_baseline_is_byte_identical_and_idempotent(self) -> None:
         committed_bytes = BASE_DRIVER.read_bytes()
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -37,3 +37,11 @@ NR_PORT=1899 just test-lock
 ```
 
 `driver-test-all` runs each `drivers/*/*/test.sh` in sequence. Each script removes its container before the next one binds the same port. Keep these slow tests in the `tests/check.sh --list` output only. The pre-commit hook and factory ship both depend on container-free checks.
+
+## Splitting NetworkHD JSONata rules
+
+Use named `msg` fields in the same Change node. This keeps the wiring and message order intact. `just test-nhd-generate` counts characters in decoded expressions, including whitespace. It checks Change rules, Switch properties, typed Switch operands and `jsonata_exp` conditions.
+
+- In **Find gaps in the numbering**, assign the range to `$all` before filtering and formatting it. With only `USB2` present, `[1..$max($used)][$not($ in $used)].($prefix & $string($))` returned no result. Using `$all[$not($ in $used)].($prefix & $string($))` returns `USB1`. The driver simulator checks this case.
+- In **Build the alias → number lookup**, merge output IDs before input IDs. A combined TRX alias needs the input ID on its bare name and the output ID on its name with the ` rx` suffix.
+- For lock-demo, run `just nhd-generate 2 5 0 /tmp/nhd-sized.json` and replace the generated tab and its members by ID. Preserve the site's tab environment and cross-tab links. For a rules-only change, compare the two site exports by ID and verify that every field except `rules` is identical.
