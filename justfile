@@ -411,7 +411,7 @@ check-staged:
 test-verify *args:
     bash tests/verify.sh "$@"
 
-# E4 Boston end-to-end test (restarts its sims)
+# E4 Boston end-to-end test (restarts its sims; checks NHD problems status via /comms)
 [group('test')]
 test-e4:
     bash sites/e4-boston/test.sh
