@@ -17,11 +17,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-## queued
-
 - **Q28** [bug] nhd-videowall-ui: external scene change during active hold leaves stale decoder hold timer running (2026-12-21)
   - Found by verify-nhd-videowall-ui-formal (Q23). If TG1 is pushed while it is a decoder target (Split), an external refresh switches the active scene so TG1 becomes a Logical Screen (Combined) or empty, and TG1 is pushed again, avcomp_nvu_fn returns early (lines 378 / 385) without cancelling state.holds[1]. At CLEAR_HOLD_MS the stale hold timer fires clear on the old decoder. Release without a second Push also emits route for the old decoder. Repro: node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --include-known-findings
   - Ryan 2026-12-21: dispatch after Q27 lands (both touch nhd-videowall-ui spec/component).
+  - branch: fix/q28-videowall-stale-hold
+  - Ryan 2026-12-21: dispatch after Q27 (landed ab69112).
+  - dispatch: ctx_8b96d358ad66 (antigravity gemini-helium high; Codex near its limit)
+
+## queued
 
 ## approved
 
