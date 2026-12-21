@@ -13,11 +13,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-- **Q8** [followup] Assert the E4 Boston NHD problems debug status in sites/e4-boston/test.sh (2026-12-21)
-  - Q2 item 5. Observe the node status through the Node-RED admin interface. Check red with the problem count on invalid discovery and green endpoints ok after DISC-CLEAR. Current checks only inspect global.nhd.problems.
-  - branch: feat/q8-assert-nhd-debug-status
-  - dispatch: ctx_332fe10c47ab
-
 ## queued
 
 - **Q9** [chore] Clarify the test-only scope of nr sim set in the device simulator README (2026-12-20)
@@ -61,3 +56,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_24c03ea9c6f1
   - branch: Messaiga/feat/q7-split-nhd-jsonata
   - shipped ae9567c; reviewed by gpt-6.3-astra via codex
+- **Q8** [followup] Assert the E4 Boston NHD problems debug status in sites/e4-boston/test.sh (2026-12-21)
+  - Q2 item 5. Observe the node status through the Node-RED admin interface. Check red with the problem count on invalid discovery and green endpoints ok after DISC-CLEAR. Current checks only inspect global.nhd.problems.
+  - dispatch: ctx_332fe10c47ab
+  - branch: Messaiga/feat/q8-assert-nhd-debug-status
+  - shipped f45d337; reviewed by gpt-6.3-astra via codex
