@@ -1164,5 +1164,121 @@ class LockGateTests(unittest.TestCase):
             self.assertIn("opens without this keypad's PIN", stdout.getvalue())
 
 
+def _panel_source_with_buttons(tp_id: str, *pages: List[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]:
+    return (
+        "test.panel.json",
+        {
+            "device": {"tpID": tp_id},
+            "pages": [
+                {
+                    "tab": {"componentID": f"P{idx}"},
+                    "layout": {"elements": [{"button": b} for b in buttons]},
+                }
+                for idx, buttons in enumerate(pages, 1)
+            ],
+        },
+    )
+
+
+class PanelRoleAndDriverLinkTests(unittest.TestCase):
+    def test_display_only_feedback_no_command_allowed_but_interactive_still_warns(self) -> None:
+        flow = _wrap_group(
+            _node("fb_disp", "ui feedback", x=100, y=80, tpId="1", path="LOCK1_PIN", wires=[]),
+            _node("fb_flip", "ui feedback", x=100, y=130, tpId="1", path="NAV_FLIP", wires=[]),
+            _node("fb_btn", "ui feedback", x=100, y=180, tpId="1", path="REAL_BTN", wires=[]),
+        )
+        source = _panel_source_with_buttons(
+            "1",
+            [
+                {"path": "LOCK1_PIN", "showPressedState": False, "pageFlipEnabled": False, "pageFlipToId": ""},
+                {"path": "NAV_FLIP", "showPressedState": True, "pageFlipEnabled": True, "pageFlipToId": "P2"},
+                {"path": "REAL_BTN", "showPressedState": True, "pageFlipEnabled": False, "pageFlipToId": ""},
+            ],
+        )
+        findings = validate_flow.validate_flow(flow, components={}, panel_sources=[source])
+        warned = {f.id for f in findings if f.code == "feedback-no-command"}
+        self.assertEqual(warned, {"fb_flip", "fb_btn"})
+
+    def test_decorative_and_local_flip_unused_allowed_but_interactive_and_mixed_still_warn(self) -> None:
+        flow = _wrap_group(
+            _node("uic_ok", "ui command", x=100, y=80, tpId="1", path="USED_BTN", buttonType="Button", eventType="push", outputs=1, wires=[[]]),
+        )
+        panels = {
+            "1": {
+                "USED_BTN": {"type": "Button", "statuses": [1]},
+                "DECOR": {"type": "Button", "statuses": [1]},
+                "FLIP": {"type": "Button", "statuses": [1]},
+                "MISSING_CMD": {"type": "Button", "statuses": [1]},
+                "MIXED": {"type": "Button", "statuses": [1]},
+                "MANIFEST_ONLY": {"type": "Button", "statuses": [1]},
+            }
+        }
+        source = _panel_source_with_buttons(
+            "1",
+            [
+                {"path": "USED_BTN", "showPressedState": True, "pageFlipEnabled": False, "pageFlipToId": ""},
+                {"path": "DECOR", "showPressedState": False, "pageFlipEnabled": False, "pageFlipToId": ""},
+                {"path": "FLIP", "showPressedState": True, "pageFlipEnabled": True, "pageFlipToId": "P2"},
+                {"path": "MISSING_CMD", "showPressedState": True, "pageFlipEnabled": False, "pageFlipToId": ""},
+                {"path": "MIXED", "showPressedState": False, "pageFlipEnabled": False, "pageFlipToId": ""},
+            ],
+            [
+                {"path": "MIXED", "showPressedState": True, "pageFlipEnabled": False, "pageFlipToId": ""},
+            ],
+        )
+        findings = validate_flow.validate_flow(flow, panels=panels, components={}, panel_sources=[source])
+        unused = {f.id for f in findings if f.code == "panel-path-unused"}
+        self.assertEqual(unused, {"MISSING_CMD", "MIXED", "MANIFEST_ONLY"})
+
+    def test_flip_without_target_or_missing_flags_still_warns(self) -> None:
+        flow = _wrap_group()
+        panels = {
+            "1": {
+                "EMPTY_TARGET": {"type": "Button", "statuses": [1]},
+                "NO_FLAGS": {"type": "Button", "statuses": [1]},
+            }
+        }
+        source = _panel_source_with_buttons(
+            "1",
+            [
+                {"path": "EMPTY_TARGET", "showPressedState": True, "pageFlipEnabled": True, "pageFlipToId": ""},
+                {"path": "NO_FLAGS"},
+            ],
+        )
+        findings = validate_flow.validate_flow(flow, panels=panels, components={}, panel_sources=[source])
+        unused = {f.id for f in findings if f.code == "panel-path-unused"}
+        self.assertEqual(unused, {"EMPTY_TARGET", "NO_FLAGS"})
+
+    def test_documented_driver_link_in_allowed_but_undocumented_and_room_still_warn(self) -> None:
+        drv_info = (
+            "Driver version: 1.0.0\n\n"
+            "**Link contract**\n"
+            "- **Link in `NHD: USB n -> input`:** `msg.usb`, `msg.input`.\n"
+            "- **Link out `-> NHD State Changed`:** emits state updates.\n\n"
+            "**State (`global.nhd`):** `{ online }`.\n"
+            "- Link in `NOT IN CONTRACT` should not be allowed after another section."
+        )
+        room_info = (
+            "Room tab.\n\n"
+            "**Link contract**\n"
+            "- **Link in `ROOM_ORPHAN`:** mentioned here without Driver version."
+        )
+        flow = [
+            {"id": "t_drv", "type": "tab", "label": "NHD Driver", "info": drv_info},
+            {"id": "g_drv", "type": "group", "z": "t_drv", "name": "Driver", "x": 10, "y": 10, "w": 300, "h": 200},
+            {"id": "c_drv", "type": "comment", "z": "t_drv", "g": "g_drv", "name": "Driver links", "x": 120, "y": 40, "wires": []},
+            {"id": "li_doc", "type": "link in", "z": "t_drv", "g": "g_drv", "name": "NHD: USB n -> input", "x": 80, "y": 100, "links": [], "wires": [[]]},
+            {"id": "li_undoc", "type": "link in", "z": "t_drv", "g": "g_drv", "name": "Internal Orphan", "x": 80, "y": 140, "links": [], "wires": [[]]},
+            {"id": "li_after", "type": "link in", "z": "t_drv", "g": "g_drv", "name": "NOT IN CONTRACT", "x": 80, "y": 180, "links": [], "wires": [[]]},
+            {"id": "t_room", "type": "tab", "label": "Room", "info": room_info},
+            {"id": "g_room", "type": "group", "z": "t_room", "name": "Room", "x": 10, "y": 10, "w": 300, "h": 140},
+            {"id": "c_room", "type": "comment", "z": "t_room", "g": "g_room", "name": "Room links", "x": 120, "y": 40, "wires": []},
+            {"id": "li_room", "type": "link in", "z": "t_room", "g": "g_room", "name": "ROOM_ORPHAN", "x": 80, "y": 100, "links": [], "wires": [[]]},
+        ]
+        findings = validate_flow.validate_flow(flow, components={})
+        orphans = {f.id for f in findings if f.code == "orphan-in"}
+        self.assertEqual(orphans, {"li_undoc", "li_after", "li_room"})
+
+
 if __name__ == "__main__":
     unittest.main()
