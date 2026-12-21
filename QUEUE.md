@@ -14,13 +14,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_dcd46fb6feea (antigravity gemini-helium high; Codex near its limit)
   - branch: Messaiga/feat/q23-videowall-ui-formal
   - ship: no other-family reviewer available (claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review read-only: run the new verifier and the check, and confirm the claims against the repo.))
-- **Q27** [bug] Replace fixed 20 ms waits in nhd-videowall-ui and nhd-matrix-ui specs with waits for the expected message (2026-12-21)
-  - CI run 50883908858 (Q17 merge, 2026-12-21) failed on macOS: 'P6 Combined scene shows only its Logical Screen and routes it on Push' saw ['Main','Laptop',1] instead of ['Full','Media',1] after await wait(20). Passed on the next macOS run and locally. 47 fixed waits in nhd-videowall-ui_spec.js, 36 in nhd-matrix-ui_spec.js. Wait on the received messages with a deadline instead; prove it by running each spec many times with CPU throttled (e.g. taskset/nice) and keeping assertions unchanged.
-  - Ryan 2026-12-21: dispatch it; Q28 follows after it lands.
-  - dispatch: ctx_ac85e9852c16 (antigravity gemini-helium high; Codex near its limit)
-  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
-  - branch: Messaiga/fix/q27-spec-event-waits
-  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
 
 ## claimed
 
@@ -168,3 +161,11 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - shipped d95b73b; reviewed by claude-opus-5-5 via antigravity
 - **Q26** [test] Q17 bench check on lock-demo. Run NHD Discover with the configured IN1–2 and OUT1–5 aliases, then unlock P3, select IN2 and tap OUT5. Expect green endpoints ok, the exact aliases in global.nhd.endpoints, OUT5 showing IN2 after the poll and no NHD problems. On P4 choose a configured wall, activate a scene on P5 and route IN1 to its logical screen on P6. Expect the wall to show IN1 and feedback to stay selected after the next poll. (2026-12-21)
   - 2026-12-21 Ryan at the lock-demo bench panel with Q17 live (deploy 14:49, .wtp pushed), Claude logging global.nhd each second. Endpoints exact (IN1-Media, IN2-BYOD, OUT1-TL..OUT5), NHD problems green 'endpoints ok', problems [] and online true throughout. P3: OUT5 null -> in1 -> in2 after the poll; wall displays tap-route and hold-clear in Split. P5: Combined activated; P6: vw change Combined_Full -> in2 with its four displays following on the poll; re-activation reset Full to in1 as documented; Split-mode P6 single-display route (out4). Two bulk reverts (14:53:18, 14:55:59) confirmed by Ryan as his own presses.
+- **Q27** [bug] Replace fixed 20 ms waits in nhd-videowall-ui and nhd-matrix-ui specs with waits for the expected message (2026-12-21)
+  - CI run 50883908858 (Q17 merge, 2026-12-21) failed on macOS: 'P6 Combined scene shows only its Logical Screen and routes it on Push' saw ['Main','Laptop',1] instead of ['Full','Media',1] after await wait(20). Passed on the next macOS run and locally. 47 fixed waits in nhd-videowall-ui_spec.js, 36 in nhd-matrix-ui_spec.js. Wait on the received messages with a deadline instead; prove it by running each spec many times with CPU throttled (e.g. taskset/nice) and keeping assertions unchanged.
+  - Ryan 2026-12-21: dispatch it; Q28 follows after it lands.
+  - dispatch: ctx_ac85e9852c16 (antigravity gemini-helium high; Codex near its limit)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+  - branch: Messaiga/fix/q27-spec-event-waits
+  - shipped ab69112; reviewed by claude-sonnet-5-5 via antigravity
