@@ -15,12 +15,27 @@ The physical CameraUSB rename stays with Q1.
    full line, but `Collect hostname → alias` matched only a single token.
    The five valid aliases survived and `problems` was empty. Check that the
    rejected alias appears in a problem and stays out of the route map.
-2. **No alias lines (review 2, Q6).** Before a fresh deploy, run
-   `runtime/nr sim set nhd-ctl aliases '{}'`. After seven seconds the simulator
-   had received `config get name`, yet `discovered` was empty and `problems`
-   was absent. The three-second trigger throttles requests. Only a reply
-   starts the 500 ms timer that finishes collection. Test recovery by restoring
-   the full fixture and firing Discover again.
+2. **No alias lines (review 2, Q6 — fixed on E4 Boston).** Before a fresh deploy, run
+   `runtime/nr sim set nhd-ctl aliases '{}'`. Previously, the three-second trigger only
+   throttled requests and only a reply started the 500 ms timer that finished collection,
+   so after seven seconds `discovered` was empty and `problems` was absent (or stale).
+   E4 now wires `NHD: config get name (start a new collection)` to `-> NHD Telnet` first
+   and then to `Wait for alias lines (2.5s)` (`trigger`, `duration: 2500`, `extend: true`,
+   `op1type: nul`, `op2type: pay`) -> `No alias lines?` (`switch` on
+   `$count($keys($globalContext("nhd.discovered"))) = 0`) -> `Classify each alias`, and
+   `Join all problems` emits `"no endpoints discovered"` when `items` is empty. Using
+   2.5 s (instead of 500 ms) avoids racing a busy 2 msg/s pace queue while firing at
+   ~3.0 s after deploy (`0.5 s` startup delay + `2.5 s`) and completing inside the 3 s
+   collapse window. When any alias line arrives first, `No alias lines?` drops the
+   fallback message without interfering. `DISC-EMPTY` and `DISC-EMPTY-CLEAR` in `test.sh`
+   verify both the silent startup problem and recovery after restoring `E4_ALIASES`.
+   Note: `drivers/networkhd/nhd-ctl/nhd-ctl.json` and `sites/lock-demo/flows/lock-demo.json`
+   still use the old reply-only discovery trigger.
+
+## Editing tips
+
+- Keep `ensure_ascii=True` when rewriting `sites/e4-boston/flows/e4-boston.json` from Python
+  so existing `\u2192` and `\u2019` escapes on untouched nodes do not churn the diff.
 
 ## Other review items
 

@@ -1328,6 +1328,39 @@ else
   fail_f EC-TIMEOUT "Expect->confirm timeout re-poll" "pend=1 poll=1 routes=1 revert=1" "pend=$ok_ec_pend_wins poll=$ok_ec_poll(${got_to:-?}) routes=$ok_ec_routes(${routes_to:-?}) revert=$ok_ec_revert state=$(summarize_panel "$st_to")"
 fi
 
+# --- Silent startup discovery (empty aliases before fresh deploy) ---
+if [ "$CONTEXT_OK" -eq 1 ]; then
+  "$NR" sim set nhd-ctl aliases '{}' >/dev/null
+  sim_snapshot nhd-ctl "$WORK_DIR/nhd-empty-b.json"
+  EMPTY_DEPLOY_TS="$SECONDS"
+  "$NR" deploy "$TMP_FLOW" >/dev/null
+  ok_empty_cmd=0
+  wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-empty-b.json" 5 '["config get name"]' >/dev/null && ok_empty_cmd=1
+  EMPTY_PRED='g.get("discovered")=={} and g.get("endpoints")=={"inputs":{},"outputs":{},"usb":{}} and "no endpoints discovered" in g.get("problems",[]) and "found 0 input(s) (IN<n>), NHD_INPUTS is 2" in g.get("problems",[]) and "found 0 output(s) (OUT<n>), NHD_OUTPUTS is 2" in g.get("problems",[])'
+  ok_empty_prob=0
+  empty_got=""
+  if empty_got="$(nhd_wait "$EMPTY_PRED" 5)"; then
+    ok_empty_prob=1
+  fi
+  EMPTY_ELAPSED=$((SECONDS - EMPTY_DEPLOY_TS))
+  if [ "$ok_empty_cmd" -eq 1 ] && [ "$ok_empty_prob" -eq 1 ]; then
+    pass_f DISC-EMPTY "Silent config get name at startup reports no endpoints discovered and clears stale endpoints (${EMPTY_ELAPSED}s)"
+  else
+    fail_f DISC-EMPTY "Silent startup discovery" "config get name + empty endpoints + 'no endpoints discovered' + count mismatches" "cmd=$ok_empty_cmd elapsed=${EMPTY_ELAPSED}s got=${empty_got:-?}"
+  fi
+
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  nhd_discover
+  if empty_clr="$(nhd_wait "$E4_MAP_PRED" 8)"; then
+    pass_f DISC-EMPTY-CLEAR "Valid discovery after silent startup clears the problem and maps all E4 endpoints"
+  else
+    fail_f DISC-EMPTY-CLEAR "Valid discovery after silent startup" "$E4_MAP_PRED" "$empty_clr"
+  fi
+else
+  skip_f DISC-EMPTY "context inspection endpoint /context/global unavailable"
+  skip_f DISC-EMPTY-CLEAR "context inspection endpoint /context/global unavailable"
+fi
+
 printf '\nSummary: %d PASS, %d FAIL, %d SKIP\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT"
 if [ "$FAIL_COUNT" -ne 0 ]; then
   exit 1
