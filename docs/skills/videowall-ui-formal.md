@@ -1,0 +1,30 @@
+# Formal Verification of `nhd-videowall-ui`
+
+Lessons from building `.claude/skills/verify-nhd-videowall-ui-formal/` (Q23, decided in the 2026-12-21 grill Q5 to test cost before doing `nhd-matrix-ui`).
+
+## Cost and runtime (measured)
+
+On Node.js `v26.15.1` running the real `initialize`, `func`, and `finalize` from `components/nhd-videowall-ui.json` against a virtual clock and timer table with state-hash DFS deduplication:
+
+- **Default run (in `tests/check.sh`):** 3,465 transitions across 727 states (`hold`: 2,330/493 at depth ≤ 5, `scene`: 366/75 at depth ≤ 4, `hybrid`: 736/159 at depth ≤ 4, `boundaries`: 33 checks) in **~2.3 s**.
+- **With `--self-test` (34 deliberate mutations):** **~6.2 s** extra (**~8.5 s** total).
+
+For a 477-line stateful UI component, bounded virtual-timer verification is cheap enough to run on every relevant commit in `tests/check.sh` and gives strong confidence without installing TLA+ or SMT tools.
+
+## Real bug found (Q28)
+
+`verify_nhd_videowall_ui.mjs --include-known-findings` reproduces a real I2 bug in `components/nhd-videowall-ui.json` (filed as `Q28`):
+
+- Push `TG1` while it is a decoder target (`Split`) -> `state.holds[1]` starts an 800 ms hold timer for that decoder.
+- External refresh changes `active` so `TG1` becomes a Logical Screen (`Combined`) or empty.
+- Push `TG1` again -> lines 378 (`!target`) and 385 (`target.mode === "lscreen"`) return early without cancelling `state.holds[1]`.
+- At `CLEAR_HOLD_MS`, the stale hold timer fires `clear` on the old decoder. (Releasing without a second Push also emits `route` for the old decoder.)
+
+Unlike `pendingScene`, `pendingLscreens`, and `pendingRoutes`, the hold timeout callback also does not check `if (state.holds[targetSlot] !== entry) return;`.
+
+## Pitfalls for the next verifier (e.g., `nhd-matrix-ui`)
+
+- **Cross-realm `assert.deepStrictEqual`:** objects created inside `node:vm` have a different `Object.prototype` than host objects, so compare individual fields or shallow-spread `{ ...obj }` rather than `deepStrictEqual` on raw sandbox objects.
+- **Self-test catches shallow suite gaps:** starting Suite 2 on `Lobby` (1 scene) left `scenePage` and `pendingScene` timers mostly unreachable at depth 3–4 in `--self-test` quick mode. Starting directly on the multi-scene wall and adding shrink-while-on-page-2 checks caught `pendingScene` and `clampPage` mutations immediately.
+- **Out-of-range slots act as refreshes:** `slotOf` returns `0` for `W9` (when `WALL_SLOTS < 9`), so line 363 treats both foreign prefixes and out-of-range slots as refresh triggers that emit feedback.
+- **Stale-callback guards need a direct hook:** because a correct virtual `clearTimeout` prevents superseded timers from firing, testing the defensive `if (state.pending* !== entry) return;` guards requires a `fireTimerUnchecked(id)` helper that simulates an already-queued Node.js callback.
