@@ -17,15 +17,17 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Ryan 2026-12-21: dispatch once Q13 lands.
   - branch: refactor/q17-split-nhd-jsonata
   - dispatch: ctx_dd3c8ca95b83 (12 rules over 200 chars on main after Q13)
+- **Q21** [followup] check.sh fails when a generated driver tab drifts from its generator (lock-demo NHD tab, 2x5x0) (2026-12-21)
+  - Grill 2026-12-21 Q2, ADR 0023. Compare the site's generated device tab with generate.py output, ignoring the site's tab env values and cross-tab links. Hand-built tabs (E4 Boston) are not checked.
+  - Ryan 2026-12-21: dispatch it. Held behind Q20 (both edit tests/check.sh) and the 2-workers-per-project cap; next slot after Q13 lands goes to Q17, then Q21, then Q19.
+  - branch: feat/q21-generated-tab-drift-check
+  - dispatch: ctx_b15d47d4e02c
 
 ## queued
 
 - **Q19** [chore] Align drivers/README.md checklist and both node-red-flows SKILL.md files with the Q14 component rule (ADR 0021) (2026-12-21)
   - From Q14 (1b6f98f). drivers/README.md:29 (Reference Driver Checklist bar 4), skills/node-red-flows/SKILL.md:18 and skill-package/wyrestorm-node-red-flows/SKILL.md:18 still say every component function node stays small and single-purpose. Copy the shared wording from docs/style-guide.md:178. Dispatch after Q13 lands, since Q13 edits drivers/.
   - Ryan 2026-12-21: dispatch once Q13 lands.
-- **Q21** [followup] check.sh fails when a generated driver tab drifts from its generator (lock-demo NHD tab, 2x5x0) (2026-12-21)
-  - Grill 2026-12-21 Q2, ADR 0023. Compare the site's generated device tab with generate.py output, ignoring the site's tab env values and cross-tab links. Hand-built tabs (E4 Boston) are not checked.
-  - Ryan 2026-12-21: dispatch it. Held behind Q20 (both edit tests/check.sh) and the 2-workers-per-project cap; next slot after Q13 lands goes to Q17, then Q21, then Q19.
 
 ## approved
 
