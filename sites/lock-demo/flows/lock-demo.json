@@ -3,7 +3,7 @@
         "id": "avcomp_watchdog",
         "type": "subflow",
         "name": "watchdog",
-        "info": "Owns a device's online state. Fed by every device reply and by socket loss, it emits `Offline` / `Back online` only when the state changes.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer), and socket loss: a message with `msg.topic = \"socket lost\"` (from the tab's `<PREFIX> connection status` node).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when the state goes offline: `TIMEOUT_MS` passes with no reply, or a `socket lost` message arrives while waiting or online. Further `socket lost` messages while offline do nothing.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the first reply after deploy, and on the first reply after going offline (whether from timeout or socket loss), so a short socket drop recovers on the next reply.\n- **Status:** `\"waiting\"` (grey ring) before the first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, `\"offline – socket lost\"` (red ring) after socket loss, or `\"offline – no reply <TIMEOUT_MS/1000> s\"` (red ring) after a timeout.\n\n**States**\n- `waiting` (after deploy): reply -> online (emit Back online); socket lost or timeout -> offline (emit Offline).\n- `online`: reply -> stay online, reset timer; socket lost or timeout -> offline (emit Offline).\n- `offline`: reply -> online (emit Back online); socket lost -> no-op.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.1.0`: Watchdog is the only owner of online state: new `socket lost` input event (immediate Offline, idempotent), recovery on the next reply after a short socket drop, new offline status text `offline – socket lost`. Fixes devices staying offline after a socket drop shorter than `TIMEOUT_MS`.\n- `1.0.0`: Initial release.",
+        "info": "Owns a device's online state. Fed by every device reply and by socket loss, it emits `Offline` / `Back online` only when the state changes.\n\n**Interface**\n- **Input (1):** Every reply from the device (any message resets the timeout timer), and socket loss: a message with `msg.topic = \"socket lost\"` (from the tab's `<PREFIX> connection status` node).\n- **Output 1 (Offline):** Emits `{ payload: false }` once when the state goes offline: `TIMEOUT_MS` passes with no reply, or a `socket lost` message arrives while waiting or online. Further `socket lost` messages while offline do nothing.\n- **Output 2 (Back online):** Emits `msg` with `msg.payload = true` on the first reply after deploy, and on the first reply after going offline (whether from timeout or socket loss), so a short socket drop recovers on the next reply.\n- **Status:** `\"waiting\"` (grey ring) before the first reply, `\"online\"` (green dot) while replies arrive within `TIMEOUT_MS`, `\"offline \u2013 socket lost\"` (red ring) after socket loss, or `\"offline \u2013 no reply <TIMEOUT_MS/1000> s\"` (red ring) after a timeout.\n\n**States**\n- `waiting` (after deploy): reply -> online (emit Back online); socket lost or timeout -> offline (emit Offline).\n- `online`: reply -> stay online, reset timer; socket lost or timeout -> offline (emit Offline).\n- `offline`: reply -> online (emit Back online); socket lost -> no-op.\n\n**Properties**\n- `TIMEOUT_MS` (default `60000`): Silence timeout in ms before declaring the device offline (`<= 0` or invalid values fall back to `60000`).\n\n**Changelog**\n- `1.1.0`: Watchdog is the only owner of online state: new `socket lost` input event (immediate Offline, idempotent), recovery on the next reply after a short socket drop, new offline status text `offline \u2013 socket lost`. Fixes devices staying offline after a socket drop shorter than `TIMEOUT_MS`.\n- `1.0.0`: Initial release.",
         "category": "AV components",
         "in": [
             {
@@ -109,7 +109,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "Driver version: 2.2.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, no spaces, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input → output`:** `msg.input`, `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n → input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number or array).\n- **Link in `NHD: Sink power output`:** `msg.output` (number or array), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowallOutputs, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, outputs, lscreenOutputs, windows } } }`. `videowallOutputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.outputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.lscreens` (`{ \"<scene>_<lscreen>\": \"in<n>\" | alias }`) and `videowalls.<wall>.lscreenOutputs` (`{ \"<scene>_<lscreen>\": { \"<outNum>\": true } }`) are buffered during `vw get` and committed together on the blank line ending the reply. `scenes` and `wscenes` are buffered the same way on `scene get` and `wscene2 get`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`. Parser and discovery working state lives in `global.nhd_parser` (`matrixSection`, `vwSection`, `discovered`, per ADR 0021); room tabs and components never read it.",
+        "info": "Driver version: 2.2.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, no spaces, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input \u2192 output`:** `msg.input`, `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n \u2192 input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number or array).\n- **Link in `NHD: Sink power output`:** `msg.output` (number or array), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowallOutputs, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, outputs, lscreenOutputs, windows } } }`. `videowallOutputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.outputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.lscreens` (`{ \"<scene>_<lscreen>\": \"in<n>\" | alias }`) and `videowalls.<wall>.lscreenOutputs` (`{ \"<scene>_<lscreen>\": { \"<outNum>\": true } }`) are buffered during `vw get` and committed together on the blank line ending the reply. `scenes` and `wscenes` are buffered the same way on `scene get` and `wscene2 get`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`. Parser and discovery working state lives in `global.nhd_parser` (`matrixSection`, `vwSection`, `discovered`, per ADR 0021); room tabs and components never read it.",
         "env": [
             {
                 "name": "NHD_IP",
@@ -918,7 +918,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_004",
         "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
-        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `’`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
+        "info": "`Route by keyword` stops at the first match. Rule 1 drops blank lines. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `\u2019`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.",
         "x": 290,
         "y": 4186,
         "wires": []
@@ -1041,7 +1041,7 @@
             },
             {
                 "t": "regex",
-                "v": "^\\S+['’]s alias is\\s",
+                "v": "^\\S+['\u2019]s alias is\\s",
                 "vt": "str",
                 "case": true
             },
@@ -1635,7 +1635,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_002",
         "name": "Send commands by endpoint number; this group turns numbers into the discovered aliases",
-        "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect → confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input → output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n → input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
+        "info": "Other tabs never name an endpoint. They send **msg.input** (n of `IN<n>`), **msg.output** (n of `OUT<n>`) and **msg.usb** (n of `USB<n>`) into one of the link-in nodes below. Each `NHD: ...` change node looks the number up in `global.nhd.endpoints` (written by **NHD Discovery**) and builds the exact command with the **discovered alias**, top to bottom: look up the aliases, list the endpoints that have none in `msg.missing`, then build `msg.payload`.\n\n**Endpoints known?** sends the command to `NHD Telnet` when `msg.missing` is empty. Otherwise nothing is sent: `Problem: no alias for ...` adds e.g. `no alias for IN3` to `global.nhd.problems` and **NHD problems** shows it in red. The room tab then never sees the route confirmed, so its `Expect \u2192 confirm` button feedback stays inactive and times out.\n\n| Link in | Message fields | Command |\n| --- | --- | --- |\n| `NHD: Route input \u2192 output` | `input`, `output` | `matrix set <in> <out>` |\n| `NHD: Clear output` | `output` | `matrix set null <out>` |\n| `NHD: USB n \u2192 input` | `usb`, `input` | `matrix usb set <in> <usb>` |\n| `NHD: Display on output` | `output` | `config set device cec onetouchplay <out>` |\n| `NHD: Display standby output` | `output` | `config set device cec standby <out>` |\n| `NHD: Video source switch input` | `input`, `source` (`hdmi` or `usb-c`) | `config set device info video_source_switch=<source> <in>` |\n\n**Never route the APO video bar output back into its own input** (see the room tab: the input that comes back from the bar must not be sent to the output that feeds it).\n\nThe inject nodes on the left are manual tests that send the same numbers.",
         "x": 290,
         "y": 1630,
         "wires": []
@@ -1645,7 +1645,7 @@
         "type": "link in",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_002",
-        "name": "NHD: Route input → output",
+        "name": "NHD: Route input \u2192 output",
         "links": [],
         "x": 120,
         "y": 1730,
@@ -1675,7 +1675,7 @@
         "type": "link in",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_002",
-        "name": "NHD: USB n → input",
+        "name": "NHD: USB n \u2192 input",
         "links": [],
         "x": 120,
         "y": 1930,
@@ -2208,7 +2208,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_075",
         "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
-        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `’`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, no spaces, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. The combined form `IN<n>OUT<m>[-<in-name>[-<out-name>]]` registers one TRX or TRXF endpoint as both input n and output m. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`, `IN3OUT3-Huddle-Lounge`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd_parser.discovered` (hostname → alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias → `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers. A combined alias maps to its `in<n>` (TX side) and the key `<alias> rx` maps to its `out<m>`, so a decoder position in a reply is looked up with the `rx` key first) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, a combined alias on a TX or RX hostname, and an alias that is `null` or does not match the convention (listed by hostname).\n\nAfter `Pace (2 msg/s)` actually sends `config get name`, **NHD Discover Sent** runs **Clear discovered aliases** (`global.nhd_parser.discovered = {}`), cancels any pending **Wait until the lines stop (0.5s)** via **Cancel collection timer** (`msg.reset = true`), and starts **Wait for alias lines (2.5s)**. **Has alias lines?** also guards **Classify each alias** so a cleared map can never overwrite confirmed endpoints/IDs. The first alias line cancels that timer via **Cancel no-reply timer** (`msg.reset = true`). If no alias line arrives within 2.5 s (e.g. an empty controller or unanswered periodic rediscovery), **No alias lines?** routes to **Report no endpoints discovered**, which sets `global.nhd.problems` to `[\"no endpoints discovered\"]` and triggers **NHD problems** without overwriting the last confirmed `global.nhd.endpoints` or `global.nhd.ids` (state changes only on device replies).",
+        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `\u2019`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, no spaces, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. The combined form `IN<n>OUT<m>[-<in-name>[-<out-name>]]` registers one TRX or TRXF endpoint as both input n and output m. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`, `IN3OUT3-Huddle-Lounge`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd_parser.discovered` (hostname \u2192 alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias \u2192 `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers. A combined alias maps to its `in<n>` (TX side) and the key `<alias> rx` maps to its `out<m>`, so a decoder position in a reply is looked up with the `rx` key first) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, a combined alias on a TX or RX hostname, and an alias that is `null` or does not match the convention (listed by hostname).\n\nAfter `Pace (2 msg/s)` actually sends `config get name`, **NHD Discover Sent** runs **Clear discovered aliases** (`global.nhd_parser.discovered = {}`), cancels any pending **Wait until the lines stop (0.5s)** via **Cancel collection timer** (`msg.reset = true`), and starts **Wait for alias lines (2.5s)**. **Has alias lines?** also guards **Classify each alias** so a cleared map can never overwrite confirmed endpoints/IDs. The first alias line cancels that timer via **Cancel no-reply timer** (`msg.reset = true`). If no alias line arrives within 2.5 s (e.g. an empty controller or unanswered periodic rediscovery), **No alias lines?** routes to **Report no endpoints discovered**, which sets `global.nhd.problems` to `[\"no endpoints discovered\"]` and triggers **NHD problems** without overwriting the last confirmed `global.nhd.endpoints` or `global.nhd.ids` (state changes only on device replies).",
         "x": 680,
         "y": 3099,
         "wires": []
@@ -2355,20 +2355,20 @@
         "type": "change",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_075",
-        "name": "Collect hostname → alias",
+        "name": "Collect hostname \u2192 alias",
         "rules": [
             {
                 "t": "set",
                 "p": "host",
                 "pt": "msg",
-                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S.*?)\\s*$/).groups[0]",
+                "to": "$match(payload, /^(\\S+)['\u2019]s alias is\\s+(\\S.*?)\\s*$/).groups[0]",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "alias",
                 "pt": "msg",
-                "to": "$match(payload, /^(\\S+)['’]s alias is\\s+(\\S.*?)\\s*$/).groups[1]",
+                "to": "$match(payload, /^(\\S+)['\u2019]s alias is\\s+(\\S.*?)\\s*$/).groups[1]",
                 "tot": "jsonata"
             },
             {
@@ -2739,7 +2739,7 @@
         "type": "change",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_075",
-        "name": "Build the alias → number lookup",
+        "name": "Build the alias \u2192 number lookup",
         "rules": [
             {
                 "t": "set",
@@ -4457,7 +4457,7 @@
         "id": "drv_nhd_vw_p_comment",
         "type": "comment",
         "name": "Video walls: headers start a list, bare lines fill it, acks update state",
-        "info": "**Lists.** `scene list:`, `wscene2 list:` and `Video wall information:` arrive as a header line, then the names on the next line(s) (with a leading space, trimmed by `Clean line`), then blank lines. `Route by keyword` uses pure regex rules only so lines stay strictly FIFO (no async JSONata overtaking). Each header synchronously sets `global.nhd_parser.vwSection` (`scene`, `wscene` or `vw`) and resets the three section `join` buffers without touching `global.nhd`. Body lines and `Row n:` lines append to that section's `join` buffer; the blank line ending the reply synchronously sends `msg.complete = true`, clears `global.nhd_parser.vwSection`, and commits the completed list or map to `global.nhd` in one write (and emits `nhd.videowallOutputs` and each `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` through `Only real changes` for `vw get`). A `matrix ... information:` header clears `global.nhd_parser.vwSection` and resets all three `join` buffers so an interrupted reply never publishes partial state.\n\n**Acks.** `Parse video wall ack` splits an ack into `wall`, `item` (`<scene>` or `<scene>_<lscreen>`) and `args`, `Video wall ack kind?` picks the store. State comes only from success acks: `scene ... active success`, `wscene2 active ... success` (also clears that wall's windows), `videowall change ... tx connect to <TX>` and the five `wscene2 window ... success` acks. A `failure` ack goes to `global.nhd.problems`. After `scene active` succeeds the flow re-queries through `NHD Poll Now`, because activation resets the logical screens.\n\nTX aliases in replies are mapped to `in<n>` through `global.nhd.ids`; an unknown alias is stored as sent. `scene set` acks (`scene <w>-<s>’s source in [X,Y] change to <TX>`) carry no live state (the change is saved to the scene only) and are ignored.\n\nState: `global.nhd.videowallOutputs = { \"<outNum>\": true }`, `global.nhd.videowalls = { \"<wall>\": { scenes, wscenes, active: {type, name}, lscreens: {\"<scene>_<lscreen>\": \"in<n>\" | alias}, outputs: {\"<outNum>\": true}, lscreenOutputs: {\"<scene>_<lscreen>\": {\"<outNum>\": true}}, windows: {\"<window>\": {input, x, y, h, v, layer?}} } }`.",
+        "info": "**Lists.** `scene list:`, `wscene2 list:` and `Video wall information:` arrive as a header line, then the names on the next line(s) (with a leading space, trimmed by `Clean line`), then blank lines. `Route by keyword` uses pure regex rules only so lines stay strictly FIFO (no async JSONata overtaking). Each header synchronously sets `global.nhd_parser.vwSection` (`scene`, `wscene` or `vw`) and resets the three section `join` buffers without touching `global.nhd`. Body lines and `Row n:` lines append to that section's `join` buffer; the blank line ending the reply synchronously sends `msg.complete = true`, clears `global.nhd_parser.vwSection`, and commits the completed list or map to `global.nhd` in one write (and emits `nhd.videowallOutputs` and each `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` through `Only real changes` for `vw get`). A `matrix ... information:` header clears `global.nhd_parser.vwSection` and resets all three `join` buffers so an interrupted reply never publishes partial state.\n\n**Acks.** `Parse video wall ack` splits an ack into `wall`, `item` (`<scene>` or `<scene>_<lscreen>`) and `args`, `Video wall ack kind?` picks the store. State comes only from success acks: `scene ... active success`, `wscene2 active ... success` (also clears that wall's windows), `videowall change ... tx connect to <TX>` and the five `wscene2 window ... success` acks. A `failure` ack goes to `global.nhd.problems`. After `scene active` succeeds the flow re-queries through `NHD Poll Now`, because activation resets the logical screens.\n\nTX aliases in replies are mapped to `in<n>` through `global.nhd.ids`; an unknown alias is stored as sent. `scene set` acks (`scene <w>-<s>\u2019s source in [X,Y] change to <TX>`) carry no live state (the change is saved to the scene only) and are ignored.\n\nState: `global.nhd.videowallOutputs = { \"<outNum>\": true }`, `global.nhd.videowalls = { \"<wall>\": { scenes, wscenes, active: {type, name}, lscreens: {\"<scene>_<lscreen>\": \"in<n>\" | alias}, outputs: {\"<outNum>\": true}, lscreenOutputs: {\"<scene>_<lscreen>\": {\"<outNum>\": true}}, windows: {\"<window>\": {input, x, y, h, v, layer?}} } }`.",
         "x": 330,
         "y": 4846,
         "wires": [],
@@ -4886,7 +4886,7 @@
             },
             {
                 "t": "regex",
-                "v": "^scene \\S+[’']s source in\\s",
+                "v": "^scene \\S+[\u2019']s source in\\s",
                 "vt": "str",
                 "case": true
             },
@@ -7292,7 +7292,7 @@
         "type": "link out",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "-> NHD: Route input → output",
+        "name": "-> NHD: Route input \u2192 output",
         "mode": "link",
         "links": [
             "drv_nhd_059"
@@ -7320,7 +7320,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT1",
+        "name": "Route IN1 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -7351,7 +7351,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT1",
+        "name": "Route IN2 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -7408,7 +7408,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT2",
+        "name": "Route IN1 \u2192 OUT2",
         "props": [
             {
                 "p": "input",
@@ -7439,7 +7439,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT2",
+        "name": "Route IN2 \u2192 OUT2",
         "props": [
             {
                 "p": "input",
@@ -7496,7 +7496,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT3",
+        "name": "Route IN1 \u2192 OUT3",
         "props": [
             {
                 "p": "input",
@@ -7527,7 +7527,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT3",
+        "name": "Route IN2 \u2192 OUT3",
         "props": [
             {
                 "p": "input",
@@ -7584,7 +7584,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT4",
+        "name": "Route IN1 \u2192 OUT4",
         "props": [
             {
                 "p": "input",
@@ -7615,7 +7615,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT4",
+        "name": "Route IN2 \u2192 OUT4",
         "props": [
             {
                 "p": "input",
@@ -7672,7 +7672,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → OUT5",
+        "name": "Route IN1 \u2192 OUT5",
         "props": [
             {
                 "p": "input",
@@ -7703,7 +7703,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → OUT5",
+        "name": "Route IN2 \u2192 OUT5",
         "props": [
             {
                 "p": "input",
@@ -7760,7 +7760,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN1 → All",
+        "name": "Route IN1 \u2192 All",
         "props": [
             {
                 "p": "input",
@@ -7791,7 +7791,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0001",
-        "name": "Route IN2 → All",
+        "name": "Route IN2 \u2192 All",
         "props": [
             {
                 "p": "input",
@@ -7897,7 +7897,7 @@
         "type": "link out",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "-> NHD: Route input → output",
+        "name": "-> NHD: Route input \u2192 output",
         "mode": "link",
         "links": [
             "drv_nhd_059"
@@ -7925,7 +7925,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT1",
+        "name": "Route Audio IN1 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -7961,7 +7961,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT1",
+        "name": "Route Audio IN2 \u2192 OUT1",
         "props": [
             {
                 "p": "input",
@@ -8028,7 +8028,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT2",
+        "name": "Route Audio IN1 \u2192 OUT2",
         "props": [
             {
                 "p": "input",
@@ -8064,7 +8064,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT2",
+        "name": "Route Audio IN2 \u2192 OUT2",
         "props": [
             {
                 "p": "input",
@@ -8131,7 +8131,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT3",
+        "name": "Route Audio IN1 \u2192 OUT3",
         "props": [
             {
                 "p": "input",
@@ -8167,7 +8167,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT3",
+        "name": "Route Audio IN2 \u2192 OUT3",
         "props": [
             {
                 "p": "input",
@@ -8234,7 +8234,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT4",
+        "name": "Route Audio IN1 \u2192 OUT4",
         "props": [
             {
                 "p": "input",
@@ -8270,7 +8270,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT4",
+        "name": "Route Audio IN2 \u2192 OUT4",
         "props": [
             {
                 "p": "input",
@@ -8337,7 +8337,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN1 → OUT5",
+        "name": "Route Audio IN1 \u2192 OUT5",
         "props": [
             {
                 "p": "input",
@@ -8373,7 +8373,7 @@
         "type": "inject",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_gen_0023",
-        "name": "Route Audio IN2 → OUT5",
+        "name": "Route Audio IN2 \u2192 OUT5",
         "props": [
             {
                 "p": "input",
@@ -12007,7 +12007,7 @@
         "id": "avcomp_lock_screen",
         "type": "subflow",
         "name": "lock-screen",
-        "info": "Wire Push for K0–K9, RELOCK and optional BACK/OPEN. Wire both DEL outputs (push_release). Use LOCK to select the LOCK<n>_ prefix and PIN for four digits 0–9. Blank RETURN_PAGE selects home mode. Set LOCK_PAGE to the keypad and UNLOCK_PAGE to its destination.\n\nWire outputs 1 and 2 to LOCK<n>_PIN (status 1 normal, 2 error). Output 3 reports unlocked, opened, wrong, lockout, back or relock.\n\n**Changelog**\n- 2.3.0 sends RELOCK to LOCK_PAGE so holding Back on any protected page returns to the Lock keypad.\n- 2.2.0 adds unlocked session state with LOCK<n>_OPEN to reopen UNLOCK_PAGE until LOCK<n>_RELOCK.\n- 2.1.0 accepts digit 0 (LOCK<n>_K0) and 0–9 PINs.\n- 2.0.0 submits digit four, adds prompt, idle clear, held Delete, timed lockout and navigation on PIN.\n- 1.0.1 reads msg.path and msg.websocket.originalData.event. 1.0.0 read msg.payload, which the SYN-CTL node does not fill, so keypresses were ignored on hardware.\n- 1.0.0 adds masked entry, strike counting and page navigation.",
+        "info": "Wire Push for K0\u2013K9, RELOCK and optional BACK/OPEN. Wire both DEL outputs (push_release). Use LOCK to select the LOCK<n>_ prefix and PIN for four digits 0\u20139. Blank RETURN_PAGE selects home mode. Set LOCK_PAGE to the keypad and UNLOCK_PAGE to its destination.\n\nWire outputs 1 and 2 to LOCK<n>_PIN (status 1 normal, 2 error). Output 3 reports unlocked, opened, wrong, lockout, back or relock.\n\n**Changelog**\n- 2.3.0 sends RELOCK to LOCK_PAGE so holding Back on any protected page returns to the Lock keypad.\n- 2.2.0 adds unlocked session state with LOCK<n>_OPEN to reopen UNLOCK_PAGE until LOCK<n>_RELOCK.\n- 2.1.0 accepts digit 0 (LOCK<n>_K0) and 0\u20139 PINs.\n- 2.0.0 submits digit four, adds prompt, idle clear, held Delete, timed lockout and navigation on PIN.\n- 1.0.1 reads msg.path and msg.websocket.originalData.event. 1.0.0 read msg.payload, which the SYN-CTL node does not fill, so keypresses were ignored on hardware.\n- 1.0.0 adds masked entry, strike counting and page navigation.",
         "category": "AV components",
         "in": [
             {
@@ -12265,7 +12265,7 @@
         "z": "avcomp_lock_screen",
         "name": "Check keypad entry",
         "info": "Keep the partial entry and strike count together in node context so each keypad can process a press independently. Emit fresh messages to keep key presses out of room events.",
-        "func": "const event = msg.websocket?.originalData?.event;\nconst key = /^LOCK([1-9]\\d*)_(K[0-9]|DEL|BACK|RELOCK|OPEN)$/.exec(msg.path);\nif (!key || key[1] !== String(env.get(\"LOCK\"))) return;\nconst action = key[2];\nconst state = context.get(\"state\");\nconst parent = env.get(\"RETURN_PAGE\");\nif (!state || state.until || (action === \"BACK\" && !parent) || (action === \"OPEN\" && !state.unlocked)) return;\nif (event !== \"Push\" && !(action === \"DEL\" && event === \"Release\" && state.hold)) return;\n\nfunction show(error, page, topic) {\n    const digits = String(env.get(\"MASK\")) === \"false\" ? state.entry : \"•\".repeat(state.entry.length);\n    const payload = { status: error ? 2 : 1, text1: error || digits || env.get(\"PROMPT\"), text2: \"\", value: \"\" };\n    context.set(\"state\", state);\n    node.send([{ payload }, page ? { payload: { ...payload, page } } : null, topic ? { topic } : null]);\n}\n\nfunction countdown(page) {\n    const left = state.until - Date.now();\n    if (left <= 0) {\n        state.until = 0;\n        state.strikes = 0;\n        show();\n        return;\n    }\n    show(\"Too many tries, wait \" + Math.ceil(left / 1000) + \" s\", page, page !== undefined ? \"lockout\" : null);\n    setTimeout(() => countdown(), Math.min(left, 1000));\n}\n\nclearTimeout(state.idle);\nclearTimeout(state.hold);\nstate.hold = null;\nif (action === \"OPEN\") {\n    state.entry = \"\";\n    show(null, env.get(\"UNLOCK_PAGE\"), \"opened\");\n    return;\n}\nif (action === \"BACK\" || action === \"RELOCK\") {\n    if (action === \"RELOCK\") state.unlocked = false;\n    state.entry = \"\";\n    show(null, action === \"RELOCK\" ? env.get(\"LOCK_PAGE\") : (parent || env.get(\"LOCK_PAGE\")), action.toLowerCase());\n    return;\n}\nlet error;\nif (action === \"DEL\") {\n    if (event === \"Push\") {\n        state.hold = setTimeout(() => {\n            state.hold = null;\n            state.entry = \"\";\n            show();\n        }, Number(env.get(\"HOLD_MS\")));\n        show();\n        return;\n    }\n    state.entry = state.entry.slice(0, -1);\n} else {\n    state.entry += action[1];\n    if (state.entry.length === 4) {\n        const correct = state.entry === String(env.get(\"PIN\"));\n        state.entry = \"\";\n        if (correct) {\n            state.strikes = 0;\n            state.unlocked = true;\n            show(null, env.get(\"UNLOCK_PAGE\"), \"unlocked\");\n            return;\n        }\n        const limit = Number(env.get(\"MAX_TRIES\"));\n        const max = Number.isSafeInteger(limit) && limit > 0 ? limit : 3;\n        if (++state.strikes >= max) {\n            state.until = Date.now() + (Number(env.get(\"LOCKOUT_MS\")) || 30000);\n            countdown(parent || \"\");\n            return;\n        }\n        error = \"Wrong PIN, \" + (max - state.strikes) + \" left\";\n    }\n}\nconst idle = Number(env.get(\"CLEAR_MS\"));\nif (idle > 0 && (state.entry || error)) {\n    state.idle = setTimeout(() => {\n        state.entry = \"\";\n        show();\n    }, idle);\n}\nshow(error, null, error ? \"wrong\" : null);\n",
+        "func": "const event = msg.websocket?.originalData?.event;\nconst key = /^LOCK([1-9]\\d*)_(K[0-9]|DEL|BACK|RELOCK|OPEN)$/.exec(msg.path);\nif (!key || key[1] !== String(env.get(\"LOCK\"))) return;\nconst action = key[2];\nconst state = context.get(\"state\");\nconst parent = env.get(\"RETURN_PAGE\");\nif (!state || state.until || (action === \"BACK\" && !parent) || (action === \"OPEN\" && !state.unlocked)) return;\nif (event !== \"Push\" && !(action === \"DEL\" && event === \"Release\" && state.hold)) return;\n\nfunction show(error, page, topic) {\n    const digits = String(env.get(\"MASK\")) === \"false\" ? state.entry : \"\u2022\".repeat(state.entry.length);\n    const payload = { status: error ? 2 : 1, text1: error || digits || env.get(\"PROMPT\"), text2: \"\", value: \"\" };\n    context.set(\"state\", state);\n    node.send([{ payload }, page ? { payload: { ...payload, page } } : null, topic ? { topic } : null]);\n}\n\nfunction countdown(page) {\n    const left = state.until - Date.now();\n    if (left <= 0) {\n        state.until = 0;\n        state.strikes = 0;\n        show();\n        return;\n    }\n    show(\"Too many tries, wait \" + Math.ceil(left / 1000) + \" s\", page, page !== undefined ? \"lockout\" : null);\n    setTimeout(() => countdown(), Math.min(left, 1000));\n}\n\nclearTimeout(state.idle);\nclearTimeout(state.hold);\nstate.hold = null;\nif (action === \"OPEN\") {\n    state.entry = \"\";\n    show(null, env.get(\"UNLOCK_PAGE\"), \"opened\");\n    return;\n}\nif (action === \"BACK\" || action === \"RELOCK\") {\n    if (action === \"RELOCK\") state.unlocked = false;\n    state.entry = \"\";\n    show(null, action === \"RELOCK\" ? env.get(\"LOCK_PAGE\") : (parent || env.get(\"LOCK_PAGE\")), action.toLowerCase());\n    return;\n}\nlet error;\nif (action === \"DEL\") {\n    if (event === \"Push\") {\n        state.hold = setTimeout(() => {\n            state.hold = null;\n            state.entry = \"\";\n            show();\n        }, Number(env.get(\"HOLD_MS\")));\n        show();\n        return;\n    }\n    state.entry = state.entry.slice(0, -1);\n} else {\n    state.entry += action[1];\n    if (state.entry.length === 4) {\n        const correct = state.entry === String(env.get(\"PIN\"));\n        state.entry = \"\";\n        if (correct) {\n            state.strikes = 0;\n            state.unlocked = true;\n            show(null, env.get(\"UNLOCK_PAGE\"), \"unlocked\");\n            return;\n        }\n        const limit = Number(env.get(\"MAX_TRIES\"));\n        const max = Number.isSafeInteger(limit) && limit > 0 ? limit : 3;\n        if (++state.strikes >= max) {\n            state.until = Date.now() + (Number(env.get(\"LOCKOUT_MS\")) || 30000);\n            countdown(parent || \"\");\n            return;\n        }\n        error = \"Wrong PIN, \" + (max - state.strikes) + \" left\";\n    }\n}\nconst idle = Number(env.get(\"CLEAR_MS\"));\nif (idle > 0 && (state.entry || error)) {\n    state.idle = setTimeout(() => {\n        state.entry = \"\";\n        show();\n    }, idle);\n}\nshow(error, null, error ? \"wrong\" : null);\n",
         "outputs": 4,
         "timeout": 0,
         "noerr": 0,
