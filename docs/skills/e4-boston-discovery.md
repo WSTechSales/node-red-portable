@@ -36,6 +36,16 @@ The physical CameraUSB rename stays with Q1.
 | --- | --- | --- |
 | 3 | The JSONata expressions in `Classify each alias` and `Compare counts with NHD_INPUTS / NHD_OUTPUTS` measured 510 and 618 characters. Preserve the versioned hostnames and blank-count handling from `fe3202d` when splitting them. | Q7 |
 | 4 | In Node-RED 4.0.9, two three-command polls over the same TCP connection, more than three seconds apart, produced no extra `config get name`. The `sit` write path in `31-tcpin.js` emits green on connection, and subsequent writes reuse the socket. | No extra gate needed |
-| 5 | Discovery tests read `global.nhd.problems`. Also observe the `NHD problems` node itself for red `<n> problem(s)` and green `endpoints ok` after recovery. | Q8 |
+| 5 | Discovery tests read `global.nhd.problems`. `test.sh` now also observes the `NHD problems` node status through Node-RED's `/comms` WebSocket (`red` `<n> problem(s)` and `green` `endpoints ok`). | Q8 |
+
+## Observing node status over `/comms`
+
+Node-RED 4.0.9 publishes node statuses over the unauthenticated admin WebSocket `ws://127.0.0.1:<NR_PORT>/comms`:
+
+- Send a loopback `Host: 127.0.0.1:<NR_PORT>` header; `runtime/settings.js` rejects non-loopback `Host` headers.
+- After upgrading, send `{"subscribe":"status/<node-id>"}`. Node-RED (`runtime/lib/api/comms.js`) immediately replays the retained status and delivers live updates in JSON arrays of `{"topic":"status/<node-id>","data":{"text":"...","fill":"...","shape":"..."}}` (batched every 50 ms in `editor-api/lib/editor/comms.js`).
+- The RFC 6455 `Sec-WebSocket-Accept` GUID is `258EAFA5-E914-47DA-95CA-C5AB0DC85B11`.
+- `nhd_status_wait` in `sites/e4-boston/test.sh` uses a minimal Python stdlib WebSocket client (no extra host dependency) and looks up the `NHD problems` debug node ID dynamically from `sites/e4-boston/flows/e4-boston.json`.
+- `Summarise problems` reports the full `global.nhd.problems` length, so invalid discovery fixtures that drop or mis-classify endpoints also include cascading gap and count-mismatch entries: `DISC-MISMATCH` reports `4 problem(s)` (2 mismatches + 2 counts), `DISC-UNREC` reports `3 problem(s)` (2 unrecognised + 1 count), `DISC-TRX` reports `2 problem(s)` (extra `IN3`/`OUT3`), and `DISC-UNKNOWN` reports `4 problem(s)` (`IN1` unrecognised + `IN1` gap + count mismatch + `no alias for IN1`).
 | 6 | `c669619` added filtered video and USB replies and a Mocha test. Since `48229de`, EC-HOME waits for the simulator poll to confirm the second route. Its remaining injected lines set up the partial and cleared states. | Covered |
 | 7 | The [simulator command table](../../palette/node-red-device-sim/README.md#nr-sim-usage) documents whole-key replacement. Make the test-only scope explicit so callers know to supply the complete alias fixture. | Q9 |

@@ -307,6 +307,177 @@ nhd_wait() {
   return 1
 }
 
+# Wait until the "NHD problems" debug node's status on Node-RED's /comms WebSocket matches
+# fill (red|green), shape (dot) and text. Uses Python stdlib only (no websocket package).
+nhd_status_wait() {
+  local want_fill="$1" want_text="$2" timeout_s="${3:-5}"
+  if [ -z "$NHD_PROB_ID" ]; then
+    printf '{"error":"NHD problems debug node id not found"}'
+    return 1
+  fi
+  python3 - "$NR_PORT" "$NHD_PROB_ID" "$want_fill" "$want_text" "$timeout_s" <<'PY'
+import base64, hashlib, json, os, socket, struct, sys, time
+
+port = int(sys.argv[1])
+node_id = sys.argv[2]
+want_fill = sys.argv[3]
+want_text = sys.argv[4]
+timeout_s = float(sys.argv[5])
+topic = "status/" + node_id
+deadline = time.monotonic() + timeout_s
+last = None
+
+def remaining():
+    return max(0.1, deadline - time.monotonic())
+
+def send_frame(sock, opcode, payload=b""):
+    mask = os.urandom(4)
+    n = len(payload)
+    hdr = bytearray([0x80 | opcode])
+    if n < 126:
+        hdr.append(0x80 | n)
+    elif n < 65536:
+        hdr.append(0x80 | 126)
+        hdr.extend(struct.pack("!H", n))
+    else:
+        hdr.append(0x80 | 127)
+        hdr.extend(struct.pack("!Q", n))
+    hdr.extend(mask)
+    masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+    sock.sendall(bytes(hdr) + masked)
+
+def read_exact(sock, buf, n):
+    while len(buf) < n:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("deadline reached")
+        sock.settimeout(remaining())
+        chunk = sock.recv(max(4096, n - len(buf)))
+        if not chunk:
+            raise EOFError("connection closed")
+        buf.extend(chunk)
+    out = bytes(buf[:n])
+    del buf[:n]
+    return out
+
+def read_frame(sock, buf):
+    b0, b1 = read_exact(sock, buf, 2)
+    fin = (b0 & 0x80) != 0
+    opcode = b0 & 0x0F
+    masked = (b1 & 0x80) != 0
+    length = b1 & 0x7F
+    if length == 126:
+        length = struct.unpack("!H", read_exact(sock, buf, 2))[0]
+    elif length == 127:
+        length = struct.unpack("!Q", read_exact(sock, buf, 8))[0]
+    mask_key = read_exact(sock, buf, 4) if masked else None
+    payload = read_exact(sock, buf, length)
+    if mask_key is not None:
+        payload = bytes(b ^ mask_key[i % 4] for i, b in enumerate(payload))
+    return fin, opcode, payload
+
+def matches(st):
+    return (
+        isinstance(st, dict)
+        and st.get("fill") == want_fill
+        and st.get("shape") == "dot"
+        and st.get("text") == want_text
+    )
+
+sock = None
+try:
+    sock = socket.create_connection(("127.0.0.1", port), timeout=remaining())
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    req = (
+        "GET /comms HTTP/1.1\r\n"
+        f"Host: 127.0.0.1:{port}\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n"
+    )
+    sock.sendall(req.encode("ascii"))
+    buf = bytearray()
+    while b"\r\n\r\n" not in buf:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("handshake timeout")
+        sock.settimeout(remaining())
+        chunk = sock.recv(4096)
+        if not chunk:
+            raise EOFError("handshake closed")
+        buf.extend(chunk)
+    hdr_end = buf.index(b"\r\n\r\n")
+    hdr_text = bytes(buf[:hdr_end]).decode("iso-8859-1")
+    del buf[:hdr_end + 4]
+    lines = hdr_text.split("\r\n")
+    if not lines or " 101 " not in lines[0]:
+        raise RuntimeError(f"unexpected handshake status: {lines[0] if lines else 'empty'}")
+    headers = {}
+    for line in lines[1:]:
+        if ":" in line:
+            k, v = line.split(":", 1)
+            headers[k.strip().lower()] = v.strip()
+    expected_accept = base64.b64encode(
+        hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+    ).decode("ascii")
+    if headers.get("sec-websocket-accept") != expected_accept:
+        raise RuntimeError("invalid Sec-WebSocket-Accept")
+
+    sub = json.dumps({"subscribe": topic}).encode("utf-8")
+    send_frame(sock, 0x1, sub)
+
+    frag = bytearray()
+    frag_active = False
+    while time.monotonic() < deadline:
+        fin, opcode, payload = read_frame(sock, buf)
+        if opcode == 0x9:
+            send_frame(sock, 0xA, payload)
+            continue
+        if opcode == 0xA:
+            continue
+        if opcode == 0x8:
+            break
+        if opcode == 0x1:
+            frag = bytearray(payload)
+            frag_active = not fin
+            if not fin:
+                continue
+        elif opcode == 0x0 and frag_active:
+            frag.extend(payload)
+            if not fin:
+                continue
+            frag_active = False
+        else:
+            continue
+        try:
+            decoded = json.loads(bytes(frag).decode("utf-8"))
+        except Exception:
+            continue
+        items = decoded if isinstance(decoded, list) else [decoded]
+        for item in items:
+            if isinstance(item, dict) and item.get("topic") == topic:
+                last = item.get("data")
+                if matches(last):
+                    try:
+                        send_frame(sock, 0x8, b"")
+                    except Exception:
+                        pass
+                    print(json.dumps(last))
+                    sys.exit(0)
+except Exception as e:
+    print(json.dumps({"last": last, "error": str(e)}))
+    sys.exit(1)
+finally:
+    if sock is not None:
+        try:
+            sock.close()
+        except Exception:
+            pass
+
+print(json.dumps(last))
+sys.exit(1)
+PY
+}
+
 # Give NHD Discover its 3 s collapse window back, then run one discovery (the injected request).
 nhd_discover() {
   sleep 4
@@ -338,6 +509,13 @@ DISC_ID="$(python3 -c '
 import json, sys
 for n in json.load(open(sys.argv[1])):
     if n.get("type") == "inject" and n.get("name", "").startswith("Discover"):
+        print(n["id"])
+        break
+' "$FLOW_SRC")"
+NHD_PROB_ID="$(python3 -c '
+import json, sys
+for n in json.load(open(sys.argv[1])):
+    if n.get("type") == "debug" and n.get("name") == "NHD problems":
         print(n["id"])
         break
 ' "$FLOW_SRC")"
@@ -965,37 +1143,48 @@ if [ "$CONTEXT_OK" -eq 1 ]; then
   # Each case rewrites the simulator's saved aliases, runs one discovery and checks global.nhd.
   E4_MAP_PRED='g["endpoints"]=={"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g["ids"]=={"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"} and g["problems"]==[]'
   disc_case() {
-    local fid="$1" label="$2" aliases="$3" pred="$4" got
+    local fid="$1" label="$2" aliases="$3" pred="$4" want_fill="$5" want_text="$6" got st
     "$NR" sim set nhd-ctl aliases "$aliases" >/dev/null
     nhd_discover
-    if got="$(nhd_wait "$pred" 8)"; then
-      pass_f "$fid" "$label"
-    else
+    if ! got="$(nhd_wait "$pred" 8)"; then
       fail_f "$fid" "$label" "$pred" "$got"
+      return 0
     fi
+    if ! st="$(nhd_status_wait "$want_fill" "$want_text" 5)"; then
+      fail_f "$fid" "$label (NHD problems status)" "$want_fill / dot / $want_text" "$st"
+      return 0
+    fi
+    pass_f "$fid" "$label"
   }
-  disc_case DISC-MAP "Discovery maps IN<n>/OUT<n>/USB<n> to aliases, ids and no problems" "$E4_ALIASES" "$E4_MAP_PRED"
+  disc_case DISC-MAP "Discovery maps IN<n>/OUT<n>/USB<n> to aliases, ids and no problems" "$E4_ALIASES" "$E4_MAP_PRED" green "endpoints ok"
   disc_case DISC-SIZE "Discovery reports found count != NHD_OUTPUTS" \
     '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
-    'g["problems"]==["found 1 output(s) (OUT<n>), NHD_OUTPUTS is 2"] and g["endpoints"]["outputs"]=={"1":"OUT1-MAIN"}'
+    'g["problems"]==["found 1 output(s) (OUT<n>), NHD_OUTPUTS is 2"] and g["endpoints"]["outputs"]=={"1":"OUT1-MAIN"}' \
+    red "1 problem(s)"
   disc_case DISC-GAP "Discovery reports a gap in the numbering (IN1, IN3)" \
     '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN3-COLLAB","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
-    'g["problems"]==["IN2 is missing (numbering has a gap)"] and sorted(g["endpoints"]["inputs"])==["1","3"]'
+    'g["problems"]==["IN2 is missing (numbering has a gap)"] and sorted(g["endpoints"]["inputs"])==["1","3"]' \
+    red "1 problem(s)"
   disc_case DISC-DUP "Discovery reports a duplicate number and ignores both endpoints" \
     '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-TX-E4A000000009":"in1-extra","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
-    'any(p.startswith("IN1 is used by") for p in g["problems"]) and "1" not in g["endpoints"]["inputs"] and "2" in g["endpoints"]["inputs"]'
+    'any(p.startswith("IN1 is used by") for p in g["problems"]) and "1" not in g["endpoints"]["inputs"] and "2" in g["endpoints"]["inputs"]' \
+    red "1 problem(s)"
   disc_case DISC-MISMATCH "Discovery reports OUT on a TX and IN on an RX hostname" \
     '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"OUT2-COLLAB","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"IN2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
-    'any("OUT needs an RX or TRX endpoint" in p and "NHD-500-TX-E4A000000002 is TX" in p for p in g["problems"]) and any("IN needs a TX or TRX endpoint" in p and "NHD-500-RX-E4A000000004 is RX" in p for p in g["problems"])'
+    'any("OUT needs an RX or TRX endpoint" in p and "NHD-500-TX-E4A000000002 is TX" in p for p in g["problems"]) and any("IN needs a TX or TRX endpoint" in p and "NHD-500-RX-E4A000000004 is RX" in p for p in g["problems"])' \
+    red "4 problem(s)"
   disc_case DISC-UNREC "Discovery lists null and unmatched aliases by hostname" \
     '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-TX-E4A000000006":"SOURCE9","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"null","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
-    '"NHD-500-RX-E4A000000004: unrecognised alias null" in g["problems"] and "NHD-500-TX-E4A000000006: unrecognised alias SOURCE9" in g["problems"]'
+    '"NHD-500-RX-E4A000000004: unrecognised alias null" in g["problems"] and "NHD-500-TX-E4A000000006: unrecognised alias SOURCE9" in g["problems"]' \
+    red "3 problem(s)"
   disc_case DISC-SPACE "Discovery reports an alias containing spaces as unrecognised and excludes it" \
     '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TXv2-E4A000000002":"IN2-COLLAB","NHD-500-TX-E4A000000006":"IN3-West Hall","NHD-500-RXv2-E4A000000003":"OUT1-MAIN","NHD-500-RXv2-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
-    'g["problems"]==["NHD-500-TX-E4A000000006: unrecognised alias IN3-West Hall"] and g["endpoints"]=={"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g["ids"]=={"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"} and "3" not in g["endpoints"]["inputs"] and "in3" not in g["ids"].values()'
+    'g["problems"]==["NHD-500-TX-E4A000000006: unrecognised alias IN3-West Hall"] and g["endpoints"]=={"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g["ids"]=={"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"} and "3" not in g["endpoints"]["inputs"] and "in3" not in g["ids"].values()' \
+    red "1 problem(s)"
   disc_case DISC-TRX "Discovery accepts a TRX hostname as input or output" \
     '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-600-TRX-E4A00000000C":"IN3-trx","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-600-TRX-E4A00000000D":"out3-trx","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
-    'g["endpoints"]["inputs"].get("3")=="IN3-trx" and g["endpoints"]["outputs"].get("3")=="out3-trx" and not any("needs" in p for p in g["problems"])'
+    'g["endpoints"]["inputs"].get("3")=="IN3-trx" and g["endpoints"]["outputs"].get("3")=="out3-trx" and not any("needs" in p for p in g["problems"])' \
+    red "2 problem(s)"
 
   # curly apostrophe (API 6.7 prints it as ’) on one unsolicited alias line
   "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
@@ -1018,6 +1207,7 @@ if [ "$CONTEXT_OK" -eq 1 ]; then
   "$NR" press 1 BTN1-1 100 >/dev/null
   ok_unk_pending=0; check_panel_statuses '{"BTN1-1":"2"}' 2 >/dev/null && ok_unk_pending=1
   ok_unk_prob=0; nhd_wait 'any(p=="no alias for IN1" for p in g["problems"])' 6 >/dev/null && ok_unk_prob=1
+  ok_unk_status=0; unk_st="$(nhd_status_wait red "4 problem(s)" 5)" && ok_unk_status=1
   sleep 3
   sim_snapshot nhd-ctl "$WORK_DIR/nhd-unk-a.json"
   ok_unk_nosend=0
@@ -1027,17 +1217,19 @@ sent = json.loads(sys.argv[1])
 sys.exit(1 if any(s.startswith("matrix set") or s.startswith("matrix usb set") for s in sent) else 0)
 ' "$(sim_delta_in "$WORK_DIR/nhd-unk-b.json" "$WORK_DIR/nhd-unk-a.json")" && ok_unk_nosend=1
   ok_unk_inactive=0; check_panel_statuses '{"BTN1-1":"1"}' 14 >/dev/null && ok_unk_inactive=1
-  if [ "$ok_unk_pending" -eq 1 ] && [ "$ok_unk_prob" -eq 1 ] && [ "$ok_unk_nosend" -eq 1 ] && [ "$ok_unk_inactive" -eq 1 ]; then
-    pass_f DISC-UNKNOWN "Unknown endpoint: command not sent, 'no alias for IN1' raised, feedback times out inactive"
+  if [ "$ok_unk_pending" -eq 1 ] && [ "$ok_unk_prob" -eq 1 ] && [ "$ok_unk_status" -eq 1 ] && [ "$ok_unk_nosend" -eq 1 ] && [ "$ok_unk_inactive" -eq 1 ]; then
+    pass_f DISC-UNKNOWN "Unknown endpoint: command not sent, 'no alias for IN1' raised, status red 4 problem(s), feedback times out inactive"
   else
-    fail_f DISC-UNKNOWN "Unknown endpoint handling" "pending+problem+nosend+inactive" "pending=$ok_unk_pending problem=$ok_unk_prob nosend=$ok_unk_nosend inactive=$ok_unk_inactive"
+    fail_f DISC-UNKNOWN "Unknown endpoint handling" "pending+problem+status(red 4)+nosend+inactive" "pending=$ok_unk_pending problem=$ok_unk_prob status=$ok_unk_status($unk_st) nosend=$ok_unk_nosend inactive=$ok_unk_inactive"
   fi
   "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
   nhd_discover
-  if got="$(nhd_wait "$E4_MAP_PRED" 8)"; then
-    pass_f DISC-CLEAR "A later discovery that finds the endpoint again clears the problem"
-  else
+  if ! got="$(nhd_wait "$E4_MAP_PRED" 8)"; then
     fail_f DISC-CLEAR "A later discovery clears the problem" "$E4_MAP_PRED" "$got"
+  elif ! clr_st="$(nhd_status_wait green "endpoints ok" 5)"; then
+    fail_f DISC-CLEAR "A later discovery clears the problem (NHD problems status)" "green / dot / endpoints ok" "$clr_st"
+  else
+    pass_f DISC-CLEAR "A later discovery that finds the endpoint again clears the problem (status green endpoints ok)"
   fi
 
   # alias rename in the NetworkHD Console is picked up at the next discovery; commands use the new alias
