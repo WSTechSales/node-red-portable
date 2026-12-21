@@ -8,6 +8,7 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 - **Q14** [chore] Decide the component function-node size rule: split nhd-videowall-ui (477 lines) and nhd-matrix-ui (303) or amend the rule (2026-12-21)
   - From the 2026-12-21 reference review. components/README.md says small, single-purpose; the reference components break it. Either split into named steps (paging, routing, feedback) or change the rule with the reason.
+- **Q16** [test] Confirm Q12 synctl tabEnv deploy on bench SYN-CTL: add "tabEnv": {"NHD_IP": "<real NHD-CTL IP>"} to sites/lock-demo/env.json, run runtime/nr synctl deploy lock-demo --new-project, confirm DEPLOY OK with committed sites/lock-demo/flows/lock-demo.json still on 192.0.2.10, run runtime/nr synctl status lock-demo (expect matches the live flows), confirm NHD comes online on the controller, then runtime/nr synctl rollback lock-demo. (2026-12-21)
 
 ## queued-for-review
 
