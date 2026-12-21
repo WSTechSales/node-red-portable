@@ -6,10 +6,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## needs-ryan
 
-- **Q14** [chore] Decide the component function-node size rule: split nhd-videowall-ui (477 lines) and nhd-matrix-ui (303) or amend the rule (2026-12-21)
-  - From the 2026-12-21 reference review. components/README.md says small, single-purpose; the reference components break it. Either split into named steps (paging, routing, feedback) or change the rule with the reason.
-- **Q16** [test] Confirm Q12 synctl tabEnv deploy on bench SYN-CTL: add "tabEnv": {"NHD_IP": "<real NHD-CTL IP>"} to sites/lock-demo/env.json, run runtime/nr synctl deploy lock-demo --new-project, confirm DEPLOY OK with committed sites/lock-demo/flows/lock-demo.json still on 192.0.2.10, run runtime/nr synctl status lock-demo (expect matches the live flows), confirm NHD comes online on the controller, then runtime/nr synctl rollback lock-demo. (2026-12-21)
-
 ## queued-for-review
 
 ## claimed
@@ -19,8 +15,18 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Ryan 2026-12-21: dispatch it.
   - branch: feat/q13-nhd-published-state
   - dispatch: ctx_8b939e252f80
+- **Q15** [chore] Clean lock-demo and component docs and make the reference pair validator-warning-free (2026-12-21)
+  - From the 2026-12-21 reference review. notes.md says lock-screen 2.2.0, a 4-page panel with NHD_VW_LS1 and a 500 ms collapse (actual 2.3.0, 6 pages, 75 buttons, 2 s debounce); room tab info still lists P3 Routing and one P4; components/README lists nhd-videowall-ui 2.0.0 (file 2.0.1); split the 87-node P4-P6 group; teach validate_flow.py feedback-only and local paths (LOCK1_PIN, P*_MODE_*, P1_TITLE) and unused USB link ins so lock-demo has 0 warnings; make generate.py keep node order so regenerating the baseline is byte-identical.
+  - Added 2026-12-21 after Q10: split the 14 driver JSONata steps still over 200 chars (Store nhd.videowallOutputs 462, Build the endpoint map 380, NHD: wscene2 window open 372, Build the alias → number lookup 365, NHD: wscene2 window move 350, NHD: wscene2 window adjust 320, NHD: scene set 304, NHD: vw change 298, and 6 more). Done when every change and switch JSONata rule in drivers/networkhd/nhd-ctl/nhd-ctl.json <=200 chars, then regenerate lock-demo.
+  - Ryan 2026-12-21: dispatch it. The driver JSONata split moved to its own item (waits for Q13); Q15 no longer edits nhd-ctl.json.
+  - branch: chore/q15-reference-docs-and-warnings
+  - dispatch: ctx_0bc52bfc327f
 
 ## queued
+
+- **Q14** [chore] Amend the component function-node rule to allow one structured function node in stateful UI components (option B) (2026-12-21)
+  - From the 2026-12-21 reference review. components/README.md says small, single-purpose; the reference components break it. Either split into named steps (paging, routing, feedback) or change the rule with the reason.
+  - Ryan 2026-12-21 chose option B: amend the rule, do not split. In docs/style-guide.md (Component rules) and components/README.md, a stateful UI component may be one function node when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour; helper nodes stay small and single-purpose. Record the six helpers duplicated between nhd-matrix-ui and nhd-videowall-ui (readPosInt, readMs, displayLabel, sortedNumericKeys, parseRouteInput, clearAllHolds) and that sharing them waits for a third NHD UI component. Dispatch after Q15 lands (Q15 edits components/README.md).
 
 ## approved
 
@@ -31,9 +37,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q1** [test] E4 Boston hardware: rename CameraUSB to USB1-… so presentation modes work (2026-12-21)
   - From the 2026-12-16 redesign; checklist in sites/e4-boston/notes.md.
   - Ryan 2026-12-21: E4 Boston is a reference flow; backburner. Priority is nhd-ctl-pro v2 and lock-demo.
-- **Q15** [chore] Clean lock-demo and component docs and make the reference pair validator-warning-free (2026-12-21)
-  - From the 2026-12-21 reference review. notes.md says lock-screen 2.2.0, a 4-page panel with NHD_VW_LS1 and a 500 ms collapse (actual 2.3.0, 6 pages, 75 buttons, 2 s debounce); room tab info still lists P3 Routing and one P4; components/README lists nhd-videowall-ui 2.0.0 (file 2.0.1); split the 87-node P4-P6 group; teach validate_flow.py feedback-only and local paths (LOCK1_PIN, P*_MODE_*, P1_TITLE) and unused USB link ins so lock-demo has 0 warnings; make generate.py keep node order so regenerating the baseline is byte-identical.
-  - Added 2026-12-21 after Q10: split the 14 driver JSONata steps still over 200 chars (Store nhd.videowallOutputs 462, Build the endpoint map 380, NHD: wscene2 window open 372, Build the alias → number lookup 365, NHD: wscene2 window move 350, NHD: wscene2 window adjust 320, NHD: scene set 304, NHD: vw change 298, and 6 more). Done when every change and switch JSONata rule in drivers/networkhd/nhd-ctl/nhd-ctl.json <=200 chars, then regenerate lock-demo.
+- **Q17** [followup] Split the 14 nhd-ctl JSONata steps over 200 chars (after Q13 lands) (2026-12-21)
+  - Split out of Q15 on 2026-12-21 because Q13 is rewriting Store nhd.videowallOutputs in the same file. Longest: Store nhd.videowallOutputs 462, Build the endpoint map 380, NHD: wscene2 window open 372, Build the alias → number lookup 365. Done when every change and switch JSONata rule in drivers/networkhd/nhd-ctl/nhd-ctl.json is <=200 chars, generate.py reproduces it, and lock-demo is regenerated. Dispatch only after Q13 is done.
 
 ## done
 
@@ -101,3 +106,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - 2026-12-21 Claude: reran just test-lock (9 PASS), rebased onto main, re-running ship.
   - branch: Messaiga/feat/q11-lock-demo-test
   - shipped fdc9d98; reviewed by gpt-6.3-astra via codex
+- **Q16** [test] Confirm Q12 synctl tabEnv deploy on bench SYN-CTL: add "tabEnv": {"NHD_IP": "<real NHD-CTL IP>"} to sites/lock-demo/env.json, run runtime/nr synctl deploy lock-demo --new-project, confirm DEPLOY OK with committed sites/lock-demo/flows/lock-demo.json still on 192.0.2.10, run runtime/nr synctl status lock-demo (expect matches the live flows), confirm NHD comes online on the controller, then runtime/nr synctl rollback lock-demo. (2026-12-21)
+  - 2026-12-21 Claude: tabEnv.NHD_IP=192.168.20.100 added to sites/lock-demo/env.json (NHD port 23 answers). Blocked before deploy: the SYN-CTL at .102 refuses HTTPS 443 but serves plain HTTP 80, and its clock reads 1970-01-01, so it looks rebooted or reset. env.json has tls: true. Needs Ryan: restore HTTPS on the controller, or decide to set tls: false.
+  - 2026-12-21 Claude ran it on the bench. The SYN-CTL had moved to 192.168.20.100 (HTTPS works, tls stays true) and the NHD-CTL is at 192.168.20.102; env.json updated. synctl deploy --new-project: DEPLOY OK, 469/469 live nodes, live NHD_IP 192.168.20.102, committed flow still 192.0.2.10, status matches the live flows, global.nhd.online true, 7 endpoints discovered, problems []. synctl rollback restored project lock-demo (459 nodes) and deleted lock-demo-20261221-135139.
