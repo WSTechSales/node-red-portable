@@ -979,8 +979,8 @@ printf 'PASS nhd-ctl no video wall reply reached the unparsed debug\n'
 cat > "$WORK_DIR/seed-legacy.json" <<'JSON'
 [
   {"id": "seed_tab", "type": "tab", "label": "Seed legacy global.nhd"},
-  {"id": "seed_inj", "type": "inject", "z": "seed_tab", "name": "Seed", "props": [], "repeat": "", "crontab": "", "once": true, "onceDelay": "0.05", "topic": "", "x": 120, "y": 80, "wires": [["seed_fn"]]},
-  {"id": "seed_fn", "type": "function", "z": "seed_tab", "name": "Write legacy global.nhd", "func": "global.set('nhd', {_vwSection:'vw', _vwCurWall:'OldWall', _vwCurLscreen:'OldLs', _matrixSection:'audio', discovered:{'OLD':'IN9'}, sinkPower:{out9:'on'}});\nreturn null;", "outputs": 1, "x": 340, "y": 80, "wires": [[]]}
+  {"id": "seed_inj", "type": "inject", "z": "seed_tab", "name": "Seed", "props": [], "repeat": "", "crontab": "", "once": true, "onceDelay": "0.05", "topic": "", "x": 120, "y": 80, "wires": [["seed_set"]]},
+  {"id": "seed_set", "type": "change", "z": "seed_tab", "name": "Write legacy global.nhd", "rules": [{"t": "set", "p": "nhd", "pt": "global", "to": "{\"_vwSection\":\"vw\",\"_vwCurWall\":\"OldWall\",\"_vwCurLscreen\":\"OldLs\",\"_matrixSection\":\"audio\",\"discovered\":{\"OLD\":\"IN9\"},\"sinkPower\":{\"out9\":\"on\"}}", "tot": "json"}], "action": "", "property": "", "from": "", "to": "", "reg": false, "x": 340, "y": 80, "wires": [[]]}
 ]
 JSON
 "$NR" deploy "$WORK_DIR/seed-legacy.json" >/dev/null
