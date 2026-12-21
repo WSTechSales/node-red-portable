@@ -13,16 +13,19 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-## queued
-
-- **Q9** [chore] Clarify the test-only scope of nr sim set in the device simulator README (2026-12-20)
+- **Q9** [chore] Clarify the test-only scope of nr sim set in the device simulator README (2026-12-21)
   - Q2 item 7. The command table already says it replaces one top-level key. Make explicit that this is test data only and setting aliases replaces the entire map, so omitted entries disappear.
+  - branch: chore/q9-sim-set-readme
+  - dispatch: ctx_b9b532803088
 - **Q6** [bug] E4 Boston should report no endpoints discovered after a silent config get name at startup (2026-12-21)
   - Q2 item 2. Seed empty nhd-ctl aliases before deploy. After the 3 s discovery window expect a visible problem even without an alias line. Verify a valid discovery clears it.
-  - branch: fix/q6-silent-config-no-endpoints
   - dispatch: ctx_14451acdeede
   - Fix complete on Messaiga/fix/q6-silent-config-no-endpoints (5c307a9): merged main (Q5), moved nhd.discovered reset post-pacing, and cancelled the 2.5s no-reply timer on first alias line; just check PASS and sites/e4-boston/test.sh 104 PASS, 0 FAIL, 2 SKIP. Stopped at the 3-try ship limit after 2 review blocks (both fixed) and 1 exit-5 merge; ready to re-run ship.
   - 2026-12-21 re-ship by Claude: review BLOCK (real): the silent-discovery timeout also fires on periodic rediscovery, so one unanswered config get name wipes previously valid endpoints/IDs. Fix: report the problem but keep the last confirmed map (AGENTS.md reply-derived state rule). Continue on branch Messaiga/fix/q6-silent-config-no-endpoints (5c307a9); retry count resets.
+  - branch: Messaiga/fix/q6-silent-config-no-endpoints
+  - dispatch: ctx_fec81ea71d7a
+
+## queued
 
 ## approved
 
