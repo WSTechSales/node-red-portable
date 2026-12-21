@@ -13,10 +13,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-- **Q5** [bug] E4 Boston discovery should report aliases containing spaces as unrecognised and exclude them from routing (2026-12-21)
-  - Q2 item 1. Add a sixth TX named IN3-West Hall to the five valid E4 aliases. Collect hostname → alias silently drops it. Assert a hostname-specific problem, no IN3 mapping and intact valid endpoints in sites/e4-boston/test.sh.
-  - branch: fix/q5-alias-spaces-unrecognised
-  - dispatch: ctx_470330e1dc73
 - **Q6** [bug] E4 Boston should report no endpoints discovered after a silent config get name at startup (2026-12-21)
   - Q2 item 2. Seed empty nhd-ctl aliases before deploy. After the 3 s discovery window expect a visible problem even without an alias line. Verify a valid discovery clears it.
   - branch: fix/q6-silent-config-no-endpoints
@@ -51,3 +47,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.); claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review the diff read-only. I won't write a plan artifact, since this review changes nothing.))
   - branch: chore/q2-e4-boston-review-nits
   - shipped 1eef00b; reviewed by gemini-4-neon via antigravity
+- **Q5** [bug] E4 Boston discovery should report aliases containing spaces as unrecognised and exclude them from routing (2026-12-21)
+  - Q2 item 1. Add a sixth TX named IN3-West Hall to the five valid E4 aliases. Collect hostname → alias silently drops it. Assert a hostname-specific problem, no IN3 mapping and intact valid endpoints in sites/e4-boston/test.sh.
+  - dispatch: ctx_470330e1dc73
+  - branch: Messaiga/fix/q5-alias-spaces-unrecognised
+  - shipped 6a76fbe; reviewed by gpt-6.3-astra via codex
