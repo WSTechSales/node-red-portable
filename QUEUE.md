@@ -13,10 +13,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-- **Q9** [chore] Clarify the test-only scope of nr sim set in the device simulator README (2026-12-21)
-  - Q2 item 7. The command table already says it replaces one top-level key. Make explicit that this is test data only and setting aliases replaces the entire map, so omitted entries disappear.
-  - branch: chore/q9-sim-set-readme
-  - dispatch: ctx_b9b532803088
 - **Q6** [bug] E4 Boston should report no endpoints discovered after a silent config get name at startup (2026-12-21)
   - Q2 item 2. Seed empty nhd-ctl aliases before deploy. After the 3 s discovery window expect a visible problem even without an alias line. Verify a valid discovery clears it.
   - dispatch: ctx_14451acdeede
@@ -64,3 +60,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_332fe10c47ab
   - branch: Messaiga/feat/q8-assert-nhd-debug-status
   - shipped f45d337; reviewed by gpt-6.3-astra via codex
+- **Q9** [chore] Clarify the test-only scope of nr sim set in the device simulator README (2026-12-21)
+  - Q2 item 7. The command table already says it replaces one top-level key. Make explicit that this is test data only and setting aliases replaces the entire map, so omitted entries disappear.
+  - dispatch: ctx_b9b532803088
+  - branch: Messaiga/chore/q9-sim-set-readme
+  - shipped c010cbc; reviewed by gpt-6.3-astra via codex
