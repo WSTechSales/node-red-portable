@@ -20,6 +20,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued
 
+- **Q19** [chore] Align drivers/README.md checklist and both node-red-flows SKILL.md files with the Q14 component rule (ADR 0021) (2026-12-21)
+  - From Q14 (1b6f98f). drivers/README.md:29 (Reference Driver Checklist bar 4), skills/node-red-flows/SKILL.md:18 and skill-package/wyrestorm-node-red-flows/SKILL.md:18 still say every component function node stays small and single-purpose. Copy the shared wording from docs/style-guide.md:178. Dispatch after Q13 lands, since Q13 edits drivers/.
+
 ## approved
 
 ## filed
