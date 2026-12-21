@@ -177,7 +177,7 @@ Integrators should never have to read or write JavaScript on a flow tab. Any log
 
 - **`function` nodes are allowed only inside `components/` subflows**, never on tabs.
 - Each `function` node inside a component must be named for what it does, have a non-empty Description (`info`), and stay small and single-purpose. A stateful UI component may use one `function` node instead when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour in `components/test/`. Current examples: `nhd-matrix-ui` and `nhd-videowall-ui`.
-- Six helpers are duplicated between `nhd-matrix-ui` and `nhd-videowall-ui`: `readPosInt`, `readMs`, `displayLabel`, `sortedNumericKeys`, `parseRouteInput`, and `clearAllHolds`. (`clearAllHolds` differs only in signature: `nhd-matrix-ui` passes `state`, `nhd-videowall-ui` closes over it.) Sharing them waits for a third NHD UI component. See [ADR 0022](adr/0021-single-function-node-for-stateful-ui-components.md).
+- Six helpers are duplicated between `nhd-matrix-ui` and `nhd-videowall-ui`: `readPosInt`, `readMs`, `displayLabel`, `sortedNumericKeys`, `parseRouteInput`, and `clearAllHolds`. (`clearAllHolds` differs only in signature: `nhd-matrix-ui` passes `state`, `nhd-videowall-ui` closes over it.) Sharing them waits for a third NHD UI component. See [ADR 0021](adr/0021-single-function-node-for-stateful-ui-components.md).
 - Every component subflow carries:
   - A semver string in `meta.version` (for example `1.0.0`).
   - A changelog in its Description (`info`).
@@ -410,7 +410,7 @@ State is written only from device replies, never from commands sent, and lives i
 ### Parser group
 
 1. Link in `<PREFIX> Parser` feeds one switch node, `Route by keyword`, set to stop at the first match.
-2. **Rule 1 is always the blank rule** (`^\s*$` for Telnet, `^$` on `msg.key` for JSON-RPC), with its output left unwired so blank lines are dropped.
+2. **Rule 1 is always the blank rule** (`^\s*$` for Telnet, `^$` on `msg.key` for JSON-RPC), normally unwired so blank lines are dropped. Exception ([ADR 0022](adr/0022-parser-working-state-separate-global.md)): a multi-line reply that commits on its blank-line end routes blank lines to the commit step.
 3. Add one regex rule per reply keyword, anchored and case-insensitive: `^AVMUTE\s`, `^(STANDBY|WAKE)!`, `^poll_app$`, `^Player\.On(Play|Resume|Pause|Stop)$`.
 4. Replies that are acknowledgements with no state (`CEC_PWR`, JSON-RPC `id` 1) get their own rule with the output unwired, plus a comment saying so. They must not land in the error debug.
 5. Chatty notifications the flow doesn't track get one **ignore rule** (unwired, with a comment) just above `otherwise`, so the error debug stays readable.

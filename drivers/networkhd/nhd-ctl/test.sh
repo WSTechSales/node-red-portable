@@ -973,4 +973,23 @@ if bad != ["Row 1: OUT1-MAIN", "zzz control line"]:
     sys.exit(1)
 PY
 printf 'PASS nhd-ctl no video wall reply reached the unparsed debug\n'
+
+# V9d. Q13 in-place upgrade: deploying over a pre-Q13 global.nhd removes the five legacy parser keys
+# while leaving published keys intact, and a second deploy is idempotent.
+cat > "$WORK_DIR/seed-legacy.json" <<'JSON'
+[
+  {"id": "seed_tab", "type": "tab", "label": "Seed legacy global.nhd"},
+  {"id": "seed_inj", "type": "inject", "z": "seed_tab", "name": "Seed", "props": [], "repeat": "", "crontab": "", "once": true, "onceDelay": "0.05", "topic": "", "x": 120, "y": 80, "wires": [["seed_fn"]]},
+  {"id": "seed_fn", "type": "function", "z": "seed_tab", "name": "Write legacy global.nhd", "func": "global.set('nhd', {_vwSection:'vw', _vwCurWall:'OldWall', _vwCurLscreen:'OldLs', _matrixSection:'audio', discovered:{'OLD':'IN9'}, sinkPower:{out9:'on'}});\nreturn null;", "outputs": 1, "x": 340, "y": 80, "wires": [[]]}
+]
+JSON
+"$NR" deploy "$WORK_DIR/seed-legacy.json" >/dev/null
+wait_nhd 'all(k in g for k in ["_vwSection","_vwCurWall","_vwCurLscreen","_matrixSection","discovered"]) and g.get("sinkPower",{}).get("out9") == "on"' 8
+deploy_flow
+wait_nhd 'not any(k in g for k in ["_vwSection","_vwCurWall","_vwCurLscreen","_matrixSection","discovered"]) and g.get("sinkPower",{}).get("out9") == "on"' 8
+wait_nhd 'g.get("online") is True and g.get("endpoints",{}).get("inputs",{}).get("1") == "IN1-PRESENT" and g.get("sinkPower",{}).get("out9") == "on" and not any(k in g for k in ["_vwSection","_vwCurWall","_vwCurLscreen","_matrixSection","discovered"])' 12
+# Second deploy (already migrated) stays clean and preserves published state
+deploy_flow
+wait_nhd 'g.get("online") is True and g.get("sinkPower",{}).get("out9") == "on" and not any(k in g for k in ["_vwSection","_vwCurWall","_vwCurLscreen","_matrixSection","discovered"])' 12
+printf 'PASS nhd-ctl Q13 in-place upgrade deletes legacy keys and keeps published keys\n'
 printf 'DRIVER TEST PASS: nhd-ctl\n'
