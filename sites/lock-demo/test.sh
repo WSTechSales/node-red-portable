@@ -28,11 +28,7 @@ NR_CONTAINER="${NR_CONTAINER:-nrp-lock-test}"
 NR_PORT="${NR_PORT:-18894}"
 SIM_NAME="lock-nhd"
 SIM_HOST="127.0.0.14"
-OWN_NR_DATA=0
-if [ -z "${NR_DATA:-}" ]; then
-  NR_DATA="$(mktemp -d "${TMPDIR:-/tmp}/nrp-lock-test-data.XXXXXX")"
-  OWN_NR_DATA=1
-fi
+NR_DATA="$(mktemp -d "${TMPDIR:-/tmp}/nrp-lock-test-data.XXXXXX")"
 export NR_CONTAINER NR_PORT NR_DATA
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/nrp-lock-test-work.XXXXXX")"
@@ -75,10 +71,7 @@ cleanup() {
     fi
   fi
   if [ "$KEEP" -eq 0 ]; then
-    rm -rf "$WORK_DIR"
-    if [ "$OWN_NR_DATA" -eq 1 ]; then
-      rm -rf "$NR_DATA"
-    fi
+    rm -rf "$WORK_DIR" "$NR_DATA"
   fi
 }
 trap cleanup EXIT
@@ -281,8 +274,8 @@ if [ -n "$ENGINE" ] && "$ENGINE" container inspect "$NR_CONTAINER" >/dev/null 2>
   exit 1
 fi
 
-"$NR" start >/dev/null
 STARTED=1
+"$NR" start >/dev/null
 wait_for_ready
 
 "$NR" sim stop all >/dev/null 2>&1 || true
