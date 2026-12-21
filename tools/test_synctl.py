@@ -184,8 +184,8 @@ class SynctlTests(unittest.TestCase):
         self.flow = json.loads(self.flow_path.read_text(encoding="utf-8"))
         self.write_env()
 
-    def write_env(self, **node_red: Any) -> None:
-        env = {
+    def write_env(self, tab_env: Any = None, **node_red: Any) -> None:
+        env: Dict[str, Any] = {
             "name": "test-site",
             "agentDeploy": node_red.pop("agentDeploy", True),
             "nodeRed": {
@@ -193,6 +193,8 @@ class SynctlTests(unittest.TestCase):
                 "username": USER, "password": PASSWORD, **node_red,
             },
         }
+        if tab_env is not None:
+            env["tabEnv"] = tab_env
         (self.site / "env.json").write_text(json.dumps(env), encoding="utf-8")
 
     def run_cli(self, *argv: str) -> Tuple[int, str]:
@@ -590,6 +592,218 @@ class SynctlTests(unittest.TestCase):
         self.assertEqual(synctl.parse_connection({"host": "10.0.0.5", "tls": False}).web_base, "http://10.0.0.5")
         conn = synctl.parse_connection({"host": "10.0.0.5", "tls": "false", "port": "8080", "editorUrl": "http://h:1/"})
         self.assertEqual((conn.web_base, conn.editor_url), ("http://10.0.0.5:8080", "http://h:1"))
+
+    # ------------------------------------------------------------ tabEnv (ADR 0020)
+
+    def write_device_flow(self) -> str:
+        flow = [
+            {
+                "id": "nhd_tab", "type": "tab", "label": "NHD Control",
+                "env": [
+                    {"name": "NHD_IP", "value": "192.0.2.10", "type": "str"},
+                    {"name": "NHD_VW_WALL", "value": "", "type": "str"},
+                    {"name": "DEBUG_RAW", "value": "false", "type": "bool"},
+                ],
+            },
+            {
+                "id": "apo_tab", "type": "tab", "label": "APO Control",
+                "env": [
+                    {"name": "APO_IP", "value": "APO-IP-NOT-SET", "type": "str"},
+                    {"name": "DEBUG_RAW", "value": "false", "type": "bool"},
+                ],
+            },
+            {
+                "id": "kodi_tab", "type": "tab", "label": "Kodi Control",
+                "env": [
+                    {"name": "KODI_URL", "value": "ws://DEVICE-IP-NOT-SET:9090/jsonrpc", "type": "str"},
+                ],
+            },
+            {
+                "id": "sf_def", "type": "subflow", "name": "Helper",
+                "env": [{"name": "NHD_IP", "value": "subflow-keep", "type": "str"}],
+            },
+            {
+                "id": "sf_inst", "type": "subflow:sf_def", "z": "nhd_tab",
+                "env": [{"name": "NHD_IP", "value": "instance-keep", "type": "str"}],
+            },
+        ]
+        raw = json.dumps(flow, indent=2) + "\n"
+        self.flow_path.write_text(raw, encoding="utf-8")
+        return raw
+
+    @staticmethod
+    def _tab_env_map(flows: List[Dict[str, Any]], tab_id: str) -> Dict[str, str]:
+        tab = next(n for n in flows if n["id"] == tab_id)
+        return {e["name"]: e["value"] for e in tab["env"]}
+
+    def test_tab_env_patches_in_memory_verifies_status_and_rollback(self) -> None:
+        original_text = self.write_device_flow()
+        self.write_env(tab_env={
+            "NHD_IP": "10.0.0.20",
+            "APO_IP": "10.0.0.21",
+            "KODI_URL": "ws://10.0.0.22:9090/jsonrpc",
+            "DEBUG_RAW": True,
+        })
+        self.fake.projects_on = True
+        code, out = self.run_cli("deploy", str(self.site), "--force")
+        self.assertEqual(code, 0, out)
+        self.assertIn("applied tabEnv override(s): NHD_IP, APO_IP, KODI_URL, DEBUG_RAW", out)
+        self.assertIn("validated room.json (with tabEnv): 0 errors", out)
+        self.assertIn("DEPLOY OK", out)
+        # Committed file stays untouched on placeholders.
+        self.assertEqual(self.flow_path.read_text(encoding="utf-8"), original_text)
+        # Controller received the patched values only on tab nodes.
+        self.assertEqual(self._tab_env_map(self.fake.flows, "nhd_tab")["NHD_IP"], "10.0.0.20")
+        self.assertEqual(self._tab_env_map(self.fake.flows, "nhd_tab")["NHD_VW_WALL"], "")
+        self.assertEqual(self._tab_env_map(self.fake.flows, "nhd_tab")["DEBUG_RAW"], "true")
+        self.assertEqual(self._tab_env_map(self.fake.flows, "apo_tab")["APO_IP"], "10.0.0.21")
+        self.assertEqual(self._tab_env_map(self.fake.flows, "apo_tab")["DEBUG_RAW"], "true")
+        self.assertEqual(self._tab_env_map(self.fake.flows, "kodi_tab")["KODI_URL"], "ws://10.0.0.22:9090/jsonrpc")
+        sf_def = next(n for n in self.fake.flows if n["id"] == "sf_def")
+        sf_inst = next(n for n in self.fake.flows if n["id"] == "sf_inst")
+        self.assertEqual(sf_def["env"][0]["value"], "subflow-keep")
+        self.assertEqual(sf_inst["env"][0]["value"], "instance-keep")
+        # Status compares against the tabEnv-patched flow and reports a match.
+        code, out = self.run_cli("status", str(self.site))
+        self.assertEqual(code, 0, out)
+        self.assertIn("matches the live flows", out)
+        # Second deploy backs up what was previously sent; rollback restores that sent flow.
+        first_sent = json.loads(json.dumps(self.fake.flows))
+        self.write_env(tab_env={
+            "NHD_IP": "10.0.0.30",
+            "APO_IP": "10.0.0.31",
+            "KODI_URL": "ws://10.0.0.32:9090/jsonrpc",
+        })
+        code, out = self.run_cli("deploy", str(self.site))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self._tab_env_map(self.fake.flows, "nhd_tab")["NHD_IP"], "10.0.0.30")
+        last = json.loads((self.site / "backups" / "last-deploy.json").read_text())
+        backup_flows = json.loads(Path(last["backup"]).read_text())["flows"]
+        self.assertEqual(backup_flows, first_sent)
+        code, out = self.run_cli("rollback", str(self.site))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fake.flows, first_sent)
+        self.assertEqual(self.flow_path.read_text(encoding="utf-8"), original_text)
+
+    def test_tab_env_refuses_unknown_var_and_sends_nothing(self) -> None:
+        self.write_device_flow()
+        self.write_env(tab_env={
+            "NHD_IP": "10.0.0.20",
+            "APO_IP": "10.0.0.21",
+            "KODI_URL": "ws://10.0.0.22:9090/jsonrpc",
+            "MISSING_IP": "10.0.0.99",
+        })
+        code, out = self.run_cli("deploy", str(self.site), "--force")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("MISSING_IP", out)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_tab_env_refuses_remaining_placeholders_and_empty_addr(self) -> None:
+        self.write_device_flow()
+        # No tabEnv at all: reports every unconfigured device address var.
+        self.write_env()
+        code, out = self.run_cli("deploy", str(self.site), "--force")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        for name in ("NHD_IP", "APO_IP", "KODI_URL"):
+            self.assertIn(name, out)
+        self.assertEqual(self.fake.calls, [])
+        # Status stays read-only and exits 0 with a tabEnv note.
+        code, out = self.run_cli("status", str(self.site))
+        self.assertEqual(code, 0, out)
+        self.assertIn("tabEnv:", out)
+        self.assertIn("NHD_IP", out)
+        self.assertEqual(self.writes(), [])
+        # Override to 192.0.2.x inside URL, *-NOT-SET, or empty string.
+        self.fake.calls.clear()
+        self.write_env(tab_env={
+            "NHD_IP": "",
+            "APO_IP": "FOO-NOT-SET",
+            "KODI_URL": "ws://192.0.2.55:9090/jsonrpc",
+        })
+        code, out = self.run_cli("deploy", str(self.site), "--force")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("NHD_IP", out)
+        self.assertIn("is empty", out)
+        self.assertIn("APO_IP", out)
+        self.assertIn("NOT-SET", out)
+        self.assertIn("KODI_URL", out)
+        self.assertIn("192.0.2.x", out)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_tab_env_refuses_non_object_and_bad_value_type(self) -> None:
+        self.write_device_flow()
+        for bad in (["NHD_IP=10.0.0.20"], None):
+            env = {
+                "name": "test-site",
+                "agentDeploy": True,
+                "nodeRed": {
+                    "host": "127.0.0.1", "port": self.server.server_port, "tls": False,
+                    "username": USER, "password": PASSWORD,
+                },
+                "tabEnv": bad,
+            }
+            (self.site / "env.json").write_text(json.dumps(env), encoding="utf-8")
+            code, out = self.run_cli("deploy", str(self.site), "--force")
+            self.assertEqual(code, synctl.EXIT_REFUSED, out)
+            self.assertIn("tabEnv must be an object", out)
+            self.assertEqual(self.fake.calls, [])
+
+        self.write_env(tab_env={"NHD_IP": {"host": "10.0.0.20"}})
+        code, out = self.run_cli("deploy", str(self.site), "--force")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("tabEnv.NHD_IP", out)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_tab_env_does_not_match_subflow_only_env(self) -> None:
+        flow = [
+            {"id": "t1", "type": "tab", "label": "Room", "env": []},
+            {"id": "sf", "type": "subflow", "name": "Dev", "env": [{"name": "NHD_IP", "value": "NHD-IP-NOT-SET", "type": "str"}]},
+        ]
+        self.flow_path.write_text(json.dumps(flow), encoding="utf-8")
+        self.write_env(tab_env={"NHD_IP": "10.0.0.20"})
+        code, out = self.run_cli("deploy", str(self.site), "--force")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("NHD_IP", out)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_patched_flow_is_validated_before_sending(self) -> None:
+        self.write_device_flow()
+        self.write_env(tab_env={
+            "NHD_IP": "10.0.0.20",
+            "APO_IP": "10.0.0.21",
+            "KODI_URL": "ws://10.0.0.22:9090/jsonrpc",
+        })
+        seen_ips: List[str] = []
+        real_validate = synctl.validate_flow.validate_flow
+
+        def spy(flows: List[Dict[str, Any]], **kwargs: Any) -> List[Any]:
+            nhd_ip = self._tab_env_map(flows, "nhd_tab")["NHD_IP"]
+            seen_ips.append(nhd_ip)
+            if nhd_ip == "10.0.0.20":
+                return [synctl.validate_flow.Finding("ERROR", "spy", "NHD Control", "nhd_tab", "NHD Control", "bad override")]
+            return real_validate(flows, **kwargs)
+
+        synctl.validate_flow.validate_flow = spy
+        try:
+            code, out = self.run_cli("deploy", str(self.site), "--force")
+        finally:
+            synctl.validate_flow.validate_flow = real_validate
+        self.assertEqual(seen_ips, ["192.0.2.10", "10.0.0.20"])
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("bad override", out)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_tab_env_does_not_leak_override_values_in_output(self) -> None:
+        flow = [
+            {"id": "t1", "type": "tab", "label": "Room", "env": [{"name": "LOCK1_PIN", "value": "1234", "type": "str"}]},
+        ]
+        self.flow_path.write_text(json.dumps(flow), encoding="utf-8")
+        self.write_env(tab_env={"LOCK1_PIN": "9876"})
+        code, out = self.run_cli("deploy", str(self.site), "--force")
+        self.assertEqual(code, 0, out)
+        self.assertIn("LOCK1_PIN", out)
+        self.assertNotIn("9876", out)
+        self.assertEqual(self._tab_env_map(self.fake.flows, "t1")["LOCK1_PIN"], "9876")
 
 if __name__ == "__main__":
     unittest.main()

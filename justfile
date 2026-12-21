@@ -203,7 +203,7 @@ vendor:
 site-new site:
     {{nr}} site new {{quote(site)}}
 
-# Show a real SYN-CTL's runtime, projects and live tabs vs the site flow (read-only; needs a web interface account in sites/<site>/env.json)
+# Show a real SYN-CTL's runtime, projects and live tabs vs the site flow with env.json tabEnv applied (read-only; needs a web interface account in sites/<site>/env.json)
 [group('synctl')]
 synctl-status site:
     {{nr}} synctl status {{quote(site)}}
@@ -213,7 +213,7 @@ synctl-status site:
 synctl-export site:
     {{nr}} synctl export {{quote(site)}}
 
-# Check, validate, back up, deploy, verify and commit the site flow on its SYN-CTL (args: --new-project [NAME] or --force, --yes)
+# Check, validate, inject env.json tabEnv in memory, validate patched copy, back up, deploy, verify and commit the site flow (args: --new-project [NAME] or --force, --yes)
 [group('synctl')]
 synctl-deploy site *args:
     {{nr}} synctl deploy {{quote(site)}} {{args}}

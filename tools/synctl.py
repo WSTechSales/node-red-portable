@@ -14,7 +14,9 @@ SITE is a site name under sites/ or a path to a site folder. Connection settings
 gitignored sites/<site>/env.json. `nodeRed` describes the controller's web interface:
 `host`, `tls` (true), `username`, `password`, and an optional `port` that only overrides the web
 interface port (443/80 by scheme). Optional `editorUrl` (for example http://127.0.0.1:1880) talks
-to that Node-RED editor directly with no login; it is for local proofs and tests only.
+to that Node-RED editor directly with no login; it is for local proofs and tests only. Optional
+top-level `tabEnv` maps tab environment variable names (e.g. `NHD_IP`, `KODI_URL`) to values
+injected in memory at deploy time without editing the committed flow (ADR 0020).
 Writes need `--yes` unless env.json sets `"agentDeploy": true`.
 
 Login is the web interface login: POST /api/v1/login (exactly one attempt per run; the web login
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import copy
 import dataclasses
 import datetime as dt
 import ipaddress
@@ -50,6 +53,9 @@ if str(TOOLS_DIR) not in sys.path:
 import validate_flow  # noqa: E402
 
 PLACEHOLDER_NET = ipaddress.ip_network("192.0.2.0/24")
+DEVICE_ADDR_ENV_RE = re.compile(r"^[A-Z][A-Z0-9_]*_(?:IP|URL)$")
+IPV4_RE = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])")
+NOT_SET_RE = re.compile(r"(?:^|[^A-Za-z0-9])NOT-SET(?:$|[^A-Za-z0-9])", re.IGNORECASE)
 WEB_PATHS = ("/api/v1/login", "/api/v1/nodered/url", "/api/v1/logout")  # the only web interface calls
 EXIT_REFUSED = 3  # nothing was changed on the controller
 EXIT_UNVERIFIED = 4  # a write was sent but the result could not be verified
@@ -92,6 +98,15 @@ class Site:
     @property
     def agent_deploy(self) -> bool:
         return self.env.get("agentDeploy") is True
+
+    @property
+    def tab_env(self) -> Dict[str, Any]:
+        if "tabEnv" not in self.env:
+            return {}
+        raw = self.env["tabEnv"]
+        if not isinstance(raw, dict):
+            raise SynctlError("env.json tabEnv must be an object mapping tab env var names to values", EXIT_REFUSED)
+        return raw
 
     def flow_path(self, override: Optional[str]) -> Path:
         if override:
@@ -345,7 +360,79 @@ def load_flow_file(path: Path) -> List[Dict[str, Any]]:
         raise SynctlError(str(exc)) from exc
 
 
-def validate_site_flow(site: Site, flow_path: Path, flows: List[Dict[str, Any]]) -> None:
+def _env_value_text(name: str, value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        return value
+    raise SynctlError(
+        f"env.json tabEnv.{name} must be a string, number, or boolean; nothing was sent.", EXIT_REFUSED
+    )
+
+
+def _device_addr_problem(value: str) -> Optional[str]:
+    stripped = value.strip()
+    if not stripped:
+        return "is empty"
+    for match in IPV4_RE.finditer(stripped):
+        try:
+            if ipaddress.ip_address(match.group(1)) in PLACEHOLDER_NET:
+                return f"still holds a 192.0.2.x placeholder ({stripped})"
+        except ValueError:
+            continue
+    if NOT_SET_RE.search(stripped):
+        return f"still holds a NOT-SET placeholder ({stripped})"
+    return None
+
+
+def apply_tab_env(flows: Sequence[Dict[str, Any]], overrides: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Return a copy of flows with tabEnv overrides applied to tab nodes only; refuse unknown vars or placeholders."""
+    patched = copy.deepcopy(list(flows))
+    by_name: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {}
+    for node in patched:
+        if node.get("type") != "tab" or not isinstance(node.get("env"), list):
+            continue
+        tab_label = str(node.get("label") or node.get("id") or "tab")
+        for entry in node["env"]:
+            if isinstance(entry, dict) and isinstance(entry.get("name"), str) and entry["name"]:
+                by_name.setdefault(entry["name"], []).append((tab_label, entry))
+
+    missing = [name for name in overrides if name not in by_name]
+    if missing:
+        raise SynctlError(
+            f"env.json tabEnv names tab env var(s) not present in the flow: {', '.join(missing)}; nothing was sent.",
+            EXIT_REFUSED,
+        )
+
+    for name, raw_value in overrides.items():
+        text = _env_value_text(name, raw_value)
+        for _, entry in by_name[name]:
+            entry["value"] = text
+
+    problems: List[str] = []
+    for name, targets in by_name.items():
+        if not DEVICE_ADDR_ENV_RE.match(name):
+            continue
+        for tab_label, entry in targets:
+            raw = entry.get("value")
+            value = "" if raw is None else str(raw)
+            issue = _device_addr_problem(value)
+            if issue:
+                problems.append(f"{name} (tab '{tab_label}') {issue}")
+    if problems:
+        detail = "; ".join(problems)
+        raise SynctlError(
+            f"device tab env var(s) not configured: {detail}. Set them in env.json tabEnv; nothing was sent.",
+            EXIT_REFUSED,
+        )
+    return patched
+
+
+def validate_site_flow(
+    site: Site, flow_path: Path, flows: List[Dict[str, Any]], label: Optional[str] = None
+) -> None:
     manifests = site.manifests()
     try:
         panels = validate_flow._load_panels(manifests) if manifests else None
@@ -354,10 +441,11 @@ def validate_site_flow(site: Site, flow_path: Path, flows: List[Dict[str, Any]])
         raise SynctlError(str(exc)) from exc
     findings = validate_flow.validate_flow(flows, panels=panels, panel_sources=sources)
     errors = [f for f in findings if f.level == "ERROR"]
+    display = label or flow_path.name
     if errors:
         report = validate_flow.format_human(errors)
-        raise SynctlError(f"{flow_path} fails validation; nothing was sent.\n{report}", EXIT_REFUSED)
-    print(f"validated {flow_path.name}: 0 errors, {len(findings)} warning(s)")
+        raise SynctlError(f"{label or flow_path} fails validation; nothing was sent.\n{report}", EXIT_REFUSED)
+    print(f"validated {display}: 0 errors, {len(findings)} warning(s)")
 
 
 def require_write_ok(site: Site, yes: bool, action: str) -> None:
@@ -454,8 +542,17 @@ def cmd_status(site: Site, connect: Any, args: argparse.Namespace) -> int:
     ours_tabs = tabs(ours)
     missing = [l for i, l in ours_tabs.items() if i not in live_tabs]
     extra = [l for i, l in live_tabs.items() if i not in ours_tabs]
-    same = _canonical(live) == _canonical(ours)
+    expected = ours
+    tab_env_note = ""
+    try:
+        overrides = site.tab_env
+        expected = apply_tab_env(ours, overrides)
+    except SynctlError as exc:
+        tab_env_note = str(exc)
+    same = _canonical(live) == _canonical(expected)
     print(f"site flow {flow_path.name}: {'matches the live flows' if same else 'differs from the live flows'}")
+    if tab_env_note:
+        print(f"  tabEnv: {tab_env_note}")
     if missing:
         print(f"  not on the controller: {', '.join(missing)}")
     if extra:
@@ -558,6 +655,11 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
     flow_path = site.flow_path(args.flow)
     flows = load_flow_file(flow_path)
     validate_site_flow(site, flow_path, flows)
+    overrides = site.tab_env
+    sent = apply_tab_env(flows, overrides)
+    if overrides:
+        print(f"applied tabEnv override(s): {', '.join(overrides)}")
+        validate_site_flow(site, flow_path, sent, label=f"{flow_path.name} (with tabEnv)")
     require_write_ok(site, args.yes, "deploy")
     api = connect()
     new = args.new_project
@@ -577,7 +679,7 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
     backup = write_backup(site, project, str(site.node_red.get("host")), live)
     print(f"backed up {len(live)} live nodes to {backup}")
 
-    ours = tabs(flows)
+    ours = tabs(sent)
     extra = [label for tid, label in tabs(live).items() if tid not in ours]
     if new is None and extra and not args.force:
         raise SynctlError(
@@ -612,10 +714,10 @@ def cmd_deploy(site: Site, connect: Any, args: argparse.Namespace) -> int:
             confirm_active(api, project)
             if initial or not rev:
                 raise SynctlError("expected an empty new project with a flow revision")
-        push_flows(api, flows, rev)
-        print(f"deployed {flow_path.name} ({len(flows)} nodes)")
+        push_flows(api, sent, rev)
+        print(f"deployed {flow_path.name} ({len(sent)} nodes)")
         message = f"deploy: {site.name}/{flow_path.name} [{dt.datetime.now().strftime('%Y-%m-%d %H:%M')}] via node-red-portable"
-        problems = verify_and_commit(api, project, flows, message)
+        problems = verify_and_commit(api, project, sent, message)
     except SynctlError as exc:
         if new is None:
             raise

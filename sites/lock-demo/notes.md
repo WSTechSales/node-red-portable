@@ -58,7 +58,7 @@ The NHD tab also carries the driver's generated test buttons (route, clear, CEC,
 
 ## Secrets
 
-`LOCK1_PIN=1234` is stored as a tab variable on `Lock Demo Room`, so it travels with every export. The owner approved this: a PIN is an access code, not a device secret. Change it in the tab properties. Before deploying, replace the example `NHD_IP` on the NHD tab with the NetworkHD controller address in your local flow. Keep the real address out of Git. The `nodeRed.host` setting in `env.json` selects the SYN-CTL and does not override `NHD_IP`.
+`LOCK1_PIN=1234` is stored as a tab variable on `Lock Demo Room`, so it travels with every export. The owner approved this: a PIN is an access code, not a device secret. Change it in the tab properties. The committed flow keeps `NHD_IP` on the `192.0.2.10` documentation placeholder; set the real NetworkHD controller address under `tabEnv.NHD_IP` in the gitignored `sites/lock-demo/env.json` (copy `env.example.json`). `runtime/nr synctl deploy lock-demo` injects `tabEnv` in memory and never alters the committed flow (ADR 0020). `nodeRed.host` selects the SYN-CTL and does not override `NHD_IP`.
 
 ## Open items
 
