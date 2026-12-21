@@ -16,4 +16,6 @@ Between `nhd-matrix-ui` and `nhd-videowall-ui`, five helpers are byte-identical 
 
 `skill-package/wyrestorm-node-red-flows/SKILL.md` is not generated from `skills/node-red-flows/SKILL.md`; `scripts/package-skill.sh` bundles it directly as `SKILL.md` alongside `docs/style-guide.md`. When rule wording changes, edit both SKILL.md files.
 
+`scripts/package-skill.sh` fails if `skill-package/wyrestorm-node-red-flows/SKILL.md` contains any backticked `reference/...`, `components/...`, or `tools/...` path that is not copied into the bundle (for example `` `components/test/` ``). Leave unpackaged workspace paths unbackticked there, and run `bash scripts/package-skill.sh` after editing that file (remove the generated `dist/` zip afterwards if untracked).
+
 `drivers/README.md`, `skills/node-red-flows/SKILL.md`, and `skill-package/wyrestorm-node-red-flows/SKILL.md` now carry the same wording as `docs/style-guide.md`, `AGENTS.md`, and `components/README.md` (Q19).
