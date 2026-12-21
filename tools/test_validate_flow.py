@@ -1015,6 +1015,75 @@ class ValidateFlowTests(unittest.TestCase):
                 code2 = validate_flow.main(["--components", str(Path(tmpdir) / "missing"), str(flow_path)])
             self.assertEqual(code2, 2)
 
+    def test_large_component_function_requires_spec_file(self) -> None:
+        lib_sf = {
+            "id": "big_sf",
+            "type": "subflow",
+            "name": "big-ui",
+            "in": [{"x": 40, "y": 80, "wires": [{"id": "big_fn"}]}],
+            "out": [{"x": 300, "y": 80, "wires": [{"id": "big_fn", "port": 0}]}],
+            "env": [],
+            "meta": {"version": "1.0.0"},
+        }
+        large_func = "\n".join(["// line"] * (validate_flow.LARGE_COMPONENT_FUNCTION_LINES + 1) + ["return msg;"])
+        lib_fn = {
+            "id": "big_fn",
+            "type": "function",
+            "z": "big_sf",
+            "name": "Big UI state machine",
+            "info": "Handles state",
+            "func": large_func,
+            "outputs": 1,
+            "libs": [],
+            "x": 160,
+            "y": 80,
+            "wires": [[]],
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            comp_dir = Path(tmpdir) / "components"
+            comp_dir.mkdir()
+            comp_path = comp_dir / "big-ui.json"
+            comp_path.write_text(json.dumps([lib_sf, lib_fn]), encoding="utf-8")
+
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = validate_flow.main(["--json", "--components", str(comp_dir), str(comp_path)])
+            self.assertEqual(code, 1)
+            payload = json.loads(stdout.getvalue())
+            self.assertEqual([e["code"] for e in payload["errors"]], ["component-missing-spec"])
+
+            # A matching site flow outside components/ does not trigger component-missing-spec.
+            site_path = Path(tmpdir) / "site.json"
+            site_path.write_text(
+                json.dumps([lib_sf, lib_fn, *_wrap_group(_node("ui1", "subflow:big_sf", x=200, y=80, wires=[[]]))]),
+                encoding="utf-8",
+            )
+            stdout_site, stderr_site = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout_site), contextlib.redirect_stderr(stderr_site):
+                code_site = validate_flow.main(["--json", "--components", str(comp_dir), str(site_path)])
+            self.assertEqual(code_site, 0)
+            self.assertEqual(json.loads(stdout_site.getvalue())["errors"], [])
+
+            # Adding test/<name>_spec.js clears the error.
+            test_dir = comp_dir / "test"
+            test_dir.mkdir()
+            (test_dir / "big-ui_spec.js").write_text("", encoding="utf-8")
+            stdout_ok, stderr_ok = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout_ok), contextlib.redirect_stderr(stderr_ok):
+                code_ok = validate_flow.main(["--components", str(comp_dir), str(comp_path)])
+            self.assertEqual(code_ok, 0)
+            self.assertIn("Summary: 0 error(s), 0 warning(s)", stdout_ok.getvalue())
+
+            # At or below the threshold, no spec file is required.
+            small_fn = {**lib_fn, "func": "\n".join(["// line"] * validate_flow.LARGE_COMPONENT_FUNCTION_LINES)}
+            comp_path.write_text(json.dumps([lib_sf, small_fn]), encoding="utf-8")
+            (test_dir / "big-ui_spec.js").unlink()
+            stdout_small, stderr_small = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout_small), contextlib.redirect_stderr(stderr_small):
+                code_small = validate_flow.main(["--json", "--components", str(comp_dir), str(comp_path)])
+            self.assertEqual(code_small, 0)
+            self.assertEqual(json.loads(stdout_small.getvalue())["errors"], [])
+
     def test_driver_mode_boundary_links_and_rules(self) -> None:
         link_in = _node("lin1", "link in", name="APO Telnet", links=[], wires=[[]])
         state_out = _node("lout_state", "link out", name="APO State Changed", mode="link", links=[], x=200, y=80)

@@ -19,6 +19,7 @@ LITERAL_STATUS_RE = re.compile(r'^\s*(?:(\d+)|"(\d+)"|\'(\d+)\')\s*$')
 FUNC_STATUS_RE = re.compile(r'["\']?status["\']?\s*:\s*["\']?(\d+)')
 EXCLUDED_IPS = {"0.0.0.0", "127.0.0.1"}
 DEFAULT_COMPONENTS_DIR = Path(__file__).resolve().parent.parent / "components"
+LARGE_COMPONENT_FUNCTION_LINES = 150
 
 
 class InputError(Exception):
@@ -353,6 +354,42 @@ def check_function_nodes(
             findings.append(_finding("ERROR", "function-node", node, tabs, msg))
         if not str(node.get("info") or "").strip():
             findings.append(_finding("ERROR", "function-no-reason", node, tabs, "function node Description (info) is empty"))
+    return findings
+
+
+def check_large_component_specs(
+    flow: List[Dict[str, Any]], components_dir: Path, tabs: Dict[str, str]
+) -> List[Finding]:
+    """Require components/test/<name>_spec.js for large component function nodes."""
+    findings: List[Finding] = []
+    subflows = {
+        str(n["id"]): n
+        for n in flow
+        if n.get("type") == "subflow" and isinstance(n.get("id"), str)
+    }
+    for node in flow:
+        if node.get("type") != "function":
+            continue
+        sf = subflows.get(str(node.get("z") or ""))
+        if not sf:
+            continue
+        name = str(sf.get("name") or "").strip()
+        if not name:
+            continue
+        line_count = len(str(node.get("func") or "").splitlines())
+        if line_count <= LARGE_COMPONENT_FUNCTION_LINES:
+            continue
+        spec_path = components_dir / "test" / f"{name}_spec.js"
+        if not spec_path.is_file():
+            findings.append(
+                _finding(
+                    "ERROR",
+                    "component-missing-spec",
+                    node,
+                    tabs,
+                    f"large component function node ({line_count} lines) requires test/{name}_spec.js",
+                )
+            )
     return findings
 
 
@@ -1056,6 +1093,7 @@ def validate_flow(
     components: Optional[Dict[str, Tuple[Dict[str, Any], List[Dict[str, Any]]]]] = None,
     driver: bool = False,
     panel_sources: Optional[Sequence[Tuple[str, Dict[str, Any]]]] = None,
+    components_dir: Optional[Path] = None,
 ) -> List[Finding]:
     if components is None and DEFAULT_COMPONENTS_DIR.is_dir():
         components = _load_components(DEFAULT_COMPONENTS_DIR)
@@ -1088,6 +1126,8 @@ def validate_flow(
         findings.extend(check_driver_rules(flow, tabs))
     if components:
         findings.extend(check_component_subflows(flow, components, tabs))
+    if components_dir is not None:
+        findings.extend(check_large_component_specs(flow, components_dir, tabs))
     if panels:
         findings.extend(check_panels(flow, panels, tabs, non_command_keys=non_command_keys))
     if panel_sources:
@@ -1211,24 +1251,31 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--json", action="store_true", help="Output findings as JSON")
     args = parser.parse_args(argv)
 
+    comp_dir = Path(args.components) if args.components is not None else DEFAULT_COMPONENTS_DIR
     try:
         flow = _load_flow(args.flow)
         panels = _load_panels(args.panel) if args.panel else None
         panel_sources = _load_panel_sources(args.panel)
         base_flow = _load_flow(args.base) if args.base else None
         if args.components is not None:
-            comp_dir = Path(args.components)
             if not comp_dir.is_dir():
                 raise InputError(f"components directory '{args.components}' does not exist")
             components = _load_components(comp_dir)
         else:
-            components = _load_components(DEFAULT_COMPONENTS_DIR) if DEFAULT_COMPONENTS_DIR.is_dir() else {}
+            components = _load_components(comp_dir) if comp_dir.is_dir() else {}
     except InputError as exc:
         print(f"Input error: {exc}", file=sys.stderr)
         return 2
 
+    is_library_component = comp_dir.is_dir() and Path(args.flow).resolve().parent == comp_dir.resolve()
     findings = validate_flow(
-        flow, panels=panels, base_flow=base_flow, components=components, driver=args.driver, panel_sources=panel_sources
+        flow,
+        panels=panels,
+        base_flow=base_flow,
+        components=components,
+        driver=args.driver,
+        panel_sources=panel_sources,
+        components_dir=comp_dir if is_library_component else None,
     )
     print(format_json(findings) if args.json else format_human(findings))
     return 1 if any(f.level == "ERROR" for f in findings) else 0

@@ -43,12 +43,13 @@ The flow validator warns about feedback-only displays. The vendor validator requ
 
 ## Component rules
 
-- `function` nodes are allowed only inside component subflows. Each `function` node must be small, single-purpose, named for what it does, and have a non-empty Description (`info`). Bare `function` nodes on a tab remain flagged by the validator and fail if `info` is empty.
+- `function` nodes are allowed only inside component subflows. Each `function` node inside a component must be named for what it does, have a non-empty Description (`info`), and stay small and single-purpose. A stateful UI component may use one `function` node instead when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour in `components/test/`. Current examples: `nhd-matrix-ui` and `nhd-videowall-ui`. Bare `function` nodes on a tab remain flagged by the validator and fail if `info` is empty.
+- Six helpers are duplicated between `nhd-matrix-ui` and `nhd-videowall-ui`: `readPosInt`, `readMs`, `displayLabel`, `sortedNumericKeys`, `parseRouteInput`, and `clearAllHolds`. (`clearAllHolds` differs only in signature: `nhd-matrix-ui` passes `state`, `nhd-videowall-ui` closes over it.) Sharing them waits for a third NHD UI component. See [ADR 0021](../docs/adr/0021-single-function-node-for-stateful-ui-components.md).
 - Components keep internal state in their own node-scoped `context`, never in `flow` or `global` context.
 - A component may time its own presses when the timing is part of its contract (Lock screen Delete tap and hold). **Hold-press** is for presses wired on room tabs.
 - Every component uses semver in `meta.version` and documents its purpose, interface, and changelog in both `meta.desc` and the subflow `info`.
 - Sites embed a copy of the subflow in their flow JSON so each site remains a single importable file for SYN-CTL `Import > Replace` with no build step.
-- `tools/validate_flow.py` compares each embedded subflow whose `name` matches `components/*.json` (override path with `--components DIR`). A version difference reports a warning (`site uses <name> <v>, library has <v>`), and matching versions with different functional content (node types, `func`/`libs`/`outputs`, wire topology, or `env` defaults) report an error.
+- `tools/validate_flow.py` compares each embedded subflow whose `name` matches `components/*.json` (override path with `--components DIR`). A version difference reports a warning (`site uses <name> <v>, library has <v>`), and matching versions with different functional content (node types, `func`/`libs`/`outputs`, wire topology, or `env` defaults) report an error. When validating a component file directly inside `components/`, it also fails (`component-missing-spec`) if a `function` node longer than 150 lines has no matching `components/test/<name>_spec.js`.
 
 ## Importing into a site
 
