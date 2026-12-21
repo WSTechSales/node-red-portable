@@ -17,12 +17,17 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-## queued
-
 - **Q27** [bug] Replace fixed 20 ms waits in nhd-videowall-ui and nhd-matrix-ui specs with waits for the expected message (2026-12-21)
   - CI run 50883908858 (Q17 merge, 2026-12-21) failed on macOS: 'P6 Combined scene shows only its Logical Screen and routes it on Push' saw ['Main','Laptop',1] instead of ['Full','Media',1] after await wait(20). Passed on the next macOS run and locally. 47 fixed waits in nhd-videowall-ui_spec.js, 36 in nhd-matrix-ui_spec.js. Wait on the received messages with a deadline instead; prove it by running each spec many times with CPU throttled (e.g. taskset/nice) and keeping assertions unchanged.
+  - branch: fix/q27-spec-event-waits
+  - Ryan 2026-12-21: dispatch it; Q28 follows after it lands.
+  - dispatch: ctx_ac85e9852c16 (antigravity gemini-helium high; Codex near its limit)
+
+## queued
+
 - **Q28** [bug] nhd-videowall-ui: external scene change during active hold leaves stale decoder hold timer running (2026-12-21)
   - Found by verify-nhd-videowall-ui-formal (Q23). If TG1 is pushed while it is a decoder target (Split), an external refresh switches the active scene so TG1 becomes a Logical Screen (Combined) or empty, and TG1 is pushed again, avcomp_nvu_fn returns early (lines 378 / 385) without cancelling state.holds[1]. At CLEAR_HOLD_MS the stale hold timer fires clear on the old decoder. Release without a second Push also emits route for the old decoder. Repro: node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --include-known-findings
+  - Ryan 2026-12-21: dispatch after Q27 lands (both touch nhd-videowall-ui spec/component).
 
 ## approved
 
