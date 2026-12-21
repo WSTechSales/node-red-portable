@@ -13,12 +13,17 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
+- **Q5** [bug] E4 Boston discovery should report aliases containing spaces as unrecognised and exclude them from routing (2026-12-21)
+  - Q2 item 1. Add a sixth TX named IN3-West Hall to the five valid E4 aliases. Collect hostname → alias silently drops it. Assert a hostname-specific problem, no IN3 mapping and intact valid endpoints in sites/e4-boston/test.sh.
+  - branch: fix/q5-alias-spaces-unrecognised
+  - dispatch: ctx_470330e1dc73
+- **Q6** [bug] E4 Boston should report no endpoints discovered after a silent config get name at startup (2026-12-21)
+  - Q2 item 2. Seed empty nhd-ctl aliases before deploy. After the 3 s discovery window expect a visible problem even without an alias line. Verify a valid discovery clears it.
+  - branch: fix/q6-silent-config-no-endpoints
+  - dispatch: ctx_14451acdeede
+
 ## queued
 
-- **Q5** [bug] E4 Boston discovery should report aliases containing spaces as unrecognised and exclude them from routing (2026-12-20)
-  - Q2 item 1. Add a sixth TX named IN3-West Hall to the five valid E4 aliases. Collect hostname → alias silently drops it. Assert a hostname-specific problem, no IN3 mapping and intact valid endpoints in sites/e4-boston/test.sh.
-- **Q6** [bug] E4 Boston should report no endpoints discovered after a silent config get name at startup (2026-12-20)
-  - Q2 item 2. Seed empty nhd-ctl aliases before deploy. After the 3 s discovery window expect a visible problem even without an alias line. Verify a valid discovery clears it.
 - **Q7** [followup] Split E4 Boston NHD alias classification and count comparisons into short named JSONata steps (2026-12-20)
   - Q2 item 3. Classify each alias and Compare counts with NHD_INPUTS / NHD_OUTPUTS have 510 and 618 characters. Aim below 200 per expression and preserve versioned hostnames and blank count guards.
 - **Q8** [followup] Assert the E4 Boston NHD problems debug status in sites/e4-boston/test.sh (2026-12-20)
