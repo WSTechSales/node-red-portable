@@ -8,14 +8,15 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-## claimed
-
 - **Q28** [bug] nhd-videowall-ui: external scene change during active hold leaves stale decoder hold timer running (2026-12-21)
   - Found by verify-nhd-videowall-ui-formal (Q23). If TG1 is pushed while it is a decoder target (Split), an external refresh switches the active scene so TG1 becomes a Logical Screen (Combined) or empty, and TG1 is pushed again, avcomp_nvu_fn returns early (lines 378 / 385) without cancelling state.holds[1]. At CLEAR_HOLD_MS the stale hold timer fires clear on the old decoder. Release without a second Push also emits route for the old decoder. Repro: node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --include-known-findings
   - Ryan 2026-12-21: dispatch after Q27 lands (both touch nhd-videowall-ui spec/component).
-  - branch: fix/q28-videowall-stale-hold
   - Ryan 2026-12-21: dispatch after Q27 (landed ab69112).
   - dispatch: ctx_8b96d358ad66 (antigravity gemini-helium high; Codex near its limit)
+  - branch: Messaiga/fix/q28-videowall-stale-hold
+  - ship: no other-family reviewer available (claude-sonnet-5-5 via antigravity: exit 3, no verdict (RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 49h44m38s.","status":"RESOURCE_EXHAUSTED","error_code":429,"code_kind":"http","retryable":true,"error_id":"0615a32b-70a7-4ddc-b10a-af1dbda79077-5"}))
+
+## claimed
 
 ## queued
 
