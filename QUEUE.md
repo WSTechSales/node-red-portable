@@ -6,13 +6,22 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## needs-ryan
 
-- **Q26** [test] Q17 bench check on lock-demo. Run NHD Discover with the configured IN1–2 and OUT1–5 aliases, then unlock P3, select IN2 and tap OUT5. Expect green endpoints ok, the exact aliases in global.nhd.endpoints, OUT5 showing IN2 after the poll and no NHD problems. On P4 choose a configured wall, activate a scene on P5 and route IN1 to its logical screen on P6. Expect the wall to show IN1 and feedback to stay selected after the next poll. (2026-12-21)
-
 ## queued-for-review
 
 ## claimed
 
+- **Q23** [followup] Formal verification skill for nhd-videowall-ui pending, timeout and hold logic (2026-12-21)
+  - Grill 2026-12-21 Q5 (Ryan: yes). Model on verify-lock-screen-formal; run the real function code against a virtual timer table; add to check.sh. Start after Q13 and Q17 land. nhd-matrix-ui waits until this proves its cost.
+  - Ryan 2026-12-21: dispatch it (Q13 and Q17 have landed).
+  - branch: feat/q23-videowall-ui-formal
+  - dispatch: ctx_dcd46fb6feea (antigravity gemini-helium high; Codex near its limit)
+
 ## queued
+
+- **Q27** [bug] Replace fixed 20 ms waits in nhd-videowall-ui and nhd-matrix-ui specs with waits for the expected message (2026-12-21)
+  - CI run 50883908858 (Q17 merge, 2026-12-21) failed on macOS: 'P6 Combined scene shows only its Logical Screen and routes it on Push' saw ['Main','Laptop',1] instead of ['Full','Media',1] after await wait(20). Passed on the next macOS run and locally. 47 fixed waits in nhd-videowall-ui_spec.js, 36 in nhd-matrix-ui_spec.js. Wait on the received messages with a deadline instead; prove it by running each spec many times with CPU throttled (e.g. taskset/nice) and keeping assertions unchanged.
+- **Q28** [bug] nhd-videowall-ui: external scene change during active hold leaves stale decoder hold timer running (2026-12-21)
+  - Found by verify-nhd-videowall-ui-formal (Q23). If TG1 is pushed while it is a decoder target (Split), an external refresh switches the active scene so TG1 becomes a Logical Screen (Combined) or empty, and TG1 is pushed again, avcomp_nvu_fn returns early (lines 378 / 385) without cancelling state.holds[1]. At CLEAR_HOLD_MS the stale hold timer fires clear on the old decoder. Release without a second Push also emits route for the old decoder. Repro: node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --include-known-findings
 
 ## approved
 
@@ -25,8 +34,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Ryan 2026-12-21: E4 Boston is a reference flow; backburner. Priority is nhd-ctl-pro v2 and lock-demo.
 - **Q22** [feature] Move E4 Boston to the generated NHD driver tab (2026-12-21)
   - Grill 2026-12-21 Q2, ADR 0023. E4 Boston's NHD tab is hand-built (0 shared node IDs, 117 vs 262 nodes) and lacks Q13. On hold with E4 Boston; needs Ryan's approval and a hardware retest.
-- **Q23** [followup] Formal verification skill for nhd-videowall-ui pending, timeout and hold logic (2026-12-21)
-  - Grill 2026-12-21 Q5 (Ryan: yes). Model on verify-lock-screen-formal; run the real function code against a virtual timer table; add to check.sh. Start after Q13 and Q17 land. nhd-matrix-ui waits until this proves its cost.
 - **Q24** [followup] Extend drivers/*/apo-vx20-ucv2/test.sh to the full driver contract (Reference Driver Checklist bar 3) (2026-12-21)
   - Grill 2026-12-21 Q6 (Ryan: yes). Today it checks only startup and camera mode Gallery. Cover every link in, every State Changed topic, offline after reply silence and socket lost, and the unparsed debug staying empty; drivers/networkhd/nhd-ctl/test.sh is the template. Start after Q20 puts driver tests in CI.
 - **Q25** [followup] Extend drivers/*/kodi/test.sh to the full driver contract (Reference Driver Checklist bar 3) (2026-12-21)
@@ -152,3 +159,5 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_46321a97e845 (Antigravity gemini-helium medium: Codex near its usage limit, Ryan 2026-12-21)
   - branch: Messaiga/chore/q19-align-component-rule-wording
   - shipped d95b73b; reviewed by claude-opus-5-5 via antigravity
+- **Q26** [test] Q17 bench check on lock-demo. Run NHD Discover with the configured IN1–2 and OUT1–5 aliases, then unlock P3, select IN2 and tap OUT5. Expect green endpoints ok, the exact aliases in global.nhd.endpoints, OUT5 showing IN2 after the poll and no NHD problems. On P4 choose a configured wall, activate a scene on P5 and route IN1 to its logical screen on P6. Expect the wall to show IN1 and feedback to stay selected after the next poll. (2026-12-21)
+  - 2026-12-21 Ryan at the lock-demo bench panel with Q17 live (deploy 14:49, .wtp pushed), Claude logging global.nhd each second. Endpoints exact (IN1-Media, IN2-BYOD, OUT1-TL..OUT5), NHD problems green 'endpoints ok', problems [] and online true throughout. P3: OUT5 null -> in1 -> in2 after the poll; wall displays tap-route and hold-clear in Split. P5: Combined activated; P6: vw change Combined_Full -> in2 with its four displays following on the poll; re-activation reset Full to in1 as documented; Split-mode P6 single-display route (out4). Two bulk reverts (14:53:18, 14:55:59) confirmed by Ryan as his own presses.
