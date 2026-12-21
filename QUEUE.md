@@ -19,13 +19,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Ryan 2026-12-21: dispatch it.
   - branch: feat/q13-nhd-published-state
   - dispatch: ctx_8b939e252f80
-- **Q11** [followup] Add sites/lock-demo/test.sh: panel press through room tab and NHD tab to the simulator and back to ui feedback (2026-12-21)
-  - From the 2026-12-21 reference review. Build on just dev-lock. Cover P2 unlock, P3 route and hold-to-clear, P5 scene, P6 vw change; assert simulator commands and runtime/nr state.
-  - Kind corrected test -> followup 2026-12-21: this is a simulator harness, not a hardware check. Ryan asked to dispatch it.
-  - branch: feat/q11-lock-demo-test
-  - dispatch: ctx_04764e631135
-  - Branch Messaiga/feat/q11-lock-demo-test (head b466960) passes just test-lock (9 PASS, 0 FAIL, 0 SKIP) and just check (CHECK PASS). All three ship review findings from gpt-6.3-astra are fixed and verified (existing-container refusal, panel_wait retry, fresh NR_DATA, STARTED=1 before nr start, port moved 18894->18896, sim stop gated on READY=1). Stopped after 3 ship tries per instructions; re-run ship on Messaiga/feat/q11-lock-demo-test to review b466960 and merge.
-  - 2026-12-21 Claude: reran just test-lock (9 PASS), rebased onto main, re-running ship.
 
 ## queued
 
@@ -100,3 +93,11 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_377e03ca496b
   - branch: Messaiga/feat/q12-synctl-device-env
   - shipped 8ff3a0d; reviewed by gpt-6.3-astra via codex
+- **Q11** [followup] Add sites/lock-demo/test.sh: panel press through room tab and NHD tab to the simulator and back to ui feedback (2026-12-21)
+  - From the 2026-12-21 reference review. Build on just dev-lock. Cover P2 unlock, P3 route and hold-to-clear, P5 scene, P6 vw change; assert simulator commands and runtime/nr state.
+  - Kind corrected test -> followup 2026-12-21: this is a simulator harness, not a hardware check. Ryan asked to dispatch it.
+  - dispatch: ctx_04764e631135
+  - Branch Messaiga/feat/q11-lock-demo-test (head b466960) passes just test-lock (9 PASS, 0 FAIL, 0 SKIP) and just check (CHECK PASS). All three ship review findings from gpt-6.3-astra are fixed and verified (existing-container refusal, panel_wait retry, fresh NR_DATA, STARTED=1 before nr start, port moved 18894->18896, sim stop gated on READY=1). Stopped after 3 ship tries per instructions; re-run ship on Messaiga/feat/q11-lock-demo-test to review b466960 and merge.
+  - 2026-12-21 Claude: reran just test-lock (9 PASS), rebased onto main, re-running ship.
+  - branch: Messaiga/feat/q11-lock-demo-test
+  - shipped fdc9d98; reviewed by gpt-6.3-astra via codex
