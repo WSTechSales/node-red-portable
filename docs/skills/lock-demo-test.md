@@ -1,6 +1,6 @@
 # Testing lock-demo with the simulator
 
-`just test-lock` runs [sites/lock-demo/test.sh](../../sites/lock-demo/test.sh) in an isolated Node-RED container (`nrp-lock-test`, port `18894`, temporary `NR_DATA`) with the `nhd-ctl` simulator named `lock-nhd` on `127.0.0.14`. It patches `NHD_IP` in a temporary copy of `sites/lock-demo/flows/lock-demo.json`, loads `sites/lock-demo/panels/lock-demo.json`, runs all checks, and removes only the container it started on exit. Pass `--keep` to `bash sites/lock-demo/test.sh --keep` to keep the container and data dir for inspection.
+`just test-lock` runs [sites/lock-demo/test.sh](../../sites/lock-demo/test.sh) in an isolated Node-RED container (`nrp-lock-test`, port `18896`, temporary `NR_DATA`) with the `nhd-ctl` simulator named `lock-nhd` on `127.0.0.14`. It patches `NHD_IP` in a temporary copy of `sites/lock-demo/flows/lock-demo.json`, loads `sites/lock-demo/panels/lock-demo.json`, runs all checks, and removes only the container it started on exit. Pass `--keep` to `bash sites/lock-demo/test.sh --keep` to keep the container and data dir for inspection.
 
 ## Non-obvious details
 

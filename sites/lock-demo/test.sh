@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
 done
 
 NR_CONTAINER="${NR_CONTAINER:-nrp-lock-test}"
-NR_PORT="${NR_PORT:-18894}"
+NR_PORT="${NR_PORT:-18896}"
 SIM_NAME="lock-nhd"
 SIM_HOST="127.0.0.14"
 NR_DATA="$(mktemp -d "${TMPDIR:-/tmp}/nrp-lock-test-data.XXXXXX")"
@@ -36,6 +36,7 @@ PASS_COUNT=0
 FAIL_COUNT=0
 SKIP_COUNT=0
 STARTED=0
+READY=0
 ENGINE=""
 if [ -n "${CONTAINER_ENGINE:-}" ]; then
   ENGINE="$CONTAINER_ENGINE"
@@ -63,7 +64,9 @@ skip_f() {
 cleanup() {
   set +e
   if [ "$KEEP" -eq 0 ] && [ "$STARTED" -eq 1 ]; then
-    "$NR" sim stop all >/dev/null 2>&1 || true
+    if [ "$READY" -eq 1 ]; then
+      "$NR" sim stop all >/dev/null 2>&1 || true
+    fi
     "$NR" stop >/dev/null 2>&1 || true
     # nr stop leaves the stopped container behind; remove only the one this run started.
     if [ -n "$ENGINE" ]; then
@@ -277,6 +280,7 @@ fi
 STARTED=1
 "$NR" start >/dev/null
 wait_for_ready
+READY=1
 
 "$NR" sim stop all >/dev/null 2>&1 || true
 "$NR" sim start nhd-ctl "$SIM_NAME" "$SIM_HOST" >/dev/null
