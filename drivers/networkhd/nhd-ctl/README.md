@@ -56,7 +56,7 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
   - `NHD: Window layer` (`msg.window`, `msg.layer` = `"up"` | `"down"` | `"top"` | `"bottom"`)
 - **Link in `NHD Poll Now`:** triggers a 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`). Each request restarts the 2 s timer, so a burst of `matrix set` and `notify` lines runs one poll.
 - **Link in `NHD Discover`:** triggers a 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).
-- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowall.<wall>.active`, `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>`, `nhd.videowall.<wall>.window.<window>`.
+- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active`, `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>`, `nhd.videowall.<wall>.window.<window>`.
 
 ## Commands Sent
 
@@ -83,6 +83,67 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
 | `wscene2 window move <wall>-<wscene> <wname> up\|down\|top\|bottom` | Sec 10.2 |
 | `scene get`, `wscene2 get`, `vw get` | Sec 13.4 |
 
+## State (`global.nhd`)
+
+`global.nhd` is the published public contract for Room tabs and UI components (`nhd-matrix-ui`, `nhd-videowall-ui`). It holds only completed state derived from device replies, with no underscore-prefixed cursors or staging buffers.
+
+```js
+global.nhd = {
+  online: true | false,                                // from NHD Watchdog
+  endpoints: {
+    inputs:  { "<n>": "<alias>" },                     // config get name
+    outputs: { "<n>": "<alias>" },                     // config get name
+    usb:     { "<n>": "<alias>" }                      // config get name
+  },
+  ids: { "<lowercase alias>": "in<n>" | "out<n>" | "usb<n>" }, // + "<alias> rx": "out<m>" for combined TRX
+  problems: ["<plain text>", ...],                     // discovery, unknown endpoint, or vw failure
+  endpointsOnline: ["in<n>", "out<n>", ...],           // config get devicelist
+  routes: {
+    video: { "out<n>": "in<m>" | "null" | "<alias>" }, // matrix video get
+    audio: { "out<n>": "in<m>" | "null" | "<alias>" }, // matrix audio get
+    usb:   { "usb<n>": "in<m>" | "null" | "<alias>" }  // matrix usb get
+  },
+  displayPower: { "out<n>": "on" | "standby" },        // CEC onetouchplay / standby acks
+  sinkPower:    { "out<n>": "on" | "off" },            // sinkpower acks
+  audioMute:    { "out<n>": true | false },            // analog volume mute / unmute acks
+  inputPort:    { "in<n>": "hdmi" | "usb-c" },         // video_source_switch acks
+  videowallOutputs: { "<outNum>": true },              // vw get Row n: lines (flat map)
+  videowalls: {
+    "<wall>": {
+      scenes:         ["<scene>", ...],                          // scene get (committed on blank line)
+      wscenes:        ["<wscene>", ...],                         // wscene2 get (committed on blank line)
+      active:         { type: "scene" | "wscene", name },        // success acks only
+      lscreens:       { "<scene>_<lscreen>": "in<n>" | alias },  // vw get (blank-line commit) + vw change ack
+      outputs:        { "<outNum>": true },                      // vw get Row n: lines for this wall
+      lscreenOutputs: { "<scene>_<lscreen>": { "<outNum>": true } }, // vw get Row n: lines per logical screen
+      windows:        { "<window>": { input, x, y, h, v, layer? } }  // wscene2 window acks
+    }
+  }
+}
+```
+
+| Key | Read by | Notes |
+| --- | --- | --- |
+| `online` | `nhd-matrix-ui`, `nhd-videowall-ui` | Owned solely by `NHD Watchdog`. |
+| `endpoints.inputs`, `endpoints.outputs` | `nhd-matrix-ui`, `nhd-videowall-ui` | Map of endpoint number strings to exact discovered aliases. |
+| `endpoints.usb` | Room tabs | Map of USB endpoint numbers to exact discovered aliases. |
+| `ids` | Driver parser | Reverse lookup (lowercase alias to `in<n>` / `out<n>` / `usb<n>`; combined TRX adds `<alias> rx`). |
+| `problems` | `NHD problems` debug | Replaced on each discovery run; command/ack errors append deduplicated entries. |
+| `endpointsOnline` | Room tabs | Online endpoint IDs from `devicelist is ...` (combined TRX expands to both `in<n>` and `out<m>`). |
+| `routes.video` | `nhd-matrix-ui`, `nhd-videowall-ui` | Values are `"in<n>"`, `"null"`, or the raw alias if unknown. |
+| `routes.audio`, `routes.usb` | Room tabs | Same value format as `routes.video`. |
+| `displayPower`, `sinkPower`, `audioMute`, `inputPort` | Room tabs | Updated from controller command acks; no separate GET exists for CEC/inputPort. |
+| `videowallOutputs` | `nhd-matrix-ui`, `nhd-videowall-ui` | Fallback flat map of decoder numbers (`"1": true`) belonging to any video wall, committed at the blank-line end of `vw get`. |
+| `videowalls.<wall>.scenes` | `nhd-videowall-ui` | Staged during `scene get` and committed on the blank-line end. |
+| `videowalls.<wall>.wscenes` | Room tabs | Staged during `wscene2 get` and committed on the blank-line end. |
+| `videowalls.<wall>.active` | `nhd-matrix-ui`, `nhd-videowall-ui` | Success acks only (no active-scene query exists). |
+| `videowalls.<wall>.lscreens` | `nhd-matrix-ui`, `nhd-videowall-ui` | Staged during `vw get` and committed on the blank-line end; also updated by `vw change` acks. |
+| `videowalls.<wall>.outputs` | `nhd-matrix-ui`, `nhd-videowall-ui` | Decoder numbers (`"1": true`) reported on `Row n:` lines for that wall; committed on the blank-line end of `vw get`. |
+| `videowalls.<wall>.lscreenOutputs` | `nhd-matrix-ui`, `nhd-videowall-ui` | Maps each `<scene>_<lscreen>` key to the decoder numbers (`{ "<outNum>": true }`) its `Row n:` lines cover; committed on the blank-line end of `vw get`. |
+| `videowalls.<wall>.windows` | Room tabs | Only meaningful while `active.type` is `"wscene"`; activating a wscene clears it. |
+
+**Parser working state (`global.nhd_parser`).** Internal cursors and discovery staging live in a separate sibling global object (`matrixSection`, `vwSection`, `discovered`) per [ADR 0021](../../../docs/adr/0021-parser-working-state-separate-global.md). `Route by keyword` keeps all rules pure regex so lines remain strictly FIFO; multi-line `scene get`, `wscene2 get` and `vw get` body lines buffer in core `join` nodes and commit to `global.nhd` in one write on the blank line ending each reply. Room tabs and components never read `global.nhd_parser`.
+
 ## Video Walls
 
 Walls, scenes, logical screens and windows are addressed by **name** (set in NetworkHD Console); sources are **endpoint numbers**, resolved to the discovered alias like every other numbered command.
@@ -95,24 +156,13 @@ Walls, scenes, logical screens and windows are addressed by **name** (set in Net
 
 ### State
 
-```
-global.nhd.videowalls = {
-  "<wall>": {
-    scenes:   [..],                                      // scene get
-    wscenes:  [..],                                      // wscene2 get
-    active:   { type: "scene"|"wscene", name },          // from success acks only
-    lscreens: { "<scene>_<lscreen>": "in<n>" | alias },  // vw get + vw change ack
-    windows:  { "<window>": { input, x, y, h, v, layer? } }  // wscene2 window acks
-  }
-}
-```
-
 - **`active`** comes only from success acks, because the controller has no active-scene query. It is empty until the flow itself activates a scene, and it does not notice a scene recalled from elsewhere.
-- **`lscreens`** is refreshed by `vw get` in every poll. After `scene active` succeeds the flow re-queries through `NHD Poll Now`, because activation resets the logical screens to the scene's defaults.
-- **`global.nhd.videowallOutputs`** and **`global.nhd.videowalls.<wall>.outputs`** map output numbers (`"1": true`, ...) discovered from `Row n:` lines in `vw get` (resolved through `global.nhd.ids`, including combined TRX `<alias> rx` keys) and emit `nhd.videowallOutputs` on `-> NHD State Changed`. Matrix UI components use `videowallOutputs` to hide video wall decoders from standard output routing, and Video Wall UI uses per-wall `outputs` for Split-mode per-display routing.
+- **`lscreens`, `outputs`, `lscreenOutputs` and `videowallOutputs`** are buffered while `global.nhd_parser.vwSection` is `"vw"` and committed together in one write on the blank line ending `vw get`. During a `vw get`, neither `global.nhd` nor `-> NHD State Changed` exposes emptied or partial state. After `scene active` succeeds the flow re-queries through `NHD Poll Now`, because activation resets the logical screens to the scene's defaults.
+- **`scenes` and `wscenes`** are buffered the same way during `scene get` and `wscene2 get` and committed on their blank-line end.
+- **UI component usage:** `nhd-matrix-ui` reads `videowalls.<wall>.{active, lscreens, lscreenOutputs, outputs}` (falling back to `videowallOutputs`) to hide only decoders covered by an active Logical Screen. `nhd-videowall-ui` reads `videowalls.<wall>.{scenes, active, lscreens, lscreenOutputs, outputs}` (falling back to `videowallOutputs` on single-wall systems) to list Logical Screens followed by uncovered wall decoders for Split-mode routing.
 - **`windows`** is only meaningful while `active.type` is `"wscene"`. Activating a wscene clears the wall's windows without per-window messages. Windows opened elsewhere are not visible: there is no window query.
 - **TX aliases** in replies are stored as `in<n>` through `global.nhd.ids`; an alias the discovery does not know is stored as sent.
-- **State-changed topics** (through `Only real changes`): `nhd.videowall.<wall>.active` (`{type, name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`"in<n>"` or the alias) and `nhd.videowall.<wall>.window.<window>` (the window object, `null` when closed).
+- **State-changed topics** (through `Only real changes`): `nhd.videowallOutputs` (`{ "<outNum>": true }`), `nhd.videowall.<wall>.active` (`{type, name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`"in<n>"` or the alias) and `nhd.videowall.<wall>.window.<window>` (the window object, `null` when closed).
 
 ### Positions
 
