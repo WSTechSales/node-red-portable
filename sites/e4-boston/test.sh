@@ -990,6 +990,9 @@ if [ "$CONTEXT_OK" -eq 1 ]; then
   disc_case DISC-UNREC "Discovery lists null and unmatched aliases by hostname" \
     '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-500-TX-E4A000000006":"SOURCE9","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"null","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
     '"NHD-500-RX-E4A000000004: unrecognised alias null" in g["problems"] and "NHD-500-TX-E4A000000006: unrecognised alias SOURCE9" in g["problems"]'
+  disc_case DISC-SPACE "Discovery reports an alias containing spaces as unrecognised and excludes it" \
+    '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TXv2-E4A000000002":"IN2-COLLAB","NHD-500-TX-E4A000000006":"IN3-West Hall","NHD-500-RXv2-E4A000000003":"OUT1-MAIN","NHD-500-RXv2-E4A000000004":"OUT2-COLLAB","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
+    'g["problems"]==["NHD-500-TX-E4A000000006: unrecognised alias IN3-West Hall"] and g["endpoints"]=={"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g["ids"]=={"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"} and "3" not in g["endpoints"]["inputs"] and "in3" not in g["ids"].values()'
   disc_case DISC-TRX "Discovery accepts a TRX hostname as input or output" \
     '{"NHD-510-TX-E4A000000001":"IN1-PRESENT","NHD-500-TX-E4A000000002":"IN2-COLLAB","NHD-600-TRX-E4A00000000C":"IN3-trx","NHD-500-RX-E4A000000003":"OUT1-MAIN","NHD-500-RX-E4A000000004":"OUT2-COLLAB","NHD-600-TRX-E4A00000000D":"out3-trx","NHD-USB-TRX-E4A000000005":"USB1-Camera"}' \
     'g["endpoints"]["inputs"].get("3")=="IN3-trx" and g["endpoints"]["outputs"].get("3")=="out3-trx" and not any("needs" in p for p in g["problems"])'
