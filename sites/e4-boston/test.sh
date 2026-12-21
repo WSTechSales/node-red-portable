@@ -1560,6 +1560,55 @@ if [ "$CONTEXT_OK" -eq 1 ]; then
     fail_f DISC-PERIODIC-CLEAR "Valid discovery after silent periodic rediscovery" "$E4_MAP_PRED" "$per_clr"
   fi
 
+  # Back-to-back queued discoveries (500 ms apart out of Pace): #1 gets aliases, #2 is silent.
+  # #2 clearing nhd.discovered must cancel #1's 500 ms collection timer and never wipe confirmed endpoints/ids.
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  sleep 4
+  sim_snapshot nhd-ctl "$WORK_DIR/nhd-b2b-b.json"
+  for _i in 1 2 3 4 5 6 7 8 9 10; do
+    http_post_inject 4e48656b41ec9b3e >/dev/null
+  done
+  http_post_inject "$DISC_ID" >/dev/null
+  sleep 3.2
+  http_post_inject "$DISC_ID" >/dev/null
+  ok_b2b_first=0
+  b2b_deadline=$((SECONDS + 10))
+  while [ "$SECONDS" -le "$b2b_deadline" ]; do
+    "$NR" sim show nhd-ctl > "$WORK_DIR/nhd-b2b-a.json" 2>/dev/null || true
+    if python3 -c '
+import json, sys
+before = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[1])).get("log", [])]
+after = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[2])).get("log", [])]
+overlap = 0
+for k in range(min(len(before), len(after)), 0, -1):
+    if before[-k:] == after[:k]:
+        overlap = k
+        break
+lines = [e[2].strip() for e in after[overlap:] if e[1] == "in"]
+sys.exit(0 if lines.count("config get name") >= 1 else 1)
+' "$WORK_DIR/nhd-b2b-b.json" "$WORK_DIR/nhd-b2b-a.json"; then
+      "$NR" sim set nhd-ctl aliases '{}' >/dev/null
+      ok_b2b_first=1
+      break
+    fi
+    sleep 0.1
+  done
+  ok_b2b_both=0
+  wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b2b-b.json" 8 '["config get name","config get name"]' >/dev/null && ok_b2b_both=1
+  ok_b2b_keep=0
+  b2b_got=""
+  if b2b_got="$(nhd_wait "$SILENT_PRED" 6)"; then
+    ok_b2b_keep=1
+  fi
+  if [ "$ok_b2b_first" -eq 1 ] && [ "$ok_b2b_both" -eq 1 ] && [ "$ok_b2b_keep" -eq 1 ]; then
+    pass_f DISC-BACK-TO-BACK "Back-to-back discoveries (answered then silent 500 ms later) keep confirmed endpoints/ids and report no endpoints discovered"
+  else
+    fail_f DISC-BACK-TO-BACK "Back-to-back queued discoveries" "2x config get name + 'no endpoints discovered' + confirmed endpoints/ids preserved" "first=$ok_b2b_first both=$ok_b2b_both got=${b2b_got:-?}"
+  fi
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  nhd_discover
+  nhd_wait "$E4_MAP_PRED" 8 >/dev/null || true
+
   # Fresh deploy with empty aliases (same Node-RED container preserves prior global.nhd map).
   "$NR" sim set nhd-ctl aliases '{}' >/dev/null
   sim_snapshot nhd-ctl "$WORK_DIR/nhd-empty-b.json"

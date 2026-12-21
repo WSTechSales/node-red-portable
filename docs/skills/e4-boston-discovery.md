@@ -46,14 +46,20 @@ The physical CameraUSB rename stays with Q1.
    cold start; the next valid discovery replaces them from real replies and clears
    the problem.
    `Collect hostname → alias` also sends `msg.reset = true` via `Cancel no-reply timer`
-   so the first alias line cancels the pending timer immediately. Moving the
-   `nhd.discovered` reset post-pacing and cancelling on reply ensures a later queued
-   discovery can never cause an earlier discovery's timeout to trigger spuriously.
+   so the first alias line cancels the pending timer immediately. `Clear discovered aliases`
+   also triggers `Cancel collection timer` (`msg.reset = true` ->
+   `Wait until the lines stop (0.5s)`), and `Has alias lines?`
+   (`$count($keys($globalContext("nhd.discovered"))) > 0`) guards `Classify each alias`.
+   Together those close the back-to-back pacer race where two `config get name` commands
+   leave `Pace (2 msg/s)` 500 ms apart (after the 3 s collapse window resets behind queued
+   commands): the second discovery cannot leave the first discovery's 500 ms timer to
+   classify `{}` and wipe confirmed `endpoints`/`ids`.
    When idle, a silent discovery fires at ~3.0 s after deploy (`0.5 s` startup delay +
    `2.5 s`) and completes inside the 3 s collapse window.
-   `DISC-PERIODIC-SILENT` / `DISC-PERIODIC-CLEAR` and `DISC-EMPTY` / `DISC-EMPTY-CLEAR`
-   in `test.sh` verify both unanswered periodic rediscovery and silent startup deploy
-   (both keep the confirmed map and clear after restoring `E4_ALIASES`).
+   `DISC-PERIODIC-SILENT` / `DISC-PERIODIC-CLEAR`, `DISC-BACK-TO-BACK`, and
+   `DISC-EMPTY` / `DISC-EMPTY-CLEAR` in `test.sh` verify unanswered periodic rediscovery,
+   back-to-back paced discoveries (first answered, second silent), and silent startup
+   deploy (all keep the confirmed map and clear after restoring `E4_ALIASES`).
    Note: `drivers/networkhd/nhd-ctl/nhd-ctl.json` and `sites/lock-demo/flows/lock-demo.json`
    still use the old reply-only discovery trigger.
 
