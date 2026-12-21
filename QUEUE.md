@@ -8,15 +8,15 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 - **Q1** [test] E4 Boston hardware: rename CameraUSB to USB1-… so presentation modes work (2026-12-20)
   - From the 2026-12-16 redesign; checklist in sites/e4-boston/notes.md.
-
-## queued-for-review
-
-## claimed
-
 - **Q6** [bug] E4 Boston should report no endpoints discovered after a silent config get name at startup (2026-12-21)
   - Q2 item 2. Seed empty nhd-ctl aliases before deploy. After the 3 s discovery window expect a visible problem even without an alias line. Verify a valid discovery clears it.
   - branch: fix/q6-silent-config-no-endpoints
   - dispatch: ctx_14451acdeede
+  - Fix complete on Messaiga/fix/q6-silent-config-no-endpoints (5c307a9): merged main (Q5), moved nhd.discovered reset post-pacing, and cancelled the 2.5s no-reply timer on first alias line; just check PASS and sites/e4-boston/test.sh 104 PASS, 0 FAIL, 2 SKIP. Stopped at the 3-try ship limit after 2 review blocks (both fixed) and 1 exit-5 merge; ready to re-run ship.
+
+## queued-for-review
+
+## claimed
 
 ## queued
 
