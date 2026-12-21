@@ -8,13 +8,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-## claimed
-
 - **Q23** [followup] Formal verification skill for nhd-videowall-ui pending, timeout and hold logic (2026-12-21)
   - Grill 2026-12-21 Q5 (Ryan: yes). Model on verify-lock-screen-formal; run the real function code against a virtual timer table; add to check.sh. Start after Q13 and Q17 land. nhd-matrix-ui waits until this proves its cost.
   - Ryan 2026-12-21: dispatch it (Q13 and Q17 have landed).
-  - branch: feat/q23-videowall-ui-formal
   - dispatch: ctx_dcd46fb6feea (antigravity gemini-helium high; Codex near its limit)
+  - branch: Messaiga/feat/q23-videowall-ui-formal
+  - ship: no other-family reviewer available (claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review read-only: run the new verifier and the check, and confirm the claims against the repo.))
+
+## claimed
 
 ## queued
 
