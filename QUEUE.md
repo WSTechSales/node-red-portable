@@ -6,14 +6,12 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## needs-ryan
 
+- **Q26** [test] Q17 bench check on lock-demo. Run NHD Discover with the configured IN1–2 and OUT1–5 aliases, then unlock P3, select IN2 and tap OUT5. Expect green endpoints ok, the exact aliases in global.nhd.endpoints, OUT5 showing IN2 after the poll and no NHD problems. On P4 choose a configured wall, activate a scene on P5 and route IN1 to its logical screen on P6. Expect the wall to show IN1 and feedback to stay selected after the next poll. (2026-12-21)
+
 ## queued-for-review
 
 ## claimed
 
-- **Q20** [followup] Run just driver-test-all and just test-lock in CI next to tests/verify.sh (2026-12-21)
-  - Grill 2026-12-21 Q3 (Ryan: yes). List both in tests/check.sh --list as slow, not run locally. E4 Boston's test-e4 stays out while it is on hold.
-  - branch: feat/q20-ci-behaviour-tests
-  - dispatch: ctx_c73c2a044b49
 - **Q17** [followup] Split the 14 nhd-ctl JSONata steps over 200 chars (after Q13 lands) (2026-12-21)
   - Split out of Q15 on 2026-12-21 because Q13 is rewriting Store nhd.videowallOutputs in the same file. Longest: Store nhd.videowallOutputs 462, Build the endpoint map 380, NHD: wscene2 window open 372, Build the alias → number lookup 365. Done when every change and switch JSONata rule in drivers/networkhd/nhd-ctl/nhd-ctl.json is <=200 chars, generate.py reproduces it, and lock-demo is regenerated. Dispatch only after Q13 is done.
   - Ryan 2026-12-21: dispatch once Q13 lands.
@@ -142,3 +140,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q18** [test] Confirm live NHD-CTL vw get, scene get and wscene2 get blank-line end behavior (Q13). Steps: enable DEBUG_RAW=true on NHD-CTL-PROv2 Control tab, run NHD Discover and NHD Poll Now, inspect raw replies and global.nhd / global.nhd_parser. Expected: no blank line between header/names or between vw get rows; one trailing blank line commits scenes, wscenes, lscreens, outputs, lscreenOutputs and videowallOutputs cleanly, and global.nhd contains no _vwSection/_vwCurWall/_vwCurLscreen/_matrixSection/discovered keys. (2026-12-21)
   - Ryan 2026-12-21: Claude runs this on the lock-demo bench once Q13 lands.
   - 2026-12-21 Claude on the lock-demo bench (NHD-CTL 192.168.20.102, SYN-CTL .100). Raw replies: scene get 'scene list:\r\n TestVW-Split TestVW-Combined\r\n\r\n', wscene2 get 'wscene2 list:\r\n TestVW-Windows\r\n\r\n', vw get 'Video wall information:\r\nTestVW-Combined_Full IN1-Media\r\nRow 1: OUT1-TL OUT2-TR\r\nRow 2: OUT3-BL OUT4-BR\r\n\r\n\r\n' (vw get ends with TWO blank lines; the simulator reproduces that). Deployed Q13 in place (DEPLOY OK, 498 nodes, kept live). global.nhd has no legacy keys after upgrading from the Q10 flow; nhd_parser holds discovered/matrixSection/vwSection; outputs, lscreenOutputs and videowallOutputs = displays 1-4 from Row lines; 131 samples over 70 s (two polls): never empty, one distinct state.
+- **Q20** [followup] Run just driver-test-all and just test-lock in CI next to tests/verify.sh (2026-12-21)
+  - Grill 2026-12-21 Q3 (Ryan: yes). List both in tests/check.sh --list as slow, not run locally. E4 Boston's test-e4 stays out while it is on hold.
+  - dispatch: ctx_c73c2a044b49
+  - branch: feat/q20-ci-behaviour-tests
+  - shipped bff9ea7; reviewed by gemini-4-neon via antigravity
