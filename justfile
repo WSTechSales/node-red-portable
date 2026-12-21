@@ -416,6 +416,11 @@ test-verify *args:
 test-e4:
     bash sites/e4-boston/test.sh
 
+# lock-demo end-to-end simulator test (P1-P6 lock, matrix routing, video wall, relock)
+[group('test')]
+test-lock:
+    bash sites/lock-demo/test.sh
+
 # Run one control driver's simulator test harness (e.g. `just driver-test nhd-ctl`)
 [group('test')]
 driver-test model:
