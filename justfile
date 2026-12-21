@@ -499,14 +499,14 @@ package-skill:
 
 # ---------------------------------------------------------------- maintenance
 
-# Maintainer only: show whether maintenance grilling is due (requires the grill-maintenance skill for follow-up)
+# Maintainer only: show whether maintenance grilling is due (counts PRs on main, not .grilling/ or QUEUE.md-only commits; requires the grill-maintenance skill for follow-up)
 [group('maintenance')]
 grill-due:
     #!/usr/bin/env bash
     set -euo pipefail
     read -r every branch last < <(python3 -c 'import json; c=json.load(open(".grilling/config.json")); print(c["every"], c.get("branch","main"), c.get("last",{}).get("commit") or "-")')
     if [ "$last" = "-" ]; then echo "grill: DUE (no session recorded)"; exit 0; fi
-    landed=$(git rev-list --count --first-parent "$last..$branch" -- . ':(exclude).grilling')
+    landed=$(git rev-list --count --first-parent "$last..$branch" -- . ':(exclude).grilling' ':(exclude)QUEUE.md')
     if [ "$landed" -ge "$every" ]; then
         echo "grill: DUE ($landed of every $every PRs on $branch since ${last:0:7})"
     else

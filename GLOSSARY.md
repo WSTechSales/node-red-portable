@@ -161,6 +161,14 @@ A reusable tab holding one **Device**'s connection, parsing, state and commands,
 A ready-to-load **Device tab** for one product, with its **Component**s embedded, that works on a **SYN-CTL** after setting only its env vars.
 _Avoid_: driver (on its own), plugin
 
+**Reference driver**:
+The **Control driver** every other driver is measured against; it meets the Reference Driver Checklist in `drivers/README.md`. Today that is the NHD-CTL-PROv2 driver (`nhd-ctl`).
+_Avoid_: reference flow, reference build
+
+**Reference site**:
+The **Site** that shows the **Reference driver** working behind a real **Touch panel**, with a generated **Device tab** and the **Lock screen**. Today that is lock-demo. It is not the example for multi-device room modes, which is E4 Boston.
+_Avoid_: reference room, reference flow
+
 **Room tab**:
 The site-specific tab (`AV Room Control`) holding modes, **Panel** wiring and site values in env vars.
 

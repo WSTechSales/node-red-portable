@@ -24,8 +24,9 @@ Production target: a WyreStorm SYN-CTL controller running Node-RED with WyreStor
 
 Reference builds:
 
-- **Single-device tab**, the model for controlling one device on its own tab.
-- **The reference room**, the model for a complete room: a NetworkHD controller, a video bar, and a media player device tab plus an `AV Room Control` tab driven by a SYN-TP10-B touch panel.
+- **Reference driver** (`drivers/networkhd/nhd-ctl`), the bar for every Control driver: it meets the Reference Driver Checklist in `drivers/README.md`.
+- **Reference site** (`sites/lock-demo`), the bar for a site: the reference driver's generated device tab, a room tab, the Lock screen and paged NHD components behind a SYN-TP10-B touch panel.
+- **E4 Boston** (`sites/e4-boston`), the example of multi-device room modes: a NetworkHD controller, a video bar and a media player device tab plus an `AV Room Control` tab. It shows the room-mode patterns; it is not the bar for drivers.
 
 Priorities, in order:
 
@@ -98,7 +99,7 @@ All groups use fill opacity `0.35`, label shown, and label color `#000000`.
 Color means different things on the two kinds of tab:
 
 - **Device tab** (a flow for one device, such as APO-VX20-UCv2 Control): color marks the group's role, so the same color means the same kind of thing on every device tab.
-- **Room tab** (a flow that performs a task across several devices, such as AV Room Control): color marks the device each group controls, so you can see at a glance which device a group talks to. In the reference room, NHD groups are green and APO groups are blue, and the Touch Panel Buttons group is grey (system).
+- **Room tab** (a flow that performs a task across several devices, such as AV Room Control): color marks the device each group controls, so you can see at a glance which device a group talks to. In E4 Boston, NHD groups are green and APO groups are blue, and the Touch Panel Buttons group is grey (system).
 
 | Fill | Role on a device tab | Used for |
 | --- | --- | --- |
@@ -636,5 +637,5 @@ An AI agent can't see the live Node-RED editor, so every change starts from the 
 
 ### Open questions
 
-- Move the CAM-420 Feedback tab onto this structure (AV Room Control moved in the reference room).
-- Split the Touch Panel Buttons group by panel page once it grows further (it is past 8 rows in the reference room).
+- Move the CAM-420 Feedback tab onto this structure (AV Room Control moved in E4 Boston).
+- Split the Touch Panel Buttons group by panel page once it grows further (it is past 8 rows in E4 Boston).

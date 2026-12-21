@@ -1,6 +1,6 @@
 # Control Driver Library
 
-Back to [README](../README.md). See also [Style guide](../docs/style-guide.md) and [ADR 0012](../docs/adr/0012-control-driver-library.md).
+Back to [README](../README.md). See also [Style guide](../docs/style-guide.md) and [ADR 0023](../docs/adr/0023-sites-follow-generated-driver-tabs.md).
 
 Reusable **Control drivers** (ready-to-load **Device tabs** with `components/watchdog.json` embedded) sorted by product category. Each driver is pure device control (no touch panel `ui command` or `ui feedback` nodes) and works on a SYN-CTL after setting only its tab environment variables.
 
