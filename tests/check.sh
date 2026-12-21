@@ -122,7 +122,7 @@ list_checks() {
   done
   echo
   echo "Changes to $ALWAYS_ALL_PREFIXES trigger every row."
-  echo "Slow tier (podman, not run here): tests/verify.sh, sites/e4-boston/test.sh"
+  echo "Slow tier (CI, not run here): tests/verify.sh, just driver-test-all, just test-lock"
 }
 
 mode="all"
