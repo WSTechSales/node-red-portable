@@ -19,6 +19,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Widened 2026-12-21 (reference review, checklist in drivers/README.md): also port Q6 silent-discovery problem that keeps confirmed endpoints, Q7 JSONata split (Classify each alias 824 chars, Compare counts 618; aim <=200), and Q8 NHD problems status assertion. Extend drivers/networkhd/nhd-ctl/test.sh to cover watchdog offline and socket lost, displayPower (CEC), inputPort (video_source_switch), notify re-query, endpointsOnline and NHD_INPUTS/NHD_OUTPUTS count mismatch; sites/e4-boston/test.sh is the template. Make the change in generate.py, then regenerate lock-demo's NHD tab (2x5x0).
   - branch: feat/q10-port-e4-nhd-fixes
   - dispatch: ctx_791c49fb9dda
+  - Committed on Messaiga/feat/q10-port-e4-nhd-fixes (2a63d8a); just check and all 35 nhd-ctl simulator tests pass. ship exited 5 (needs rebase onto main 1e95132, which only touched QUEUE.md and drivers/README.md), and git rebase is blocked by a deny rule in this session.
+  - 2026-12-21 Claude rebased onto main (d74d4af), driver test 35 PASS; re-running ship.
 
 ## queued
 
