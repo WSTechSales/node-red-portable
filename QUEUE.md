@@ -8,13 +8,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-- **Q23** [followup] Formal verification skill for nhd-videowall-ui pending, timeout and hold logic (2026-12-21)
-  - Grill 2026-12-21 Q5 (Ryan: yes). Model on verify-lock-screen-formal; run the real function code against a virtual timer table; add to check.sh. Start after Q13 and Q17 land. nhd-matrix-ui waits until this proves its cost.
-  - Ryan 2026-12-21: dispatch it (Q13 and Q17 have landed).
-  - dispatch: ctx_dcd46fb6feea (antigravity gemini-helium high; Codex near its limit)
-  - branch: Messaiga/feat/q23-videowall-ui-formal
-  - ship: no other-family reviewer available (claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review read-only: run the new verifier and the check, and confirm the claims against the repo.))
-
 ## claimed
 
 - **Q28** [bug] nhd-videowall-ui: external scene change during active hold leaves stale decoder hold timer running (2026-12-21)
@@ -172,3 +165,10 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
   - branch: Messaiga/fix/q27-spec-event-waits
   - shipped ab69112; reviewed by claude-sonnet-5-5 via antigravity
+- **Q23** [followup] Formal verification skill for nhd-videowall-ui pending, timeout and hold logic (2026-12-21)
+  - Grill 2026-12-21 Q5 (Ryan: yes). Model on verify-lock-screen-formal; run the real function code against a virtual timer table; add to check.sh. Start after Q13 and Q17 land. nhd-matrix-ui waits until this proves its cost.
+  - Ryan 2026-12-21: dispatch it (Q13 and Q17 have landed).
+  - dispatch: ctx_dcd46fb6feea (antigravity gemini-helium high; Codex near its limit)
+  - ship: no other-family reviewer available (claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review read-only: run the new verifier and the check, and confirm the claims against the repo.))
+  - branch: Messaiga/feat/q23-videowall-ui-formal
+  - shipped 7f78cb8; reviewed by claude-sonnet-5-5 via antigravity
