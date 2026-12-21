@@ -40,6 +40,14 @@ PASS_COUNT=0
 FAIL_COUNT=0
 SKIP_COUNT=0
 STARTED=0
+ENGINE=""
+if [ -n "${CONTAINER_ENGINE:-}" ]; then
+  ENGINE="$CONTAINER_ENGINE"
+elif command -v podman >/dev/null 2>&1; then
+  ENGINE="podman"
+elif command -v docker >/dev/null 2>&1; then
+  ENGINE="docker"
+fi
 
 pass_f() {
   PASS_COUNT=$((PASS_COUNT + 1))
@@ -62,14 +70,6 @@ cleanup() {
     "$NR" sim stop all >/dev/null 2>&1 || true
     "$NR" stop >/dev/null 2>&1 || true
     # nr stop leaves the stopped container behind; remove only the one this run started.
-    ENGINE=""
-    if [ -n "${CONTAINER_ENGINE:-}" ]; then
-      ENGINE="$CONTAINER_ENGINE"
-    elif command -v podman >/dev/null 2>&1; then
-      ENGINE="podman"
-    elif command -v docker >/dev/null 2>&1; then
-      ENGINE="docker"
-    fi
     if [ -n "$ENGINE" ]; then
       "$ENGINE" rm -f "$NR_CONTAINER" >/dev/null 2>&1 || true
     fi
@@ -189,23 +189,34 @@ sys.exit(0 if idx == len(exp) else 1)
 }
 
 # Wait until Python predicate PRED (using dict p = state.panels["1"] and b = p.get("buttons", {})) is true.
+# Retries failed `nr state` reads rather than substituting an empty object.
 panel_wait() {
   local pred="$1" timeout_s="${2:-6}"
-  local deadline=$((SECONDS + timeout_s)) raw="{}"
+  local deadline=$((SECONDS + timeout_s)) raw="" last_err=""
   while [ "$SECONDS" -le "$deadline" ]; do
-    raw="$("$NR" state 2>/dev/null || echo '{}')"
-    if python3 -c '
+    if raw="$("$NR" state 2>&1)"; then
+      if python3 -c '
 import json, sys
 state = json.loads(sys.argv[1])
-p = state.get("panels", {}).get("1", {})
+if not isinstance(state, dict) or not isinstance(state.get("panels"), dict):
+    sys.exit(1)
+p = state["panels"].get("1", {})
 b = p.get("buttons", {})
 sys.exit(0 if eval(sys.argv[2]) else 1)
 ' "$raw" "$pred" 2>/dev/null; then
-      return 0
+        return 0
+      fi
+      last_err=""
+    else
+      last_err="$raw"
     fi
     sleep 0.3
   done
-  printf '%s' "$raw"
+  if [ -n "$last_err" ]; then
+    printf '{"error":%s}' "$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$last_err")"
+  else
+    printf '%s' "$raw"
+  fi
   return 1
 }
 
@@ -216,7 +227,15 @@ raw = sys.argv[1].strip()
 if not raw:
     print("ok")
     sys.exit(0)
-p = json.loads(raw).get("panels", {}).get("1", {})
+try:
+    data = json.loads(raw)
+except Exception:
+    print(raw)
+    sys.exit(0)
+if "error" in data and "panels" not in data:
+    print(json.dumps(data))
+    sys.exit(0)
+p = data.get("panels", {}).get("1", {})
 b = p.get("buttons", {})
 keys = ("LOCK1_PIN", "NHD_IN1", "NHD_IN2", "NHD_OUT1", "NHD_VW_W1", "NHD_VW_W2", "NHD_VW_SC1", "NHD_VW_SC2", "NHD_VW_IN1", "NHD_VW_IN2", "NHD_VW_TG1")
 summary = {k: b[k] for k in keys if k in b}
@@ -252,6 +271,15 @@ seed_nhd() {
   "$NR" sim set "$SIM_NAME" sinkpower '{"OUT1-TL":"off","OUT2-TR":"off","OUT3-BL":"off","OUT4-BR":"off","OUT5":"off"}' >/dev/null
   "$NR" sim set "$SIM_NAME" cec '{"OUT1-TL":"standby","OUT2-TR":"standby","OUT3-BL":"standby","OUT4-BR":"standby","OUT5":"standby"}' >/dev/null
 }
+
+if [ "$NR_CONTAINER" = "node-red-portable" ]; then
+  printf 'Error: refusing to use the main node-red-portable container; set NR_CONTAINER to a test name.\n' >&2
+  exit 1
+fi
+if [ -n "$ENGINE" ] && "$ENGINE" container inspect "$NR_CONTAINER" >/dev/null 2>&1; then
+  printf 'Error: container %s already exists; remove it or set a different NR_CONTAINER.\n' "$NR_CONTAINER" >&2
+  exit 1
+fi
 
 "$NR" start >/dev/null
 STARTED=1
