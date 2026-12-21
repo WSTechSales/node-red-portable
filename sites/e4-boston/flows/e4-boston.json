@@ -13609,7 +13609,8 @@
             "e4q6_no_alias_sw",
             "e4q6_disc_sent_li",
             "e4q6_clear_discovered",
-            "e4q6_cancel_wait"
+            "e4q6_cancel_wait",
+            "e4q6_report_empty"
         ],
         "x": -41,
         "y": 658,
@@ -13622,7 +13623,7 @@
         "z": "4e48940c06ffb978",
         "g": "e4dcee8cfd7ae01c",
         "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
-        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `\u2019`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, no spaces, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname \u2192 alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias \u2192 `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).\n\nAfter `Pace (2 msg/s)` actually sends `config get name`, **NHD Discover Sent** runs **Clear discovered aliases** (`global.nhd.discovered = {}`) and starts **Wait for alias lines (2.5s)**. The first alias line cancels that timer via **Cancel no-reply timer** (`msg.reset = true`). If no alias line arrives within 2.5 s (e.g. an empty controller or silent reply), **No alias lines?** runs the same steps against the empty `global.nhd.discovered` map, clearing stale endpoints and reporting `no endpoints discovered` alongside any `NHD_INPUTS` / `NHD_OUTPUTS` mismatch.",
+        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `\u2019`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, no spaces, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname \u2192 alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias \u2192 `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).\n\nAfter `Pace (2 msg/s)` actually sends `config get name`, **NHD Discover Sent** runs **Clear discovered aliases** (`global.nhd.discovered = {}`) and starts **Wait for alias lines (2.5s)**. The first alias line cancels that timer via **Cancel no-reply timer** (`msg.reset = true`). If no alias line arrives within 2.5 s (e.g. an empty controller or unanswered periodic rediscovery), **No alias lines?** routes to **Report no endpoints discovered**, which sets `global.nhd.problems` to `[\"no endpoints discovered\"]` and triggers **NHD problems** without overwriting the last confirmed `global.nhd.endpoints` or `global.nhd.ids` (state changes only on device replies).",
         "x": 680,
         "y": 707,
         "wires": []
@@ -13836,7 +13837,35 @@
         "y": 870,
         "wires": [
             [
-                "e4d8803172172405"
+                "e4q6_report_empty"
+            ]
+        ]
+    },
+    {
+        "id": "e4q6_report_empty",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Report no endpoints discovered",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "[\"no endpoints discovered\"]",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1620,
+        "y": 930,
+        "wires": [
+            [
+                "e4d5857a388bf45c"
             ]
         ]
     },
@@ -14196,7 +14225,7 @@
                 "t": "set",
                 "p": "problems",
                 "pt": "msg",
-                "to": "[$count(items) = 0 ? \"no endpoints discovered\", pUnrecognised, pMismatch, pDuplicate, pGap, pCount]",
+                "to": "[pUnrecognised, pMismatch, pDuplicate, pGap, pCount]",
                 "tot": "jsonata"
             }
         ],

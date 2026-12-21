@@ -33,16 +33,27 @@ The physical CameraUSB rename stays with Q1.
    (`global.nhd.discovered = {}`) -> `Wait for alias lines (2.5s)`
    (`trigger`, `duration: 2500`, `extend: true`, `op1type: nul`, `op2type: pay`) ->
    `No alias lines?` (`switch` on
-   `$count($keys($globalContext("nhd.discovered"))) = 0`) -> `Classify each alias`, and
-   `Join all problems` emits `"no endpoints discovered"` when `items` is empty.
+   `$count($keys($globalContext("nhd.discovered"))) = 0`) ->
+   `Report no endpoints discovered` (`global.nhd.problems = ["no endpoints discovered"]`)
+   -> `-> NHD Problems Changed`.
+   Do **not** route the timeout through `Classify each alias`: that chain overwrites
+   `global.nhd.endpoints` and `global.nhd.ids` with empty maps and emits synthetic
+   count mismatches (`found 0 input(s)...`). Because the timeout also fires on
+   periodic rediscovery (and redeploys keep in-memory context), wiping the map on an
+   unanswered `config get name` violates the reply-derived state rule in `AGENTS.md`.
+   Reporting only `"no endpoints discovered"` keeps the last confirmed
+   `endpoints`/`ids` intact on periodic rediscovery and leaves them unset on a true
+   cold start; the next valid discovery replaces them from real replies and clears
+   the problem.
    `Collect hostname → alias` also sends `msg.reset = true` via `Cancel no-reply timer`
    so the first alias line cancels the pending timer immediately. Moving the
    `nhd.discovered` reset post-pacing and cancelling on reply ensures a later queued
-   discovery can never cause an earlier discovery's timeout to wipe valid endpoints.
+   discovery can never cause an earlier discovery's timeout to trigger spuriously.
    When idle, a silent discovery fires at ~3.0 s after deploy (`0.5 s` startup delay +
-   `2.5 s`) and completes inside the 3 s collapse window. `DISC-EMPTY` and
-   `DISC-EMPTY-CLEAR` in `test.sh` verify both the silent startup problem and recovery
-   after restoring `E4_ALIASES`.
+   `2.5 s`) and completes inside the 3 s collapse window.
+   `DISC-PERIODIC-SILENT` / `DISC-PERIODIC-CLEAR` and `DISC-EMPTY` / `DISC-EMPTY-CLEAR`
+   in `test.sh` verify both unanswered periodic rediscovery and silent startup deploy
+   (both keep the confirmed map and clear after restoring `E4_ALIASES`).
    Note: `drivers/networkhd/nhd-ctl/nhd-ctl.json` and `sites/lock-demo/flows/lock-demo.json`
    still use the old reply-only discovery trigger.
 
