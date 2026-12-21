@@ -1523,6 +1523,125 @@ else
   fail_f EC-TIMEOUT "Expect->confirm timeout re-poll" "pend=1 poll=1 routes=1 revert=1" "pend=$ok_ec_pend_wins poll=$ok_ec_poll(${got_to:-?}) routes=$ok_ec_routes(${routes_to:-?}) revert=$ok_ec_revert state=$(summarize_panel "$st_to")"
 fi
 
+# --- Silent discovery (periodic rediscovery and startup deploy with empty aliases) ---
+if [ "$CONTEXT_OK" -eq 1 ]; then
+  E4_KEEP_MAP='g.get("endpoints")=={"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g.get("ids")=={"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"}'
+  SILENT_PRED="g.get(\"discovered\")=={} and g.get(\"problems\")==[\"no endpoints discovered\"] and ${E4_KEEP_MAP}"
+
+  if ! nhd_wait "$E4_MAP_PRED" 8 >/dev/null; then
+    "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+    nhd_discover
+    nhd_wait "$E4_MAP_PRED" 8 >/dev/null || true
+  fi
+
+  # Periodic rediscovery with an unanswered config get name must report the problem
+  # without wiping previously confirmed endpoints/ids.
+  "$NR" sim set nhd-ctl aliases '{}' >/dev/null
+  sim_snapshot nhd-ctl "$WORK_DIR/nhd-periodic-empty-b.json"
+  nhd_discover
+  ok_per_cmd=0
+  wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-periodic-empty-b.json" 6 '["config get name"]' >/dev/null && ok_per_cmd=1
+  ok_per_prob=0
+  per_got=""
+  if per_got="$(nhd_wait "$SILENT_PRED" 6)"; then
+    ok_per_prob=1
+  fi
+  if [ "$ok_per_cmd" -eq 1 ] && [ "$ok_per_prob" -eq 1 ]; then
+    pass_f DISC-PERIODIC-SILENT "Silent periodic config get name reports no endpoints discovered while keeping confirmed endpoints/ids"
+  else
+    fail_f DISC-PERIODIC-SILENT "Silent periodic rediscovery" "config get name + 'no endpoints discovered' + confirmed endpoints/ids preserved" "cmd=$ok_per_cmd got=${per_got:-?}"
+  fi
+
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  nhd_discover
+  if per_clr="$(nhd_wait "$E4_MAP_PRED" 8)"; then
+    pass_f DISC-PERIODIC-CLEAR "Valid discovery after silent periodic rediscovery clears the problem and maps all E4 endpoints"
+  else
+    fail_f DISC-PERIODIC-CLEAR "Valid discovery after silent periodic rediscovery" "$E4_MAP_PRED" "$per_clr"
+  fi
+
+  # Back-to-back queued discoveries (500 ms apart out of Pace): #1 gets aliases, #2 is silent.
+  # #2 clearing nhd.discovered must cancel #1's 500 ms collection timer and never wipe confirmed endpoints/ids.
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  sleep 4
+  sim_snapshot nhd-ctl "$WORK_DIR/nhd-b2b-b.json"
+  for _i in 1 2 3 4 5 6 7 8 9 10; do
+    http_post_inject 4e48656b41ec9b3e >/dev/null
+  done
+  http_post_inject "$DISC_ID" >/dev/null
+  sleep 3.2
+  http_post_inject "$DISC_ID" >/dev/null
+  ok_b2b_first=0
+  b2b_deadline=$((SECONDS + 10))
+  while [ "$SECONDS" -le "$b2b_deadline" ]; do
+    "$NR" sim show nhd-ctl > "$WORK_DIR/nhd-b2b-a.json" 2>/dev/null || true
+    if python3 -c '
+import json, sys
+before = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[1])).get("log", [])]
+after = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[2])).get("log", [])]
+overlap = 0
+for k in range(min(len(before), len(after)), 0, -1):
+    if before[-k:] == after[:k]:
+        overlap = k
+        break
+lines = [e[2].strip() for e in after[overlap:] if e[1] == "in"]
+sys.exit(0 if lines.count("config get name") >= 1 else 1)
+' "$WORK_DIR/nhd-b2b-b.json" "$WORK_DIR/nhd-b2b-a.json"; then
+      "$NR" sim set nhd-ctl aliases '{}' >/dev/null
+      ok_b2b_first=1
+      break
+    fi
+    sleep 0.1
+  done
+  ok_b2b_both=0
+  wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-b2b-b.json" 8 '["config get name","config get name"]' >/dev/null && ok_b2b_both=1
+  ok_b2b_keep=0
+  b2b_got=""
+  if b2b_got="$(nhd_wait "$SILENT_PRED" 6)"; then
+    ok_b2b_keep=1
+  fi
+  if [ "$ok_b2b_first" -eq 1 ] && [ "$ok_b2b_both" -eq 1 ] && [ "$ok_b2b_keep" -eq 1 ]; then
+    pass_f DISC-BACK-TO-BACK "Back-to-back discoveries (answered then silent 500 ms later) keep confirmed endpoints/ids and report no endpoints discovered"
+  else
+    fail_f DISC-BACK-TO-BACK "Back-to-back queued discoveries" "2x config get name + 'no endpoints discovered' + confirmed endpoints/ids preserved" "first=$ok_b2b_first both=$ok_b2b_both got=${b2b_got:-?}"
+  fi
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  nhd_discover
+  nhd_wait "$E4_MAP_PRED" 8 >/dev/null || true
+
+  # Fresh deploy with empty aliases (same Node-RED container preserves prior global.nhd map).
+  "$NR" sim set nhd-ctl aliases '{}' >/dev/null
+  sim_snapshot nhd-ctl "$WORK_DIR/nhd-empty-b.json"
+  EMPTY_DEPLOY_TS="$SECONDS"
+  "$NR" deploy "$TMP_FLOW" >/dev/null
+  ok_empty_cmd=0
+  wait_sim_cmds nhd-ctl "$WORK_DIR/nhd-empty-b.json" 5 '["config get name"]' >/dev/null && ok_empty_cmd=1
+  ok_empty_prob=0
+  empty_got=""
+  if empty_got="$(nhd_wait "$SILENT_PRED" 5)"; then
+    ok_empty_prob=1
+  fi
+  EMPTY_ELAPSED=$((SECONDS - EMPTY_DEPLOY_TS))
+  if [ "$ok_empty_cmd" -eq 1 ] && [ "$ok_empty_prob" -eq 1 ]; then
+    pass_f DISC-EMPTY "Silent config get name at startup reports no endpoints discovered while keeping confirmed endpoints/ids (${EMPTY_ELAPSED}s)"
+  else
+    fail_f DISC-EMPTY "Silent startup discovery" "config get name + 'no endpoints discovered' + confirmed endpoints/ids preserved" "cmd=$ok_empty_cmd elapsed=${EMPTY_ELAPSED}s got=${empty_got:-?}"
+  fi
+
+  "$NR" sim set nhd-ctl aliases "$E4_ALIASES" >/dev/null
+  nhd_discover
+  if empty_clr="$(nhd_wait "$E4_MAP_PRED" 8)"; then
+    pass_f DISC-EMPTY-CLEAR "Valid discovery after silent startup clears the problem and maps all E4 endpoints"
+  else
+    fail_f DISC-EMPTY-CLEAR "Valid discovery after silent startup" "$E4_MAP_PRED" "$empty_clr"
+  fi
+else
+  skip_f DISC-PERIODIC-SILENT "context inspection endpoint /context/global unavailable"
+  skip_f DISC-PERIODIC-CLEAR "context inspection endpoint /context/global unavailable"
+  skip_f DISC-EMPTY "context inspection endpoint /context/global unavailable"
+  skip_f DISC-EMPTY-CLEAR "context inspection endpoint /context/global unavailable"
+fi
+
 printf '\nSummary: %d PASS, %d FAIL, %d SKIP\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT"
 if [ "$FAIL_COUNT" -ne 0 ]; then
   exit 1

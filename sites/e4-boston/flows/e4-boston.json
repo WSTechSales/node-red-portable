@@ -4,7 +4,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It is site-independent: it discovers the endpoint aliases from the controller and takes commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, the number is followed by `-` or ends the alias): `IN<n>...` input n (a TX or TRX hostname), `OUT<n>...` output n (an RX or TRX hostname), `USB<n>...` USB endpoint n (TX, RX or TRX). Example: `IN1-PRESENT`, `OUT2-COLLAB`, `USB1-Camera`.\n\n**IP / Env:** tab environment variables (double-click the tab > Environment variables): `NHD_IP` (default placeholder `NHD-IP-NOT-SET`), `NHD_INPUTS` and `NHD_OUTPUTS` (how many `IN<n>` / `OUT<n>` endpoints this system should have; E4 Boston: `2` and `2`). Discovery compares what it finds with these numbers.\n\n**Data path:** commands link in to `NHD Telnet` -> `Command to send?` -> `Append CR/LF` -> `Pace (2 msg/s)` -> `Telnet NHD-CTL-PROv2 :23`. Replies normalize CRLF, split into lines, strip `>` prompts, feed `NHD Watchdog` (60 s reply timeout), and link out `-> NHD Parser` -> `Store nhd.*` -> `Known endpoint?` -> `Only real changes` -> `-> NHD State Changed`. Socket loss (`Disconnected?` -> `Socket lost`) goes into `NHD Watchdog`, which owns the online state; its `Offline`/`Back online` link to `NHD Online Parser` -> `Store nhd.online`. A connected socket (`Connected?`) asks for a new discovery.\n\n**Link contract**\n- **Link in `NHD Telnet`:** expects `msg.payload` = string NetworkHD command without CR/LF. Empty payloads are dropped.\n- **Command link ins (by number):** `NHD: Route input \u2192 output` (`msg.input`, `msg.output`), `NHD: Clear output` (`msg.output`), `NHD: USB n \u2192 input` (`msg.usb`, `msg.input`), `NHD: Display on output` / `NHD: Display standby output` (`msg.output`), `NHD: Video source switch input` (`msg.input`, `msg.source` = `hdmi` or `usb-c`). Numbers are `1`, `2`, ...; the tab looks up the discovered alias and builds the command. An endpoint number with no alias sends nothing and adds `no alias for IN<n>` / `OUT<n>` / `USB<n>` to `global.nhd.problems`.\n- **Link in `NHD Poll Now`:** accepts any message; collapses requests over 3 s and sends `matrix video get <all outputs>`, `matrix usb get <all USB endpoints>` and `config get devicelist` (also called from `AV Room Control` Home `Expect \u2192 confirm` timeouts).\n- **Link in `NHD Discover`:** accepts any message; collapses requests over 3 s and sends `config get name` (runs on connect, 0.5 s after deploy and every 5 min).\n- **Link in `NHD Alias Line`, `NHD Problems Changed`, `NHD Parser`, `NHD Online Parser` (internal).**\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` for real state changes on `nhd.online` (boolean), `nhd.endpointsOnline` (string[] of `in<n>`/`out<n>`/`usb<n>`), `nhd.routes.<out<n>|usb<n>>` (`in<n>` or `\"null\"`), `nhd.inputPort.<in<n>>` (`\"hdmi\"` | `\"usb-c\"`), and `nhd.displayPower.<out<n>>` (`\"on\"` | `\"standby\"`, from acknowledged CEC commands).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs: {\"1\": \"IN1-PRESENT\"}, outputs: {...}, usb: {...} }, ids: { \"in1-present\": \"in1\", ... }, problems: [..text..], endpointsOnline: [\"in1\", ...], routes: { out1: \"in1\", out2: \"null\", usb1: \"in1\" }, inputPort: { in1 }, displayPower: { out1 } }`. Replies that carry aliases are stored by number (reverse lookup through `ids`); a reply about an alias that is not a discovered endpoint is ignored.\n\n**Debug:** every debug node on this tab is off except **NHD problems** (always on): it lists discovery problems and unknown endpoint numbers, and its node status turns red when there is any. **NHD raw replies** is active but gated by the `DEBUG_RAW enabled?` switch: set the tab env var `DEBUG_RAW` (bool, default `false`) to `true` and deploy to see raw controller replies.",
+        "info": "**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It is site-independent: it discovers the endpoint aliases from the controller and takes commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, the number is followed by `-` or ends the alias): `IN<n>...` input n (a TX or TRX hostname), `OUT<n>...` output n (an RX or TRX hostname), `USB<n>...` USB endpoint n (TX, RX or TRX). Example: `IN1-PRESENT`, `OUT2-COLLAB`, `USB1-Camera`.\n\n**IP / Env:** tab environment variables (double-click the tab > Environment variables): `NHD_IP` (default placeholder `NHD-IP-NOT-SET`), `NHD_INPUTS` and `NHD_OUTPUTS` (how many `IN<n>` / `OUT<n>` endpoints this system should have; E4 Boston: `2` and `2`). Discovery compares what it finds with these numbers.\n\n**Data path:** commands link in to `NHD Telnet` -> `Command to send?` -> `Append CR/LF` -> `Pace (2 msg/s)` -> `Telnet NHD-CTL-PROv2 :23`. Replies normalize CRLF, split into lines, strip `>` prompts, feed `NHD Watchdog` (60 s reply timeout), and link out `-> NHD Parser` -> `Store nhd.*` -> `Known endpoint?` -> `Only real changes` -> `-> NHD State Changed`. Socket loss (`Disconnected?` -> `Socket lost`) goes into `NHD Watchdog`, which owns the online state; its `Offline`/`Back online` link to `NHD Online Parser` -> `Store nhd.online`. A connected socket (`Connected?`) asks for a new discovery.\n\n**Link contract**\n- **Link in `NHD Telnet`:** expects `msg.payload` = string NetworkHD command without CR/LF. Empty payloads are dropped.\n- **Command link ins (by number):** `NHD: Route input \u2192 output` (`msg.input`, `msg.output`), `NHD: Clear output` (`msg.output`), `NHD: USB n \u2192 input` (`msg.usb`, `msg.input`), `NHD: Display on output` / `NHD: Display standby output` (`msg.output`), `NHD: Video source switch input` (`msg.input`, `msg.source` = `hdmi` or `usb-c`). Numbers are `1`, `2`, ...; the tab looks up the discovered alias and builds the command. An endpoint number with no alias sends nothing and adds `no alias for IN<n>` / `OUT<n>` / `USB<n>` to `global.nhd.problems`.\n- **Link in `NHD Poll Now`:** accepts any message; collapses requests over 3 s and sends `matrix video get <all outputs>`, `matrix usb get <all USB endpoints>` and `config get devicelist` (also called from `AV Room Control` Home `Expect \u2192 confirm` timeouts).\n- **Link in `NHD Discover`:** accepts any message; collapses requests over 3 s and sends `config get name` (runs on connect, 0.5 s after deploy and every 5 min).\n- **Link in `NHD Alias Line`, `NHD Discover Sent`, `NHD Problems Changed`, `NHD Parser`, `NHD Online Parser` (internal).**\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` for real state changes on `nhd.online` (boolean), `nhd.endpointsOnline` (string[] of `in<n>`/`out<n>`/`usb<n>`), `nhd.routes.<out<n>|usb<n>>` (`in<n>` or `\"null\"`), `nhd.inputPort.<in<n>>` (`\"hdmi\"` | `\"usb-c\"`), and `nhd.displayPower.<out<n>>` (`\"on\"` | `\"standby\"`, from acknowledged CEC commands).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs: {\"1\": \"IN1-PRESENT\"}, outputs: {...}, usb: {...} }, ids: { \"in1-present\": \"in1\", ... }, problems: [..text..], endpointsOnline: [\"in1\", ...], routes: { out1: \"in1\", out2: \"null\", usb1: \"in1\" }, inputPort: { in1 }, displayPower: { out1 } }`. Replies that carry aliases are stored by number (reverse lookup through `ids`); a reply about an alias that is not a discovered endpoint is ignored.\n\n**Debug:** every debug node on this tab is off except **NHD problems** (always on): it lists discovery problems and unknown endpoint numbers, and its node status turns red when there is any. **NHD raw replies** is active but gated by the `DEBUG_RAW enabled?` switch: set the tab env var `DEBUG_RAW` (bool, default `false`) to `true` and deploy to see raw controller replies.",
         "env": [
             {
                 "name": "NHD_IP",
@@ -473,7 +473,9 @@
             "e4r_nhd_stat_off",
             "e4d9a2b629f51954",
             "e4d539366c0efa18",
-            "e4df66727d3f6541"
+            "e4df66727d3f6541",
+            "e4q6_disc_sent_sw",
+            "e4q6_disc_sent_lo"
         ],
         "x": 754,
         "y": 1373,
@@ -1527,7 +1529,8 @@
         "y": 1472,
         "wires": [
             [
-                "4e48fc18581fe6f9"
+                "4e48fc18581fe6f9",
+                "e4q6_disc_sent_sw"
             ]
         ]
     },
@@ -13601,7 +13604,15 @@
             "e4d1b28aa1c96f84",
             "e4d4cba2a50414a5",
             "e4d1e55577d7de24",
-            "e4d5857a388bf45c"
+            "e4d5857a388bf45c",
+            "e4q6_wait_no_reply",
+            "e4q6_no_alias_sw",
+            "e4q6_disc_sent_li",
+            "e4q6_clear_discovered",
+            "e4q6_cancel_wait",
+            "e4q6_report_empty",
+            "e4q6_cancel_collect",
+            "e4q6_has_alias_sw"
         ],
         "x": -41,
         "y": 658,
@@ -13614,7 +13625,7 @@
         "z": "4e48940c06ffb978",
         "g": "e4dcee8cfd7ae01c",
         "name": "Read the endpoint names from the NHD-CTL-PROv2 and map IN<n> / OUT<n> / USB<n> to aliases",
-        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `\u2019`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, no spaces, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname \u2192 alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias \u2192 `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).",
+        "info": "`config get name` (API 6.7 section 13.2) returns one line per **saved** endpoint, including offline ones: `<hostname>'s alias is <alias|null>` (the apostrophe may be `'` or `\u2019`). It runs when the Telnet socket connects, 0.5 s after deploy and every 5 minutes.\n\n**Naming convention** (case-insensitive, no spaces, the number must be followed by `-` or end the alias): `IN<n>...` is input n and must be on a TX hostname; `OUT<n>...` is output n and must be on an RX hostname; `USB<n>...` is USB endpoint n on a TX, RX or TRX. A TRX hostname may be an input or an output. Examples: `IN1-PRESENT`, `out2-collab`, `USB1-Camera`. Commands always use the alias exactly as discovered.\n\nEach alias line is stored in `global.nhd.discovered` (hostname \u2192 alias). When no new line arrives for 0.5 s the steps below run top to bottom (one idea per change node; each leaves its result on a `msg` property) and **Store** writes `global.nhd.endpoints` (`{inputs:{\"1\":\"IN1-PRESENT\"}, outputs:{...}, usb:{...}}`), `global.nhd.ids` (lowercase alias \u2192 `in1`, `out1`, `usb1`; used to turn aliases in replies into numbers) and `global.nhd.problems`.\n\nProblems (see **NHD problems**): the number of inputs / outputs found differs from the tab env vars `NHD_INPUTS` / `NHD_OUTPUTS`, a gap in the numbering, a number used twice (both endpoints are ignored), an IN on an RX or an OUT on a TX hostname, and an alias that is `null` or does not match the convention (listed by hostname).\n\nAfter `Pace (2 msg/s)` actually sends `config get name`, **NHD Discover Sent** runs **Clear discovered aliases** (`global.nhd.discovered = {}`), cancels any pending **Wait until the lines stop (0.5s)** via **Cancel collection timer** (`msg.reset = true`), and starts **Wait for alias lines (2.5s)**. **Has alias lines?** also guards **Classify each alias** so a cleared map can never overwrite confirmed endpoints/IDs. The first alias line cancels that timer via **Cancel no-reply timer** (`msg.reset = true`). If no alias line arrives within 2.5 s (e.g. an empty controller or unanswered periodic rediscovery), **No alias lines?** routes to **Report no endpoints discovered**, which sets `global.nhd.problems` to `[\"no endpoints discovered\"]` and triggers **NHD problems** without overwriting the last confirmed `global.nhd.endpoints` or `global.nhd.ids` (state changes only on device replies).",
         "x": 680,
         "y": 707,
         "wires": []
@@ -13708,13 +13719,6 @@
                 "pt": "msg",
                 "to": "NHD: config get name",
                 "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "nhd.discovered",
-                "pt": "global",
-                "to": "{}",
-                "tot": "json"
             }
         ],
         "action": "",
@@ -13743,6 +13747,158 @@
         "x": 1230,
         "y": 807,
         "wires": []
+    },
+    {
+        "id": "e4q6_disc_sent_li",
+        "type": "link in",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "NHD Discover Sent",
+        "links": [
+            "e4q6_disc_sent_lo"
+        ],
+        "x": 1070,
+        "y": 870,
+        "wires": [
+            [
+                "e4q6_clear_discovered"
+            ]
+        ]
+    },
+    {
+        "id": "e4q6_clear_discovered",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Clear discovered aliases",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.discovered",
+                "pt": "global",
+                "to": "{}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1260,
+        "y": 870,
+        "wires": [
+            [
+                "e4q6_cancel_collect",
+                "e4q6_wait_no_reply"
+            ]
+        ]
+    },
+    {
+        "id": "e4q6_cancel_collect",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Cancel collection timer",
+        "rules": [
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1260,
+        "y": 980,
+        "wires": [
+            [
+                "e4d308ceaa5d4537"
+            ]
+        ]
+    },
+    {
+        "id": "e4q6_wait_no_reply",
+        "type": "trigger",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Wait for alias lines (2.5s)",
+        "op1": "",
+        "op2": "",
+        "op1type": "nul",
+        "op2type": "pay",
+        "duration": "2500",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "ms",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 1500,
+        "y": 870,
+        "wires": [
+            [
+                "e4q6_no_alias_sw"
+            ]
+        ]
+    },
+    {
+        "id": "e4q6_no_alias_sw",
+        "type": "switch",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "No alias lines?",
+        "property": "$count($keys($globalContext(\"nhd.discovered\"))) = 0",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1720,
+        "y": 870,
+        "wires": [
+            [
+                "e4q6_report_empty"
+            ]
+        ]
+    },
+    {
+        "id": "e4q6_report_empty",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Report no endpoints discovered",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "[\"no endpoints discovered\"]",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1620,
+        "y": 930,
+        "wires": [
+            [
+                "e4d5857a388bf45c"
+            ]
+        ]
     },
     {
         "id": "e4db1d447d146277",
@@ -13799,7 +13955,36 @@
         "y": 927,
         "wires": [
             [
-                "e4d308ceaa5d4537"
+                "e4d308ceaa5d4537",
+                "e4q6_cancel_wait"
+            ]
+        ]
+    },
+    {
+        "id": "e4q6_cancel_wait",
+        "type": "change",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Cancel no-reply timer",
+        "rules": [
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1260,
+        "y": 930,
+        "wires": [
+            [
+                "e4q6_wait_no_reply"
             ]
         ]
     },
@@ -13823,6 +14008,30 @@
         "outputs": 1,
         "x": 900,
         "y": 927,
+        "wires": [
+            [
+                "e4q6_has_alias_sw"
+            ]
+        ]
+    },
+    {
+        "id": "e4q6_has_alias_sw",
+        "type": "switch",
+        "z": "4e48940c06ffb978",
+        "g": "e4dcee8cfd7ae01c",
+        "name": "Has alias lines?",
+        "property": "$count($keys($globalContext(\"nhd.discovered\"))) > 0",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 900,
+        "y": 980,
         "wires": [
             [
                 "e4d8803172172405"
@@ -14431,6 +14640,46 @@
                 "4e4809355f09e4cf"
             ]
         ]
+    },
+    {
+        "id": "e4q6_disc_sent_sw",
+        "type": "switch",
+        "z": "4e48940c06ffb978",
+        "g": "4e48615c615745a2",
+        "name": "Discovery command?",
+        "property": "topic",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "NHD: config get name",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1150,
+        "y": 1620,
+        "wires": [
+            [
+                "e4q6_disc_sent_lo"
+            ]
+        ]
+    },
+    {
+        "id": "e4q6_disc_sent_lo",
+        "type": "link out",
+        "z": "4e48940c06ffb978",
+        "g": "4e48615c615745a2",
+        "name": "-> NHD Discover Sent",
+        "mode": "link",
+        "links": [
+            "e4q6_disc_sent_li"
+        ],
+        "x": 1360,
+        "y": 1620,
+        "wires": []
     },
     {
         "id": "e4d3c05f8f046ca9",
