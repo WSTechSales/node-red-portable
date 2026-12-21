@@ -16,14 +16,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_b15d47d4e02c
   - branch: feat/q21-generated-tab-drift-check
   - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.); claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review the change read-only. Starting with the check harness and the new test.))
-
-## claimed
-
 - **Q17** [followup] Split the 14 nhd-ctl JSONata steps over 200 chars (after Q13 lands) (2026-12-21)
   - Split out of Q15 on 2026-12-21 because Q13 is rewriting Store nhd.videowallOutputs in the same file. Longest: Store nhd.videowallOutputs 462, Build the endpoint map 380, NHD: wscene2 window open 372, Build the alias → number lookup 365. Done when every change and switch JSONata rule in drivers/networkhd/nhd-ctl/nhd-ctl.json is <=200 chars, generate.py reproduces it, and lock-demo is regenerated. Dispatch only after Q13 is done.
   - Ryan 2026-12-21: dispatch once Q13 lands.
-  - branch: refactor/q17-split-nhd-jsonata
   - dispatch: ctx_dd3c8ca95b83 (12 rules over 200 chars on main after Q13)
+  - branch: refactor/q17-split-nhd-jsonata
+  - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.); claude-opus-5-5 via antigravity: exit 0, no verdict (I'll review this read-only: check the diff's assumptions against the generator, the checks and the downstream consumers.))
+
+## claimed
 
 ## queued
 
