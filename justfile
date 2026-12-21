@@ -411,6 +411,11 @@ check-staged:
 test-verify *args:
     bash tests/verify.sh "$@"
 
+# Check generated NHD tabs in site flows against the current driver without a container
+[group('test')]
+test-generated-tabs:
+    python3 drivers/networkhd/nhd-ctl/test_site_tabs.py
+
 # E4 Boston end-to-end test (restarts its sims; checks NHD problems status via /comms)
 [group('test')]
 test-e4:
