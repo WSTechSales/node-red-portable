@@ -27,6 +27,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Grill 2026-12-21 Q6 (Ryan: yes). Today it checks only startup and camera mode Gallery. Cover every link in, every State Changed topic, offline after reply silence and socket lost, and the unparsed debug staying empty; drivers/networkhd/nhd-ctl/test.sh is the template. Start after Q20 puts driver tests in CI.
 - **Q25** [followup] Extend drivers/*/kodi/test.sh to the full driver contract (Reference Driver Checklist bar 3) (2026-12-21)
   - Grill 2026-12-21 Q6 (Ryan: yes). Today it checks only startup and Player.Open. Cover every link in, every State Changed topic, offline after reply silence and socket lost, and the unparsed debug staying empty; drivers/networkhd/nhd-ctl/test.sh is the template. Start after Q20 puts driver tests in CI.
+- **Q29** [bug] nhd-ctl driver test: a bare 'USB2-Camera' line intermittently reaches nhd_unparsed (CI arm64 flake) (2026-12-21)
+  - CI run 50891258001 (main 7f78cb8, Q23, which did not touch the driver) failed on container-arm64 in just driver-test-all at drivers/networkhd/nhd-ctl/test.sh:972 (V10): unparsed was ['USB2-Camera', 'Row 1: OUT1-MAIN', 'zzz control line']. The runs before (ab69112) and after passed. 'USB2-Camera' comes from the alias-gap step at test.sh:511, where the sim alias set changes and discovery re-runs, so a config get name reply landed outside the parser's expected window. Find out whether that is a driver race (a real controller could do it too, so fix the driver and port per ADR 0023) or only a test race (wait for discovery to settle), prove it with repeated throttled runs of just driver-test-all, and do not widen V10's allowed list to hide it.
 
 ## done
 
