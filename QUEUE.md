@@ -6,9 +6,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## needs-ryan
 
-- **Q18** [test] Confirm live NHD-CTL vw get, scene get and wscene2 get blank-line end behavior (Q13). Steps: enable DEBUG_RAW=true on NHD-CTL-PROv2 Control tab, run NHD Discover and NHD Poll Now, inspect raw replies and global.nhd / global.nhd_parser. Expected: no blank line between header/names or between vw get rows; one trailing blank line commits scenes, wscenes, lscreens, outputs, lscreenOutputs and videowallOutputs cleanly, and global.nhd contains no _vwSection/_vwCurWall/_vwCurLscreen/_matrixSection/discovered keys. (2026-12-21)
-  - Ryan 2026-12-21: Claude runs this on the lock-demo bench once Q13 lands.
-
 ## queued-for-review
 
 ## claimed
@@ -17,12 +14,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Grill 2026-12-21 Q3 (Ryan: yes). List both in tests/check.sh --list as slow, not run locally. E4 Boston's test-e4 stays out while it is on hold.
   - branch: feat/q20-ci-behaviour-tests
   - dispatch: ctx_c73c2a044b49
-
-## queued
-
 - **Q17** [followup] Split the 14 nhd-ctl JSONata steps over 200 chars (after Q13 lands) (2026-12-21)
   - Split out of Q15 on 2026-12-21 because Q13 is rewriting Store nhd.videowallOutputs in the same file. Longest: Store nhd.videowallOutputs 462, Build the endpoint map 380, NHD: wscene2 window open 372, Build the alias → number lookup 365. Done when every change and switch JSONata rule in drivers/networkhd/nhd-ctl/nhd-ctl.json is <=200 chars, generate.py reproduces it, and lock-demo is regenerated. Dispatch only after Q13 is done.
   - Ryan 2026-12-21: dispatch once Q13 lands.
+  - branch: refactor/q17-split-nhd-jsonata
+  - dispatch: ctx_dd3c8ca95b83 (12 rules over 200 chars on main after Q13)
+
+## queued
+
 - **Q19** [chore] Align drivers/README.md checklist and both node-red-flows SKILL.md files with the Q14 component rule (ADR 0021) (2026-12-21)
   - From Q14 (1b6f98f). drivers/README.md:29 (Reference Driver Checklist bar 4), skills/node-red-flows/SKILL.md:18 and skill-package/wyrestorm-node-red-flows/SKILL.md:18 still say every component function node stays small and single-purpose. Copy the shared wording from docs/style-guide.md:178. Dispatch after Q13 lands, since Q13 edits drivers/.
   - Ryan 2026-12-21: dispatch once Q13 lands.
@@ -140,3 +139,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - 2026-12-21 ship ran after the factory fix: codex BLOCK (legacy parser keys survive an in-place upgrade; two style-guide nits). Recovery worker in the same worktree. dispatch: ctx_e6e966a7de27
   - branch: Messaiga/feat/q13-nhd-published-state
   - shipped f38db9f; reviewed by gpt-6.3-astra via codex
+- **Q18** [test] Confirm live NHD-CTL vw get, scene get and wscene2 get blank-line end behavior (Q13). Steps: enable DEBUG_RAW=true on NHD-CTL-PROv2 Control tab, run NHD Discover and NHD Poll Now, inspect raw replies and global.nhd / global.nhd_parser. Expected: no blank line between header/names or between vw get rows; one trailing blank line commits scenes, wscenes, lscreens, outputs, lscreenOutputs and videowallOutputs cleanly, and global.nhd contains no _vwSection/_vwCurWall/_vwCurLscreen/_matrixSection/discovered keys. (2026-12-21)
+  - Ryan 2026-12-21: Claude runs this on the lock-demo bench once Q13 lands.
+  - 2026-12-21 Claude on the lock-demo bench (NHD-CTL 192.168.20.102, SYN-CTL .100). Raw replies: scene get 'scene list:\r\n TestVW-Split TestVW-Combined\r\n\r\n', wscene2 get 'wscene2 list:\r\n TestVW-Windows\r\n\r\n', vw get 'Video wall information:\r\nTestVW-Combined_Full IN1-Media\r\nRow 1: OUT1-TL OUT2-TR\r\nRow 2: OUT3-BL OUT4-BR\r\n\r\n\r\n' (vw get ends with TWO blank lines; the simulator reproduces that). Deployed Q13 in place (DEPLOY OK, 498 nodes, kept live). global.nhd has no legacy keys after upgrading from the Q10 flow; nhd_parser holds discovered/matrixSection/vwSection; outputs, lscreenOutputs and videowallOutputs = displays 1-4 from Row lines; 131 samples over 70 s (two polls): never empty, one distinct state.
