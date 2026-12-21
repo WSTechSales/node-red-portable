@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -11,6 +10,7 @@ permissions:
 
 jobs:
   macos:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: macos-15
     defaults:
       run:
@@ -32,10 +32,19 @@ jobs:
 
   container-arm64:
     runs-on: ubuntu-24.04-arm
+    env:
+      CONTAINER_ENGINE: docker
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: CONTAINER_ENGINE=docker bash tests/verify.sh
+      - run: bash tests/verify.sh
         env:
           NR_PORT: '1897'
+      - uses: extractions/setup-just@v4
+      - run: just driver-test-all
+        env:
+          NR_PORT: '1898'
+      - run: just test-lock
+        env:
+          NR_PORT: '1899'

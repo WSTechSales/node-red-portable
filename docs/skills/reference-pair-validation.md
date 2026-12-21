@@ -24,3 +24,16 @@ Two details caused `drivers/networkhd/nhd-ctl/generate.py` to differ from the co
 2. **ASCII escaping:** `nhd-ctl.json` (and `sites/lock-demo/flows/lock-demo.json`) use Python's default `json.dumps(..., indent=4, ensure_ascii=True)`. Writing with `ensure_ascii=False` caused diffs on Unicode arrows and quotes even when the parsed JSON was identical.
 
 Verify both with `drivers/networkhd/nhd-ctl/test_generate.py` (run in `tests/check.sh`).
+
+## Reproduce the CI behaviour tests
+
+The [ARM64 job](../../.github/workflows/ci.yml) installs `just` and runs the existing recipes so new driver tests join CI automatically. Run these commands from the repository root. Use `CONTAINER_ENGINE=podman` on a Podman host.
+
+```bash
+export CONTAINER_ENGINE=docker
+NR_PORT=1897 bash tests/verify.sh
+NR_PORT=1898 just driver-test-all
+NR_PORT=1899 just test-lock
+```
+
+`driver-test-all` runs each `drivers/*/*/test.sh` in sequence. Each script removes its container before the next one binds the same port. Keep these slow tests in the `tests/check.sh --list` output only. The pre-commit hook and factory ship both depend on container-free checks.
