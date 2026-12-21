@@ -13,15 +13,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-- **Q10** [followup] Port E4 Boston NHD fixes Q5-Q8 into nhd-ctl (generator + test), then regenerate lock-demo (2026-12-21)
-  - Found during Q5 (6a76fbe): drivers/networkhd/nhd-ctl/nhd-ctl.json, sites/lock-demo/flows/lock-demo.json, and palette/node-red-setup-wizard/lib/nhd-probe.js share the same ^(in|out|usb)(\d+)(?:-|$)/i pattern that accepts aliases with spaces.
-  - Ryan 2026-12-21: nhd-ctl-pro v2 and lock-demo set the bar for future drivers; this hardens both.
-  - Widened 2026-12-21 (reference review, checklist in drivers/README.md): also port Q6 silent-discovery problem that keeps confirmed endpoints, Q7 JSONata split (Classify each alias 824 chars, Compare counts 618; aim <=200), and Q8 NHD problems status assertion. Extend drivers/networkhd/nhd-ctl/test.sh to cover watchdog offline and socket lost, displayPower (CEC), inputPort (video_source_switch), notify re-query, endpointsOnline and NHD_INPUTS/NHD_OUTPUTS count mismatch; sites/e4-boston/test.sh is the template. Make the change in generate.py, then regenerate lock-demo's NHD tab (2x5x0).
-  - branch: feat/q10-port-e4-nhd-fixes
-  - dispatch: ctx_791c49fb9dda
-  - Committed on Messaiga/feat/q10-port-e4-nhd-fixes (2a63d8a); just check and all 35 nhd-ctl simulator tests pass. ship exited 5 (needs rebase onto main 1e95132, which only touched QUEUE.md and drivers/README.md), and git rebase is blocked by a deny rule in this session.
-  - 2026-12-21 Claude rebased onto main (d74d4af), driver test 35 PASS; re-running ship.
-
 ## queued
 
 ## approved
@@ -85,3 +76,12 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - shipped 4fd3d54; reviewed by gpt-6.3-astra via codex
   - Ryan 2026-12-21: E4 Boston is a reference flow; backburner. Priority is nhd-ctl-pro v2 and lock-demo. Worker may still finish it; don't redispatch.
   - Restored: had already shipped before the 2026-12-21 backburner move.
+- **Q10** [followup] Port E4 Boston NHD fixes Q5-Q8 into nhd-ctl (generator + test), then regenerate lock-demo (2026-12-21)
+  - Found during Q5 (6a76fbe): drivers/networkhd/nhd-ctl/nhd-ctl.json, sites/lock-demo/flows/lock-demo.json, and palette/node-red-setup-wizard/lib/nhd-probe.js share the same ^(in|out|usb)(\d+)(?:-|$)/i pattern that accepts aliases with spaces.
+  - Ryan 2026-12-21: nhd-ctl-pro v2 and lock-demo set the bar for future drivers; this hardens both.
+  - Widened 2026-12-21 (reference review, checklist in drivers/README.md): also port Q6 silent-discovery problem that keeps confirmed endpoints, Q7 JSONata split (Classify each alias 824 chars, Compare counts 618; aim <=200), and Q8 NHD problems status assertion. Extend drivers/networkhd/nhd-ctl/test.sh to cover watchdog offline and socket lost, displayPower (CEC), inputPort (video_source_switch), notify re-query, endpointsOnline and NHD_INPUTS/NHD_OUTPUTS count mismatch; sites/e4-boston/test.sh is the template. Make the change in generate.py, then regenerate lock-demo's NHD tab (2x5x0).
+  - dispatch: ctx_791c49fb9dda
+  - Committed on Messaiga/feat/q10-port-e4-nhd-fixes (2a63d8a); just check and all 35 nhd-ctl simulator tests pass. ship exited 5 (needs rebase onto main 1e95132, which only touched QUEUE.md and drivers/README.md), and git rebase is blocked by a deny rule in this session.
+  - 2026-12-21 Claude rebased onto main (d74d4af), driver test 35 PASS; re-running ship.
+  - branch: Messaiga/feat/q10-port-e4-nhd-fixes
+  - shipped 02450f4; reviewed by gemini-4-neon via antigravity
