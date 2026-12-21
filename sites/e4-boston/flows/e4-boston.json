@@ -13838,9 +13838,37 @@
         "rules": [
             {
                 "t": "set",
+                "p": "discoveredEntries",
+                "pt": "msg",
+                "to": "[$each($globalContext(\"nhd.discovered\"), function($v, $k) {{\"host\": $k, \"alias\": $v}})]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "aliasMatches",
+                "pt": "msg",
+                "to": "[discoveredEntries.$merge([$, {\"aliasMatch\": $match(alias, /^(in|out|usb)(\\d+)(?:-\\S*)?$/i)}])]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "hostMatches",
+                "pt": "msg",
+                "to": "[aliasMatches.$merge([$, {\"hostMatch\": $match(host, /-(TRXF?|TX|RX)(?:v\\d+)?-/i)}])]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "roleItems",
+                "pt": "msg",
+                "to": "[hostMatches.{\"host\": host, \"alias\": alias, \"role\": $lowercase(aliasMatch[0].groups[0]), \"n\": $number(aliasMatch[0].groups[1]), \"kind\": $uppercase(hostMatch[0].groups[0])}]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "items",
                 "pt": "msg",
-                "to": "[$each($globalContext(\"nhd.discovered\"), function($alias, $host) {(\n  $m := $match($alias, /^(in|out|usb)(\\d+)(?:-\\S*)?$/i);\n  $k := $match($host, /-(TRXF?|TX|RX)(?:v\\d+)?-/i);\n  $role := $lowercase($m[0].groups[0]);\n  $kind := $uppercase($k[0].groups[0]);\n  {\n    \"host\": $host,\n    \"alias\": $alias,\n    \"role\": $role,\n    \"n\": $number($m[0].groups[1]),\n    \"kind\": $kind,\n    \"ok\": $role = \"usb\" or ($role = \"in\" and $kind in [\"TX\", \"TRX\", \"TRXF\"]) or ($role = \"out\" and $kind in [\"RX\", \"TRX\", \"TRXF\"])\n  }\n)})]",
+                "to": "[roleItems.$merge([$, {\"ok\": role = \"usb\" or (role = \"in\" and kind in [\"TX\", \"TRX\", \"TRXF\"]) or (role = \"out\" and kind in [\"RX\", \"TRX\", \"TRXF\"])}])]",
                 "tot": "jsonata"
             }
         ],
@@ -13985,9 +14013,65 @@
         "rules": [
             {
                 "t": "set",
+                "p": "inFound",
+                "pt": "msg",
+                "to": "$count($distinct(items[ok and role = \"in\"].n))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inEnv",
+                "pt": "msg",
+                "to": "$trim($string($env(\"NHD_INPUTS\")))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inWant",
+                "pt": "msg",
+                "to": "$contains(inEnv, /^\\d+$/) ? $number(inEnv)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "pIn",
+                "pt": "msg",
+                "to": "$exists(inWant) ? (inFound != inWant ? \"found \" & inFound & \" input(s) (IN<n>), NHD_INPUTS is \" & inWant) : \"NHD_INPUTS is not set\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outFound",
+                "pt": "msg",
+                "to": "$count($distinct(items[ok and role = \"out\"].n))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outEnv",
+                "pt": "msg",
+                "to": "$trim($string($env(\"NHD_OUTPUTS\")))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outWant",
+                "pt": "msg",
+                "to": "$contains(outEnv, /^\\d+$/) ? $number(outEnv)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "pOut",
+                "pt": "msg",
+                "to": "$exists(outWant) ? (outFound != outWant ? \"found \" & outFound & \" output(s) (OUT<n>), NHD_OUTPUTS is \" & outWant) : \"NHD_OUTPUTS is not set\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "pCount",
                 "pt": "msg",
-                "to": "[\n  (\n    $found := $count($distinct(items[ok and role = \"in\"].n));\n    $raw := $trim($string($env(\"NHD_INPUTS\")));\n    $want := $contains($raw, /^\\d+$/) ? $number($raw);\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" input(s) (IN<n>), NHD_INPUTS is \" & $want) : \"NHD_INPUTS is not set\"\n  ),\n  (\n    $found := $count($distinct(items[ok and role = \"out\"].n));\n    $raw := $trim($string($env(\"NHD_OUTPUTS\")));\n    $want := $contains($raw, /^\\d+$/) ? $number($raw);\n    $exists($want) ? ($found != $want ? \"found \" & $found & \" output(s) (OUT<n>), NHD_OUTPUTS is \" & $want) : \"NHD_OUTPUTS is not set\"\n  )\n]",
+                "to": "[pIn, pOut]",
                 "tot": "jsonata"
             }
         ],
