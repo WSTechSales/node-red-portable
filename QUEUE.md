@@ -13,6 +13,17 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
+- **Q11** [followup] Add sites/lock-demo/test.sh: panel press through room tab and NHD tab to the simulator and back to ui feedback (2026-12-21)
+  - From the 2026-12-21 reference review. Build on just dev-lock. Cover P2 unlock, P3 route and hold-to-clear, P5 scene, P6 vw change; assert simulator commands and runtime/nr state.
+  - Kind corrected test -> followup 2026-12-21: this is a simulator harness, not a hardware check. Ryan asked to dispatch it.
+  - branch: feat/q11-lock-demo-test
+  - dispatch: ctx_04764e631135
+- **Q12** [feature] synctl deploy sets device tab env vars (NHD_IP) from sites/<site>/env.json (2026-12-21)
+  - From the 2026-12-21 reference review. Today a bench deploy of lock-demo needs a hand-patched temp flow (.claude/HANDOFF.md). Mirror how panel build injects env.json into the .wtp; keep the committed flow on the 192.0.2.x placeholder.
+  - Ryan 2026-12-21: dispatch it (approval given in chat).
+  - branch: feat/q12-synctl-device-env
+  - dispatch: ctx_377e03ca496b
+
 ## queued
 
 ## approved
@@ -24,14 +35,11 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q1** [test] E4 Boston hardware: rename CameraUSB to USB1-… so presentation modes work (2026-12-21)
   - From the 2026-12-16 redesign; checklist in sites/e4-boston/notes.md.
   - Ryan 2026-12-21: E4 Boston is a reference flow; backburner. Priority is nhd-ctl-pro v2 and lock-demo.
-- **Q11** [test] Add sites/lock-demo/test.sh: panel press through room tab and NHD tab to the simulator and back to ui feedback (2026-12-21)
-  - From the 2026-12-21 reference review. Build on just dev-lock. Cover P2 unlock, P3 route and hold-to-clear, P5 scene, P6 vw change; assert simulator commands and runtime/nr state.
-- **Q12** [feature] synctl deploy sets device tab env vars (NHD_IP) from sites/<site>/env.json (2026-12-21)
-  - From the 2026-12-21 reference review. Today a bench deploy of lock-demo needs a hand-patched temp flow (.claude/HANDOFF.md). Mirror how panel build injects env.json into the .wtp; keep the committed flow on the 192.0.2.x placeholder.
 - **Q13** [followup] Separate published global.nhd from parser state and stage vw get until complete (2026-12-21)
   - From the 2026-12-21 reference review. Move _vwSection/_vwCurWall/_vwCurLscreen/_matrixSection out of the published object; commit lscreens/outputs/lscreenOutputs on the blank-line end (HANDOFF item 2); document every key nhd-matrix-ui and nhd-videowall-ui read, including lscreenOutputs, in drivers/networkhd/nhd-ctl/README.md.
 - **Q15** [chore] Clean lock-demo and component docs and make the reference pair validator-warning-free (2026-12-21)
   - From the 2026-12-21 reference review. notes.md says lock-screen 2.2.0, a 4-page panel with NHD_VW_LS1 and a 500 ms collapse (actual 2.3.0, 6 pages, 75 buttons, 2 s debounce); room tab info still lists P3 Routing and one P4; components/README lists nhd-videowall-ui 2.0.0 (file 2.0.1); split the 87-node P4-P6 group; teach validate_flow.py feedback-only and local paths (LOCK1_PIN, P*_MODE_*, P1_TITLE) and unused USB link ins so lock-demo has 0 warnings; make generate.py keep node order so regenerating the baseline is byte-identical.
+  - Added 2026-12-21 after Q10: split the 14 driver JSONata steps still over 200 chars (Store nhd.videowallOutputs 462, Build the endpoint map 380, NHD: wscene2 window open 372, Build the alias → number lookup 365, NHD: wscene2 window move 350, NHD: wscene2 window adjust 320, NHD: scene set 304, NHD: vw change 298, and 6 more). Done when every change and switch JSONata rule in drivers/networkhd/nhd-ctl/nhd-ctl.json <=200 chars, then regenerate lock-demo.
 
 ## done
 
