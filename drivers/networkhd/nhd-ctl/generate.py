@@ -38,8 +38,13 @@ CORE_GROUP_NAMES = {
 }
 
 
-def _strip_generated_and_old_injects(flow: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Keep subflows, tab, and the core groups (removing generated groups and old command-group injects)."""
+def _strip_generated_and_old_injects(flow: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Dict[str, Any], int]:
+    """Keep subflows, tab, and the core groups (removing generated groups and old command-group injects).
+
+    Returns (kept_nodes, tab, insert_at) where insert_at is the index in kept_nodes of the
+    first removed node (or len(kept_nodes) when nothing was removed), so regenerated nodes
+    return to the same position in the array.
+    """
     tab = next(n for n in flow if n.get("type") == "tab")
     tid = tab["id"]
 
@@ -68,15 +73,20 @@ def _strip_generated_and_old_injects(flow: List[Dict[str, Any]]) -> Tuple[List[D
                 drop_ids.add(n["id"])
 
     kept: List[Dict[str, Any]] = []
+    insert_at: Optional[int] = None
     for n in flow:
         if n["id"] in drop_ids:
+            if insert_at is None:
+                insert_at = len(kept)
             continue
         c = copy.deepcopy(n)
         if c.get("type") == "group" and isinstance(c.get("nodes"), list):
             c["nodes"] = [m for m in c["nodes"] if m not in drop_ids]
         kept.append(c)
 
-    return kept, next(n for n in kept if n.get("type") == "tab")
+    if insert_at is None:
+        insert_at = len(kept)
+    return kept, next(n for n in kept if n.get("type") == "tab"), insert_at
 
 
 def generate_driver(
@@ -91,7 +101,7 @@ def generate_driver(
         raise ValueError("inputs >= 1, outputs >= 1, usb >= 0 required")
 
     raw = json.loads(base_path.read_text(encoding="utf-8"))
-    flow, tab = _strip_generated_and_old_injects(raw)
+    flow, tab, insert_at = _strip_generated_and_old_injects(raw)
     tid = tab["id"]
     by_id = {n["id"]: n for n in flow}
 
@@ -437,7 +447,7 @@ def generate_driver(
         if n.get("z") == tid and "y" in n and isinstance(n["y"], (int, float)):
             n["y"] += delta_y
 
-    return flow + gen_nodes
+    return flow[:insert_at] + gen_nodes + flow[insert_at:]
 
 
 def main() -> int:
@@ -458,7 +468,7 @@ def main() -> int:
         debug_raw=True if args.debug_raw else None,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(out_flow, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(out_flow, indent=4, ensure_ascii=True) + "\n", encoding="utf-8")
     print(f"Generated {args.out} ({args.inputs}x{args.outputs}, usb={args.usb}, {len(out_flow)} entries)")
     return 0
 

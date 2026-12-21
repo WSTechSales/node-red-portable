@@ -9,6 +9,7 @@ cd "$REPO_ROOT"
 CHECKS=(
   "flows|sites/ drivers/ components/ tools/validate_flow.py tests/fixtures/|check_flows"
   "validator-tests|tools/|run_pytest tools/test_validate_flow.py tools/test_panel_source.py tools/test_synctl.py tools/test_nhd_panel_layout.py"
+  "nhd-generate-tests|drivers/networkhd/nhd-ctl/generate.py drivers/networkhd/nhd-ctl/test_generate.py drivers/networkhd/nhd-ctl/nhd-ctl.json|run_pytest drivers/networkhd/nhd-ctl/test_generate.py"
   "panel-sources|sites/ tools/panel_source.py|python3 tools/panel_source.py check"
   "components-npm|components/|run_npm components"
   "device-sim-npm|palette/node-red-device-sim/|run_npm palette/node-red-device-sim"

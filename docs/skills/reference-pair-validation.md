@@ -1,0 +1,26 @@
+# Reference Pair Validation and Reproducible Generation
+
+Lessons from making `drivers/networkhd/nhd-ctl` and `sites/lock-demo` pass `tools/validate_flow.py` with zero warnings and reproducible generation.
+
+## Panel-source roles instead of name patterns
+
+`tools/validate_flow.py` already loads `<panel>.panel.json` beside each manifest passed to `--panel`. Use explicit Synergy Designer button properties rather than guessing from button IDs:
+
+- **Display-only / decorative (`showPressedState is False`):** exempts `feedback-no-command` (for example `LOCK1_PIN`) and `panel-path-unused` (for example `P1_TITLE`, active/disabled mode tabs).
+- **Local page flip (`pageFlipEnabled is True` and non-empty `pageFlipToId`):** exempts `panel-path-unused` (for example `P3_MODE_VW`). It does not exempt `feedback-no-command` unless `showPressedState` is also `False`.
+- Use strict boolean checks (`is False`, `is True`) so minimal synthetic panels missing those keys still warn. If the same `path` appears on multiple pages, every occurrence must qualify before suppressing a warning.
+
+## Embedded driver link-in contracts
+
+In standalone `--driver` mode, every `link in` is public API and skips `orphan-in`. Inside a Site flow, a copied driver tab can still have unused documented public `link in`s (for example `NHD: USB n → input` and `NHD: Clear USB n` on a `--usb 0` site).
+
+`check_links` suppresses `orphan-in` only for a `link in` whose tab `info` has both a `Driver version:` line and a `Link contract` section listing that exact link-in name in backticks on a `Link in` / `link ins` line. Undocumented `link in`s and room-tab `link in`s still warn.
+
+## `generate.py` byte-identical baseline
+
+Two details caused `drivers/networkhd/nhd-ctl/generate.py` to differ from the committed `nhd-ctl.json`:
+
+1. **Array position:** core nodes added after the `drv_nhd_gen_*` block jumped ahead of generated nodes when `generate_driver` returned `flow + gen_nodes`. `_strip_generated_and_old_injects` now returns `insert_at` (the index of the first removed node in `kept`) and reinserts `gen_nodes` there.
+2. **ASCII escaping:** `nhd-ctl.json` (and `sites/lock-demo/flows/lock-demo.json`) use Python's default `json.dumps(..., indent=4, ensure_ascii=True)`. Writing with `ensure_ascii=False` caused diffs on Unicode arrows and quotes even when the parsed JSON was identical.
+
+Verify both with `drivers/networkhd/nhd-ctl/test_generate.py` (run in `tests/check.sh`).

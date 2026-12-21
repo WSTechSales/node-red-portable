@@ -9314,7 +9314,7 @@
         "type": "tab",
         "label": "Lock Demo Room",
         "disabled": false,
-        "info": "Lock Demo Room.\n\nControls a NetworkHD system (any size) behind a 4-digit PIN lock on a 10-inch SYN-TP10-B touch panel:\n- P1 Home: local flip to P2 Lock.\n- P2 Lock: 0-9 keypad (LOCK1_K0..K9), Delete (tap/hold), Back, PIN display (LOCK1_PIN). Unlocks to P3.\n- P3 Routing: paged 4-input x 6-output matrix UI (nhd-matrix-ui). Tap output to route selected input, hold 800 ms to clear.\n- P4 Video Wall: wall switcher + paged Scenes, Inputs, and Logical Screens (nhd-videowall-ui).\n\nTab env vars: LOCK1_PIN (4 digits, 0-9).\nLinks to NHD-CTL-PROv2 Control: NHD: Route input -> output, NHD: Clear output, NHD: Scene active, NHD: Logical screen source; listens to NHD State Changed.",
+        "info": "Lock Demo Room.\n\nControls a NetworkHD system (any size) behind a 4-digit PIN lock on a 6-page (75-button) 10-inch SYN-TP10-B touch panel:\n- P1 Home: title banner (P1_TITLE, decorative) and local flip to P2 Lock (LOCK1_OPEN).\n- P2 Lock: 0-9 keypad (LOCK1_K0..K9), Delete (tap/hold), Back, PIN display (LOCK1_PIN, display-only). Unlocks to P3 (lock-screen 2.3.0).\n- P3 Displays: paged 4-input x 6-output matrix UI (nhd-matrix-ui 1.3.0). Tap output to route selected input, hold 800 ms to clear.\n- P4 Walls: step 1 of the 3-step video wall wizard (nhd-videowall-ui 2.0.1); paged 2x3 wall grid (NHD_VW_W_PREV/1..6/NEXT) and Back (NHD_VW_BACK_W).\n- P5 Scenes: step 2 of the wizard; paged 2x3 scene grid (NHD_VW_SC_PREV/1..6/NEXT) and Back (NHD_VW_BACK_SC).\n- P6 Wall Routing: step 3 of the wizard; inputs (NHD_VW_IN_UP/1..4/DN), targets (NHD_VW_TG_PREV/1..6/NEXT for logical screens or uncovered wall displays), and Back (NHD_VW_BACK_TG).\n\nTab env vars: LOCK1_PIN (4 digits, 0-9).\nLinks to NHD-CTL-PROv2 Control: NHD: Route input -> output, NHD: Clear output, NHD: Scene active, NHD: Logical screen source; listens to NHD State Changed.",
         "env": [
             {
                 "name": "LOCK1_PIN",
@@ -12014,7 +12014,7 @@
         "id": "nhdui_vw_grp",
         "type": "group",
         "z": "ldm_tab",
-        "name": "Touch Panel: P4-P6 Video Wall Wizard",
+        "name": "Touch Panel: P4-P6 Video Wall Controller",
         "style": {
             "fill": "#e0cffc",
             "fill-opacity": "0.35",
@@ -12024,13 +12024,32 @@
         "nodes": [
             "nhdui_vw_cmt",
             "nhdui_vw_li_state",
-            "nhdui_vw_inj_refresh",
-            "nhdui_vw_sub",
             "nhdui_vw_lo_scene",
+            "nhdui_vw_inj_refresh",
             "nhdui_vw_lo_lscreen",
+            "nhdui_vw_sub",
             "nhdui3_vw_lo_route",
             "nhdui4_vw_lo_clear",
-            "nhdui_vw_fb_sw",
+            "nhdui_vw_fb_sw"
+        ],
+        "x": 1660,
+        "y": 40,
+        "w": 880,
+        "h": 310
+    },
+    {
+        "id": "vwgrp_p4_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel: P4 Walls",
+        "style": {
+            "fill": "#e0cffc",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "vwgrp_p4_cmt",
             "nhdui4_cmd_NHD_VW_W_PREV",
             "nhdui4_fb_NHD_VW_W_PREV",
             "nhdui4_cmd_NHD_VW_W1",
@@ -12047,6 +12066,42 @@
             "nhdui4_fb_NHD_VW_W6",
             "nhdui4_cmd_NHD_VW_W_NEXT",
             "nhdui4_fb_NHD_VW_W_NEXT",
+            "nhdui4_vw_bw_cmd",
+            "nhdui4_vw_bw_hp",
+            "nhdui4_vw_bw_tap",
+            "nhdui4_vw_bw_fb",
+            "nhdui4_vw_bw_hold",
+            "nhdui4_vw_bw_lo_relock"
+        ],
+        "x": 1660,
+        "y": 380,
+        "w": 880,
+        "h": 610
+    },
+    {
+        "id": "vwgrp_p4_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "vwgrp_p4_grp",
+        "name": "P4 Walls: pick a video wall (Prev/Next + 6 slots) or tap/hold Back",
+        "info": "Paths: NHD_VW_W_PREV, NHD_VW_W1..W6, NHD_VW_W_NEXT, NHD_VW_BACK_W (tap P3, hold 600 ms Lock).",
+        "x": 1900,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "vwgrp_p5_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel: P5 Scenes",
+        "style": {
+            "fill": "#e0cffc",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "vwgrp_p5_cmt",
             "nhdui4_cmd_NHD_VW_SC_PREV",
             "nhdui4_fb_NHD_VW_SC_PREV",
             "nhdui4_cmd_NHD_VW_SC1",
@@ -12063,6 +12118,42 @@
             "nhdui4_fb_NHD_VW_SC6",
             "nhdui4_cmd_NHD_VW_SC_NEXT",
             "nhdui4_fb_NHD_VW_SC_NEXT",
+            "nhdui4_vw_bsc_cmd",
+            "nhdui4_vw_bsc_hp",
+            "nhdui4_vw_bsc_tap",
+            "nhdui4_vw_bsc_fb",
+            "nhdui4_vw_bsc_hold",
+            "nhdui4_vw_bsc_lo_relock"
+        ],
+        "x": 1660,
+        "y": 1020,
+        "w": 880,
+        "h": 610
+    },
+    {
+        "id": "vwgrp_p5_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "vwgrp_p5_grp",
+        "name": "P5 Scenes: pick a scene for the active wall (Prev/Next + 6 slots) or Back",
+        "info": "Paths: NHD_VW_SC_PREV, NHD_VW_SC1..SC6, NHD_VW_SC_NEXT, NHD_VW_BACK_SC (tap P4, hold 600 ms Lock).",
+        "x": 1900,
+        "y": 1060,
+        "wires": []
+    },
+    {
+        "id": "vwgrp_p6_in_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel: P6 Wall Routing (Inputs)",
+        "style": {
+            "fill": "#e0cffc",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "vwgrp_p6_in_cmt",
             "nhdui4_cmd_NHD_VW_IN_UP",
             "nhdui4_fb_NHD_VW_IN_UP",
             "nhdui4_cmd_NHD_VW_IN1",
@@ -12075,6 +12166,42 @@
             "nhdui4_fb_NHD_VW_IN4",
             "nhdui4_cmd_NHD_VW_IN_DN",
             "nhdui4_fb_NHD_VW_IN_DN",
+            "nhdui4_vw_btg_cmd",
+            "nhdui4_vw_btg_hp",
+            "nhdui4_vw_btg_tap",
+            "nhdui4_vw_btg_fb",
+            "nhdui4_vw_btg_hold",
+            "nhdui4_vw_btg_lo_relock"
+        ],
+        "x": 1660,
+        "y": 1660,
+        "w": 880,
+        "h": 510
+    },
+    {
+        "id": "vwgrp_p6_in_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "vwgrp_p6_in_grp",
+        "name": "P6 Wall Routing: pick an input source (Up/Down + 4 slots) or Back",
+        "info": "Paths: NHD_VW_IN_UP, NHD_VW_IN1..IN4, NHD_VW_IN_DN, NHD_VW_BACK_TG (tap P5, hold 600 ms Lock).",
+        "x": 1900,
+        "y": 1700,
+        "wires": []
+    },
+    {
+        "id": "vwgrp_p6_tg_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel: P6 Wall Routing (Targets)",
+        "style": {
+            "fill": "#e0cffc",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "vwgrp_p6_tg_cmt",
             "nhdui4_cmd_NHD_VW_TG_PREV",
             "nhdui4_fb_NHD_VW_TG_PREV",
             "nhdui4_cmd_NHD_VW_TG1",
@@ -12090,38 +12217,31 @@
             "nhdui4_cmd_NHD_VW_TG6",
             "nhdui4_fb_NHD_VW_TG6",
             "nhdui4_cmd_NHD_VW_TG_NEXT",
-            "nhdui4_fb_NHD_VW_TG_NEXT",
-            "nhdui4_vw_bw_cmd",
-            "nhdui4_vw_bw_hp",
-            "nhdui4_vw_bw_tap",
-            "nhdui4_vw_bw_fb",
-            "nhdui4_vw_bw_hold",
-            "nhdui4_vw_bw_lo_relock",
-            "nhdui4_vw_bsc_cmd",
-            "nhdui4_vw_bsc_hp",
-            "nhdui4_vw_bsc_tap",
-            "nhdui4_vw_bsc_fb",
-            "nhdui4_vw_bsc_hold",
-            "nhdui4_vw_bsc_lo_relock",
-            "nhdui4_vw_btg_cmd",
-            "nhdui4_vw_btg_hp",
-            "nhdui4_vw_btg_tap",
-            "nhdui4_vw_btg_fb",
-            "nhdui4_vw_btg_hold",
-            "nhdui4_vw_btg_lo_relock"
+            "nhdui4_fb_NHD_VW_TG_NEXT"
         ],
         "x": 1660,
-        "y": 40,
+        "y": 2200,
         "w": 880,
-        "h": 2140
+        "h": 500
+    },
+    {
+        "id": "vwgrp_p6_tg_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "vwgrp_p6_tg_grp",
+        "name": "P6 Wall Routing: tap target to route, hold 800 ms to clear uncovered display",
+        "info": "Paths: NHD_VW_TG_PREV, NHD_VW_TG1..TG6 (push_release), NHD_VW_TG_NEXT.",
+        "x": 1900,
+        "y": 2240,
+        "wires": []
     },
     {
         "id": "nhdui_vw_cmt",
         "type": "comment",
         "z": "ldm_tab",
         "g": "nhdui_vw_grp",
-        "name": "3-step NHD video wall wizard: P4 Walls -> P5 Scenes -> P6 Wall Routing",
-        "info": "P4: NHD_VW_W_PREV/1..6/NEXT, NHD_VW_BACK_W. P5: NHD_VW_SC_PREV/1..6/NEXT, NHD_VW_BACK_SC. P6: NHD_VW_IN_UP/1..4/DN, NHD_VW_TG_PREV/1..6/NEXT (push_release), NHD_VW_BACK_TG.",
+        "name": "Shared controller for the 3-step NHD video wall wizard (P4-P6)",
+        "info": "Receives NHD State Changed, refreshes nhd-videowall-ui 2.0.1, routes feedback to P4-P6 page groups, and links NHD commands.",
         "x": 1900,
         "y": 80,
         "wires": []
@@ -12472,7 +12592,7 @@
         "repair": false,
         "outputs": 30,
         "x": 2200,
-        "y": 520,
+        "y": 290,
         "wires": [
             [
                 "nhdui4_fb_NHD_VW_W_PREV"
@@ -12570,7 +12690,7 @@
         "id": "nhdui4_cmd_NHD_VW_W_PREV",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Walls Prev TP",
         "tpId": "1",
         "path": "NHD_VW_W_PREV",
@@ -12578,7 +12698,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 300,
+        "y": 470,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12589,19 +12709,19 @@
         "id": "nhdui4_fb_NHD_VW_W_PREV",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Walls Prev TP status",
         "tpId": "1",
         "path": "NHD_VW_W_PREV",
         "x": 2410,
-        "y": 300,
+        "y": 470,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_W1",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 1 TP",
         "tpId": "1",
         "path": "NHD_VW_W1",
@@ -12609,7 +12729,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 350,
+        "y": 520,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12620,19 +12740,19 @@
         "id": "nhdui4_fb_NHD_VW_W1",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 1 TP status",
         "tpId": "1",
         "path": "NHD_VW_W1",
         "x": 2410,
-        "y": 350,
+        "y": 520,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_W2",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 2 TP",
         "tpId": "1",
         "path": "NHD_VW_W2",
@@ -12640,7 +12760,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 400,
+        "y": 570,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12651,19 +12771,19 @@
         "id": "nhdui4_fb_NHD_VW_W2",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 2 TP status",
         "tpId": "1",
         "path": "NHD_VW_W2",
         "x": 2410,
-        "y": 400,
+        "y": 570,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_W3",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 3 TP",
         "tpId": "1",
         "path": "NHD_VW_W3",
@@ -12671,7 +12791,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 450,
+        "y": 620,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12682,19 +12802,19 @@
         "id": "nhdui4_fb_NHD_VW_W3",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 3 TP status",
         "tpId": "1",
         "path": "NHD_VW_W3",
         "x": 2410,
-        "y": 450,
+        "y": 620,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_W4",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 4 TP",
         "tpId": "1",
         "path": "NHD_VW_W4",
@@ -12702,7 +12822,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 500,
+        "y": 670,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12713,19 +12833,19 @@
         "id": "nhdui4_fb_NHD_VW_W4",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 4 TP status",
         "tpId": "1",
         "path": "NHD_VW_W4",
         "x": 2410,
-        "y": 500,
+        "y": 670,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_W5",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 5 TP",
         "tpId": "1",
         "path": "NHD_VW_W5",
@@ -12733,7 +12853,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 550,
+        "y": 720,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12744,19 +12864,19 @@
         "id": "nhdui4_fb_NHD_VW_W5",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 5 TP status",
         "tpId": "1",
         "path": "NHD_VW_W5",
         "x": 2410,
-        "y": 550,
+        "y": 720,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_W6",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 6 TP",
         "tpId": "1",
         "path": "NHD_VW_W6",
@@ -12764,7 +12884,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 600,
+        "y": 770,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12775,19 +12895,19 @@
         "id": "nhdui4_fb_NHD_VW_W6",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Wall 6 TP status",
         "tpId": "1",
         "path": "NHD_VW_W6",
         "x": 2410,
-        "y": 600,
+        "y": 770,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_W_NEXT",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Walls Next TP",
         "tpId": "1",
         "path": "NHD_VW_W_NEXT",
@@ -12795,7 +12915,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 650,
+        "y": 820,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12806,19 +12926,19 @@
         "id": "nhdui4_fb_NHD_VW_W_NEXT",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Walls Next TP status",
         "tpId": "1",
         "path": "NHD_VW_W_NEXT",
         "x": 2410,
-        "y": 650,
+        "y": 820,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_SC_PREV",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scenes Prev TP",
         "tpId": "1",
         "path": "NHD_VW_SC_PREV",
@@ -12826,7 +12946,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 700,
+        "y": 1110,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12837,19 +12957,19 @@
         "id": "nhdui4_fb_NHD_VW_SC_PREV",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scenes Prev TP status",
         "tpId": "1",
         "path": "NHD_VW_SC_PREV",
         "x": 2410,
-        "y": 700,
+        "y": 1110,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_SC1",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 1 TP",
         "tpId": "1",
         "path": "NHD_VW_SC1",
@@ -12857,7 +12977,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 750,
+        "y": 1160,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12868,19 +12988,19 @@
         "id": "nhdui4_fb_NHD_VW_SC1",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 1 TP status",
         "tpId": "1",
         "path": "NHD_VW_SC1",
         "x": 2410,
-        "y": 750,
+        "y": 1160,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_SC2",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 2 TP",
         "tpId": "1",
         "path": "NHD_VW_SC2",
@@ -12888,7 +13008,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 800,
+        "y": 1210,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12899,19 +13019,19 @@
         "id": "nhdui4_fb_NHD_VW_SC2",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 2 TP status",
         "tpId": "1",
         "path": "NHD_VW_SC2",
         "x": 2410,
-        "y": 800,
+        "y": 1210,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_SC3",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 3 TP",
         "tpId": "1",
         "path": "NHD_VW_SC3",
@@ -12919,7 +13039,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 850,
+        "y": 1260,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12930,19 +13050,19 @@
         "id": "nhdui4_fb_NHD_VW_SC3",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 3 TP status",
         "tpId": "1",
         "path": "NHD_VW_SC3",
         "x": 2410,
-        "y": 850,
+        "y": 1260,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_SC4",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 4 TP",
         "tpId": "1",
         "path": "NHD_VW_SC4",
@@ -12950,7 +13070,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 900,
+        "y": 1310,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12961,19 +13081,19 @@
         "id": "nhdui4_fb_NHD_VW_SC4",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 4 TP status",
         "tpId": "1",
         "path": "NHD_VW_SC4",
         "x": 2410,
-        "y": 900,
+        "y": 1310,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_SC5",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 5 TP",
         "tpId": "1",
         "path": "NHD_VW_SC5",
@@ -12981,7 +13101,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 950,
+        "y": 1360,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -12992,19 +13112,19 @@
         "id": "nhdui4_fb_NHD_VW_SC5",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 5 TP status",
         "tpId": "1",
         "path": "NHD_VW_SC5",
         "x": 2410,
-        "y": 950,
+        "y": 1360,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_SC6",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 6 TP",
         "tpId": "1",
         "path": "NHD_VW_SC6",
@@ -13012,7 +13132,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1000,
+        "y": 1410,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13023,19 +13143,19 @@
         "id": "nhdui4_fb_NHD_VW_SC6",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scene 6 TP status",
         "tpId": "1",
         "path": "NHD_VW_SC6",
         "x": 2410,
-        "y": 1000,
+        "y": 1410,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_SC_NEXT",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scenes Next TP",
         "tpId": "1",
         "path": "NHD_VW_SC_NEXT",
@@ -13043,7 +13163,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1050,
+        "y": 1460,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13054,19 +13174,19 @@
         "id": "nhdui4_fb_NHD_VW_SC_NEXT",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Scenes Next TP status",
         "tpId": "1",
         "path": "NHD_VW_SC_NEXT",
         "x": 2410,
-        "y": 1050,
+        "y": 1460,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_IN_UP",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Inputs Up TP",
         "tpId": "1",
         "path": "NHD_VW_IN_UP",
@@ -13074,7 +13194,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1100,
+        "y": 1750,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13085,19 +13205,19 @@
         "id": "nhdui4_fb_NHD_VW_IN_UP",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Inputs Up TP status",
         "tpId": "1",
         "path": "NHD_VW_IN_UP",
         "x": 2410,
-        "y": 1100,
+        "y": 1750,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_IN1",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Input 1 TP",
         "tpId": "1",
         "path": "NHD_VW_IN1",
@@ -13105,7 +13225,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1150,
+        "y": 1800,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13116,19 +13236,19 @@
         "id": "nhdui4_fb_NHD_VW_IN1",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Input 1 TP status",
         "tpId": "1",
         "path": "NHD_VW_IN1",
         "x": 2410,
-        "y": 1150,
+        "y": 1800,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_IN2",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Input 2 TP",
         "tpId": "1",
         "path": "NHD_VW_IN2",
@@ -13136,7 +13256,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1200,
+        "y": 1850,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13147,19 +13267,19 @@
         "id": "nhdui4_fb_NHD_VW_IN2",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Input 2 TP status",
         "tpId": "1",
         "path": "NHD_VW_IN2",
         "x": 2410,
-        "y": 1200,
+        "y": 1850,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_IN3",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Input 3 TP",
         "tpId": "1",
         "path": "NHD_VW_IN3",
@@ -13167,7 +13287,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1250,
+        "y": 1900,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13178,19 +13298,19 @@
         "id": "nhdui4_fb_NHD_VW_IN3",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Input 3 TP status",
         "tpId": "1",
         "path": "NHD_VW_IN3",
         "x": 2410,
-        "y": 1250,
+        "y": 1900,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_IN4",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Input 4 TP",
         "tpId": "1",
         "path": "NHD_VW_IN4",
@@ -13198,7 +13318,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1300,
+        "y": 1950,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13209,19 +13329,19 @@
         "id": "nhdui4_fb_NHD_VW_IN4",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Input 4 TP status",
         "tpId": "1",
         "path": "NHD_VW_IN4",
         "x": 2410,
-        "y": 1300,
+        "y": 1950,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_IN_DN",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Inputs Down TP",
         "tpId": "1",
         "path": "NHD_VW_IN_DN",
@@ -13229,7 +13349,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1350,
+        "y": 2000,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13240,19 +13360,19 @@
         "id": "nhdui4_fb_NHD_VW_IN_DN",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "VW Inputs Down TP status",
         "tpId": "1",
         "path": "NHD_VW_IN_DN",
         "x": 2410,
-        "y": 1350,
+        "y": 2000,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_TG_PREV",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Targets Prev TP",
         "tpId": "1",
         "path": "NHD_VW_TG_PREV",
@@ -13260,7 +13380,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1400,
+        "y": 2290,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13271,19 +13391,19 @@
         "id": "nhdui4_fb_NHD_VW_TG_PREV",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Targets Prev TP status",
         "tpId": "1",
         "path": "NHD_VW_TG_PREV",
         "x": 2410,
-        "y": 1400,
+        "y": 2290,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_TG1",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 1 TP",
         "tpId": "1",
         "path": "NHD_VW_TG1",
@@ -13291,7 +13411,7 @@
         "eventType": "push_release",
         "outputs": 2,
         "x": 1800,
-        "y": 1450,
+        "y": 2340,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13305,19 +13425,19 @@
         "id": "nhdui4_fb_NHD_VW_TG1",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 1 TP status",
         "tpId": "1",
         "path": "NHD_VW_TG1",
         "x": 2410,
-        "y": 1450,
+        "y": 2340,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_TG2",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 2 TP",
         "tpId": "1",
         "path": "NHD_VW_TG2",
@@ -13325,7 +13445,7 @@
         "eventType": "push_release",
         "outputs": 2,
         "x": 1800,
-        "y": 1500,
+        "y": 2390,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13339,19 +13459,19 @@
         "id": "nhdui4_fb_NHD_VW_TG2",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 2 TP status",
         "tpId": "1",
         "path": "NHD_VW_TG2",
         "x": 2410,
-        "y": 1500,
+        "y": 2390,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_TG3",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 3 TP",
         "tpId": "1",
         "path": "NHD_VW_TG3",
@@ -13359,7 +13479,7 @@
         "eventType": "push_release",
         "outputs": 2,
         "x": 1800,
-        "y": 1550,
+        "y": 2440,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13373,19 +13493,19 @@
         "id": "nhdui4_fb_NHD_VW_TG3",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 3 TP status",
         "tpId": "1",
         "path": "NHD_VW_TG3",
         "x": 2410,
-        "y": 1550,
+        "y": 2440,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_TG4",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 4 TP",
         "tpId": "1",
         "path": "NHD_VW_TG4",
@@ -13393,7 +13513,7 @@
         "eventType": "push_release",
         "outputs": 2,
         "x": 1800,
-        "y": 1600,
+        "y": 2490,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13407,19 +13527,19 @@
         "id": "nhdui4_fb_NHD_VW_TG4",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 4 TP status",
         "tpId": "1",
         "path": "NHD_VW_TG4",
         "x": 2410,
-        "y": 1600,
+        "y": 2490,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_TG5",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 5 TP",
         "tpId": "1",
         "path": "NHD_VW_TG5",
@@ -13427,7 +13547,7 @@
         "eventType": "push_release",
         "outputs": 2,
         "x": 1800,
-        "y": 1650,
+        "y": 2540,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13441,19 +13561,19 @@
         "id": "nhdui4_fb_NHD_VW_TG5",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 5 TP status",
         "tpId": "1",
         "path": "NHD_VW_TG5",
         "x": 2410,
-        "y": 1650,
+        "y": 2540,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_TG6",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 6 TP",
         "tpId": "1",
         "path": "NHD_VW_TG6",
@@ -13461,7 +13581,7 @@
         "eventType": "push_release",
         "outputs": 2,
         "x": 1800,
-        "y": 1700,
+        "y": 2590,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13475,19 +13595,19 @@
         "id": "nhdui4_fb_NHD_VW_TG6",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Target 6 TP status",
         "tpId": "1",
         "path": "NHD_VW_TG6",
         "x": 2410,
-        "y": 1700,
+        "y": 2590,
         "wires": []
     },
     {
         "id": "nhdui4_cmd_NHD_VW_TG_NEXT",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Targets Next TP",
         "tpId": "1",
         "path": "NHD_VW_TG_NEXT",
@@ -13495,7 +13615,7 @@
         "eventType": "push",
         "outputs": 1,
         "x": 1800,
-        "y": 1750,
+        "y": 2640,
         "wires": [
             [
                 "nhdui_vw_sub"
@@ -13506,19 +13626,19 @@
         "id": "nhdui4_fb_NHD_VW_TG_NEXT",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_tg_grp",
         "name": "Targets Next TP status",
         "tpId": "1",
         "path": "NHD_VW_TG_NEXT",
         "x": 2410,
-        "y": 1750,
+        "y": 2640,
         "wires": []
     },
     {
         "id": "nhdui4_vw_bw_cmd",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "P4 Back TP",
         "tpId": "1",
         "path": "NHD_VW_BACK_W",
@@ -13526,7 +13646,7 @@
         "eventType": "push_release",
         "outputs": 2,
         "x": 1800,
-        "y": 1840,
+        "y": 900,
         "wires": [
             [
                 "nhdui4_vw_bw_hp"
@@ -13540,7 +13660,7 @@
         "id": "nhdui4_vw_bw_hp",
         "type": "subflow:avcomp_hold_press",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "P4 Back: tap P3, hold 600 ms Lock",
         "env": [
             {
@@ -13560,7 +13680,7 @@
             }
         ],
         "x": 2020,
-        "y": 1840,
+        "y": 900,
         "wires": [
             [
                 "nhdui4_vw_bw_tap"
@@ -13575,7 +13695,7 @@
         "id": "nhdui4_vw_bw_tap",
         "type": "change",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Flip to P3",
         "rules": [
             {
@@ -13592,7 +13712,7 @@
         "to": "",
         "reg": false,
         "x": 2230,
-        "y": 1820,
+        "y": 880,
         "wires": [
             [
                 "nhdui4_vw_bw_fb"
@@ -13603,19 +13723,19 @@
         "id": "nhdui4_vw_bw_fb",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "P4 Back page flip",
         "tpId": "1",
         "path": "NHD_VW_BACK_W",
         "x": 2420,
-        "y": 1820,
+        "y": 880,
         "wires": []
     },
     {
         "id": "nhdui4_vw_bw_hold",
         "type": "change",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "Send LOCK1_RELOCK",
         "rules": [
             {
@@ -13639,7 +13759,7 @@
         "to": "",
         "reg": false,
         "x": 2230,
-        "y": 1870,
+        "y": 930,
         "wires": [
             [
                 "nhdui4_vw_bw_lo_relock"
@@ -13650,21 +13770,21 @@
         "id": "nhdui4_vw_bw_lo_relock",
         "type": "link out",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p4_grp",
         "name": "-> Lock: Relock",
         "mode": "link",
         "links": [
             "nhdui2_lock_li_relock"
         ],
         "x": 2420,
-        "y": 1870,
+        "y": 930,
         "wires": []
     },
     {
         "id": "nhdui4_vw_bsc_cmd",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "P5 Back TP",
         "tpId": "1",
         "path": "NHD_VW_BACK_SC",
@@ -13672,7 +13792,7 @@
         "eventType": "push_release",
         "outputs": 2,
         "x": 1800,
-        "y": 1940,
+        "y": 1540,
         "wires": [
             [
                 "nhdui4_vw_bsc_hp"
@@ -13686,7 +13806,7 @@
         "id": "nhdui4_vw_bsc_hp",
         "type": "subflow:avcomp_hold_press",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "P5 Back: tap P4, hold 600 ms Lock",
         "env": [
             {
@@ -13706,7 +13826,7 @@
             }
         ],
         "x": 2020,
-        "y": 1940,
+        "y": 1540,
         "wires": [
             [
                 "nhdui4_vw_bsc_tap"
@@ -13721,7 +13841,7 @@
         "id": "nhdui4_vw_bsc_tap",
         "type": "change",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Flip to P4",
         "rules": [
             {
@@ -13738,7 +13858,7 @@
         "to": "",
         "reg": false,
         "x": 2230,
-        "y": 1920,
+        "y": 1520,
         "wires": [
             [
                 "nhdui4_vw_bsc_fb"
@@ -13749,19 +13869,19 @@
         "id": "nhdui4_vw_bsc_fb",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "P5 Back page flip",
         "tpId": "1",
         "path": "NHD_VW_BACK_SC",
         "x": 2420,
-        "y": 1920,
+        "y": 1520,
         "wires": []
     },
     {
         "id": "nhdui4_vw_bsc_hold",
         "type": "change",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "Send LOCK1_RELOCK",
         "rules": [
             {
@@ -13785,7 +13905,7 @@
         "to": "",
         "reg": false,
         "x": 2230,
-        "y": 1970,
+        "y": 1570,
         "wires": [
             [
                 "nhdui4_vw_bsc_lo_relock"
@@ -13796,21 +13916,21 @@
         "id": "nhdui4_vw_bsc_lo_relock",
         "type": "link out",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p5_grp",
         "name": "-> Lock: Relock",
         "mode": "link",
         "links": [
             "nhdui2_lock_li_relock"
         ],
         "x": 2420,
-        "y": 1970,
+        "y": 1570,
         "wires": []
     },
     {
         "id": "nhdui4_vw_btg_cmd",
         "type": "ui command",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "P6 Back TP",
         "tpId": "1",
         "path": "NHD_VW_BACK_TG",
@@ -13818,7 +13938,7 @@
         "eventType": "push_release",
         "outputs": 2,
         "x": 1800,
-        "y": 2040,
+        "y": 2080,
         "wires": [
             [
                 "nhdui4_vw_btg_hp"
@@ -13832,7 +13952,7 @@
         "id": "nhdui4_vw_btg_hp",
         "type": "subflow:avcomp_hold_press",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "P6 Back: tap P5, hold 600 ms Lock",
         "env": [
             {
@@ -13852,7 +13972,7 @@
             }
         ],
         "x": 2020,
-        "y": 2040,
+        "y": 2080,
         "wires": [
             [
                 "nhdui4_vw_btg_tap"
@@ -13867,7 +13987,7 @@
         "id": "nhdui4_vw_btg_tap",
         "type": "change",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "Flip to P5",
         "rules": [
             {
@@ -13884,7 +14004,7 @@
         "to": "",
         "reg": false,
         "x": 2230,
-        "y": 2020,
+        "y": 2060,
         "wires": [
             [
                 "nhdui4_vw_btg_fb"
@@ -13895,19 +14015,19 @@
         "id": "nhdui4_vw_btg_fb",
         "type": "ui feedback",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "P6 Back page flip",
         "tpId": "1",
         "path": "NHD_VW_BACK_TG",
         "x": 2420,
-        "y": 2020,
+        "y": 2060,
         "wires": []
     },
     {
         "id": "nhdui4_vw_btg_hold",
         "type": "change",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "Send LOCK1_RELOCK",
         "rules": [
             {
@@ -13931,7 +14051,7 @@
         "to": "",
         "reg": false,
         "x": 2230,
-        "y": 2070,
+        "y": 2110,
         "wires": [
             [
                 "nhdui4_vw_btg_lo_relock"
@@ -13942,14 +14062,14 @@
         "id": "nhdui4_vw_btg_lo_relock",
         "type": "link out",
         "z": "ldm_tab",
-        "g": "nhdui_vw_grp",
+        "g": "vwgrp_p6_in_grp",
         "name": "-> Lock: Relock",
         "mode": "link",
         "links": [
             "nhdui2_lock_li_relock"
         ],
         "x": 2420,
-        "y": 2070,
+        "y": 2110,
         "wires": []
     }
 ]

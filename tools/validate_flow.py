@@ -124,6 +124,69 @@ def check_dangling_wires(
     return findings
 
 
+DRIVER_VERSION_RE = re.compile(r"^Driver version:\s*\S+", re.MULTILINE)
+LINK_CONTRACT_RE = re.compile(r"^\*{0,2}Link contract\*{0,2}\s*$", re.MULTILINE | re.IGNORECASE)
+BACKTICK_RE = re.compile(r"`([^`]+)`")
+
+
+def _documented_driver_link_ins(flow: List[Dict[str, Any]]) -> Set[Tuple[str, str]]:
+    """Return (tab_id, link_in_name) pairs documented in a driver tab's Link contract section."""
+    documented: Set[Tuple[str, str]] = set()
+    for node in flow:
+        if node.get("type") != "tab" or not isinstance(node.get("id"), str):
+            continue
+        info = node.get("info")
+        if not isinstance(info, str) or not DRIVER_VERSION_RE.search(info):
+            continue
+        match = LINK_CONTRACT_RE.search(info)
+        if not match:
+            continue
+        tab_id = node["id"]
+        for line in info[match.end() :].splitlines():
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if stripped.startswith("**") and "link" not in stripped.lower():
+                break
+            if re.search(r"\blink\s+ins?\b", stripped, re.IGNORECASE):
+                for token in BACKTICK_RE.findall(stripped):
+                    documented.add((tab_id, token.strip()))
+    return documented
+
+
+def _panel_button_roles(
+    panel_sources: Optional[Sequence[Tuple[str, Dict[str, Any]]]],
+) -> Tuple[Set[Tuple[str, str]], Set[Tuple[str, str]]]:
+    """Classify panel-source (tpId, path) pairs into display-only and non-command sets.
+
+    Uses explicit panel-source flags (never button name patterns):
+    - display_only: every occurrence has showPressedState is False.
+    - non_command: every occurrence is display-only/decorative (showPressedState is False)
+      or a local page flip (pageFlipEnabled is True with a non-empty pageFlipToId).
+    """
+    display_only: Dict[Tuple[str, str], bool] = {}
+    non_command: Dict[Tuple[str, str], bool] = {}
+    for _, panel in panel_sources or []:
+        device = panel.get("device")
+        tp_id = str(device.get("tpID") or "") if isinstance(device, dict) else ""
+        if not tp_id:
+            continue
+        for _, buttons in _panel_pages(panel):
+            for button in buttons:
+                path = button.get("path")
+                if not isinstance(path, str) or not path:
+                    continue
+                is_display = button.get("showPressedState") is False
+                is_local_flip = button.get("pageFlipEnabled") is True and bool(button.get("pageFlipToId"))
+                key = (tp_id, path)
+                display_only[key] = display_only.get(key, True) and is_display
+                non_command[key] = non_command.get(key, True) and (is_display or is_local_flip)
+    return (
+        {k for k, ok in display_only.items() if ok},
+        {k for k, ok in non_command.items() if ok},
+    )
+
+
 def check_links(
     flow: List[Dict[str, Any]],
     by_id: Dict[str, Dict[str, Any]],
@@ -157,8 +220,12 @@ def check_links(
             else:
                 referenced_in_ids.add(target_id)
     if not has_dynamic_link_call and not driver:
+        documented_driver_ins = _documented_driver_link_ins(flow)
         for node in flow:
             if node.get("type") == "link in" and node.get("id") not in referenced_in_ids:
+                key = (str(node.get("z") or ""), str(node.get("name") or "").strip())
+                if key in documented_driver_ins:
+                    continue
                 findings.append(_finding("WARN", "orphan-in", node, tabs, "link in is not referenced by any link out/call"))
     return findings
 
@@ -362,9 +429,14 @@ def check_tcp_nodes(flow: List[Dict[str, Any]], tabs: Dict[str, str]) -> List[Fi
     return findings
 
 
-def check_ui_nodes(flow: List[Dict[str, Any]], tabs: Dict[str, str]) -> List[Finding]:
+def check_ui_nodes(
+    flow: List[Dict[str, Any]],
+    tabs: Dict[str, str],
+    display_only_keys: Optional[Set[Tuple[str, str]]] = None,
+) -> List[Finding]:
     findings: List[Finding] = []
     seen_commands: Set[Tuple[Any, Any]] = set()
+    allowed_display_only = display_only_keys or set()
     for node in flow:
         ntype = node.get("type")
         if ntype not in {"ui command", "ui feedback"}:
@@ -387,7 +459,8 @@ def check_ui_nodes(flow: List[Dict[str, Any]], tabs: Dict[str, str]) -> List[Fin
                 seen_commands.add(key)
 
     for node in flow:
-        if node.get("type") == "ui feedback" and (node.get("tpId"), node.get("path")) not in seen_commands:
+        key = (node.get("tpId"), node.get("path"))
+        if node.get("type") == "ui feedback" and key not in seen_commands and key not in allowed_display_only:
             findings.append(
                 _finding("WARN", "feedback-no-command", node, tabs, f"no matching ui command for tpId={node.get('tpId')!r}, path={node.get('path')!r}")
             )
@@ -544,11 +617,15 @@ def _extract_status_ids(node: Dict[str, Any]) -> List[str]:
 
 
 def check_panels(
-    flow: List[Dict[str, Any]], panels: Dict[str, Dict[str, Any]], tabs: Dict[str, str]
+    flow: List[Dict[str, Any]],
+    panels: Dict[str, Dict[str, Any]],
+    tabs: Dict[str, str],
+    non_command_keys: Optional[Set[Tuple[str, str]]] = None,
 ) -> List[Finding]:
     if not panels:
         return []
     findings: List[Finding] = []
+    allowed_non_command = non_command_keys or set()
     command_keys: Set[Tuple[str, str]] = set()
     feedback_by_id: Dict[str, Dict[str, Any]] = {}
     for node in flow:
@@ -580,7 +657,7 @@ def check_panels(
                         f"panel button '{btn_path}' is not an object",
                     )
                 )
-            if (tp_id, btn_path) not in command_keys:
+            if (tp_id, btn_path) not in command_keys and (tp_id, btn_path) not in allowed_non_command:
                 findings.append(
                     Finding("WARN", "panel-path-unused", f"panel:{tp_id}", btn_path, btn_path, f"panel path '{btn_path}' has no ui command")
                 )
@@ -994,6 +1071,7 @@ def validate_flow(
         and isinstance(n.get("name"), str)
         and n["name"] in component_names
     }
+    display_only_keys, non_command_keys = _panel_button_roles(panel_sources)
     findings: List[Finding] = []
     findings.extend(check_duplicate_ids(flow, tabs))
     findings.extend(check_dangling_wires(flow, by_id, tabs))
@@ -1005,13 +1083,13 @@ def validate_flow(
     findings.extend(check_function_nodes(flow, component_subflow_ids, tabs))
     findings.extend(check_ip_literals(flow, tabs))
     findings.extend(check_tcp_nodes(flow, tabs))
-    findings.extend(check_ui_nodes(flow, tabs))
+    findings.extend(check_ui_nodes(flow, tabs, display_only_keys=display_only_keys))
     if driver:
         findings.extend(check_driver_rules(flow, tabs))
     if components:
         findings.extend(check_component_subflows(flow, components, tabs))
     if panels:
-        findings.extend(check_panels(flow, panels, tabs))
+        findings.extend(check_panels(flow, panels, tabs, non_command_keys=non_command_keys))
     if panel_sources:
         findings.extend(check_lock_gates(flow, panel_sources, tabs))
     if base_flow is not None:
