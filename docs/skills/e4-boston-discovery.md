@@ -47,7 +47,7 @@ To verify blank count guards in a scratch container, deploy a temporary copy of 
 | 4 | In Node-RED 4.0.9, two three-command polls over the same TCP connection, more than three seconds apart, produced no extra `config get name`. The `sit` write path in `31-tcpin.js` emits green on connection, and subsequent writes reuse the socket. | No extra gate needed |
 | 5 | Discovery tests read `global.nhd.problems`. `test.sh` now also observes the `NHD problems` node status through Node-RED's `/comms` WebSocket (`red` `<n> problem(s)` and `green` `endpoints ok`). | Q8 |
 | 6 | `c669619` added filtered video and USB replies and a Mocha test. Since `48229de`, EC-HOME waits for the simulator poll to confirm the second route. Its remaining injected lines set up the partial and cleared states. | Covered |
-| 7 | The [simulator command table](../../palette/node-red-device-sim/README.md#nr-sim-usage) documents whole-key replacement. Make the test-only scope explicit so callers know to supply the complete alias fixture. | Q9 |
+| 7 | The [simulator command table](../../palette/node-red-device-sim/README.md#nr-sim-usage) and API row now state explicitly that `nr sim set` changes in-memory test data only (not saved profiles, `running.json`, flows, or hardware) and replaces the whole top-level key without merging—so pass the complete `aliases` map when testing, since omitted entries disappear until `sim set`, `sim reset`, or restart. | Q9 (done) |
 
 ## Observing node status over `/comms`
 
