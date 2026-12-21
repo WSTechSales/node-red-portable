@@ -19,6 +19,19 @@ Reusable **Control drivers** (ready-to-load **Device tabs** with `components/wat
 - `cameras/`: `cam-420-ptz`
 - `conferencing/`: `com-mic-hub`
 
+## Reference Driver Checklist
+
+A driver in this library is the copy every Site flow starts from, so it must meet every item below. `nhd-ctl` and the `lock-demo` Site are the reference pair (2026-12-21) and are measured against this list.
+
+- [ ] **Gates pass with no noise.** `python3 tools/validate_flow.py --driver` exits 0 with zero warnings, and `just driver-test <model>` passes.
+- [ ] **Every known fix is in the driver.** A fix found on a Site's copy of a Device tab goes into the driver (and its generator, if it has one) and its test. A fix that exists only in a Site copy is a regression in the driver.
+- [ ] **Tests cover the whole contract.** The simulator test exercises every link in, every `-> <PREFIX> State Changed` topic, every problem the tab reports, and the offline path (Watchdog timeout and `socket lost`). Each case asserts what the simulator received and what state resulted.
+- [ ] **The driver follows the style guide it teaches.** JSONata steps stay at or under 200 characters, groups stay near 8 rows, and any component `function` node stays small and single-purpose.
+- [ ] **Published state is a written contract.** Every `global.<prefix>` key a room tab or component reads is listed in the driver README. Parser working state (section cursors, partial poll results) stays out of the published object, and a multi-line poll commits only when its reply is complete.
+- [ ] **Rebuilds are reproducible.** If the driver has a generator, regenerating the committed baseline gives a byte-identical file, and a second run changes nothing.
+- [ ] **Docs match the flow.** Driver version, link contract, commands table and state shape in the README agree with the JSON. The reference Site's `notes.md` agrees with its panel manifest.
+- [ ] **Deploying needs no hand edits.** Device addresses reach the tab env vars from the Site's config at deploy time, not by patching a copy of the flow.
+
 ## Using a Control Driver
 
 1. **Import into a Site flow:** import `drivers/<category>/<model>/<model>.json` into Node-RED (or compose it into `sites/<site>/flows/<site>.json`). Each driver uses a unique node-ID prefix (`drv_<model>_`), so different drivers import together without ID collisions. If another tab already embeds `Watchdog`, keep the single shared `Watchdog` subflow.
