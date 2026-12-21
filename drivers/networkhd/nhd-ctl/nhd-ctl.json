@@ -6185,1054 +6185,6 @@
         "g": "drv_nhd_vw_grp_test"
     },
     {
-        "id": "drv_nhd_vw_p_row_outs",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Tag vw get lines with wall & lscreen",
-        "rules": [
-            {
-                "t": "set",
-                "p": "ids",
-                "pt": "msg",
-                "to": "$globalContext(\"nhd.ids\")",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "lines",
-                "pt": "msg",
-                "to": "$append([], payload[$ != \"\"])",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "items",
-                "pt": "msg",
-                "to": "$append([], lines.($contains($, /^Row\\s+\\d+:/i) ? {\"t\": \"r\", \"l\": $} : {\"t\": \"l\", \"p\": $split($trim($), /\\s+/)}))",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "lsRows",
-                "pt": "msg",
-                "to": "$append([], items.($p := p[0]; t = \"r\" ? $ : {\"t\": \"l\", \"w\": $substringBefore($p, \"-\"), \"ls\": $substringAfter($p, \"-\"), \"s\": p[1]}))",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "tag",
-                "pt": "msg",
-                "to": "$reduce(lsRows, function($a, $x) {$x.t = \"r\" ? $merge([$a, {\"rs\": $append($a.rs, {\"w\": $a.w, \"ls\": $a.ls, \"l\": $x.l})}]) : {\"w\": $x.w, \"ls\": $x.ls, \"rs\": $a.rs}}, {\"w\": \"\", \"ls\": \"\", \"rs\": []})",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "lscreens",
-                "pt": "msg",
-                "to": "$append([], lsRows[t = \"l\"])",
-                "tot": "jsonata"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 480,
-        "y": 4876,
-        "wires": [
-            [
-                "drv_nhd_vw_p_lscreen_list"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_disc_sent_li",
-        "type": "link in",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_075",
-        "name": "NHD Discover Sent",
-        "links": [
-            "drv_nhd_q6_disc_sent_lo"
-        ],
-        "x": 1350,
-        "y": 2900,
-        "wires": [
-            [
-                "drv_nhd_q6_clear_disc"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_clear_disc",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_075",
-        "name": "Clear discovered aliases",
-        "rules": [
-            {
-                "t": "set",
-                "p": "nhd_parser.discovered",
-                "pt": "global",
-                "to": "{}",
-                "tot": "json"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1560,
-        "y": 2900,
-        "wires": [
-            [
-                "drv_nhd_q6_cancel_collect",
-                "drv_nhd_q6_wait_no_reply"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_cancel_collect",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_075",
-        "name": "Cancel collection timer",
-        "rules": [
-            {
-                "t": "set",
-                "p": "reset",
-                "pt": "msg",
-                "to": "true",
-                "tot": "bool"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1800,
-        "y": 2900,
-        "wires": [
-            [
-                "drv_nhd_084"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_wait_no_reply",
-        "type": "trigger",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_075",
-        "name": "Wait for alias lines (2.5s)",
-        "op1": "",
-        "op2": "",
-        "op1type": "nul",
-        "op2type": "pay",
-        "duration": "2500",
-        "extend": true,
-        "overrideDelay": false,
-        "units": "ms",
-        "reset": "",
-        "bytopic": "all",
-        "topic": "topic",
-        "outputs": 1,
-        "x": 1560,
-        "y": 2950,
-        "wires": [
-            [
-                "drv_nhd_q6_no_alias_sw"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_no_alias_sw",
-        "type": "switch",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_075",
-        "name": "No alias lines?",
-        "property": "$count($keys($globalContext(\"nhd_parser.discovered\"))) = 0",
-        "propertyType": "jsonata",
-        "rules": [
-            {
-                "t": "true"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 1,
-        "x": 1800,
-        "y": 2950,
-        "wires": [
-            [
-                "drv_nhd_q6_report_empty"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_report_empty",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_075",
-        "name": "Report no endpoints discovered",
-        "rules": [
-            {
-                "t": "set",
-                "p": "nhd.problems",
-                "pt": "global",
-                "to": "[\"no endpoints discovered\"]",
-                "tot": "json"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1800,
-        "y": 3060,
-        "wires": [
-            [
-                "drv_nhd_095"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_cancel_wait",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_075",
-        "name": "Cancel no-reply timer",
-        "rules": [
-            {
-                "t": "set",
-                "p": "reset",
-                "pt": "msg",
-                "to": "true",
-                "tot": "bool"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1230,
-        "y": 3070,
-        "wires": [
-            [
-                "drv_nhd_q6_wait_no_reply"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_has_alias_sw",
-        "type": "switch",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_075",
-        "name": "Has alias lines?",
-        "property": "$count($keys($globalContext(\"nhd_parser.discovered\"))) > 0",
-        "propertyType": "jsonata",
-        "rules": [
-            {
-                "t": "true"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 1,
-        "x": 900,
-        "y": 3120,
-        "wires": [
-            [
-                "drv_nhd_085"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_disc_sent_sw",
-        "type": "switch",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_001",
-        "name": "Discovery command?",
-        "property": "topic",
-        "propertyType": "msg",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "NHD: config get name",
-                "vt": "str"
-            }
-        ],
-        "checkall": "true",
-        "repair": false,
-        "outputs": 1,
-        "x": 1196,
-        "y": 3670,
-        "wires": [
-            [
-                "drv_nhd_q6_disc_sent_lo"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_q6_disc_sent_lo",
-        "type": "link out",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_001",
-        "name": "-> NHD Discover Sent",
-        "mode": "link",
-        "links": [
-            "drv_nhd_q6_disc_sent_li"
-        ],
-        "x": 1196,
-        "y": 3720,
-        "wires": []
-    },
-    {
-        "id": "drv_nhd_pstage_mat_aud",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Start matrix audio section",
-        "rules": [
-            {
-                "t": "set",
-                "p": "nhd_parser.matrixSection",
-                "pt": "global",
-                "to": "audio",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "nhd_parser.vwSection",
-                "pt": "global",
-                "to": "",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "reset",
-                "pt": "msg",
-                "to": "true",
-                "tot": "bool"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 710,
-        "y": 5406,
-        "wires": [
-            [
-                "drv_nhd_pstage_join_scene",
-                "drv_nhd_pstage_join_wscene",
-                "drv_nhd_pstage_join_vw"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_mat_usb",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Start matrix usb section",
-        "rules": [
-            {
-                "t": "set",
-                "p": "nhd_parser.matrixSection",
-                "pt": "global",
-                "to": "usb",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "nhd_parser.vwSection",
-                "pt": "global",
-                "to": "",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "reset",
-                "pt": "msg",
-                "to": "true",
-                "tot": "bool"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 710,
-        "y": 5446,
-        "wires": [
-            [
-                "drv_nhd_pstage_join_scene",
-                "drv_nhd_pstage_join_wscene",
-                "drv_nhd_pstage_join_vw"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_row_sw",
-        "type": "switch",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Row inside vw get?",
-        "property": "nhd_parser.vwSection",
-        "propertyType": "global",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "vw",
-                "vt": "str"
-            },
-            {
-                "t": "else"
-            }
-        ],
-        "checkall": "false",
-        "repair": false,
-        "outputs": 2,
-        "x": 480,
-        "y": 5536,
-        "wires": [
-            [
-                "drv_nhd_pstage_join_vw"
-            ],
-            [
-                "drv_nhd_044"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_ls_sw",
-        "type": "switch",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Lscreen line section?",
-        "property": "nhd_parser.vwSection",
-        "propertyType": "global",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "scene",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
-                "v": "wscene",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
-                "v": "vw",
-                "vt": "str"
-            },
-            {
-                "t": "else"
-            }
-        ],
-        "checkall": "false",
-        "repair": false,
-        "outputs": 4,
-        "x": 480,
-        "y": 5596,
-        "wires": [
-            [
-                "drv_nhd_pstage_join_scene"
-            ],
-            [
-                "drv_nhd_pstage_join_wscene"
-            ],
-            [
-                "drv_nhd_pstage_join_vw"
-            ],
-            [
-                "drv_nhd_049"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_names_sw",
-        "type": "switch",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Names line section?",
-        "property": "nhd_parser.vwSection",
-        "propertyType": "global",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "scene",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
-                "v": "wscene",
-                "vt": "str"
-            },
-            {
-                "t": "else"
-            }
-        ],
-        "checkall": "false",
-        "repair": false,
-        "outputs": 3,
-        "x": 480,
-        "y": 5656,
-        "wires": [
-            [
-                "drv_nhd_pstage_join_scene"
-            ],
-            [
-                "drv_nhd_pstage_join_wscene"
-            ],
-            [
-                "drv_nhd_pstage_route_check"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_route_check",
-        "type": "switch",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Is route line?",
-        "property": "payload",
-        "propertyType": "msg",
-        "rules": [
-            {
-                "t": "regex",
-                "v": "^\\S+\\s+\\S+$",
-                "vt": "str",
-                "case": true
-            },
-            {
-                "t": "else"
-            }
-        ],
-        "checkall": "false",
-        "repair": false,
-        "outputs": 2,
-        "x": 710,
-        "y": 5656,
-        "wires": [
-            [
-                "drv_nhd_049"
-            ],
-            [
-                "drv_nhd_044"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_end_sw",
-        "type": "switch",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "End of multi-line reply?",
-        "property": "nhd_parser.vwSection",
-        "propertyType": "global",
-        "rules": [
-            {
-                "t": "eq",
-                "v": "scene",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
-                "v": "wscene",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
-                "v": "vw",
-                "vt": "str"
-            }
-        ],
-        "checkall": "false",
-        "repair": false,
-        "outputs": 3,
-        "x": 480,
-        "y": 5726,
-        "wires": [
-            [
-                "drv_nhd_pstage_end_scene"
-            ],
-            [
-                "drv_nhd_pstage_end_wscene"
-            ],
-            [
-                "drv_nhd_pstage_end_vw"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_end_scene",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Complete scene list",
-        "rules": [
-            {
-                "t": "set",
-                "p": "complete",
-                "pt": "msg",
-                "to": "true",
-                "tot": "bool"
-            },
-            {
-                "t": "set",
-                "p": "nhd_parser.vwSection",
-                "pt": "global",
-                "to": "",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 710,
-        "y": 5696,
-        "wires": [
-            [
-                "drv_nhd_pstage_join_scene"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_end_wscene",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Complete wscene list",
-        "rules": [
-            {
-                "t": "set",
-                "p": "complete",
-                "pt": "msg",
-                "to": "true",
-                "tot": "bool"
-            },
-            {
-                "t": "set",
-                "p": "nhd_parser.vwSection",
-                "pt": "global",
-                "to": "",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 710,
-        "y": 5736,
-        "wires": [
-            [
-                "drv_nhd_pstage_join_wscene"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_end_vw",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Complete vw get",
-        "rules": [
-            {
-                "t": "set",
-                "p": "complete",
-                "pt": "msg",
-                "to": "true",
-                "tot": "bool"
-            },
-            {
-                "t": "set",
-                "p": "nhd_parser.vwSection",
-                "pt": "global",
-                "to": "",
-                "tot": "str"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 710,
-        "y": 5776,
-        "wires": [
-            [
-                "drv_nhd_pstage_join_vw"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_join_scene",
-        "type": "join",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Buffer scene list lines",
-        "mode": "custom",
-        "build": "array",
-        "property": "payload",
-        "propertyType": "msg",
-        "key": "topic",
-        "joiner": "\\n",
-        "joinerType": "str",
-        "useparts": false,
-        "accumulate": false,
-        "timeout": "",
-        "count": "0",
-        "reduceRight": false,
-        "reduceExp": "",
-        "reduceInit": "",
-        "reduceInitType": "",
-        "reduceFixup": "",
-        "x": 960,
-        "y": 5536,
-        "wires": [
-            [
-                "drv_nhd_vw_p_names"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_join_wscene",
-        "type": "join",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Buffer wscene list lines",
-        "mode": "custom",
-        "build": "array",
-        "property": "payload",
-        "propertyType": "msg",
-        "key": "topic",
-        "joiner": "\\n",
-        "joinerType": "str",
-        "useparts": false,
-        "accumulate": false,
-        "timeout": "",
-        "count": "0",
-        "reduceRight": false,
-        "reduceExp": "",
-        "reduceInit": "",
-        "reduceInitType": "",
-        "reduceFixup": "",
-        "x": 960,
-        "y": 5596,
-        "wires": [
-            [
-                "drv_nhd_pstage_wscenes_parse"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_join_vw",
-        "type": "join",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Buffer vw get lines",
-        "mode": "custom",
-        "build": "array",
-        "property": "payload",
-        "propertyType": "msg",
-        "key": "topic",
-        "joiner": "\\n",
-        "joinerType": "str",
-        "useparts": false,
-        "accumulate": false,
-        "timeout": "",
-        "count": "0",
-        "reduceRight": false,
-        "reduceExp": "",
-        "reduceInit": "",
-        "reduceInitType": "",
-        "reduceFixup": "",
-        "x": 960,
-        "y": 5656,
-        "wires": [
-            [
-                "drv_nhd_vw_p_row_outs"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_wscenes_parse",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Parse wscene list lines",
-        "rules": [
-            {
-                "t": "set",
-                "p": "tokens",
-                "pt": "msg",
-                "to": "$append([], payload[$ != \"\"].($split($trim($), /\\s+/)))",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "pairs",
-                "pt": "msg",
-                "to": "$append([], tokens[$contains($, /-/)].{\"wall\": $substringBefore($, \"-\"), \"name\": $substringAfter($, \"-\")})",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "walls",
-                "pt": "msg",
-                "to": "$append([], $distinct(pairs.wall))",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "staged",
-                "pt": "msg",
-                "to": "$merge($append([{}], walls.($w := $; {$w: $append([], $distinct($$.pairs[wall = $w].name))})))",
-                "tot": "jsonata"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1190,
-        "y": 5596,
-        "wires": [
-            [
-                "drv_nhd_pstage_commit_wscenes"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_commit_wscenes",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Commit nhd.videowalls.wscenes",
-        "rules": [
-            {
-                "t": "set",
-                "p": "existing",
-                "pt": "msg",
-                "to": "$globalContext(\"nhd.videowalls\")",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "cleared",
-                "pt": "msg",
-                "to": "$merge($append([{}], $each(existing, function($w, $n) {{$n: $merge([$w, {\"wscenes\": []}])}})))",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "merged",
-                "pt": "msg",
-                "to": "$merge($append([cleared], $each(staged, function($s, $n) {{$n: $merge([$lookup(cleared, $n), {\"wscenes\": $s}])}})))",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "nhd.videowalls",
-                "pt": "global",
-                "to": "merged",
-                "tot": "msg"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1190,
-        "y": 5656,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_commit_vw",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Commit vw get to global.nhd",
-        "rules": [
-            {
-                "t": "set",
-                "p": "existing",
-                "pt": "msg",
-                "to": "$globalContext(\"nhd.videowalls\")",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "cleared",
-                "pt": "msg",
-                "to": "$merge($append([{}], $each(existing, function($w, $n) {{$n: $merge([$w, {\"lscreens\": {}, \"outputs\": {}, \"lscreenOutputs\": {}}])}})))",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "merged",
-                "pt": "msg",
-                "to": "$merge($append([cleared], $each(staged, function($s, $n) {{$n: $merge([$lookup(cleared, $n), $s])}})))",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "nhd.videowalls",
-                "pt": "global",
-                "to": "merged",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "nhd.videowallOutputs",
-                "pt": "global",
-                "to": "allOuts",
-                "tot": "msg"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1190,
-        "y": 5716,
-        "wires": [
-            [
-                "drv_nhd_pstage_emit_outs",
-                "drv_nhd_pstage_emit_ls"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_emit_outs",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Emit nhd.videowallOutputs",
-        "rules": [
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "nhd.videowallOutputs",
-                "tot": "str"
-            },
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "allOuts",
-                "tot": "msg"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1340,
-        "y": 5716,
-        "wires": [
-            [
-                "drv_nhd_vw_rbe"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_emit_ls",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Build lscreen state events",
-        "rules": [
-            {
-                "t": "delete",
-                "p": "parts",
-                "pt": "msg"
-            },
-            {
-                "t": "set",
-                "p": "rawEv",
-                "pt": "msg",
-                "to": "$append([], $each(staged, function($s, $w) {$each($s.lscreens, function($v, $ls) {{\"topic\": \"nhd.videowall.\" & $w & \".lscreen.\" & $ls, \"payload\": $v}})}))",
-                "tot": "jsonata"
-            },
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "$append([], $reduce(rawEv, function($a, $b) {$append($a, $b)}, []))",
-                "tot": "jsonata"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1190,
-        "y": 5766,
-        "wires": [
-            [
-                "drv_nhd_vw_p_names_split"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_pstage_ls_msg",
-        "type": "change",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Set lscreen event",
-        "rules": [
-            {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "payload.topic",
-                "tot": "msg"
-            },
-            {
-                "t": "set",
-                "p": "payload",
-                "pt": "msg",
-                "to": "payload.payload",
-                "tot": "msg"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 1340,
-        "y": 5766,
-        "wires": [
-            [
-                "drv_nhd_vw_rbe"
-            ]
-        ]
-    },
-    {
         "id": "drv_nhd_gen_0001",
         "type": "group",
         "z": "drv_nhd_tab",
@@ -8926,6 +7878,1054 @@
         "wires": [
             [
                 "drv_nhd_gen_0063"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_vw_p_row_outs",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Tag vw get lines with wall & lscreen",
+        "rules": [
+            {
+                "t": "set",
+                "p": "ids",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.ids\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "lines",
+                "pt": "msg",
+                "to": "$append([], payload[$ != \"\"])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "items",
+                "pt": "msg",
+                "to": "$append([], lines.($contains($, /^Row\\s+\\d+:/i) ? {\"t\": \"r\", \"l\": $} : {\"t\": \"l\", \"p\": $split($trim($), /\\s+/)}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "lsRows",
+                "pt": "msg",
+                "to": "$append([], items.($p := p[0]; t = \"r\" ? $ : {\"t\": \"l\", \"w\": $substringBefore($p, \"-\"), \"ls\": $substringAfter($p, \"-\"), \"s\": p[1]}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "tag",
+                "pt": "msg",
+                "to": "$reduce(lsRows, function($a, $x) {$x.t = \"r\" ? $merge([$a, {\"rs\": $append($a.rs, {\"w\": $a.w, \"ls\": $a.ls, \"l\": $x.l})}]) : {\"w\": $x.w, \"ls\": $x.ls, \"rs\": $a.rs}}, {\"w\": \"\", \"ls\": \"\", \"rs\": []})",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "lscreens",
+                "pt": "msg",
+                "to": "$append([], lsRows[t = \"l\"])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 480,
+        "y": 4876,
+        "wires": [
+            [
+                "drv_nhd_vw_p_lscreen_list"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_disc_sent_li",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "NHD Discover Sent",
+        "links": [
+            "drv_nhd_q6_disc_sent_lo"
+        ],
+        "x": 1350,
+        "y": 2900,
+        "wires": [
+            [
+                "drv_nhd_q6_clear_disc"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_clear_disc",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Clear discovered aliases",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd_parser.discovered",
+                "pt": "global",
+                "to": "{}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1560,
+        "y": 2900,
+        "wires": [
+            [
+                "drv_nhd_q6_cancel_collect",
+                "drv_nhd_q6_wait_no_reply"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_cancel_collect",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Cancel collection timer",
+        "rules": [
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1800,
+        "y": 2900,
+        "wires": [
+            [
+                "drv_nhd_084"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_wait_no_reply",
+        "type": "trigger",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Wait for alias lines (2.5s)",
+        "op1": "",
+        "op2": "",
+        "op1type": "nul",
+        "op2type": "pay",
+        "duration": "2500",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "ms",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 1560,
+        "y": 2950,
+        "wires": [
+            [
+                "drv_nhd_q6_no_alias_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_no_alias_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "No alias lines?",
+        "property": "$count($keys($globalContext(\"nhd_parser.discovered\"))) = 0",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1800,
+        "y": 2950,
+        "wires": [
+            [
+                "drv_nhd_q6_report_empty"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_report_empty",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Report no endpoints discovered",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "[\"no endpoints discovered\"]",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1800,
+        "y": 3060,
+        "wires": [
+            [
+                "drv_nhd_095"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_cancel_wait",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Cancel no-reply timer",
+        "rules": [
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1230,
+        "y": 3070,
+        "wires": [
+            [
+                "drv_nhd_q6_wait_no_reply"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_has_alias_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075",
+        "name": "Has alias lines?",
+        "property": "$count($keys($globalContext(\"nhd_parser.discovered\"))) > 0",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 900,
+        "y": 3120,
+        "wires": [
+            [
+                "drv_nhd_085"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_disc_sent_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "Discovery command?",
+        "property": "topic",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "NHD: config get name",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1196,
+        "y": 3670,
+        "wires": [
+            [
+                "drv_nhd_q6_disc_sent_lo"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_q6_disc_sent_lo",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_001",
+        "name": "-> NHD Discover Sent",
+        "mode": "link",
+        "links": [
+            "drv_nhd_q6_disc_sent_li"
+        ],
+        "x": 1196,
+        "y": 3720,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_pstage_mat_aud",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Start matrix audio section",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd_parser.matrixSection",
+                "pt": "global",
+                "to": "audio",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.vwSection",
+                "pt": "global",
+                "to": "",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 710,
+        "y": 5406,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_scene",
+                "drv_nhd_pstage_join_wscene",
+                "drv_nhd_pstage_join_vw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_mat_usb",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Start matrix usb section",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd_parser.matrixSection",
+                "pt": "global",
+                "to": "usb",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.vwSection",
+                "pt": "global",
+                "to": "",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 710,
+        "y": 5446,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_scene",
+                "drv_nhd_pstage_join_wscene",
+                "drv_nhd_pstage_join_vw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_row_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Row inside vw get?",
+        "property": "nhd_parser.vwSection",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "vw",
+                "vt": "str"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 480,
+        "y": 5536,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_vw"
+            ],
+            [
+                "drv_nhd_044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_ls_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Lscreen line section?",
+        "property": "nhd_parser.vwSection",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "scene",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "wscene",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "vw",
+                "vt": "str"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 4,
+        "x": 480,
+        "y": 5596,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_scene"
+            ],
+            [
+                "drv_nhd_pstage_join_wscene"
+            ],
+            [
+                "drv_nhd_pstage_join_vw"
+            ],
+            [
+                "drv_nhd_049"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_names_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Names line section?",
+        "property": "nhd_parser.vwSection",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "scene",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "wscene",
+                "vt": "str"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 3,
+        "x": 480,
+        "y": 5656,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_scene"
+            ],
+            [
+                "drv_nhd_pstage_join_wscene"
+            ],
+            [
+                "drv_nhd_pstage_route_check"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_route_check",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Is route line?",
+        "property": "payload",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "regex",
+                "v": "^\\S+\\s+\\S+$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 710,
+        "y": 5656,
+        "wires": [
+            [
+                "drv_nhd_049"
+            ],
+            [
+                "drv_nhd_044"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_end_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "End of multi-line reply?",
+        "property": "nhd_parser.vwSection",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "scene",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "wscene",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "vw",
+                "vt": "str"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 3,
+        "x": 480,
+        "y": 5726,
+        "wires": [
+            [
+                "drv_nhd_pstage_end_scene"
+            ],
+            [
+                "drv_nhd_pstage_end_wscene"
+            ],
+            [
+                "drv_nhd_pstage_end_vw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_end_scene",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Complete scene list",
+        "rules": [
+            {
+                "t": "set",
+                "p": "complete",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.vwSection",
+                "pt": "global",
+                "to": "",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 710,
+        "y": 5696,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_scene"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_end_wscene",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Complete wscene list",
+        "rules": [
+            {
+                "t": "set",
+                "p": "complete",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.vwSection",
+                "pt": "global",
+                "to": "",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 710,
+        "y": 5736,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_wscene"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_end_vw",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Complete vw get",
+        "rules": [
+            {
+                "t": "set",
+                "p": "complete",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.vwSection",
+                "pt": "global",
+                "to": "",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 710,
+        "y": 5776,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_vw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_join_scene",
+        "type": "join",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Buffer scene list lines",
+        "mode": "custom",
+        "build": "array",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "useparts": false,
+        "accumulate": false,
+        "timeout": "",
+        "count": "0",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "x": 960,
+        "y": 5536,
+        "wires": [
+            [
+                "drv_nhd_vw_p_names"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_join_wscene",
+        "type": "join",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Buffer wscene list lines",
+        "mode": "custom",
+        "build": "array",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "useparts": false,
+        "accumulate": false,
+        "timeout": "",
+        "count": "0",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "x": 960,
+        "y": 5596,
+        "wires": [
+            [
+                "drv_nhd_pstage_wscenes_parse"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_join_vw",
+        "type": "join",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Buffer vw get lines",
+        "mode": "custom",
+        "build": "array",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "useparts": false,
+        "accumulate": false,
+        "timeout": "",
+        "count": "0",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "x": 960,
+        "y": 5656,
+        "wires": [
+            [
+                "drv_nhd_vw_p_row_outs"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_wscenes_parse",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Parse wscene list lines",
+        "rules": [
+            {
+                "t": "set",
+                "p": "tokens",
+                "pt": "msg",
+                "to": "$append([], payload[$ != \"\"].($split($trim($), /\\s+/)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "pairs",
+                "pt": "msg",
+                "to": "$append([], tokens[$contains($, /-/)].{\"wall\": $substringBefore($, \"-\"), \"name\": $substringAfter($, \"-\")})",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "walls",
+                "pt": "msg",
+                "to": "$append([], $distinct(pairs.wall))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "staged",
+                "pt": "msg",
+                "to": "$merge($append([{}], walls.($w := $; {$w: $append([], $distinct($$.pairs[wall = $w].name))})))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 5596,
+        "wires": [
+            [
+                "drv_nhd_pstage_commit_wscenes"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_commit_wscenes",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Commit nhd.videowalls.wscenes",
+        "rules": [
+            {
+                "t": "set",
+                "p": "existing",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.videowalls\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "cleared",
+                "pt": "msg",
+                "to": "$merge($append([{}], $each(existing, function($w, $n) {{$n: $merge([$w, {\"wscenes\": []}])}})))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "merged",
+                "pt": "msg",
+                "to": "$merge($append([cleared], $each(staged, function($s, $n) {{$n: $merge([$lookup(cleared, $n), {\"wscenes\": $s}])}})))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.videowalls",
+                "pt": "global",
+                "to": "merged",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 5656,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_commit_vw",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Commit vw get to global.nhd",
+        "rules": [
+            {
+                "t": "set",
+                "p": "existing",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.videowalls\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "cleared",
+                "pt": "msg",
+                "to": "$merge($append([{}], $each(existing, function($w, $n) {{$n: $merge([$w, {\"lscreens\": {}, \"outputs\": {}, \"lscreenOutputs\": {}}])}})))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "merged",
+                "pt": "msg",
+                "to": "$merge($append([cleared], $each(staged, function($s, $n) {{$n: $merge([$lookup(cleared, $n), $s])}})))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd.videowalls",
+                "pt": "global",
+                "to": "merged",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "nhd.videowallOutputs",
+                "pt": "global",
+                "to": "allOuts",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 5716,
+        "wires": [
+            [
+                "drv_nhd_pstage_emit_outs",
+                "drv_nhd_pstage_emit_ls"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_emit_outs",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Emit nhd.videowallOutputs",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.videowallOutputs",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "allOuts",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1340,
+        "y": 5716,
+        "wires": [
+            [
+                "drv_nhd_vw_rbe"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_emit_ls",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Build lscreen state events",
+        "rules": [
+            {
+                "t": "delete",
+                "p": "parts",
+                "pt": "msg"
+            },
+            {
+                "t": "set",
+                "p": "rawEv",
+                "pt": "msg",
+                "to": "$append([], $each(staged, function($s, $w) {$each($s.lscreens, function($v, $ls) {{\"topic\": \"nhd.videowall.\" & $w & \".lscreen.\" & $ls, \"payload\": $v}})}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$append([], $reduce(rawEv, function($a, $b) {$append($a, $b)}, []))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 5766,
+        "wires": [
+            [
+                "drv_nhd_vw_p_names_split"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_pstage_ls_msg",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Set lscreen event",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "payload.topic",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "payload.payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1340,
+        "y": 5766,
+        "wires": [
+            [
+                "drv_nhd_vw_rbe"
             ]
         ]
     }
