@@ -18,6 +18,7 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - CI run 50883908858 (Q17 merge, 2026-12-21) failed on macOS: 'P6 Combined scene shows only its Logical Screen and routes it on Push' saw ['Main','Laptop',1] instead of ['Full','Media',1] after await wait(20). Passed on the next macOS run and locally. 47 fixed waits in nhd-videowall-ui_spec.js, 36 in nhd-matrix-ui_spec.js. Wait on the received messages with a deadline instead; prove it by running each spec many times with CPU throttled (e.g. taskset/nice) and keeping assertions unchanged.
   - Ryan 2026-12-21: dispatch it; Q28 follows after it lands.
   - dispatch: ctx_ac85e9852c16 (antigravity gemini-helium high; Codex near its limit)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
   - branch: Messaiga/fix/q27-spec-event-waits
   - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
 
