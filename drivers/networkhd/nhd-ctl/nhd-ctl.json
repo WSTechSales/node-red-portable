@@ -2540,9 +2540,23 @@
         "rules": [
             {
                 "t": "set",
+                "p": "mismatches",
+                "pt": "msg",
+                "to": "[items[$exists(role) and $not(ok) and (role = \"in\" or $not(combo))]]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "requirements",
+                "pt": "msg",
+                "to": "[mismatches.$merge([$, {\"need\": combo ? \"IN and OUT need a TRX endpoint\" : $uppercase(role) & \" needs \" & (role = \"in\" ? \"a TX or TRX\" : \"an RX or TRX\") & \" endpoint\"}])]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "pMismatch",
                 "pt": "msg",
-                "to": "[items[$exists(role) and $not(ok) and (role = \"in\" or $not(combo))].(alias & \": \" & (combo ? \"IN and OUT need a TRX endpoint\" : $uppercase(role) & \" needs \" & (role = \"in\" ? \"a TX or TRX\" : \"an RX or TRX\") & \" endpoint\") & \", \" & host & \" is \" & ($exists(kind) ? kind : \"of unknown type\"))]",
+                "to": "[requirements.(alias & \": \" & need & \", \" & host & \" is \" & ($exists(kind) ? kind : \"of unknown type\"))]",
                 "tot": "jsonata"
             }
         ],
@@ -2603,9 +2617,23 @@
         "rules": [
             {
                 "t": "set",
+                "p": "numbersByRole",
+                "pt": "msg",
+                "to": "[[\"in\", \"out\", \"usb\"].(\n  $role := $;\n  {\"prefix\": $uppercase($role), \"numbers\": [$distinct($$.items[ok and role = $role].n)]}\n)]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missingNumbers",
+                "pt": "msg",
+                "to": "[numbersByRole[$max(numbers) > 0].(\n  $prefix := prefix;\n  $used := numbers;\n  $all := [1..$max($used)];\n  $all[$not($ in $used)].($prefix & $string($))\n)]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "pGap",
                 "pt": "msg",
-                "to": "[[\"in\", \"out\", \"usb\"].(\n  $r := $;\n  $nums := $distinct($$.items[ok and role = $r].n);\n  $top := $max($nums);\n  $all := [1..$top];\n  $top > 0 ? $all[$not($ in $nums)].($uppercase($r) & $string($) & \" is missing (numbering has a gap)\")\n)]",
+                "to": "[missingNumbers.($ & \" is missing (numbering has a gap)\")]",
                 "tot": "jsonata"
             }
         ],
@@ -2715,9 +2743,37 @@
         "rules": [
             {
                 "t": "set",
+                "p": "uniqueItems",
+                "pt": "msg",
+                "to": "[items[ok and $not((role & $string(n)) in $$.dupKeys)]]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inputAliases",
+                "pt": "msg",
+                "to": "$merge($append([{}], uniqueItems[role = \"in\"].{$string(n): alias}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outputAliases",
+                "pt": "msg",
+                "to": "$merge($append([{}], uniqueItems[role = \"out\"].{$string(n): alias}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "usbAliases",
+                "pt": "msg",
+                "to": "$merge($append([{}], uniqueItems[role = \"usb\"].{$string(n): alias}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "endpoints",
                 "pt": "msg",
-                "to": "{\n  \"inputs\": $merge($append([{}], items[ok and role = \"in\" and $not((role & $string(n)) in $$.dupKeys)].{$string(n): alias})),\n  \"outputs\": $merge($append([{}], items[ok and role = \"out\" and $not((role & $string(n)) in $$.dupKeys)].{$string(n): alias})),\n  \"usb\": $merge($append([{}], items[ok and role = \"usb\" and $not((role & $string(n)) in $$.dupKeys)].{$string(n): alias}))\n}",
+                "to": "{\"inputs\": inputAliases, \"outputs\": outputAliases, \"usb\": usbAliases}",
                 "tot": "jsonata"
             }
         ],
@@ -2743,9 +2799,37 @@
         "rules": [
             {
                 "t": "set",
+                "p": "outputIds",
+                "pt": "msg",
+                "to": "[$each(endpoints.outputs, function($alias, $n) {{$lowercase($alias): \"out\" & $n}})]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inputIds",
+                "pt": "msg",
+                "to": "[$each(endpoints.inputs, function($alias, $n) {{$lowercase($alias): \"in\" & $n}})]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "usbIds",
+                "pt": "msg",
+                "to": "[$each(endpoints.usb, function($alias, $n) {{$lowercase($alias): \"usb\" & $n}})]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "comboRxIds",
+                "pt": "msg",
+                "to": "[$each(endpoints.outputs, function($alias, $n) {\n  $alias in $$.endpoints.inputs.* ? {$lowercase($alias) & \" rx\": \"out\" & $n}\n})]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "ids",
                 "pt": "msg",
-                "to": "$merge($append([{}], [\n  $each(endpoints.outputs, function($v, $k) {{$lowercase($v): \"out\" & $k}}),\n  $each(endpoints.inputs, function($v, $k) {{$lowercase($v): \"in\" & $k}}),\n  $each(endpoints.usb, function($v, $k) {{$lowercase($v): \"usb\" & $k}}),\n  $each(endpoints.outputs, function($v, $k) {$v in $$.endpoints.inputs.* ? {$lowercase($v) & \" rx\": \"out\" & $k}})\n]))",
+                "to": "$merge([{}, outputIds, inputIds, usbIds, comboRxIds])",
                 "tot": "jsonata"
             }
         ],
@@ -2909,16 +2993,51 @@
         "rules": [
             {
                 "t": "set",
+                "p": "problems",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.problems\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inputCount",
+                "pt": "msg",
+                "to": "$count($keys($globalContext(\"nhd.endpoints.inputs\")))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outputCount",
+                "pt": "msg",
+                "to": "$count($keys($globalContext(\"nhd.endpoints.outputs\")))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "usbCount",
+                "pt": "msg",
+                "to": "$count($keys($globalContext(\"nhd.endpoints.usb\")))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "summary",
+                "pt": "msg",
+                "to": "\"ok: \" & inputCount & \" input(s), \" & outputCount & \" output(s), \" & usbCount & \" USB\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "payload",
                 "pt": "msg",
-                "to": "(\n  $p := $globalContext(\"nhd.problems\");\n  $count($p) = 0 ? \"ok: \" & $count($keys($globalContext(\"nhd.endpoints.inputs\"))) & \" input(s), \" & $count($keys($globalContext(\"nhd.endpoints.outputs\"))) & \" output(s), \" & $count($keys($globalContext(\"nhd.endpoints.usb\"))) & \" USB\" : $join($p, \"\\n\")\n)",
+                "to": "$count(problems) = 0 ? summary : $join(problems, \"\\n\")",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "status",
                 "pt": "msg",
-                "to": "(\n  $p := $globalContext(\"nhd.problems\");\n  $count($p) = 0 ? {\"fill\": \"green\", \"shape\": \"dot\", \"text\": \"endpoints ok\"} : {\"fill\": \"red\", \"shape\": \"dot\", \"text\": $count($p) & \" problem(s)\"}\n)",
+                "to": "$count(problems) = 0 ? {\"fill\": \"green\", \"shape\": \"dot\", \"text\": \"endpoints ok\"} : {\"fill\": \"red\", \"shape\": \"dot\", \"text\": $count(problems) & \" problem(s)\"}",
                 "tot": "jsonata"
             }
         ],
@@ -3726,9 +3845,37 @@
             },
             {
                 "t": "set",
+                "p": "wallError",
+                "pt": "msg",
+                "to": "$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sceneError",
+                "pt": "msg",
+                "to": "$exists(wallObj) and $not($string(scene) in wallObj.scenes) ? \"scene '\" & scene & \"' not found on video wall \" & wall",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inputError",
+                "pt": "msg",
+                "to": "$not($exists(inAlias)) ? \"no alias for IN\" & input",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "positionError",
+                "pt": "msg",
+                "to": "$count([x, y][$type($) = \"number\"]) < 2 ? \"x and y must be numbers\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\", $exists(wallObj) and $not($string(scene) in wallObj.scenes) ? \"scene '\" & scene & \"' not found on video wall \" & wall, $not($exists(inAlias)) ? \"no alias for IN\" & input, $count([x, y][$type($) = \"number\"]) < 2 ? \"x and y must be numbers\"]",
+                "to": "[wallError, sceneError, inputError, positionError]",
                 "tot": "jsonata"
             },
             {
@@ -3799,9 +3946,37 @@
             },
             {
                 "t": "set",
+                "p": "wallError",
+                "pt": "msg",
+                "to": "$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sceneError",
+                "pt": "msg",
+                "to": "$exists(wallObj) and $not($string(scene) in wallObj.scenes) ? \"scene '\" & scene & \"' not found on video wall \" & wall",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "screenError",
+                "pt": "msg",
+                "to": "$not($string(lscreen) != \"\") ? \"no logical screen name given\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inputError",
+                "pt": "msg",
+                "to": "$not($exists(inAlias)) ? \"no alias for IN\" & input",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\", $exists(wallObj) and $not($string(scene) in wallObj.scenes) ? \"scene '\" & scene & \"' not found on video wall \" & wall, $not($string(lscreen) != \"\") ? \"no logical screen name given\", $not($exists(inAlias)) ? \"no alias for IN\" & input]",
+                "to": "[wallError, sceneError, screenError, inputError]",
                 "tot": "jsonata"
             },
             {
@@ -3938,9 +4113,44 @@
             },
             {
                 "t": "set",
+                "p": "wallError",
+                "pt": "msg",
+                "to": "$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sceneError",
+                "pt": "msg",
+                "to": "$exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "windowError",
+                "pt": "msg",
+                "to": "$not($string(window) != \"\") ? \"no window name given\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inputError",
+                "pt": "msg",
+                "to": "$not($exists(inAlias)) ? \"no alias for IN\" & input",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "geometryError",
+                "pt": "msg",
+                "to": "$count([x, y, h, v][$type($) = \"number\"]) < 4 ? \"x, y, h and v must be numbers\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\", $exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall, $not($string(window) != \"\") ? \"no window name given\", $not($exists(inAlias)) ? \"no alias for IN\" & input, $count([x, y, h, v][$type($) = \"number\"]) < 4 ? \"x, y, h and v must be numbers\"]",
+                "to": "[wallError, sceneError, windowError, inputError, geometryError]",
                 "tot": "jsonata"
             },
             {
@@ -4004,9 +4214,30 @@
             },
             {
                 "t": "set",
+                "p": "wallError",
+                "pt": "msg",
+                "to": "$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sceneError",
+                "pt": "msg",
+                "to": "$exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "windowError",
+                "pt": "msg",
+                "to": "$not($string(window) != \"\") ? \"no window name given\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\", $exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall, $not($string(window) != \"\") ? \"no window name given\"]",
+                "to": "[wallError, sceneError, windowError]",
                 "tot": "jsonata"
             },
             {
@@ -4077,9 +4308,37 @@
             },
             {
                 "t": "set",
+                "p": "wallError",
+                "pt": "msg",
+                "to": "$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sceneError",
+                "pt": "msg",
+                "to": "$exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "windowError",
+                "pt": "msg",
+                "to": "$not($string(window) != \"\") ? \"no window name given\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "inputError",
+                "pt": "msg",
+                "to": "$not($exists(inAlias)) ? \"no alias for IN\" & input",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\", $exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall, $not($string(window) != \"\") ? \"no window name given\", $not($exists(inAlias)) ? \"no alias for IN\" & input]",
+                "to": "[wallError, sceneError, windowError, inputError]",
                 "tot": "jsonata"
             },
             {
@@ -4143,9 +4402,37 @@
             },
             {
                 "t": "set",
+                "p": "wallError",
+                "pt": "msg",
+                "to": "$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sceneError",
+                "pt": "msg",
+                "to": "$exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "windowError",
+                "pt": "msg",
+                "to": "$not($string(window) != \"\") ? \"no window name given\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "geometryError",
+                "pt": "msg",
+                "to": "$count([x, y, h, v][$type($) = \"number\"]) < 4 ? \"x, y, h and v must be numbers\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\", $exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall, $not($string(window) != \"\") ? \"no window name given\", $count([x, y, h, v][$type($) = \"number\"]) < 4 ? \"x, y, h and v must be numbers\"]",
+                "to": "[wallError, sceneError, windowError, geometryError]",
                 "tot": "jsonata"
             },
             {
@@ -4209,9 +4496,37 @@
             },
             {
                 "t": "set",
+                "p": "wallError",
+                "pt": "msg",
+                "to": "$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sceneError",
+                "pt": "msg",
+                "to": "$exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "windowError",
+                "pt": "msg",
+                "to": "$not($string(window) != \"\") ? \"no window name given\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "layerError",
+                "pt": "msg",
+                "to": "$not($lowercase($string(layer)) in [\"up\", \"down\", \"top\", \"bottom\"]) ? \"layer must be up, down, top or bottom\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$not($exists(wallObj)) ? \"video wall '\" & wall & \"' not found\", $exists(wallObj) and $not($string(scene) in wallObj.wscenes) ? \"wscene '\" & scene & \"' not found on video wall \" & wall, $not($string(window) != \"\") ? \"no window name given\", $not($lowercase($string(layer)) in [\"up\", \"down\", \"top\", \"bottom\"]) ? \"layer must be up, down, top or bottom\"]",
+                "to": "[wallError, sceneError, windowError, layerError]",
                 "tot": "jsonata"
             },
             {

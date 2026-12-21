@@ -426,12 +426,12 @@ test-e4:
 test-lock:
     bash sites/lock-demo/test.sh
 
-# Test NHD driver generator reproducibility and validator cleanliness
+# Check NHD driver JSONata length, generator reproducibility and flow validation
 [group('test')]
 test-nhd-generate:
     python3 -m unittest drivers/networkhd/nhd-ctl/test_generate.py
 
-# Run one control driver's simulator test harness (e.g. `just driver-test nhd-ctl`)
+# Run a driver simulator test (e.g. `just driver-test nhd-ctl` checks discovery and routing)
 [group('test')]
 driver-test model:
     #!/usr/bin/env bash
