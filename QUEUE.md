@@ -63,11 +63,13 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - retry dispatch: ctx_2b8fd4952e9e
   - branch: Messaiga/feat/q56-lockdemo-source-first
   - ship: no other-family reviewer available (gpt-6.3-astra via codex: exit 1, no verdict (ttps://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 6:24 PM.
-ERROR: You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 6:24 PM.))
 
 ## claimed
 
 ## queued
+
+- **Q59** [chore] lock-demo: rename P3/P6 nodes whose names no longer match their paths (2026-12-22)
+  - From the Q56 review: nhdz_cmd_NHD_Z_SRC5/6 now carry NHD_Z_Z5/6 and nhdz_cmd_NHD_VW_SRC5/6 carry NHD_VW_TG5/6, and their feedback node names follow the old paths. AGENTS.md keeps node IDs, so fix the node names (and info) only, and note the ID history in sites/lock-demo/notes.md. Low priority.
 
 ## approved
 
