@@ -20,18 +20,25 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-## queued
-
 - **Q33** [feature] nhd-ctl 2.4.0: send IR, serial and CEC; listen for received IR, serial and CEC (2026-12-22)
   - Driver README Scope. Link ins NHD Send IR (infrared, API 8.2), NHD Send Serial (serial -b/-r/-n/-h, 8.2), NHD Send CEC (cec, 8.1); NHD Listen on/off per endpoint or group (matrix infrared2 set <ep> api, serial2 on 600-series, config set device cec notify, 6.5/6.6/12.2); one link out -> NHD Received with {endpoint, kind, format, data} from notify irinfo/serialinfo/cecinfo. Events, not state. After the 2.3.0 Zones item lands. IR and serial stay built, not proven on hardware.
+  - branch: Messaiga/feat/q33-nhd-send-listen
+  - Ryan 2026-12-22 grill Q19 order: next after Q32 landed (d036e9d).
+  - dispatch: ctx_b59b23e4a2dc (antigravity gemini-helium high, feature role)
+- **Q38** [feature] nhd-zones-ui component for P3 Zones and P9 Zone displays (replaces nhd-matrix-ui) (2026-12-22)
+  - ADR 0025. Stateful UI component per ADR 0021 with a spec per behaviour and a formal verifier (ADR 0024). Target-first: zones (All Displays first, wall decoders excluded) on the left, sources on the right; lit sources with counts; hold a lit source to clear; hold a zone to open P9; P9 whole zone and each display, Display On/Off, Zone On/Off. After the 2.3.0 Zones driver item. Delete nhd-matrix-ui in the same wave once lock-demo uses this.
+  - branch: Messaiga/feat/q38-nhd-zones-ui
+  - Ryan 2026-12-22 grill Q19 order: next after Q32 landed (d036e9d).
+  - dispatch: ctx_08830aff1ea3 (antigravity gemini-helium high, feature role)
+
+## queued
+
 - **Q34** [feature] nhd-ctl 2.5.0: reboot controller, endpoints and zones (2026-12-22)
   - Driver README Scope. Link in NHD Reboot: controller (config set reboot) or a list of encoders, decoders or group:<name> (config set device reboot, API 5.1). Publish per-endpoint rebooting state cleared when the endpoint is seen online again, for the Service page countdown. After 2.4.0.
 - **Q35** [feature] nhd-ctl 2.6.0: Multiview (2026-12-22)
   - Driver README Scope. Every API section 11 command and the 13.5 queries, with published Multiview state per decoder; simulator support. Built, not proven on hardware (no Multiview decoder on the bench). After 2.5.0, because every driver item edits nhd-ctl.json, generate.py, test.sh and lock-demo's generated tab.
 - **Q37** [followup] Scope sections for Watchdog, Hold-press, Expect-confirm and nhd-videowall-ui (2026-12-22)
   - ADR 0024 and AGENTS.md Scope rule. Write each component's ## Scope (In, Out, Non-goals, exit criteria) in components/README.md from what it does today; nhd-videowall-ui's In list follows ADR 0025. Skip nhd-matrix-ui, which the zones component replaces. Docs only.
-- **Q38** [feature] nhd-zones-ui component for P3 Zones and P9 Zone displays (replaces nhd-matrix-ui) (2026-12-22)
-  - ADR 0025. Stateful UI component per ADR 0021 with a spec per behaviour and a formal verifier (ADR 0024). Target-first: zones (All Displays first, wall decoders excluded) on the left, sources on the right; lit sources with counts; hold a lit source to clear; hold a zone to open P9; P9 whole zone and each display, Display On/Off, Zone On/Off. After the 2.3.0 Zones driver item. Delete nhd-matrix-ui in the same wave once lock-demo uses this.
 - **Q39** [feature] nhd-videowall-ui 3.0.0 for the zones-first panel (2026-12-22)
   - ADR 0025. P4 card shows active scene and tap opens P6; P5 tap opens P6, hold 800 ms recalls; P6 target-first (Logical screens then uncovered wall displays on the left, sources on the right), hold a lit source to clear a display, Scenes button in the top bar. Keep the formal verifier and specs passing and extend them.
 - **Q40** [feature] Service and Home components: P7 reboot page and P1 status banner and Displays On/Off (2026-12-22)
