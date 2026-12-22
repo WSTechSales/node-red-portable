@@ -71,6 +71,8 @@ class FakeNodeRed:
         self.restore_bump_rev: bool = False
         self.restore_alter: bool = False
         self.deploy_count: int = 0
+        self.on_ws_subscribe: Any = None
+        self.on_first_deploy: Any = None
 
     def handle(self, method: str, path: str, body: Any, headers: Dict[str, str]) -> Tuple[int, Any]:
         self.calls.append((method, path, body, headers))
@@ -105,6 +107,8 @@ class FakeNodeRed:
             flows = body["flows"][: len(body["flows"]) - self.drop_nodes_on_deploy]
             if self.alter_on_deploy or (self.restore_alter and self.deploy_count >= 1):
                 flows = [dict(n, name="changed") for n in flows]
+            if self.on_first_deploy and self.deploy_count == 0:
+                self.on_first_deploy()
             self.deploy_count += 1
             self.flows = flows
             self.projects[self.active] = flows
@@ -232,6 +236,8 @@ def _handle_ws_comms(handler: BaseHTTPRequestHandler, fake: FakeNodeRed) -> None
                 _ws_send(sock, 0x8, b"")
                 break
         elif "subscribe" in msg and authed:
+            if fake.on_ws_subscribe:
+                fake.on_ws_subscribe()
             for _ in range(fake.ws_pings):
                 _ws_send(sock, 0x9, b"ping")
             for item in fake.ws_messages:
@@ -1084,6 +1090,53 @@ class SynctlTests(unittest.TestCase):
             timer.cancel()
         self.assertEqual(code, 0, out)
         self.assertIn("restored previous flows and verified", out)
+        self.assertEqual(self.fake.flows, original)
+
+    def test_watch_refuses_restore_when_flow_changed_during_session(self) -> None:
+        self._set_live_debug_flow("false")
+        concurrent = [{"id": "new_tab", "type": "tab", "label": "Concurrent deploy"}]
+
+        def simulate_concurrent_deploy() -> None:
+            self.fake.flows = list(concurrent)
+            self.fake.rev += 1
+
+        self.fake.on_ws_subscribe = simulate_concurrent_deploy
+        out_file = self.tmp / "concurrent.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("version_mismatch", out)
+        self.assertIn("synctl rollback", out)
+        self.assertEqual(self.fake.flows, concurrent)
+
+    def test_watch_refuses_restore_when_project_switched_during_session(self) -> None:
+        self._set_live_debug_flow("false")
+        self.fake.projects_on = True
+        other = [{"id": "other_tab", "type": "tab", "label": "Other project"}]
+        self.fake.projects["other"] = other
+
+        def simulate_project_switch() -> None:
+            self.fake.active = "other"
+            self.fake.flows = other
+            self.fake.rev += 1
+
+        self.fake.on_ws_subscribe = simulate_project_switch
+        out_file = self.tmp / "switched.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("active project changed", out)
+        self.assertIn("synctl rollback", out)
+        self.assertEqual(self.fake.active, "other")
+        self.assertEqual(self.fake.flows, other)
+
+    def test_watch_defers_sigint_during_initial_toggle_and_restores(self) -> None:
+        original = self._set_live_debug_flow("false")
+        self.fake.on_first_deploy = lambda: signal.raise_signal(signal.SIGINT)
+        out_file = self.tmp / "sigint-toggle.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "5.0")
+        self.assertEqual(code, 0, out)
+        self.assertIn("enabled DEBUG_RAW on live flows", out)
+        self.assertIn("restored previous flows and verified", out)
+        self.assertNotIn("watching ", out)
         self.assertEqual(self.fake.flows, original)
 
     def test_comms_ws_target_scheme_and_path(self) -> None:

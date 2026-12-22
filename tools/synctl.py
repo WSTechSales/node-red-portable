@@ -1076,12 +1076,18 @@ def _debug_matches(data: Dict[str, Any], target_node: str, show_all: bool) -> bo
 
 
 def _restore_live_flows(
-    api: AdminApi, site: Site, original: List[Dict[str, Any]], backup: Path
+    api: AdminApi, site: Site, expected_project: str, expected_rev: str,
+    original: List[Dict[str, Any]], backup: Path,
 ) -> Optional[str]:
-    """Restore previous live flows without creating project commits; return error message or None."""
+    """Restore previous live flows against expected_rev and project without committing; return error or None."""
     try:
-        rev_now, _ = read_flows(api)
-        push_flows(api, original, rev_now)
+        active_now = active_project(api)
+        if active_now != expected_project:
+            raise SynctlError(
+                f"active project changed from '{expected_project or '(none)'}' to '{active_now or '(none)'}' "
+                "during watch; refusing to overwrite it"
+            )
+        push_flows(api, original, expected_rev)
         _, after = read_flows(api)
         if len(after) != len(original) or _canonical(after) != _canonical(original):
             raise SynctlError("live flows after restore differ from the backup")
@@ -1107,6 +1113,8 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
 
     backup: Optional[Path] = None
     pushed = False
+    expected_rev = ""
+    toggle_uncertain = False
     ws: Optional[_CommsClient] = None
     stop_event = threading.Event()
     on_main = threading.current_thread() is threading.main_thread()
@@ -1128,49 +1136,61 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
         if need_toggle:
             backup = write_backup(site, project, str(site.node_red.get("host")), live, kind="pre-watch")
             print(f"backed up {len(live)} live nodes to {backup}")
-            push_flows(api, patched, rev)
+            if on_main:
+                # Defer Ctrl-C until the initial toggle finishes so pushed/expected_rev stay accurate.
+                signal.signal(signal.SIGINT, lambda _sig, _frame: stop_event.set())
+            try:
+                push_flows(api, patched, rev)
+            except SynctlError as exc:
+                if exc.code == EXIT_REFUSED:
+                    raise
+                toggle_uncertain = True
+                raise
             pushed = True
-            _, after = read_flows(api)
+            expected_rev, after = read_flows(api)
             if len(after) != len(patched) or _canonical(after) != _canonical(patched):
                 raise SynctlError("DEBUG_RAW toggle did not land as sent", EXIT_UNVERIFIED)
             print("enabled DEBUG_RAW on live flows")
+            if on_main and not stop_event.is_set():
+                signal.signal(signal.SIGINT, prev_sigint)
         else:
             print("DEBUG_RAW is already true on all tabs; not toggling or restoring")
 
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        ws = _CommsClient(api.base, api.token)
-        ws.connect()
-        ws.subscribe("debug")
-        print(f"watching {filter_desc} -> {out_path} (Ctrl-C to stop)")
+        if not stop_event.is_set():
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            ws = _CommsClient(api.base, api.token)
+            ws.connect()
+            ws.subscribe("debug")
+            print(f"watching {filter_desc} -> {out_path} (Ctrl-C to stop)")
 
-        deadline = (time.monotonic() + args.duration) if args.duration is not None else None
-        with out_path.open("w", encoding="utf-8") as fh:
-            while not stop_event.is_set():
-                timeout = 0.5
-                if deadline is not None:
-                    rem = deadline - time.monotonic()
-                    if rem <= 0:
+            deadline = (time.monotonic() + args.duration) if args.duration is not None else None
+            with out_path.open("w", encoding="utf-8") as fh:
+                while not stop_event.is_set():
+                    timeout = 0.5
+                    if deadline is not None:
+                        rem = deadline - time.monotonic()
+                        if rem <= 0:
+                            break
+                        timeout = min(timeout, rem)
+                    try:
+                        msgs = ws.recv_messages(timeout=timeout)
+                    except KeyboardInterrupt:
+                        stop_event.set()
                         break
-                    timeout = min(timeout, rem)
-                try:
-                    msgs = ws.recv_messages(timeout=timeout)
-                except KeyboardInterrupt:
-                    stop_event.set()
-                    break
-                if msgs is None:
-                    raise SynctlError("the controller closed the /comms debug stream unexpectedly")
-                for item in msgs:
-                    if item.get("topic") != "debug":
-                        continue
-                    data = item.get("data")
-                    if not isinstance(data, dict) or not _debug_matches(data, target_node, args.all):
-                        continue
-                    line = _format_debug_line(data)
-                    fh.write(line)
-                    fh.flush()
-                    sys.stdout.write(line)
-                    sys.stdout.flush()
-                    count += 1
+                    if msgs is None:
+                        raise SynctlError("the controller closed the /comms debug stream unexpectedly")
+                    for item in msgs:
+                        if item.get("topic") != "debug":
+                            continue
+                        data = item.get("data")
+                        if not isinstance(data, dict) or not _debug_matches(data, target_node, args.all):
+                            continue
+                        line = _format_debug_line(data)
+                        fh.write(line)
+                        fh.flush()
+                        sys.stdout.write(line)
+                        sys.stdout.flush()
+                        count += 1
     except KeyboardInterrupt:
         stop_event.set()
     except SynctlError as exc:
@@ -1183,8 +1203,25 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
         try:
             if ws is not None:
                 ws.close()
-            if pushed and backup is not None:
-                restore_error = _restore_live_flows(api, site, live, backup)
+            if toggle_uncertain and backup is not None:
+                restored_uncertain = False
+                try:
+                    cur_rev, cur_live = read_flows(api)
+                    if active_project(api) == project and _canonical(cur_live) == _canonical(patched):
+                        restore_error = _restore_live_flows(api, site, project, cur_rev, live, backup)
+                        restored_uncertain = restore_error is None
+                except SynctlError:
+                    pass
+                if not restored_uncertain and restore_error is None and stream_error is not None:
+                    cmd = f"synctl rollback {site.name} --backup {shlex.quote(str(backup))}"
+                    if not site.agent_deploy:
+                        cmd += " --yes"
+                    restore_error = (
+                        f"initial DEBUG_RAW toggle result could not be confirmed ({stream_error}). "
+                        f"Backup saved at {backup}; if DEBUG_RAW remained on, restore with: {cmd}"
+                    )
+            elif pushed and backup is not None:
+                restore_error = _restore_live_flows(api, site, project, expected_rev, live, backup)
         finally:
             if on_main:
                 signal.signal(signal.SIGINT, prev_sigint)
@@ -1192,7 +1229,7 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
 
     if restore_error:
         print(f"synctl: {restore_error}", file=sys.stderr)
-        if stream_error:
+        if stream_error and not toggle_uncertain:
             print(f"synctl: {stream_error}", file=sys.stderr)
         return EXIT_UNVERIFIED
     if stream_error:
