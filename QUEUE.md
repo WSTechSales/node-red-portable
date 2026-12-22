@@ -25,6 +25,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_ff452a2dd91b (antigravity gemini-helium high, feature role)
   - Branch Messaiga/feat/q39-videowall-ui-3 at f51a36d passes just check (13 Mocha specs, 2446 verifier transitions / 632 states / 34 mutations caught). Ship stopped after 3 tries (exit 4) on one remaining gpt-6.3-astra review blocker: overlapping source presses (hold lit SRC1, tap SRC2 at 600-700 ms, then reach 800 ms before device confirms IN2) emit route IN2 followed by clear on the same display. Fix: call clearHoldMap("srcHolds") when routing in srcSlot Release (and optionally suppress clear when a different pendingRoutes entry exists) plus add the overlapping SRC1/SRC2 case to the spec and formal verifier. Also filed Q45 (needs-ryan) for post-Q41 hardware checks.
   - Claude 2026-12-22: fixed the last review block (route on Release cancels other srcHolds), spec + verifier invariant + boundary case; retrying ship.
+- **Q37** [followup] Scope sections for Watchdog, Hold-press, Expect-confirm and nhd-videowall-ui (2026-12-22)
+  - ADR 0024 and AGENTS.md Scope rule. Write each component's ## Scope (In, Out, Non-goals, exit criteria) in components/README.md from what it does today; nhd-videowall-ui's In list follows ADR 0025. Skip nhd-matrix-ui, which the zones component replaces. Docs only.
+  - Ryan 2026-12-22: dispatch next, when Q33 or Q39 frees a worker slot (2 per project). Leave nhd-videowall-ui's Scope to Q39, which rewrites that component and its README entry; Q37 covers Watchdog, Hold-press and Expect-confirm.
+  - branch: Messaiga/docs/q37-component-scopes
+  - Slot freed by Q39.
+  - dispatch: ctx_272ee77bce33 (antigravity gemini-helium medium; docs only)
+  - Scope sections added for Hold-press, Expect-confirm and Watchdog in components/README.md on Messaiga/docs/q37-component-scopes (all checks pass). Try-3 review blockers fixed in latest commit; ship stopped at 3-try limit. Ready for one final ship pass or Ryan sign-off on unfinished-spec gaps.
+  - Claude 2026-12-22: final ship pass after d0d322b.
 
 ## claimed
 
@@ -33,12 +41,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - branch: Messaiga/feat/q33-nhd-send-listen
   - Ryan 2026-12-22 grill Q19 order: next after Q32 landed (d036e9d).
   - dispatch: ctx_b59b23e4a2dc (antigravity gemini-helium high, feature role)
-- **Q37** [followup] Scope sections for Watchdog, Hold-press, Expect-confirm and nhd-videowall-ui (2026-12-22)
-  - ADR 0024 and AGENTS.md Scope rule. Write each component's ## Scope (In, Out, Non-goals, exit criteria) in components/README.md from what it does today; nhd-videowall-ui's In list follows ADR 0025. Skip nhd-matrix-ui, which the zones component replaces. Docs only.
-  - Ryan 2026-12-22: dispatch next, when Q33 or Q39 frees a worker slot (2 per project). Leave nhd-videowall-ui's Scope to Q39, which rewrites that component and its README entry; Q37 covers Watchdog, Hold-press and Expect-confirm.
-  - branch: Messaiga/docs/q37-component-scopes
-  - Slot freed by Q39.
-  - dispatch: ctx_272ee77bce33 (antigravity gemini-helium medium; docs only)
 
 ## queued
 
