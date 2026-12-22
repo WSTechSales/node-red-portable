@@ -225,8 +225,8 @@ function createHarness(fnNode, cfgOverrides = {}, initialNhd = {}) {
       for (const [k, v] of Object.entries(s.sceneHolds || {})) {
         if (v && v.timer === t.id) return `scHold:${k}:${v.wall}:${v.scene}`;
       }
-      for (const [k, v] of Object.entries(s.srcHolds || {})) {
-        if (v && v.timer === t.id) return `srcHold:${k}:in${v.inNum}:${v.targetKey}`;
+      for (const [k, v] of Object.entries(s.targetHolds || {})) {
+        if (v && v.timer === t.id) return `targetHold:${k}`;
       }
       return "orphan";
     },
@@ -236,9 +236,9 @@ function createHarness(fnNode, cfgOverrides = {}, initialNhd = {}) {
       for (const [k, v] of Object.entries(s.sceneHolds || {}).sort()) {
         scH[k] = { w: v.wall, sc: v.scene, f: v.fired, t: Boolean(v.timer) };
       }
-      const srH = {};
-      for (const [k, v] of Object.entries(s.srcHolds || {}).sort()) {
-        srH[k] = { inNum: v.inNum, sc: v.scene, tk: v.targetKey, lit: v.litAtPush, f: v.fired, t: Boolean(v.timer) };
+      const holds = {};
+      for (const [k, entry] of Object.entries(s.targetHolds)) {
+        holds[k] = [entry.outputId, entry.inputId, entry.targetPage, entry.srcPage];
       }
       const pLs = {};
       for (const [k, v] of Object.entries(s.pendingLscreens || {}).sort()) pLs[k] = v.expected;
@@ -246,7 +246,7 @@ function createHarness(fnNode, cfgOverrides = {}, initialNhd = {}) {
       for (const [k, v] of Object.entries(s.pendingRoutes || {}).sort()) pRt[k] = v.expected;
       const pSc = s.pendingScene ? `${s.pendingScene.wall}=${s.pendingScene.expected}` : null;
       return JSON.stringify({
-        s: [s.selectedWall, s.viewedScene, s.selectedTarget, s.wallPage, s.scenePage, s.targetPage, s.srcPage, pSc, pLs, pRt, scH, srH],
+        s: [s.selectedWall, s.viewedScene, s.selectedInput, s.wallPage, s.scenePage, s.targetPage, s.srcPage, pSc, pLs, pRt, scH, holds, s.shown],
         n: nhd,
       });
     },
@@ -286,7 +286,7 @@ function expectedViewFor(nhd, state) {
       const info = online !== false && pendingEntry !== undefined
         ? { num: pendingEntry.expected, alias: null }
         : parseRouteValue(lscreens[key]);
-      targets.push({ mode: "lscreen", selKey: "ls:" + key, key, lscreen: key.slice(p6Scene.length + 1), srcNum: info.num, srcAlias: info.alias });
+      targets.push({ mode: "lscreen", lscreen: key.slice(p6Scene.length + 1), srcNum: info.num, srcAlias: info.alias });
     }
     let displayKeys = sortedNumericKeys(vw.outputs);
     if (displayKeys.length === 0 && walls.length === 1) displayKeys = sortedNumericKeys(nhd.videowallOutputs);
@@ -296,11 +296,20 @@ function expectedViewFor(nhd, state) {
       const info = online !== false && pendingEntry !== undefined
         ? { num: pendingEntry.expected, alias: null }
         : parseRouteValue(videoRoutes["out" + num]);
-      targets.push({ mode: "display", selKey: "out:" + num, outNum: num, srcNum: info.num, srcAlias: info.alias });
+      targets.push({ mode: "display", outNum: num, srcNum: info.num, srcAlias: info.alias });
     }
   }
-  const activeTarget = targets.find((t) => t.selKey === state.selectedTarget) || null;
-  return { videowalls, walls, inputs, inKeys, online, currentWall, vw, scenes, activeScene, p6Scene, covered, targets, activeTarget };
+  return { videowalls, walls, inputs, inKeys, online, currentWall, vw, scenes, activeScene, p6Scene, covered, targets };
+}
+
+function visibleInput(cfg, state, view) {
+  const first = state.srcPage * cfg.SRC_SLOTS;
+  const inputs = view.inKeys.slice(first, first + cfg.SRC_SLOTS);
+  return view.online !== false && inputs.includes(state.selectedInput) ? state.selectedInput : null;
+}
+
+function endpointLabel(alias, fallback) {
+  return alias?.replace(/^(IN|OUT)\d+-/i, "") || fallback;
 }
 
 function checkFeedback(fbArr, h, expectedNav, label) {
@@ -387,7 +396,7 @@ function checkFeedback(fbArr, h, expectedNav, label) {
     }
   }
 
-  // I3 + I4 + I7: P6 target cards (left list)
+  const selected = visibleInput(cfg, s, v);
   for (let slot = 1; slot <= cfg.TARGET_SLOTS; slot++) {
     const p = byPath.get(pfx + "TG" + slot);
     assert.ok(p && [1, 2, 3].includes(p.status), `${label}: TG${slot} invalid`);
@@ -396,13 +405,15 @@ function checkFeedback(fbArr, h, expectedNav, label) {
       assert.equal(p.status, 3, `${label}: empty TG${slot} status`);
       assert.equal(p.text1, "", `${label}: empty TG${slot} text1`);
     } else {
-      assert.equal(p.status, v.online !== false && v.activeTarget && t.selKey === v.activeTarget.selKey ? 2 : 1, `${label}: TG${slot} status`);
-      if (v.online === false) assert.equal(p.text2, "Offline", `${label}: offline TG${slot} text2`);
+      const label1 = t.mode === "lscreen" ? t.lscreen : endpointLabel(nhd.endpoints.outputs[t.outNum], "OUT" + t.outNum);
+      const source = t.srcNum === null ? (t.srcAlias ?? "Unrouted") : endpointLabel(v.inputs[t.srcNum], "IN" + t.srcNum);
+      assert.equal(p.text1, label1, `${label}: TG${slot} output`);
+      assert.equal(p.text2, v.online === false ? "Offline" : source, `${label}: TG${slot} source`);
+      assert.equal(p.status, selected !== null && t.srcNum === selected ? 2 : 1, `${label}: TG${slot} status`);
       if (t.mode === "display") assert.ok(!v.covered.has(t.outNum), `${label}: I7 covered decoder ${t.outNum} leaked`);
     }
   }
 
-  // I3 + I4: P6 source cards (right grid) with hold: clear only on lit display target
   for (let slot = 1; slot <= cfg.SRC_SLOTS; slot++) {
     const p = byPath.get(pfx + "SRC" + slot);
     assert.ok(p && [1, 2, 3].includes(p.status), `${label}: SRC${slot} invalid`);
@@ -411,11 +422,9 @@ function checkFeedback(fbArr, h, expectedNav, label) {
       assert.equal(p.status, 3, `${label}: empty SRC${slot} status`);
       assert.equal(p.text1, "", `${label}: empty SRC${slot} text1`);
     } else {
-      const tgPage = v.targets.slice(s.targetPage * cfg.TARGET_SLOTS, (s.targetPage + 1) * cfg.TARGET_SLOTS);
-      const targetVisible = !!v.activeTarget && tgPage.some(t => t.selKey === v.activeTarget.selKey);
-      const isLit = v.online !== false && targetVisible && v.activeTarget.srcNum !== null && v.activeTarget.srcNum === inNum;
-      assert.equal(p.status, isLit ? 2 : 1, `${label}: SRC${slot} lit status`);
-      const expText2 = v.online === false ? "Offline" : (isLit && v.activeTarget.mode === "display" ? "hold: clear" : "IN" + inNum);
+      assert.equal(p.text1, endpointLabel(v.inputs[inNum], "IN" + inNum), label + " input label");
+      assert.equal(p.status, selected === inNum ? 2 : 1, `${label}: SRC${slot} lit status`);
+      const expText2 = v.online === false ? "Offline" : "IN" + inNum;
       assert.equal(p.text2, expText2, `${label}: SRC${slot} text2`);
     }
   }
@@ -444,7 +453,7 @@ function checkStateInvariants(h, label) {
     assert.ok(entry && entry.timer, `${label}: pendingRoute ${k} missing timer`);
     expectedTimerIds.add(entry.timer);
   }
-  for (const mapName of ["sceneHolds", "srcHolds"]) {
+  for (const mapName of ["sceneHolds", "targetHolds"]) {
     for (const [slot, entry] of Object.entries(s[mapName] || {})) {
       if (!entry.fired) {
         assert.ok(entry.timer, `${label}: unfired ${mapName}[${slot}] missing timer`);
@@ -463,10 +472,10 @@ function checkStateInvariants(h, label) {
   for (const id of expectedTimerIds) assert.ok(activeIds.has(id), `${label}: missing active timer ${id}`);
   for (const t of active) assert.notEqual(h.timerDescriptor(t), "orphan", `${label}: leaked orphan timer ${t.id}`);
 
-  // I4: grounded viewedScene, activeTarget, pages
+  // I4: grounded viewedScene, selectedInput, pages
   const v = expectedViewFor(h.getNhd(), s);
   if (s.viewedScene !== null) assert.ok(v.scenes.includes(s.viewedScene), `${label}: I4 phantom viewedScene ${s.viewedScene}`);
-  if (s.selectedTarget !== null) assert.ok(v.targets.some((t) => t.selKey === s.selectedTarget), `${label}: I4 phantom selectedTarget ${s.selectedTarget}`);
+  if (s.selectedInput !== null) assert.ok(v.inKeys.includes(s.selectedInput), `${label}: I4 phantom selectedInput ${s.selectedInput}`);
   assert.ok(s.wallPage >= 0 && s.wallPage < Math.max(1, Math.ceil(v.walls.length / h.cfg.WALL_SLOTS)), `${label}: wallPage OOB`);
   assert.ok(s.scenePage >= 0 && s.scenePage < Math.max(1, Math.ceil(v.scenes.length / h.cfg.SCENE_SLOTS)), `${label}: scenePage OOB`);
   assert.ok(s.targetPage >= 0 && s.targetPage < Math.max(1, Math.ceil(v.targets.length / h.cfg.TARGET_SLOTS)), `${label}: targetPage OOB`);
@@ -496,7 +505,7 @@ function checkIdleAfterFinalize(h, label) {
   assert.equal(Object.keys(s.pendingLscreens || {}).length, 0, `${label}: finalize left pendingLscreens`);
   assert.equal(Object.keys(s.pendingRoutes || {}).length, 0, `${label}: finalize left pendingRoutes`);
   assert.equal(Object.keys(s.sceneHolds || {}).length, 0, `${label}: finalize left sceneHolds`);
-  assert.equal(Object.keys(s.srcHolds || {}).length, 0, `${label}: finalize left srcHolds`);
+  assert.equal(Object.keys(s.targetHolds || {}).length, 0, `${label}: finalize left targetHolds`);
 }
 
 // ---------- Worlds ----------
@@ -567,150 +576,138 @@ function hybridWorld(online = true, lsSrc = "in1", out3Src = "in2") {
   };
 }
 
-// ---------- Suite 1: P6 source hold / tap / clear / timeout / target & source paging ----------
-function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
-  let transitions = 0;
-  let statesVisited = 0;
+// Suites 1 and 3 exercise the same gestures on Split and Hybrid walls.
+function runRoutingSuite(fnNode, maxDepth, hybrid) {
+  const initial = hybrid ? hybridWorld() : splitWorld({ out1: "in1", out2: "null" });
+  const changes = hybrid
+    ? [hybridWorld(false), hybridWorld(true, "in2", "in1")]
+    : ["in1", "in2", "null"].map(out1 => splitWorld({ out1, out2: "null" }));
+  const buttons = ["TG1", "TG2", "SRC1", "SCENES", hybrid ? "SRC_NEXT" : "TG_NEXT"];
+  if (!hybrid) buttons.push("SRC2");
+  const actions = [
+    ...buttons.map(suffix => ({ suffix, event: "Push" })),
+    ...["TG1", "TG2"].map(suffix => ({ suffix, event: "Release" })),
+    ...changes.map((_, refresh) => ({ refresh })),
+  ];
   const visited = new Set();
+  let transitions = 0;
 
   function replay(trace) {
-    const h = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 2 }, splitWorld({ out1: "in1", out2: "null" }));
-    h.sendRefresh();
-    const tracker = { srcHold: {}, lastTarget: h.getState().selectedTarget, seq: 0, pushAt: {}, routeAt: {} };
-    for (let i = 0; i < trace.length; i++) {
-      const act = trace[i];
-      const label = `src-trace[${i}] ${JSON.stringify(act)}`;
-      const pRtBefore = clone(h.getState().pendingRoutes);
-      const prevTimers = new Map(h.activeTimers().map((t) => [t.id, h.timerDescriptor(t)]));
+    const h = createHarness(fnNode, { SRC_SLOTS: hybrid ? 1 : 2 }, initial);
+    checkOutputs(h.sendRefresh(), h, null, "initial");
+    let selected = null;
+    const pressed = new Map();
+    for (const act of trace) {
+      const label = JSON.stringify(trace);
+      const s = h.getState();
+      const v = expectedViewFor(h.getNhd(), s);
+      const visible = visibleInput(h.cfg, s, v);
+      const slot = /^TG[12]$/.test(act.suffix) ? Number(act.suffix.slice(2)) : null;
+      const output = n => v.targets[s.targetPage * h.cfg.TARGET_SLOTS + n - 1];
+      const expected = { route: [], lscreen: [], clear: [], scene: [] };
       let out;
-
-      if (act.type === "panel") {
-        const vBefore = expectedViewFor(h.getNhd(), h.getState());
-        const prevTargetPage = h.getState().targetPage;
-        const holdBefore = act.suffix === "SRC1" ? clone(h.getState().srcHolds["1"]) : null;
-        const shownBefore = clone(h.getState().shown || {});
+      if (act.suffix) {
+        if (act.event === "Release") {
+          const t = pressed.get(slot);
+          pressed.delete(slot);
+          if (t && visible !== null) {
+            if (t.mode === "lscreen") {
+              expected.lscreen.push({ wall: v.currentWall, scene: v.p6Scene, lscreen: t.lscreen, input: visible });
+            } else {
+              expected.route.push({ input: visible, output: t.outNum, stream: "all" });
+            }
+          }
+        } else if (slot) {
+          if (v.online && output(slot)) pressed.set(slot, output(slot));
+        } else if (act.suffix === "SCENES") {
+          selected = null;
+          pressed.clear();
+        } else if (act.suffix === "TG_NEXT" || act.suffix === "SRC_NEXT") {
+          const more = act.suffix === "TG_NEXT"
+            ? (s.targetPage + 1) * h.cfg.TARGET_SLOTS < v.targets.length
+            : (s.srcPage + 1) * h.cfg.SRC_SLOTS < v.inKeys.length;
+          if (more) pressed.clear();
+        } else if (v.online) {
+          selected = v.inKeys[s.srcPage * h.cfg.SRC_SLOTS + Number(act.suffix.slice(3)) - 1];
+          pressed.clear();
+        }
         out = h.sendPanel(act.suffix, act.event);
-        // I9: a press acts only on what the panel showed: the shown target, and the input the pressed slot showed
-        const srcM = /^SRC(\d+)$/.exec(act.suffix);
-        const tgVisible = Object.entries(shownBefore.ids || {}).filter(([k]) => /^TG\d+$/.test(k)).map(([, v]) => v);
-        if (out.route.length || out.lscreen.length) {
-          assert.ok(tgVisible.includes(shownBefore.target), `${label}: I9 acted on a target not visible on the panel`);
+      } else if (act.refresh !== undefined) {
+        const next = changes[act.refresh];
+        const routes = clone(s.pendingRoutes);
+        const screens = clone(s.pendingLscreens);
+        h.setNhd(next);
+        out = h.sendRefresh();
+        for (const [k, entry] of Object.entries(routes)) {
+          const actual = parseRouteValue(next.routes.video["out" + k]);
+          const match = actual.num === entry.expected && actual.alias === null;
+          assert.equal(s.pendingRoutes[k] === undefined, match, label + " I1 display confirmation");
         }
-        for (const r of out.route) {
-          assert.ok(String(shownBefore.target).endsWith("\u0000out:" + r.output), `${label}: I9 routed a display the panel did not show selected`);
-          if (srcM) assert.equal((shownBefore.ids || {})[act.suffix], r.input, `${label}: I9 routed an input the slot did not show`);
+        for (const [k, entry] of Object.entries(screens)) {
+          const actual = parseRouteValue(next.videowalls.Main.lscreens[entry.key]);
+          assert.equal(s.pendingLscreens[k] === undefined, actual.num === entry.expected, label + " I1 screen confirmation");
         }
-        for (const r of out.lscreen) {
-          assert.equal(shownBefore.target, `${r.wall}\u0000ls:${r.scene}_${r.lscreen}`, `${label}: I9 sent a Logical Screen the panel did not show selected`);
-        }
-        const srcPushed = /^SRC(\d+)$/.exec(act.suffix);
-        if (srcPushed && act.event === "Push") tracker.pushAt[srcPushed[1]] = ++tracker.seq;
-        if (act.suffix === "SRC1" && act.event === "Push") {
-          const e = h.getState().srcHolds["1"];
-          if (e) tracker.srcHold[1] = { litAtPush: e.litAtPush, inNum: e.inNum, cleared: false };
-        }
-        if (act.suffix === "SRC1" && act.event === "Release") {
-          const rec = tracker.srcHold[1];
-          delete tracker.srcHold[1];
-          if (holdBefore && holdBefore.fired) {
-            assert.equal(out.route.length, 0, `${label}: I2 Release after hold fired route`);
-            assert.equal(out.lscreen.length, 0, `${label}: I2 Release after hold fired lscreen`);
-          }
-          if (out.route.length > 0) {
-            assert.equal(out.clear.length, 0, `${label}: I2 single Release emitted both route and clear`);
-            assert.equal(h.getState().pendingRoutes[String(out.route[0].output)]?.expected, out.route[0].input, `${label}: I1 route missing pending`);
-          }
-          if (rec && !rec.litAtPush && holdBefore?.fired) {
-            assert.equal(out.clear.length, 0, `${label}: I2 unlit hold cleared`);
+      } else {
+        const desc = h.timerDescriptor(act);
+        if (desc.startsWith("targetHold:")) {
+          const n = Number(desc.split(":")[1]);
+          const t = pressed.get(n);
+          assert.ok(t, label + " I2 stale output timer");
+          pressed.delete(n);
+          if (t.mode === "display") {
+            const actual = parseRouteValue(h.getNhd().routes.video["out" + t.outNum]);
+            if (actual.num === t.srcNum && actual.alias === t.srcAlias) {
+              expected.clear.push({ output: t.outNum, stream: "all" });
+            }
           }
         }
-        if (act.suffix === "SCENES") {
-          assert.equal(Object.keys(h.getState().srcHolds).length, 0, `${label}: I2 ${act.suffix} left srcHolds`);
-        }
-        if (act.suffix === "TG2" && vBefore.targets[h.getState().targetPage * h.cfg.TARGET_SLOTS + 1]) {
-          assert.equal(Object.keys(h.getState().srcHolds).length, 0, `${label}: I2 ${act.suffix} left srcHolds`);
-        }
-        if (act.suffix === "TG_NEXT" && h.getState().targetPage !== prevTargetPage) {
-          assert.equal(Object.keys(h.getState().srcHolds).length, 0, `${label}: I2 TG_NEXT left srcHolds`);
-        }
-        checkOutputs(out, h, null, label);
-        for (const r of out.route) tracker.routeAt[r.output] = ++tracker.seq;
-      } else if (act.type === "silent") {
-        h.setNhd(splitWorld(act.routes)); // device state changes with no refresh message yet
-        out = { route: [], clear: [], lscreen: [], scene: [], feedback: [] };
-      } else if (act.type === "refresh") {
-        h.setNhd(splitWorld(act.routes));
-        out = h.sendRefresh("nhd.routes");
-        for (const [k, entry] of Object.entries(pRtBefore || {})) {
-          const actual = parseRouteValue(act.routes["out" + k]);
-          const match = entry.expected === null ? (actual.num === null && actual.alias === null) : actual.num === entry.expected;
-          if (match) assert.equal(h.getState().pendingRoutes[k], undefined, `${label}: I1 matching route left pending`);
-          else assert.ok(h.getState().pendingRoutes[k], `${label}: I1 differing route cleared pending`);
-        }
-        checkOutputs(out, h, null, label);
-      } else if (act.type === "timer") {
-        const desc = prevTimers.get(act.id);
-        const slot = desc?.startsWith("srcHold:") ? Number(desc.split(":")[1]) : 0;
-        const holdAtStart = slot ? clone(h.getState().srcHolds[String(slot)]) : null;
         out = h.fireTimer(act.id);
-        if (slot) {
-          if (!holdAtStart.litAtPush) {
-            assert.equal(out.clear.length, 0, `${label}: I2 unlit source hold emitted clear`);
-            assert.equal(out.route.length, 0, `${label}: I2 unlit source hold emitted route`);
-          } else if (out.clear.length > 0) {
-            // I9: a hold clears only a source the panel showed lit
-            assert.equal(holdAtStart.litAtPush, true, `${label}: I9 hold cleared a source not shown lit`);
-            // I2: a hold never clears a route sent after that hold's own press (another finger's tap wins)
-            assert.ok((tracker.pushAt[slot] || 0) > (tracker.routeAt[out.clear[0].output] || 0),
-              `${label}: I2 hold cleared a route sent after its press`);
-            assert.equal(out.clear.length, 1, `${label}: I2 hold emitted >1 clear`);
-            assert.equal(out.route.length, 0, `${label}: I2 hold emitted route`);
-            assert.equal(h.getState().pendingRoutes[String(out.clear[0].output)]?.expected, null, `${label}: I1 clear missing pending=null`);
-          }
-        } else if (desc?.startsWith("pRt:")) {
-          const k = desc.slice(4).split("=")[0];
-          assert.equal(h.getState().pendingRoutes[k], undefined, `${label}: I1 pendingRoute timeout left entry`);
-        }
-        checkOutputs(out, h, null, label);
+        if (desc.startsWith("pRt:")) assert.equal(s.pendingRoutes[desc.slice(4).split("=")[0]], undefined, label);
+        if (desc.startsWith("pLs:")) assert.equal(s.pendingLscreens[desc.slice(4).split("=")[0]], undefined, label);
       }
+
+      assert.equal(s.selectedInput, selected, label + " I4 input selection");
+      for (const [port, messages] of Object.entries(expected)) {
+        assert.deepEqual(out[port].map(m => ({ ...m })), messages, label + " I2/I9 " + port);
+      }
+      for (const m of expected.route) assert.equal(s.pendingRoutes[m.output]?.expected, m.input, label);
+      for (const m of expected.clear) assert.equal(s.pendingRoutes[m.output]?.expected, null, label);
+      for (const m of expected.lscreen) {
+        assert.equal(s.pendingLscreens[m.wall + "\0" + m.scene + "_" + m.lscreen]?.expected, m.input, label);
+      }
+      const after = expectedViewFor(h.getNhd(), s);
+      for (const [n, t] of pressed) {
+        const current = after.targets[s.targetPage * h.cfg.TARGET_SLOTS + n - 1];
+        if (!after.online || current?.srcNum !== t.srcNum || current?.srcAlias !== t.srcAlias) pressed.delete(n);
+      }
+      assert.deepEqual(Object.keys(s.targetHolds), [...pressed.keys()].map(String).sort(), label + " I2 output holds");
+      if (act.refresh !== undefined || act.suffix === "SCENES" ||
+          (act.suffix?.startsWith("SRC") && v.online) ||
+          expected.route.length || expected.lscreen.length || expected.clear.length) {
+        assert.equal(out.feedback.length, 1, label + " I3 missing redraw");
+      }
+      checkOutputs(out, h, null, label);
       checkStateInvariants(h, label);
     }
     return h;
   }
 
-  function dfs(trace, depth) {
+  function dfs(trace) {
     const h = replay(trace);
-    const skey = `${depth}:${h.stateKey()}`;
-    if (visited.has(skey)) return;
-    visited.add(skey);
-    statesVisited++;
-    if (depth === 0 || depth >= maxDepth) {
-      checkIdleAfterFinalize(h, `src-finalize`);
-      if (depth >= maxDepth) return;
-    }
-    const acts = [
-      { type: "panel", suffix: "SRC1", event: "Push" },
-      { type: "panel", suffix: "SRC1", event: "Release" },
-      { type: "panel", suffix: "SRC2", event: "Push" },
-      { type: "panel", suffix: "SRC2", event: "Release" },
-      { type: "panel", suffix: "TG2", event: "Push" },
-      { type: "panel", suffix: "TG_NEXT", event: "Push" },
-      { type: "panel", suffix: "SCENES", event: "Push" },
-      { type: "refresh", routes: { out1: "in1", out2: "null" } },
-      { type: "refresh", routes: { out1: "in2", out2: "null" } },
-      { type: "refresh", routes: { out1: "null", out2: "null" } },
-      { type: "silent", routes: { out1: "in2", out2: "null" } },
-    ];
-    for (const t of h.activeTimers()) acts.push({ type: "timer", id: t.id });
-    for (const act of acts) {
+    const key = trace.length + ":" + h.stateKey();
+    if (visited.has(key)) return;
+    visited.add(key);
+    const next = [...actions, ...h.activeTimers().map(({ id }) => ({ id }))];
+    checkIdleAfterFinalize(h, "routing-finalize");
+    if (trace.length === maxDepth) return;
+    for (const act of next) {
       transitions++;
-      if (transitions % 250 === 0) checkIdleAfterFinalize(replay([...trace, act]), `src-finalize-mid`);
-      dfs([...trace, act], depth + 1);
+      dfs([...trace, act]);
     }
   }
 
-  dfs([], 0);
-  return { transitions, statesVisited };
+  dfs([]);
+  return { transitions, statesVisited: visited.size };
 }
 
 // ---------- Suite 2: P4 wall tap -> P6, P5 scene tap -> P6 (no recall), P5 hold -> recall in place ----------
@@ -753,7 +750,7 @@ function runSuiteSceneInterleavings(fnNode, maxDepth = 4) {
           assert.equal(out.scene.length, 0, `${label}: I6 scene tap sent scene active`);
           if (expectedNav) {
             assert.equal(Object.keys(h.getState().sceneHolds).length, 0, `${label}: I6 scene tap left another sceneHold active`);
-            assert.equal(Object.keys(h.getState().srcHolds).length, 0, `${label}: I6 scene tap left srcHolds active`);
+            assert.equal(Object.keys(h.getState().targetHolds).length, 0, `${label}: I6 scene tap left targetHolds active`);
           }
         }
         checkOutputs(out, h, expectedNav, label);
@@ -819,104 +816,18 @@ function runSuiteSceneInterleavings(fnNode, maxDepth = 4) {
   return { transitions, statesVisited };
 }
 
-// ---------- Suite 3: Hybrid mixed Logical Screen + display + offline ----------
-function runSuiteHybridInterleavings(fnNode, maxDepth = 4) {
-  let transitions = 0;
-  let statesVisited = 0;
-  const visited = new Set();
-
-  function replay(trace) {
-    const h = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 1 }, hybridWorld(true, "in1", "in2"));
-    h.sendRefresh();
-    for (let i = 0; i < trace.length; i++) {
-      const act = trace[i];
-      const label = `hybrid-trace[${i}] ${JSON.stringify(act)}`;
-      const pLsBefore = clone(h.getState().pendingLscreens);
-      const prevTimers = new Map(h.activeTimers().map((t) => [t.id, h.timerDescriptor(t)]));
-      let out;
-
-      if (act.type === "panel") {
-        const vBefore = expectedViewFor(h.getNhd(), h.getState());
-        const prevTargetPage = h.getState().targetPage;
-        const holdBefore = act.suffix === "SRC1" ? clone(h.getState().srcHolds["1"]) : null;
-        out = h.sendPanel(act.suffix, act.event);
-        if (act.suffix === "SRC1" && act.event === "Release" && holdBefore && !holdBefore.fired) {
-          if (vBefore.activeTarget?.mode === "lscreen") {
-            assert.equal(out.lscreen.length, 1, `${label}: I2 lscreen source tap did not emit Output 2`);
-            assert.equal(out.route.length, 0, `${label}: I2 lscreen tap emitted route`);
-            assert.equal(out.clear.length, 0, `${label}: I2 lscreen tap emitted clear`);
-            assert.equal(h.getState().pendingLscreens["Main\0" + vBefore.activeTarget.key]?.expected, holdBefore.inNum, `${label}: I1 lscreen pending missing`);
-          }
-        }
-        checkOutputs(out, h, null, label);
-      } else if (act.type === "refresh") {
-        h.setNhd(hybridWorld(act.online, act.lsSrc, act.out3Src));
-        out = h.sendRefresh("nhd.videowalls");
-        for (const [pk, entry] of Object.entries(pLsBefore || {})) {
-          if (parseRouteValue(act.lsSrc).num === entry.expected) assert.equal(h.getState().pendingLscreens[pk], undefined, `${label}: I1 matching lscreen left pending`);
-          else assert.ok(h.getState().pendingLscreens[pk], `${label}: I1 differing lscreen cleared pending`);
-        }
-        checkOutputs(out, h, null, label);
-      } else if (act.type === "timer") {
-        const desc = prevTimers.get(act.id);
-        out = h.fireTimer(act.id);
-        if (desc?.startsWith("srcHold:") && desc.includes(":ls:")) {
-          assert.equal(out.clear.length, 0, `${label}: I2 Logical Screen hold emitted clear`);
-          assert.equal(out.lscreen.length, 0, `${label}: I2 Logical Screen hold emitted lscreen`);
-          assert.equal(out.route.length, 0, `${label}: I2 Logical Screen hold emitted route`);
-        }
-        if (desc?.startsWith("pLs:")) {
-          const pk = desc.slice(4).split("=")[0];
-          assert.equal(h.getState().pendingLscreens[pk], undefined, `${label}: I1 pendingLscreen timeout left entry`);
-        }
-        checkOutputs(out, h, null, label);
-      }
-      checkStateInvariants(h, label);
-    }
-    return h;
-  }
-
-  function dfs(trace, depth) {
-    const h = replay(trace);
-    const skey = `${depth}:${h.stateKey()}`;
-    if (visited.has(skey)) return;
-    visited.add(skey);
-    statesVisited++;
-    if (depth >= maxDepth) {
-      checkIdleAfterFinalize(h, `hybrid-finalize`);
-      return;
-    }
-    const acts = [
-      { type: "panel", suffix: "TG1", event: "Push" },
-      { type: "panel", suffix: "TG2", event: "Push" },
-      { type: "panel", suffix: "SRC_NEXT", event: "Push" },
-      { type: "panel", suffix: "SRC1", event: "Push" },
-      { type: "panel", suffix: "SRC1", event: "Release" },
-      { type: "refresh", online: false, lsSrc: "in1", out3Src: "in2" },
-      { type: "refresh", online: true, lsSrc: "in2", out3Src: "in1" },
-    ];
-    for (const t of h.activeTimers()) acts.push({ type: "timer", id: t.id });
-    for (const act of acts) {
-      transitions++;
-      dfs([...trace, act], depth + 1);
-    }
-  }
-
-  dfs([], 0);
-  return { transitions, statesVisited };
-}
-
 // ---------- Suite 4: Exact timing boundaries & edge worlds ----------
 function runSuiteBoundariesAndEdges(fnNode) {
   let checks = 0;
 
-  // 1. HOLD_MS boundary on P6 lit source (799ms -> tap route, 800ms -> clear, no route on Release)
+  // 1. HOLD_MS boundary on P6 display (799ms -> tap route, 800ms -> clear, no route on Release)
   {
     const h = createHarness(fnNode, { HOLD_MS: 800, EXPECT_TIMEOUT_MS: 8000 }, splitWorld({ out1: "in1" }));
     checkOutputs(h.sendRefresh(), h, null, "b1-init");
-    h.sendPanel("SRC1", "Push");
+    h.sendPanel("SRC1");
+    h.sendPanel("TG1", "Push");
     assert.equal(h.tick(799).clear.length, 0, "b1: clear fired at 799ms");
-    const rel = h.sendPanel("SRC1", "Release");
+    const rel = h.sendPanel("TG1", "Release");
     assert.equal(rel.route.length, 1, "b1: release at 799ms must route");
     assert.equal(rel.clear.length, 0, "b1: release at 799ms must not clear");
     assert.equal(h.tick(100).clear.length, 0, "b1: cancelled hold fired");
@@ -926,27 +837,110 @@ function runSuiteBoundariesAndEdges(fnNode) {
     assert.equal(h.getState().pendingRoutes["1"], undefined, "b1: pendingRoute did not expire at 8000ms");
     assert.equal(h.activeTimers().length, 0, "b1: timer leaked");
 
-    h.sendPanel("SRC1", "Push");
+    h.sendPanel("TG1", "Push");
     const held = h.tick(800);
     assert.equal(held.clear.length, 1, "b1: clear did not fire at 800ms");
-    assert.equal(h.sendPanel("SRC1", "Release").route.length, 0, "b1: release after hold routed");
+    assert.equal(h.sendPanel("TG1", "Release").route.length, 0, "b1: release after hold routed");
     checkIdleAfterFinalize(h, "b1-fin");
     checks += 6;
   }
 
-  // 1b. Two fingers: hold lit SRC1, tap SRC2 at 600 ms, reach 800 ms before the device confirms -> route IN2, no clear
+  // Two fingers can act on distinct outputs. A new selection cancels old gestures.
   {
-    const h = createHarness(fnNode, { HOLD_MS: 800, EXPECT_TIMEOUT_MS: 8000 }, splitWorld({ out1: "in1" }));
-    checkOutputs(h.sendRefresh(), h, null, "b1b-init");
-    h.sendPanel("SRC1", "Push");
+    const h = createHarness(fnNode, {}, splitWorld({ out1: "in1", out2: "in1" }));
+    h.sendRefresh();
+    h.sendPanel("SRC2");
+    h.sendPanel("TG1");
     h.tick(600);
-    h.sendPanel("SRC2", "Push");
-    const tap = h.sendPanel("SRC2", "Release");
-    assert.equal(tap.route.length, 1, "b1b: tap on SRC2 did not route");
-    assert.equal(h.tick(300).clear.length, 0, "b1b: held SRC1 cleared the route SRC2 just sent");
-    assert.equal(h.sendPanel("SRC1", "Release").route.length, 0, "b1b: release of the cancelled hold routed");
-    checkIdleAfterFinalize(h, "b1b-fin");
-    checks += 3;
+    h.sendPanel("TG2");
+    assert.equal(h.sendPanel("TG2", "Release").route[0]?.output, 2);
+    assert.equal(h.tick(200).clear[0]?.output, 1);
+    assert.equal(h.sendPanel("TG1", "Release").route.length, 0);
+    h.sendPanel("TG1");
+    h.sendPanel("SRC1");
+    assert.equal(h.sendPanel("TG1", "Release").route.length, 0);
+    h.sendPanel("TG1");
+    const stale = h.getState().targetHolds[1].timer;
+    h.sendPanel("TG1");
+    h.fireTimerUnchecked(stale);
+    assert.equal(h.sendPanel("TG1", "Release").route.length, 1);
+    checkIdleAfterFinalize(h, "two fingers");
+    checks += 5;
+  }
+
+  // I9. Reject a new input, output, scene or wall in a slot until it has been drawn.
+  {
+    const h = createHarness(fnNode, {}, multiWallWorld());
+    h.sendRefresh();
+    const changed = multiWallWorld();
+    delete changed.videowalls.Lobby;
+    h.setNhd(changed);
+    checkOutputs(h.sendPanel("W1"), h, null, "silent wall");
+    changed.videowalls.Main.scenes.reverse();
+    h.setNhd(changed);
+    h.sendPanel("SC1");
+    assert.equal(h.tick(800).scene.length, 0);
+    changed.routes.video.out2 = "in2";
+    delete changed.endpoints.inputs[1];
+    h.setNhd(changed);
+    h.sendPanel("SRC1");
+    assert.equal(h.getState().selectedInput, null);
+    h.sendPanel("SRC1");
+    assert.equal(h.getState().selectedInput, 2);
+    changed.endpoints.inputs[1] = "IN1-Media";
+    h.setNhd(changed);
+    assert.equal(h.sendPanel("TG2").feedback.length, 1, "selected input moved silently");
+    assert.equal(h.activeTimers().length, 0, "stale input armed a hold");
+    assert.equal(h.sendPanel("TG2", "Release").route.length, 0, "selected input moved silently");
+    h.sendRefresh();
+    changed.routes.video.out2 = "in1";
+    changed.routes.video.out1 = "in2";
+    h.setNhd(changed);
+    h.sendPanel("TG1");
+    assert.equal(h.tick(800).clear.length, 0, "silent route change before Push");
+    h.sendRefresh();
+    h.sendPanel("TG2");
+    changed.endpoints.inputs[2] = "IN2-Reassigned";
+    h.setNhd(changed);
+    assert.equal(h.sendPanel("TG2", "Release").route.length, 0, "selected alias changed during tap");
+    h.sendRefresh();
+    h.sendPanel("TG1");
+    delete changed.endpoints.inputs[2];
+    h.setNhd(changed);
+    assert.equal(h.sendPanel("TG1", "Release").route.length, 0, "input removed during tap");
+    assert.equal(h.getState().selectedInput, null);
+    checkIdleAfterFinalize(h, "silent slots");
+    checks += 8;
+  }
+
+  {
+    const h = createHarness(fnNode, { SRC_SLOTS: 1 }, hybridWorld());
+    h.sendRefresh();
+    h.sendPanel("SRC1");
+    h.sendPanel("SRC_NEXT");
+    assert.equal(h.getState().selectedInput, 1);
+    h.sendPanel("TG2");
+    assert.equal(h.sendPanel("TG2", "Release").route.length, 0, "input off page");
+    checkOutputs(h.sendPanel("SRC_PREV"), h, null, "restored input");
+    h.sendPanel("TG1");
+    assert.equal(h.sendPanel("TG1", "Release").lscreen[0]?.input, 1);
+    h.sendPanel("TG2");
+    assert.equal(h.sendPanel("TG2", "Release").route[0]?.input, 1);
+    h.setNhd(hybridWorld(true, "in1", "in1"));
+    h.sendRefresh();
+    assert.equal(h.activeTimers().length, 0, "confirmed screen and display still pending");
+    const changed = hybridWorld();
+    changed.videowalls.Main.lscreenOutputs.Hybrid_Top[3] = true;
+    h.setNhd(changed);
+    h.sendPanel("TG1");
+    assert.equal(h.sendPanel("TG1", "Release").lscreen.length, 0, "changed screen membership");
+    h.sendRefresh();
+    h.sendPanel("TG2");
+    h.sendPanel("BACK_TG");
+    assert.equal(h.getState().selectedInput, null);
+    assert.equal(h.tick(800).clear.length, 0);
+    checkIdleAfterFinalize(h, "paging");
+    checks += 8;
   }
 
   // 2. HOLD_MS boundary on P5 scene (799ms -> open P6 without recall, 800ms -> recall in place without page)
@@ -996,32 +990,25 @@ function runSuiteBoundariesAndEdges(fnNode) {
     checks += 6;
   }
 
-  // 3. Unlit source hold and Logical Screen source hold do nothing (no clear, no route)
+  // 3. A long press on a Logical screen consumes the tap.
   {
-    const h = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 2 }, splitWorld({ out1: "in1" }));
+    const h = createHarness(fnNode, {}, hybridWorld());
     h.sendRefresh();
-    h.sendPanel("SRC2", "Push"); // unlit
-    assert.equal(h.tick(800).clear.length, 0, "b3: unlit hold cleared");
-    const rel = h.sendPanel("SRC2", "Release");
-    assert.equal(rel.route.length, 0, "b3: unlit hold routed on release");
-
-    const h2 = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 2 }, hybridWorld(true, "in1", "in2"));
-    h2.sendRefresh();
-    h2.sendPanel("SRC1", "Push"); // lit on Logical Screen
-    const t = h2.tick(800);
-    assert.equal(t.clear.length, 0, "b3: lscreen hold cleared");
-    assert.equal(t.lscreen.length, 0, "b3: lscreen hold emitted lscreen");
-    assert.equal(h2.sendPanel("SRC1", "Release").lscreen.length, 0, "b3: lscreen release after hold emitted");
-    checks += 4;
+    h.sendPanel("SRC1");
+    h.sendPanel("TG1");
+    const held = h.tick(800);
+    assert.equal(held.clear.length + held.route.length + held.lscreen.length, 0);
+    assert.equal(h.sendPanel("TG1", "Release").lscreen.length, 0);
+    checks += 2;
   }
 
   // 4. Raw unknown source alias keeps pending clear alive until alias is gone
   {
     const h = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 2 }, splitWorld({ out1: "in1" }));
     h.sendRefresh();
-    h.sendPanel("SRC1", "Push");
+    h.sendPanel("TG1", "Push");
     h.tick(800);
-    h.sendPanel("SRC1", "Release");
+    h.sendPanel("TG1", "Release");
     h.setNhd(splitWorld({ out1: "RawUnknown" }));
     h.sendRefresh();
     assert.ok(h.getState().pendingRoutes["1"], "b4: pending clear prematurely confirmed by unknown alias");
@@ -1031,7 +1018,7 @@ function runSuiteBoundariesAndEdges(fnNode) {
     checks += 2;
   }
 
-  // 5. Silent scene reorder, removal, and view changes cancel sceneHolds & srcHolds; defensive stale guards
+  // 5. Silent scene reorder, removal, and view changes cancel sceneHolds & targetHolds; defensive stale guards
   {
     const h = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4, SRC_SLOTS: 2 }, multiWallWorld());
     h.sendRefresh();
@@ -1043,40 +1030,41 @@ function runSuiteBoundariesAndEdges(fnNode) {
     assert.equal(h.tick(800).scene.length, 0, "b5: reordered scene hold fired");
     assert.equal(h.fireTimerUnchecked(oldScId).scene.length, 0, "b5: stale sceneHold callback fired");
 
-    // Silent scene change with same decoder at TG1 cancels srcHold
+    // Silent scene change with same decoder at TG1 cancels targetHold
     const sameOut = multiWallWorld();
     sameOut.videowalls.Main.scenes.push("Split2");
     const h2 = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4, SRC_SLOTS: 2 }, sameOut);
     h2.sendRefresh();
     h2.sendPanel("W2", "Push");
-    h2.sendPanel("SRC1", "Push");
-    const oldSrcId = h2.getState().srcHolds["1"].timer;
+    h2.sendPanel("TG1", "Push");
+    const oldTargetId = h2.getState().targetHolds["1"].timer;
     const split2 = multiWallWorld({ type: "scene", name: "Split2" });
     split2.videowalls.Main.scenes.push("Split2");
     h2.setNhd(split2);
     h2.sendRefresh();
-    assert.equal(Object.keys(h2.getState().srcHolds).length, 0, "b5: scene change with same decoder left srcHold");
-    assert.equal(h2.tick(800).clear.length, 0, "b5: stale srcHold cleared out1");
-    assert.equal(h2.fireTimerUnchecked(oldSrcId).clear.length, 0, "b5: stale srcHold callback fired");
+    assert.equal(Object.keys(h2.getState().targetHolds).length, 0, "b5: scene change with same decoder left targetHold");
+    assert.equal(h2.tick(800).clear.length, 0, "b5: stale targetHold cleared out1");
+    assert.equal(h2.fireTimerUnchecked(oldTargetId).clear.length, 0, "b5: stale targetHold callback fired");
 
     // Route changes before HOLD_MS -> hold does not clear new source
     const h3 = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 2 }, splitWorld({ out1: "in1" }));
     h3.sendRefresh();
-    h3.sendPanel("SRC1", "Push");
+    h3.sendPanel("TG1", "Push");
     h3.setNhd(splitWorld({ out1: "in2" }));
     assert.equal(h3.tick(800).clear.length, 0, "b5: hold cleared after display switched to another input");
-    assert.equal(h3.sendPanel("SRC1", "Release").route.length, 0, "b5: release after suppressed hold routed");
+    assert.equal(h3.sendPanel("TG1", "Release").route.length, 0, "b5: release after suppressed hold routed");
 
     // Optimistic pending IN1 held while device reports IN2 -> hold must check device route, not pending
     const h3p = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 2 }, splitWorld({ out1: "null" }));
     h3p.sendRefresh();
-    h3p.sendPanel("SRC1", "Push");
-    h3p.sendPanel("SRC1", "Release"); // sets pendingRoutes["1"] = { expected: 1 }
-    h3p.sendPanel("SRC1", "Push"); // optimistically lit IN1
+    h3p.sendPanel("SRC1");
+    h3p.sendPanel("TG1", "Push");
+    h3p.sendPanel("TG1", "Release"); // sets pendingRoutes["1"] = { expected: 1 }
+    h3p.sendPanel("TG1", "Push"); // optimistically lit IN1
     h3p.setNhd(splitWorld({ out1: "in2" }));
     h3p.sendRefresh();
     assert.equal(h3p.tick(800).clear.length, 0, "b5: hold cleared IN2 using optimistic pending IN1");
-    assert.equal(h3p.sendPanel("SRC1", "Release").route.length, 0, "b5: release after suppressed pending hold routed");
+    assert.equal(h3p.sendPanel("TG1", "Release").route.length, 0, "b5: release after suppressed pending hold routed");
 
     // Stale pendingScene / pendingLscreen / pendingRoute callbacks
     const h4 = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4, SRC_SLOTS: 2 }, multiWallWorld());
@@ -1095,19 +1083,22 @@ function runSuiteBoundariesAndEdges(fnNode) {
     const h5 = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 2 }, hybridWorld(true, "in1", "null"));
     h5.sendRefresh();
     h5.sendPanel("SRC1", "Push");
-    h5.sendPanel("SRC1", "Release");
+    h5.sendPanel("TG1");
+    h5.sendPanel("TG1", "Release");
     const oldPLs = h5.getState().pendingLscreens["Main\0Hybrid_Top"].timer;
     h5.sendPanel("SRC2", "Push");
-    h5.sendPanel("SRC2", "Release");
+    h5.sendPanel("TG1");
+    h5.sendPanel("TG1", "Release");
     assert.equal(h5.fireTimerUnchecked(oldPLs).feedback.length, 0, "b5: stale pendingLscreen fired");
     assert.equal(h5.getState().pendingLscreens["Main\0Hybrid_Top"]?.expected, 2);
 
-    h5.sendPanel("TG2", "Push");
     h5.sendPanel("SRC1", "Push");
-    h5.sendPanel("SRC1", "Release");
+    h5.sendPanel("TG2");
+    h5.sendPanel("TG2", "Release");
     const oldPRt = h5.getState().pendingRoutes["3"].timer;
     h5.sendPanel("SRC2", "Push");
-    h5.sendPanel("SRC2", "Release");
+    h5.sendPanel("TG2");
+    h5.sendPanel("TG2", "Release");
     assert.equal(h5.fireTimerUnchecked(oldPRt).feedback.length, 0, "b5: stale pendingRoute fired");
     assert.equal(h5.getState().pendingRoutes["3"]?.expected, 2);
     checks += 6;
@@ -1158,9 +1149,9 @@ function runSuiteBoundariesAndEdges(fnNode) {
 }
 
 function verify(fnNode, quick = false) {
-  const s1 = runSuiteSourceInterleavings(fnNode, quick ? 3 : 4);
+  const s1 = runRoutingSuite(fnNode, quick ? 3 : 4, false);
   const s2 = runSuiteSceneInterleavings(fnNode, quick ? 3 : 4);
-  const s3 = runSuiteHybridInterleavings(fnNode, quick ? 3 : 4);
+  const s3 = runRoutingSuite(fnNode, quick ? 3 : 4, true);
   const s4 = runSuiteBoundariesAndEdges(fnNode);
   return {
     transitions: s1.transitions + s2.transitions + s3.transitions + s4,
@@ -1182,6 +1173,9 @@ console.log(
 
 if (selfTest) {
   const breaks = [
+    // I8: accidental second context key
+    ['context.set("state", state);', 'context.set("state", state); context.set("selection", null);'],
+
     // I1: pending lifecycle & raw alias
     ["if (activeSceneOf(videowalls[state.pendingScene.wall]) === state.pendingScene.expected) {\n            if (state.pendingScene.timer) clearTimeout(state.pendingScene.timer);\n            state.pendingScene = null;\n        }",
      "if (false) {}"],
@@ -1193,31 +1187,32 @@ if (selfTest) {
     ["if (state.pendingLscreens[pKey] !== entry) return;", "if (false) return;"],
     ["if (state.pendingRoutes[key] !== entry) return;", "if (false) return;"],
 
-    // I2: source hold exclusivity (unlit, lscreen, route changed, stale cancel)
-    ["if (!entry.litAtPush || liveView.online === false || !liveView.activeTarget || liveView.activeTarget.mode !== \"display\") return;",
-     "if (liveView.online === false || !liveView.activeTarget || liveView.activeTarget.mode !== \"display\") return;"],
-    ["if (!entry.litAtPush || liveView.online === false || !liveView.activeTarget || liveView.activeTarget.mode !== \"display\") return;\n            if (parseRouteValue(liveView.videoRoutes[\"out\" + liveView.activeTarget.outNum]).num !== entry.inNum) return;",
-     "if (!entry.litAtPush || liveView.online === false || !liveView.activeTarget) return;"],
-    ["if (parseRouteValue(liveView.videoRoutes[\"out\" + liveView.activeTarget.outNum]).num !== entry.inNum) return;",
-     "if (effectiveRouteInfo(liveView.videoRoutes, liveView.online, liveView.activeTarget.outNum).num !== entry.inNum) return;"],
-    ["if (!entry.fired && view.currentWall && view.p6Scene && view.activeTarget && view.inKeys.includes(entry.inNum))",
-     "if (view.currentWall && view.p6Scene && view.activeTarget && view.inKeys.includes(entry.inNum))"],
+    // I2 and I9. Gesture ownership, route confirmation and the last drawn slots.
+    ['if (target.mode !== "display") return;\n    const actual = parseRouteValue(view.videoRoutes["out" + target.outNum]);\n    if (actual.num !== target.srcNum || actual.alias !== target.srcAlias) return;', ""],
+    ["if (actual.num !== target.srcNum || actual.alias !== target.srcAlias) return;", ""],
+    ["delete state.targetHolds[slot];", "entry.timer = null;"],
     ["reconcileHolds(view);", ""],
-    ["if (entry.wall !== view.currentWall || entry.scene !== view.p6Scene || entry.targetKey !== view.activeTarget.selKey || entry.srcPage !== state.srcPage) {",
-     "if (false) {"],
-    ["if (entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        const shownNow = state.shown",
-     "const shownNow = state.shown"],
-    ["entry.fired = true;\n            if (!entry.litAtPush", "if (!entry.litAtPush"],
+    ['entry.outputId !== view.snapshot.ids["TG" + slot]', "false"],
+    ["entry.inputId !== view.snapshot.inputId", "false"],
+    ['cancelHoldMap("targetHolds", targetSlot);\n        if (view.snapshot', 'delete state.targetHolds[targetSlot];\n        if (view.snapshot'],
+    ['clearHoldMap("targetHolds");\n    state.selectedInput = input;', 'state.selectedInput = input;'],
+    ["current.ids[suffix] !== shown.ids[suffix]", "false"],
+    ["targetSlot && current.inputId !== shown.inputId", "false"],
+    ["members: sortedNumericKeys(lscreenOutputs[key]),", ""],
+    ["const visible = online && slot > 0 && slot <= srcSlots;", "const visible = online;"],
+    ["if (!inKeys.includes(state.selectedInput)) state.selectedInput = null;", ""],
+    ["if (view.snapshot.input !== null) routeOutput", "routeOutput"],
+    ["setPendingRoute(target.outNum, input);", "setPendingRoute(target.outNum, input); state.selectedInput = null;"],
+    ["if (state.targetHolds[slot] !== entry) return;\n    const view = computeView();\n    if (state.targetHolds[slot] !== entry) return;", "const view = computeView();"],
 
-    // I3: feedback completeness, active scene on P4, hold to recall on P5, hold: clear only on lit display
+    // I3: feedback completeness, active scene on P4, hold to recall on P5, source labels and highlights
     ["text2: online === false ? \"Offline\" : (wallActive || \"No active scene\"),",
      "text2: online === false ? \"Offline\" : (p6Scene || \"No active scene\"),"],
     ["text2: online === false ? \"Offline\" : (isActive ? \"Active\" : \"hold to recall\"),",
      "text2: online === false ? \"Offline\" : (currentWall || \"\"),"],
-    ["litIn: targetVisible && online !== false ? activeTarget.srcNum : null,",
-     "litIn: activeTarget && online !== false ? activeTarget.srcNum : null,"],
-    ["else if (isLit && activeTarget.mode === \"display\") {\n            text2 = \"hold: clear\";\n        }",
-     "else if (isLit) {\n            text2 = \"hold: clear\";\n        }"],
+    ["target.srcNum === state.shown.input", "target.srcNum !== state.shown.input"],
+    ["state.shown.input === inNum ? 2 : 1", "1"],
+    ['text2: online === false ? "Offline" : target.srcLabel', 'text2: "Unrouted"'],
     ["{ status: page > 0 ? 1 : 2, text1: \"\", text2, value: \"\" }",
      "{ status: page > 0 ? 1 : 2, text1: \"PREV\", text2, value: \"\" }"],
     ["const empty = () => ({ status: 3, text1: \"\", text2: \"\", value: \"\" });",
@@ -1239,8 +1234,8 @@ if (selfTest) {
     // I6: P5 scene hold/tap semantics & _SCENES cleanup
     ["if (!sceneHoldMatchesView(slot, state.sceneHolds[slot], view)) {", "if (false) {"],
     ["state.viewedScene = null;\n            state.targetPage = 0;", "state.targetPage = 0;"],
-    ["if (isScenes) {\n    clearAllHolds();", "if (isScenes) {"],
-    ["            clearHoldMap(\"srcHolds\"); // a new route replaces any other source still being held on this target\n", ""],
+    ["if (leavesRoutePage) {\n    state.selectedInput = null;", "if (leavesRoutePage) {"],
+    ["state.selectedInput = null;\n    clearAllHolds();\n    emitFeedback(null, null);", "state.selectedInput = null;\n    emitFeedback(null, null);"],
     ["state.viewedScene = entry.scene === wallActive ? null : entry.scene;", "state.viewedScene = null;"],
     ["setPendingScene(liveView.currentWall, entry.scene);\n            emitFeedback({ scene: { wall: liveView.currentWall, scene: entry.scene } }, null);",
      "emitFeedback(null, null);"],
@@ -1251,8 +1246,8 @@ if (selfTest) {
     ["state.selectedWall = wall;\n    state.viewedScene = null;",
      "state.selectedWall = wall;"],
     // I6: scene tap cancels other sceneHolds
-    ["state.selectedTarget = null;\n            clearAllHolds();\n            emitFeedback(null, { path: pathPrefix + \"_SC\" + sceneSlot, page: routePage });",
-     "state.selectedTarget = null;\n            clearHoldMap(\"srcHolds\");\n            emitFeedback(null, { path: pathPrefix + \"_SC\" + sceneSlot, page: routePage });"],
+    ["state.selectedInput = null;\n            clearAllHolds();\n            emitFeedback(null, { path: pathPrefix + \"_SC\" + sceneSlot, page: routePage });",
+     "state.selectedInput = null;\n            clearHoldMap(\"targetHolds\");\n            emitFeedback(null, { path: pathPrefix + \"_SC\" + sceneSlot, page: routePage });"],
   ];
 
   const t1 = Date.now();
