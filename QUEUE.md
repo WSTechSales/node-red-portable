@@ -23,17 +23,23 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q52** [test] Bench pass (recorded with `runtime/nr synctl watch lock-demo --out <file>`) for lock-demo P1 Home, P7 Service and P8 Service keypad (`LOCK2`): 1) Build and push `lock-demo` `.wtp` and deploy `lock-demo` flow (default `LOCK2_PIN=5678`; override via `tabEnv.LOCK2_PIN` in `env.json` or tab properties if desired). 2) On P1 Home, confirm status banner shows `NHD Online` with ticking uptime (even with a 1970 SYN-CTL clock), tap/release < 2 s does nothing, and hold banner 2 s opens P8 Service keypad (both online and with NHD disconnected). 3) Press **Displays On** then **Displays Off** (including a repeat **Displays On** while already on); confirm `config set device cec onetouchplay|standby` goes to every decoder in `synctl watch`, button shows `Waiting...` then `All acked` or `No ack: OUT<n>, ...` after 15 s. 4) On P8 (`LOCK2`), confirm wrong PIN stays on P8 (3 wrong PINs return to P1), `LOCK2_BACK` returns to P1, `LOCK2_DEL` tap/hold clears, and right `LOCK2_PIN` opens P7 Service. 5) On P7 Service, check **Controller**, **All endpoints**, **Encoders**, **Decoders** and **Zones** categories, confirm tap and 2.9 s release send no reboot, hold 3 s triggers `NHD Reboot` and shows `Rebooting m:ss` until back online (**Controller** stays `Rebooting m:ss` while offline), `Home` flips to P1, `Back` tap returns to P1 without locking, and `Back` hold 600 ms relocks `LOCK2` to P8. Record results in `sites/lock-demo/notes.md`. (2026-12-22)
 - **Q53** [test] Test Synergy's 18-buttons-per-page and 10-page guidance on the SYN-TP10-B (2026-12-22)
   - Ryan 2026-12-22: both numbers come from the vendor plugin docs and look like WyreStorm design recommendations. Build a throwaway panel with one 19+ button page and 11+ pages, push it to the bench panel, and record whether Designer and the panel accept, render and send every button. Update the style guide quirks row with the result. Until then tools/nhd_panel_layout.py keeps enforcing 18 per page.
+- **Q57** [test] Q55 bench after Q56. Record NHD raw replies while opening a mixed wall on P6. With no selection tap a display and expect silence. Pick one input on the left and tap a Logical screen and two uncovered displays on the right. Expect one route per tap, matching source labels and lit outputs. Hold a display 800 ms for one clear and no release route. Hold a Logical screen for no command. Leave via Scenes, tap a scene and verify P6 opens unselected without recall. Hold a P5 scene 800 ms and verify one recall in place. (2026-12-22)
 
 ## queued-for-review
 
 ## claimed
 
-## queued
-
 - **Q54** [feature] nhd-zones-ui 2.0.0: source-first routing on P3 Zones and P9 Zone displays (ADR 0026) (2026-12-22)
   - ADR 0026. Inputs left, zones/displays right. Tap input selects (stays selected until another input or leaving the page); tap output routes it; outputs on the selected input are lit; tiles name current source; zone shows 'on n of m'; hold display 800 ms clears; P3 hold zone opens P9; P9 hold Whole zone clears the zone; output tap with no input does nothing. Act only on what the panel last drew. Update specs, formal verifier (+self-test), README Scope and wiring. Component only: do not touch sites/ or tools/nhd_panel_layout.py.
+  - branch: Messaiga/feat/q54-zones-source-first
+  - dispatch: ctx_5455592cf40b (codex gpt-6.3-astra high, feature role)
 - **Q55** [feature] nhd-videowall-ui 4.0.0: source-first routing on P6 Wall Routing (ADR 0026) (2026-12-22)
   - ADR 0026. P6: inputs left, Logical screens then uncovered wall displays right. Same select-input/tap-output/hold-display-to-clear rules as zones 2.0.0; Logical screen has no clear. P4/P5 unchanged. Act only on what the panel last drew. Update specs, formal verifier (+self-test), README. Component only: do not touch sites/ or tools/.
+  - branch: Messaiga/feat/q55-videowall-source-first
+  - dispatch: ctx_43e4fd99a257 (codex gpt-6.3-astra high, feature role)
+
+## queued
+
 - **Q56** [feature] lock-demo: source-first layout and wiring for P3, P9 and P6 (ADR 0026) (2026-12-22)
   - After nhd-zones-ui 2.0.0 and nhd-videowall-ui 4.0.0 land. tools/nhd_panel_layout.py moves inputs to the left on P3, P9, P6 (<= 18 buttons per page), regenerate panel source and manifest, rewire Room tab per both READMEs, extend sites/lock-demo/test.sh. Then Ryan bench pass.
 
