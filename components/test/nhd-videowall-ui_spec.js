@@ -339,6 +339,34 @@ describe("nhd-videowall-ui 3.0.0 component subflow", function () {
     assert.deepEqual(received.byPath.NHD_VW_SRC2, { status: 2, text1: "Laptop", text2: "IN2", value: "" });
   });
 
+  it("P6 refuses a source tap when the selected display was silently covered by a Logical Screen", async () => {
+    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
+      {},
+      wallState({ type: "scene", name: "Hybrid" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall Hybrid target list", { pages: 1 });
+    before = mark();
+    sendPanel("NHD_VW_TG3", "Push");
+    await waitForEmit(before, "select BL (OUT3)");
+    assert.equal(received.byPath.NHD_VW_TG3.status, 2);
+
+    // OUT3 joins a Logical Screen with no refresh message, so the panel still shows BL selected
+    const covered = wallState({ type: "scene", name: "Hybrid" });
+    covered.videowalls.MainWall.lscreenOutputs.Hybrid_Side = { "3": true };
+    globalCtx.set("nhd", covered);
+    before = mark();
+    await tap("NHD_VW_SRC2");
+    await waitForEmit(before, "feedback shows the new selection");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.route, [], "must not route a target the user did not see selected");
+    assert.deepEqual(received.lscreen, [], "must not send a Logical Screen the user did not see selected");
+  });
+
   it("P6 tapping another source while the lit source is held routes it and cancels the hold", async () => {
     const { received, config, mark, waitForEmit } = await loadVideowall(
       { HOLD_MS: 200 },
