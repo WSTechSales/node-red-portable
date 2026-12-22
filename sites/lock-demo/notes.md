@@ -53,6 +53,7 @@ Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware.
 | NHD | `scene active <wall>-<scene>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on tap of a scene slot on P5 Scenes (skipped if already active). |
 | NHD | `vw change <wall>-<scene>_<lscreen> <in alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on tap of a logical screen slot on P6 Wall Routing (routes currently selected input). |
 | NHD | `config get name` | Sec 13.2 | documented. Discovery on connect, 0.5 s after deploy and every 5 min. |
+| NHD | `config get devicejsonstring` | `api/NetworkHD_API_v6.7.pdf` Sec 13.1, Appendix A | documented (format unconfirmed on hardware). Discovery of Console display groups into `global.nhd.groups` (sequence order, excluding TX and `ungrouped`). |
 | NHD | `matrix video get <out aliases>`, `matrix audio get <out aliases>` | Sec 13.3 | documented. Polling, debounced to 2 s. |
 | NHD | `config get devicelist` | Sec 13.1 | documented. Polling. |
 | NHD | `scene get`, `wscene2 get`, `vw get` | Sec 13.4 | documented. Discovery and polling for P4–P6 Video Wall wizard. |
