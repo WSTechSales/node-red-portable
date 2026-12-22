@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import hashlib
 import io
 import json
 import shutil
+import signal
+import socket
+import struct
 import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -57,6 +62,20 @@ class FakeNodeRed:
         self.bump_rev_before_deploy = False
         self.stage_status = 200
         self.flow_file = "flow.json"  # Node-RED's default project flow file; the tool must ask, not assume
+        self.ws_messages: List[Any] = []  # queued JSON payloads sent after {"subscribe": "debug"}
+        self.ws_events: List[Any] = []  # recorded client JSON packets on /comms
+        self.ws_pings: int = 0
+        self.ws_got_pong: bool = False
+        self.ws_fragment: bool = False
+        self.ws_close_after_send: bool = False
+        self.ws_auth_override: Optional[str] = None
+        self.restore_bump_rev: bool = False
+        self.restore_alter: bool = False
+        self.deploy_count: int = 0
+        self.on_ws_subscribe: Any = None
+        self.on_get_flows: Any = None
+        self.on_first_deploy: Any = None
+        self.after_first_deploy: Any = None
 
     def handle(self, method: str, path: str, body: Any, headers: Dict[str, str]) -> Tuple[int, Any]:
         self.calls.append((method, path, body, headers))
@@ -78,20 +97,30 @@ class FakeNodeRed:
         if path == "/settings":
             return 200, {"version": "4.0.9"}
         if path == "/flows" and method == "GET":
+            if self.on_get_flows:
+                hook, self.on_get_flows = self.on_get_flows, None
+                hook()
             return 200, {"rev": str(self.rev), "flows": self.flows}
         if path == "/flows" and method == "POST":
             if headers.get("node-red-api-version") != "v2" or headers.get("node-red-deployment-type") != "full":
                 return 400, {"error": "bad headers"}
             if self.bump_rev_before_deploy:
                 self.rev += 1
+            if self.restore_bump_rev and self.deploy_count >= 1:
+                self.rev += 1
             if body.get("rev") != str(self.rev):
                 return 409, {"code": "version_mismatch"}
             flows = body["flows"][: len(body["flows"]) - self.drop_nodes_on_deploy]
-            if self.alter_on_deploy:
+            if self.alter_on_deploy or (self.restore_alter and self.deploy_count >= 1):
                 flows = [dict(n, name="changed") for n in flows]
+            if self.on_first_deploy and self.deploy_count == 0:
+                self.on_first_deploy()
+            self.deploy_count += 1
             self.flows = flows
             self.projects[self.active] = flows
             self.rev += 1
+            if self.after_first_deploy and self.deploy_count == 1:
+                self.after_first_deploy()
             return 200, {"rev": str(self.rev)}
         path = urllib.parse.unquote(path)
         if self.projects_on and path == "/projects" and method == "POST":
@@ -136,6 +165,102 @@ class FakeNodeRed:
         return 404, {"error": f"no route {method} {path}"}
 
 
+def _ws_send(sock: socket.socket, opcode: int, payload: bytes, fin: bool = True) -> None:
+    hdr = bytearray([(0x80 if fin else 0x00) | opcode])
+    n = len(payload)
+    if n < 126:
+        hdr.append(n)
+    elif n < 65536:
+        hdr.append(126)
+        hdr.extend(struct.pack("!H", n))
+    else:
+        hdr.append(127)
+        hdr.extend(struct.pack("!Q", n))
+    sock.sendall(bytes(hdr) + payload)
+
+
+def _ws_recv(sock: socket.socket) -> Optional[Tuple[int, bytes]]:
+    def exact(n: int) -> bytes:
+        data = bytearray()
+        while len(data) < n:
+            chunk = sock.recv(n - len(data))
+            if not chunk:
+                raise EOFError
+            data.extend(chunk)
+        return bytes(data)
+
+    try:
+        b0, b1 = exact(2)
+        opcode = b0 & 0x0F
+        masked = (b1 & 0x80) != 0
+        length = b1 & 0x7F
+        if length == 126:
+            length = struct.unpack("!H", exact(2))[0]
+        elif length == 127:
+            length = struct.unpack("!Q", exact(8))[0]
+        mask_key = exact(4) if masked else None
+        payload = exact(length)
+        if mask_key is not None:
+            payload = bytes(b ^ mask_key[i % 4] for i, b in enumerate(payload))
+        return opcode, payload
+    except (EOFError, OSError):
+        return None
+
+
+def _handle_ws_comms(handler: BaseHTTPRequestHandler, fake: FakeNodeRed) -> None:
+    key = handler.headers.get("Sec-WebSocket-Key", "")
+    accept = base64.b64encode(
+        hashlib.sha1((key + synctl._WS_MAGIC).encode("ascii")).digest()
+    ).decode("ascii")
+    handler.send_response(101, "Switching Protocols")
+    handler.send_header("Upgrade", "websocket")
+    handler.send_header("Connection", "Upgrade")
+    handler.send_header("Sec-WebSocket-Accept", accept)
+    handler.end_headers()
+    sock = handler.connection
+    sock.settimeout(2.0)
+    authed = not fake.auth
+    while True:
+        frame = _ws_recv(sock)
+        if frame is None:
+            break
+        opcode, payload = frame
+        if opcode == 0x8:
+            break
+        if opcode == 0xA:
+            fake.ws_got_pong = True
+            continue
+        if opcode != 0x1:
+            continue
+        msg = json.loads(payload.decode("utf-8"))
+        fake.ws_events.append(msg)
+        if "auth" in msg:
+            ok = (fake.ws_auth_override == "ok") if fake.ws_auth_override else (msg["auth"] == TOKEN)
+            if ok:
+                authed = True
+                _ws_send(sock, 0x1, json.dumps({"auth": "ok"}).encode("utf-8"))
+            else:
+                _ws_send(sock, 0x1, json.dumps({"auth": "fail"}).encode("utf-8"))
+                _ws_send(sock, 0x8, b"")
+                break
+        elif "subscribe" in msg and authed:
+            if fake.on_ws_subscribe:
+                fake.on_ws_subscribe()
+            for _ in range(fake.ws_pings):
+                _ws_send(sock, 0x9, b"ping")
+            for item in fake.ws_messages:
+                raw = json.dumps(item).encode("utf-8")
+                if fake.ws_fragment and len(raw) > 8:
+                    mid = len(raw) // 2
+                    _ws_send(sock, 0x1, raw[:mid], fin=False)
+                    _ws_send(sock, 0x0, raw[mid:], fin=True)
+                else:
+                    _ws_send(sock, 0x1, raw)
+            if fake.ws_close_after_send:
+                _ws_send(sock, 0x8, b"")
+                break
+
+
 def _serve(fake: FakeNodeRed) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def _go(self, method: str) -> None:
@@ -151,6 +276,9 @@ def _serve(fake: FakeNodeRed) -> ThreadingHTTPServer:
             self.wfile.write(raw)
 
         def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/comms" and self.headers.get("Upgrade", "").lower() == "websocket":
+                _handle_ws_comms(self, fake)
+                return
             self._go("GET")
 
         def do_DELETE(self) -> None:  # noqa: N802
@@ -804,6 +932,331 @@ class SynctlTests(unittest.TestCase):
         self.assertIn("LOCK1_PIN", out)
         self.assertNotIn("9876", out)
         self.assertEqual(self._tab_env_map(self.fake.flows, "t1")["LOCK1_PIN"], "9876")
+
+    # ------------------------------------------------------------ watch (ADR 0024)
+
+    def _set_live_debug_flow(self, debug_raw: str = "false") -> List[Dict[str, Any]]:
+        live = [
+            {
+                "id": "nhd_tab", "type": "tab", "label": "NHD-CTL-PROv2 Control",
+                "env": [
+                    {"name": "NHD_IP", "value": "192.0.2.10", "type": "str"},
+                    {"name": "DEBUG_RAW", "value": debug_raw, "type": "bool"},
+                ],
+            },
+            {"id": "nhd_dbg", "type": "debug", "z": "nhd_tab", "name": "NHD raw replies"},
+            {"id": "apo_dbg", "type": "debug", "z": "nhd_tab", "name": "APO raw replies"},
+        ]
+        self.fake.flows = json.loads(json.dumps(live))
+        self.fake.projects[self.fake.active] = self.fake.flows
+        return live
+
+    def test_watch_toggles_debug_raw_records_nhd_replies_and_restores(self) -> None:
+        original = self._set_live_debug_flow("false")
+        self.fake.projects_on = True
+        self.fake.ws_pings = 1
+        self.fake.ws_fragment = True
+        self.fake.ws_messages = [
+            [{"topic": "status/nhd_dbg", "data": {"fill": "green", "text": "ok"}}],
+            [
+                {"topic": "debug", "data": {"id": "nhd_dbg", "name": "NHD raw replies", "msg": "matrix set in1 out1"}},
+                {"topic": "debug", "data": {"id": "apo_dbg", "name": "APO raw replies", "msg": "STANDBY OFF"}},
+                {"topic": "debug", "data": {"id": "nhd_dbg", "name": "NHD raw replies", "msg": "line1\nline2"}},
+            ],
+        ]
+        out_file = self.tmp / "logs" / "bench.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.3")
+        self.assertEqual(code, 0, out)
+        self.assertIn("enabled DEBUG_RAW on live flows", out)
+        self.assertIn("restored previous flows and verified", out)
+        self.assertIn("recorded 2 message(s)", out)
+        self.assertTrue(self.fake.ws_got_pong)
+        self.assertEqual(self.fake.ws_events, [{"auth": TOKEN}, {"subscribe": "debug"}])
+        # Exact original flows restored; no throwaway project commits or last-deploy.json.
+        self.assertEqual(self.fake.flows, original)
+        self.assertEqual(self.fake.commits, [])
+        self.assertFalse((self.site / "backups" / "last-deploy.json").exists())
+        self.assertEqual(len(list((self.site / "backups").glob("*-pre-watch-*.json"))), 1)
+        lines = out_file.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertRegex(lines[0], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z NHD raw replies: matrix set in1 out1$")
+        self.assertRegex(lines[1], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z NHD raw replies: line1\\nline2$")
+
+    def test_watch_requires_yes_without_agent_deploy(self) -> None:
+        self._set_live_debug_flow("false")
+        self.write_env(agentDeploy=False)
+        out_file = self.tmp / "bench.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("--yes", out)
+        self.assertEqual(self.fake.calls, [])
+        self.assertFalse(out_file.exists())
+
+    def test_watch_refuses_when_debug_raw_missing_and_bad_duration(self) -> None:
+        out_file = self.tmp / "bench.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("--duration", out)
+        self.assertEqual(self.fake.calls, [])
+
+        # Default fake.flows has no DEBUG_RAW tab env var.
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("DEBUG_RAW", out)
+        self.assertEqual(self.writes(), [])
+        self.assertFalse(out_file.exists())
+
+    def test_watch_skips_toggle_and_restore_when_already_true(self) -> None:
+        self._set_live_debug_flow("true")
+        self.fake.ws_messages = [
+            [{"topic": "debug", "data": {"id": "nhd_dbg", "name": "NHD raw replies", "msg": "config get name"}}],
+        ]
+        out_file = self.tmp / "bench.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.25")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DEBUG_RAW is already true on all tabs; not toggling or restoring", out)
+        self.assertEqual(self.writes(), [])
+        self.assertEqual(self._tab_env_map(self.fake.flows, "nhd_tab")["DEBUG_RAW"], "true")
+        self.assertIn("config get name", out_file.read_text(encoding="utf-8"))
+
+    def test_watch_node_and_all_filters(self) -> None:
+        self._set_live_debug_flow("true")
+        self.fake.ws_messages = [
+            [
+                {"topic": "debug", "data": {"id": "nhd_dbg", "name": "NHD raw replies", "msg": "nhd-msg"}},
+                {"topic": "debug", "data": {"id": "apo_dbg", "name": "APO raw replies", "msg": {"vol": 42}}},
+            ],
+        ]
+        out_node = self.tmp / "apo.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_node), "--node", "APO raw replies", "--duration", "0.25")
+        self.assertEqual(code, 0, out)
+        content = out_node.read_text(encoding="utf-8")
+        self.assertNotIn("nhd-msg", content)
+        self.assertIn('APO raw replies: {"vol": 42}', content)
+
+        out_all = self.tmp / "all.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_all), "--all", "--duration", "0.25")
+        self.assertEqual(code, 0, out)
+        content = out_all.read_text(encoding="utf-8")
+        self.assertIn("nhd-msg", content)
+        self.assertIn("APO raw replies", content)
+
+    def test_watch_editor_url_mode_skips_auth(self) -> None:
+        self._set_live_debug_flow("false")
+        self.fake.auth = False
+        self.write_env(editorUrl=f"http://127.0.0.1:{self.server.server_port}", username="", password="")
+        self.fake.ws_messages = [
+            [{"topic": "debug", "data": {"id": "nhd_dbg", "name": "NHD raw replies", "msg": "local-echo"}}],
+        ]
+        out_file = self.tmp / "local.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.25")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fake.ws_events, [{"subscribe": "debug"}])
+        self.assertIn("local-echo", out_file.read_text(encoding="utf-8"))
+        self.assertEqual(self._tab_env_map(self.fake.flows, "nhd_tab")["DEBUG_RAW"], "false")
+
+    def test_watch_restores_on_stream_drop_and_auth_fail(self) -> None:
+        original = self._set_live_debug_flow("false")
+        self.fake.ws_close_after_send = True
+        self.fake.ws_messages = [
+            [{"topic": "debug", "data": {"id": "nhd_dbg", "name": "NHD raw replies", "msg": "before-drop"}}],
+        ]
+        out_file = self.tmp / "drop.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "1.0")
+        self.assertEqual(code, 1, out)
+        self.assertIn("closed the /comms debug stream unexpectedly", out)
+        self.assertIn("restored previous flows and verified", out)
+        self.assertEqual(self.fake.flows, original)
+        self.assertIn("before-drop", out_file.read_text(encoding="utf-8"))
+
+        self.fake.ws_close_after_send = False
+        self.fake.ws_auth_override = "fail"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(self.tmp / "auth.log"), "--duration", "1.0")
+        self.assertEqual(code, 1, out)
+        self.assertIn("rejected /comms authentication", out)
+        self.assertIn("restored previous flows and verified", out)
+        self.assertEqual(self.fake.flows, original)
+
+    def test_watch_reports_unverified_with_backup_when_restore_fails(self) -> None:
+        self._set_live_debug_flow("false")
+        self.fake.restore_bump_rev = True
+        out_file = self.tmp / "fail-restore.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("could not restore previous flows", out)
+        self.assertIn("pre-watch", out)
+        self.assertIn("synctl rollback", out)
+
+    def test_watch_restores_on_sigterm(self) -> None:
+        original = self._set_live_debug_flow("false")
+        out_file = self.tmp / "sigterm.log"
+        timer = threading.Timer(0.25, lambda: signal.raise_signal(signal.SIGTERM))
+        timer.start()
+        try:
+            code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "5.0")
+        finally:
+            timer.cancel()
+        self.assertEqual(code, 0, out)
+        self.assertIn("restored previous flows and verified", out)
+        self.assertEqual(self.fake.flows, original)
+
+    def test_watch_refuses_restore_when_flow_changed_during_session(self) -> None:
+        self._set_live_debug_flow("false")
+        concurrent = [{"id": "new_tab", "type": "tab", "label": "Concurrent deploy"}]
+
+        def simulate_concurrent_deploy() -> None:
+            self.fake.flows = list(concurrent)
+            self.fake.rev += 1
+
+        self.fake.on_ws_subscribe = simulate_concurrent_deploy
+        out_file = self.tmp / "concurrent.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("version_mismatch", out)
+        self.assertIn("synctl rollback", out)
+        self.assertEqual(self.fake.flows, concurrent)
+
+    def test_watch_refuses_restore_when_project_switched_during_session(self) -> None:
+        self._set_live_debug_flow("false")
+        self.fake.projects_on = True
+        other = [{"id": "other_tab", "type": "tab", "label": "Other project"}]
+        self.fake.projects["other"] = other
+
+        def simulate_project_switch() -> None:
+            self.fake.active = "other"
+            self.fake.flows = other
+            self.fake.rev += 1
+
+        self.fake.on_ws_subscribe = simulate_project_switch
+        out_file = self.tmp / "switched.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("active project changed", out)
+        self.assertIn("synctl rollback", out)
+        self.assertEqual(self.fake.active, "other")
+        self.assertEqual(self.fake.flows, other)
+
+    def test_watch_refuses_when_project_switches_while_reading_flows(self) -> None:
+        self._set_live_debug_flow("false")
+        self.fake.projects_on = True
+        self.fake.projects["other"] = [{"id": "other_tab", "type": "tab", "label": "Other project"}]
+
+        def switch() -> None:
+            self.fake.active = "other"
+
+        self.fake.on_get_flows = switch
+        code, out = self.run_cli("watch", str(self.site), "--out", str(self.tmp / "race.log"), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("project changed while reading flows", out)
+        self.assertEqual(self.writes(), [])
+        self.assertFalse((self.tmp / "race.log").exists())
+
+    def test_truncated_http_reply_is_a_synctl_error(self) -> None:
+        import http.client
+
+        class CutOff:
+            def open(self, *_args: Any, **_kwargs: Any) -> Any:
+                raise http.client.IncompleteRead(b"", 10)
+
+        with self.assertRaises(synctl.SynctlError) as caught:
+            synctl._request(CutOff(), "http://ctl", "GET", "/flows")  # type: ignore[arg-type]
+        self.assertIn("cannot reach http://ctl", str(caught.exception))
+
+    def test_watch_refuses_existing_out_file_before_any_write(self) -> None:
+        self._set_live_debug_flow("false")
+        out_file = self.tmp / "kept.log"
+        out_file.write_text("earlier bench pass\n")
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("already exists", out)
+        self.assertEqual(out_file.read_text(), "earlier bench pass\n")
+        self.assertEqual(self.writes(), [])
+
+    def test_watch_sigterm_during_connect_writes_no_log(self) -> None:
+        original = self._set_live_debug_flow("false")
+        real_subscribe = synctl._CommsClient.subscribe
+
+        def subscribe_then_sigterm(client: Any, topic: str) -> None:
+            real_subscribe(client, topic)
+            signal.raise_signal(signal.SIGTERM)
+
+        out_file = self.tmp / "sigterm-connect.log"
+        with mock.patch.object(synctl._CommsClient, "subscribe", subscribe_then_sigterm):
+            code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "5.0")
+        self.assertEqual(code, 130, out)
+        self.assertIn("cancelled before recording started; no log written", out)
+        self.assertIn("restored previous flows and verified", out)
+        self.assertFalse(out_file.exists())
+        self.assertEqual(self.fake.flows, original)
+
+    def test_watch_without_toggle_flags_a_deploy_during_recording(self) -> None:
+        self._set_live_debug_flow("true")
+
+        def deploy_elsewhere() -> None:
+            self.fake.rev += 1
+
+        self.fake.on_ws_subscribe = deploy_elsewhere
+        out_file = self.tmp / "drift.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.3")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("changed during recording", out)
+        self.assertEqual(self.writes(), [])
+
+    def test_debug_line_escapes_every_line_break(self) -> None:
+        line = synctl._format_debug_line({"name": "NHD raw replies", "msg": "a\r\nb\nc\rd"})
+        self.assertTrue(line.endswith("NHD raw replies: a\\r\\nb\\nc\\rd\n"), line)
+        self.assertEqual(line.count("\n"), 1)
+        self.assertNotIn("\r", line)
+
+    def test_watch_defers_sigint_during_initial_toggle_and_restores(self) -> None:
+        original = self._set_live_debug_flow("false")
+        self.fake.on_first_deploy = lambda: signal.raise_signal(signal.SIGINT)
+        out_file = self.tmp / "sigint-toggle.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "5.0")
+        self.assertEqual(code, 130, out)
+        self.assertIn("enabled DEBUG_RAW on live flows", out)
+        self.assertIn("restored previous flows and verified", out)
+        self.assertIn("cancelled before recording started; no log written", out)
+        self.assertNotIn("watching ", out)
+        self.assertFalse(out_file.exists())
+        self.assertEqual(self.fake.flows, original)
+
+    def test_watch_does_not_overwrite_concurrent_deploy_before_verify(self) -> None:
+        self._set_live_debug_flow("false")
+        concurrent = [{"id": "new_tab", "type": "tab", "label": "Concurrent before verify"}]
+
+        def race_after_toggle() -> None:
+            self.fake.flows = list(concurrent)
+            self.fake.rev += 1
+
+        self.fake.after_first_deploy = race_after_toggle
+        out_file = self.tmp / "race-verify.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("refusing to overwrite them", out)
+        self.assertIn("synctl rollback", out)
+        self.assertEqual(self.fake.deploy_count, 1)
+        self.assertEqual(self.fake.flows, concurrent)
+
+    def test_watch_handles_output_oserror_with_restore_failure(self) -> None:
+        self._set_live_debug_flow("false")
+        self.fake.restore_bump_rev = True
+        # Put --out under a regular file so creating its folder raises an OSError after the toggle.
+        blocker = self.tmp / "a-file"
+        blocker.write_text("")
+        code, out = self.run_cli("watch", str(self.site), "--out", str(blocker / "x.log"), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("could not restore previous flows", out)
+        self.assertIn("synctl rollback", out)
+        self.assertIn("cannot write", out)
+
+    def test_comms_ws_target_scheme_and_path(self) -> None:
+        self.assertEqual(synctl._CommsClient("https://10.0.0.5:1880")._ws_target(), ("wss", "10.0.0.5", 1880, "/comms"))
+        self.assertEqual(synctl._CommsClient("http://10.0.0.5/nr/")._ws_target(), ("ws", "10.0.0.5", 80, "/nr/comms"))
+        self.assertEqual(synctl._CommsClient("https://[::1]:1880")._ws_target(), ("wss", "::1", 1880, "/comms"))
+        with self.assertRaises(synctl.SynctlError):
+            synctl._CommsClient("ftp://10.0.0.5")._ws_target()
+
 
 if __name__ == "__main__":
     unittest.main()

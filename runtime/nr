@@ -71,6 +71,7 @@ Commands:
   synctl delete-project SITE NAME [--yes]  Delete an inactive project created by synctl
   synctl prune SITE [--dry-run] [--yes]    Preview or delete all inactive projects created by synctl
   synctl activate SITE PROJECT [--yes]  Switch projects and verify the active name
+  synctl watch SITE --out FILE [opts]  Toggle DEBUG_RAW on, log /comms debug output, restore on exit (--node, --all, --duration, --yes)
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
   sim start PROFILE [NAME] [HOST] Start a device simulator
@@ -1330,7 +1331,7 @@ cmd_synctl() {
     exit 1
   fi
   if [[ $# -eq 0 ]]; then
-    echo "Error: Usage: $(basename -- "$0") synctl status|export|deploy|rollback|activate|delete-project|prune SITE [options]" >&2
+    echo "Error: Usage: $(basename -- "$0") synctl status|export|deploy|rollback|activate|delete-project|prune|watch SITE [options]" >&2
     exit 1
   fi
   local args=() skip_check=0 a
@@ -1342,7 +1343,8 @@ cmd_synctl() {
     "$REPO_ROOT/tests/check.sh" | tail -n 1
     [[ "${PIPESTATUS[0]}" -eq 0 ]] || { echo "Error: tests/check.sh failed; not deploying." >&2; exit 1; }
   fi
-  python3 "$REPO_ROOT/tools/synctl.py" ${args[@]+"${args[@]}"}
+  # exec so a signal sent to this wrapper reaches synctl (watch restores the flows on SIGTERM).
+  exec python3 "$REPO_ROOT/tools/synctl.py" ${args[@]+"${args[@]}"}
 }
 
 cmd_vendor() {

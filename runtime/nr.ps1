@@ -55,6 +55,7 @@ Commands:
   synctl delete-project SITE NAME [--yes]  Delete an inactive project created by synctl
   synctl prune SITE [--dry-run] [--yes]    Preview or delete all inactive projects created by synctl
   synctl activate SITE PROJECT [--yes]     Switch projects and verify the active name
+  synctl watch SITE --out FILE [opts]      Toggle DEBUG_RAW on, log /comms debug output, restore on exit (--node, --all, --duration, --yes)
   sim profiles                    List available device simulator profiles
   sim list                        List running device simulators
   sim start PROFILE [NAME] [HOST] Start a device simulator (default host: 127.0.0.11+)
@@ -794,7 +795,7 @@ function Invoke-Panel {
 function Invoke-Synctl {
     param([string[]]$ExtraArgs)
     if (-not $ExtraArgs -or $ExtraArgs.Count -eq 0) {
-        Write-Stderr "Error: Usage: $ScriptName synctl status|export|deploy|rollback|activate|delete-project|prune SITE [options]"
+        Write-Stderr "Error: Usage: $ScriptName synctl status|export|deploy|rollback|activate|delete-project|prune|watch SITE [options]"
         exit 1
     }
     $python = @('py', 'python3', 'python') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
