@@ -18272,7 +18272,7 @@
         "type": "subflow:avcomp_nhd_zones_ui",
         "z": "ldm_tab",
         "g": "nhdz_ctrl_grp",
-        "name": "P3/P9 Zones UI (4z / 4d / 6src)",
+        "name": "P3/P9 Zones UI (4z / 3d / 6src)",
         "env": [
             {
                 "name": "ZONE_SLOTS",
@@ -18281,7 +18281,7 @@
             },
             {
                 "name": "DISP_SLOTS",
-                "value": "4",
+                "value": "3",
                 "type": "num"
             },
             {
@@ -18462,11 +18462,6 @@
             },
             {
                 "t": "eq",
-                "v": "NHD_Z_D4",
-                "vt": "str"
-            },
-            {
-                "t": "eq",
                 "v": "NHD_Z_D_NEXT",
                 "vt": "str"
             },
@@ -18533,7 +18528,7 @@
         ],
         "checkall": "true",
         "repair": false,
-        "outputs": 24,
+        "outputs": 23,
         "x": 1440,
         "y": 300,
         "wires": [
@@ -18566,9 +18561,6 @@
             ],
             [
                 "nhdz_fb_NHD_Z_D3"
-            ],
-            [
-                "nhdz_fb_NHD_Z_D4"
             ],
             [
                 "nhdz_fb_NHD_Z_D_NEXT"
@@ -19190,8 +19182,6 @@
             "nhdz_fb_NHD_Z_D2",
             "nhdz_cmd_NHD_Z_D3",
             "nhdz_fb_NHD_Z_D3",
-            "nhdz_cmd_NHD_Z_D4",
-            "nhdz_fb_NHD_Z_D4",
             "nhdz_cmd_NHD_Z_D_NEXT",
             "nhdz_fb_NHD_Z_D_NEXT",
             "nhdz_cmd_NHD_Z_DISP_ON",
@@ -19215,7 +19205,7 @@
         "z": "ldm_tab",
         "g": "nhdz_p9_grp",
         "name": "P9 Zone displays: Whole zone / displays, Display On/Off, Zone On/Off, local Back",
-        "info": "Paths: NHD_Z_D_PREV, NHD_Z_D1..4, NHD_Z_D_NEXT, NHD_Z_DISP_ON/OFF (active target), NHD_Z_ZONE_ON/OFF (whole zone), NHD_Z_BACK (local flip to P3; resets target to Whole zone).",
+        "info": "Paths: NHD_Z_D_PREV, NHD_Z_D1..3, NHD_Z_D_NEXT, NHD_Z_DISP_ON/OFF (active target), NHD_Z_ZONE_ON/OFF (whole zone), NHD_Z_BACK (local flip to P3; resets target to Whole zone). 18 buttons total (no mode tabs, Synergy max).",
         "x": 1060,
         "y": 1530,
         "wires": []
@@ -19342,37 +19332,6 @@
         "path": "NHD_Z_D3",
         "x": 1460,
         "y": 1730,
-        "wires": []
-    },
-    {
-        "id": "nhdz_cmd_NHD_Z_D4",
-        "type": "ui command",
-        "z": "ldm_tab",
-        "g": "nhdz_p9_grp",
-        "name": "Display 4 TP",
-        "tpId": "1",
-        "path": "NHD_Z_D4",
-        "buttonType": "Button",
-        "eventType": "push",
-        "outputs": 1,
-        "x": 900,
-        "y": 1780,
-        "wires": [
-            [
-                "nhdz_sub"
-            ]
-        ]
-    },
-    {
-        "id": "nhdz_fb_NHD_Z_D4",
-        "type": "ui feedback",
-        "z": "ldm_tab",
-        "g": "nhdz_p9_grp",
-        "name": "Display 4 TP status",
-        "tpId": "1",
-        "path": "NHD_Z_D4",
-        "x": 1460,
-        "y": 1780,
         "wires": []
     },
     {

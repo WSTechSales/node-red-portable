@@ -6,7 +6,8 @@ panel's metadata (background, device UUID/tpID/presetCommandsTab, theme, network
 
 Pages: P1 Home, P2 Lock, P3 Zones, P9 Zone displays, and (unless --no-videowall) P4 Video Walls,
 P5 Scenes and P6 Wall Routing. P3..P6 share one 92 px top bar: Back | Zones | Video Wall | Multiview
-(P6 replaces Multiview with Scenes; P9 has Back | Zone On | Zone Off | Video Wall).
+(P6 replaces Multiview with Scenes; P9 is a drill-down from P3 with Back | Zone On | Zone Off).
+Every page stays within Synergy's 18-button limit (`MAX_BUTTONS_PER_PAGE`).
 Every status of every button must pass `check_button_text_fit`, also with the longest runtime
 labels the flow components push (`runtime_text_samples`); `build_nhd_panel` raises otherwise.
 
@@ -30,6 +31,7 @@ CANVAS_WIDTH = 1280
 CANVAS_HEIGHT = 800
 FLOAT_EPSILON = 1e-9
 CREDENTIAL_FIELDS = ("ip", "username", "password")
+MAX_BUTTONS_PER_PAGE = 18  # Synergy touch10 maxTouchButtonCount
 
 # Safe content frame for wyrestorm-dark.jpg (clears left vertical rail/emblem and bottom-right watermark).
 SAFE_LEFT = 92
@@ -691,6 +693,12 @@ P9_SRC_BOTTOM = 630
 P9_PWR_TOP = 642
 P9_DISP_ON_X = (436, 834)
 P9_DISP_OFF_X = (846, 1244)
+# P9 top bar (no mode tabs so the drill-down stays at Synergy's 18-button page cap).
+P9_ZONE_ON_X = (318, 773)
+P9_ZONE_OFF_X = (789, 1244)
+# P9 left displays list: 62 px pagers, three 148 px slots, 8 px gaps (= 600 px).
+P9_DISP_PAGER_H = 62
+P9_DISP_SLOT_H = 148
 
 # Card grid (P4 walls, P5 scenes): 82 px pagers, 3x2 grid of 308x292 cards, 16 px gaps.
 CARDS_PREV_X = (92, 174)
@@ -707,6 +715,9 @@ def _list_column(
     next_suffix: str,
     label: str,
     icon_name: str,
+    slot_count: int = 4,
+    pager_h: int = INPUT_PAGER_H,
+    slot_h: int = INPUT_SLOT_H,
     text1_size: int = 20,
     text2_size: int = 14,
 ) -> List[Dict[str, Any]]:
@@ -715,7 +726,7 @@ def _list_column(
     top = CONTENT_TOP
     elements = [
         _element(
-            [x0, top, x1, top + INPUT_PAGER_H],
+            [x0, top, x1, top + pager_h],
             page_path=page_path,
             path=f"{prefix}_{prev_suffix}",
             name=f"{label}s Prev",
@@ -723,11 +734,11 @@ def _list_column(
             statuses=_pager_statuses("btn-up-arrow", "1/1", **pager),
         )
     ]
-    top += INPUT_PAGER_H + INPUT_GAP
-    for idx in range(1, 5):
+    top += pager_h + INPUT_GAP
+    for idx in range(1, slot_count + 1):
         elements.append(
             _element(
-                [x0, top, x1, top + INPUT_SLOT_H],
+                [x0, top, x1, top + slot_h],
                 page_path=page_path,
                 path=f"{prefix}{idx}",
                 name=f"{label} {idx}",
@@ -741,10 +752,10 @@ def _list_column(
                 ),
             )
         )
-        top += INPUT_SLOT_H + INPUT_GAP
+        top += slot_h + INPUT_GAP
     elements.append(
         _element(
-            [x0, top, x1, top + INPUT_PAGER_H],
+            [x0, top, x1, top + pager_h],
             page_path=page_path,
             path=f"{prefix}_{next_suffix}",
             name=f"{label}s Next",
@@ -896,12 +907,8 @@ def _build_zones_page(include_videowall: bool) -> Dict[str, Any]:
     return _page("P3", "Zones", elements)
 
 
-def _build_zone_displays_page(include_videowall: bool) -> Dict[str, Any]:
-    vw_style = (
-        dict(style=_TAB_INACTIVE, page_flip_to="P4")
-        if include_videowall
-        else dict(style=_TAB_PLACEHOLDER)
-    )
+def _build_zone_displays_page() -> Dict[str, Any]:
+    # Drill-down from P3: no mode tabs, 3 display slots + pagers, 8 shared sources, 4 power buttons = 18 total.
     top_bar = [
         _element(
             [BACK_X[0], TOP_BAR_TOP, BACK_X[1], TOP_BAR_BOTTOM],
@@ -925,7 +932,7 @@ def _build_zone_displays_page(include_videowall: bool) -> Dict[str, Any]:
             ],
         ),
         _element(
-            [TAB_DISP_X[0], TOP_BAR_TOP, TAB_DISP_X[1], TOP_BAR_BOTTOM],
+            [P9_ZONE_ON_X[0], TOP_BAR_TOP, P9_ZONE_ON_X[1], TOP_BAR_BOTTOM],
             page_path="P9",
             path="NHD_Z_ZONE_ON",
             name="Zone On",
@@ -933,20 +940,12 @@ def _build_zone_displays_page(include_videowall: bool) -> Dict[str, Any]:
             statuses=_power_statuses("Zone On"),
         ),
         _element(
-            [TAB_VW_X[0], TOP_BAR_TOP, TAB_VW_X[1], TOP_BAR_BOTTOM],
+            [P9_ZONE_OFF_X[0], TOP_BAR_TOP, P9_ZONE_OFF_X[1], TOP_BAR_BOTTOM],
             page_path="P9",
             path="NHD_Z_ZONE_OFF",
             name="Zone Off",
             dynamic_text=True,
             statuses=_power_statuses("Zone Off"),
-        ),
-        _mode_tab(
-            TAB_MV_X,
-            page_path="P9",
-            path="P9_MODE_VW",
-            label="Video Wall",
-            icon_name="btn-multiview",
-            **vw_style,
         ),
     ]
     power_row = [
@@ -976,6 +975,9 @@ def _build_zone_displays_page(include_videowall: bool) -> Dict[str, Any]:
             next_suffix="NEXT",
             label="Display",
             icon_name="btn-all-display",
+            slot_count=3,
+            pager_h=P9_DISP_PAGER_H,
+            slot_h=P9_DISP_SLOT_H,
         )
         + _sources_grid("P9", "NHD_Z_SRC", rows=P9_SRC_ROWS, bottom=P9_SRC_BOTTOM)
         + power_row
@@ -1007,6 +1009,17 @@ def _build_wall_routing_page() -> Dict[str, Any]:
     return _page("P6", "Wall Routing", elements)
 
 
+def check_page_button_limits(panel: Dict[str, Any]) -> List[str]:
+    """Return errors for any page exceeding Synergy's MAX_BUTTONS_PER_PAGE cap."""
+    errors: List[str] = []
+    for page in panel["pages"]:
+        cid = page["tab"]["componentID"]
+        count = len(page["layout"]["elements"])
+        if count > MAX_BUTTONS_PER_PAGE:
+            errors.append(f"{cid}: {count} buttons exceeds Synergy max {MAX_BUTTONS_PER_PAGE}")
+    return errors
+
+
 def build_nhd_panel(
     base_panel: Dict[str, Any],
     *,
@@ -1016,7 +1029,8 @@ def build_nhd_panel(
 ) -> Dict[str, Any]:
     """Build a 1280x800 NetworkHD + Lock Screen (+ optional Video Wall) panel from base_panel.
 
-    Raises ValueError when any button's text (static or runtime sample) would overflow it.
+    Raises ValueError when any page exceeds MAX_BUTTONS_PER_PAGE or any button's text
+    (static or runtime sample) would overflow it.
     """
     panel = copy.deepcopy(base_panel)
     device = panel.get("device")
@@ -1028,12 +1042,15 @@ def build_nhd_panel(
         _build_home_page(title, subtitle),
         _build_lock_page(),
         _build_zones_page(include_videowall),
-        _build_zone_displays_page(include_videowall),
+        _build_zone_displays_page(),
     ]
     if include_videowall:
         pages += [_build_walls_page(), _build_scenes_page(), _build_wall_routing_page()]
 
     panel["pages"] = pages
+    limit_errors = check_page_button_limits(panel)
+    if limit_errors:
+        raise ValueError("Page button limit exceeded:\n  " + "\n  ".join(limit_errors))
     errors = check_panel_text_fit(panel)
     if errors:
         raise ValueError("Text does not fit its button:\n  " + "\n  ".join(errors))

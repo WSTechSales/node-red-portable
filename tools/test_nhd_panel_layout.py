@@ -56,14 +56,18 @@ class NhdPanelLayoutTest(unittest.TestCase):
         for include_videowall in (True, False):
             with self.subTest(include_videowall=include_videowall):
                 pages = self._pages(include_videowall)
-                expected_counts = {"P1": 2, "P2": 13, "P3": 18, "P9": 20}
+                expected_counts = {"P1": 2, "P2": 13, "P3": 18, "P9": 18}
                 if include_videowall:
                     expected_counts.update({"P4": 12, "P5": 12, "P6": 18})
                 self.assertEqual({cid: len(els) for cid, els in pages.items()}, expected_counts)
                 self.assertLessEqual(len(pages), 10)
 
                 for cid, elements in pages.items():
-                    self.assertLessEqual(len(elements), 20)
+                    self.assertLessEqual(
+                        len(elements),
+                        nhd_panel_layout.MAX_BUTTONS_PER_PAGE,
+                        f"{cid} exceeds Synergy maxTouchButtonCount",
+                    )
                     rects: List[List[float]] = []
                     has_flip = False
                     for el in elements:
@@ -213,14 +217,13 @@ class NhdPanelLayoutTest(unittest.TestCase):
             "NHD_Z_SRC_PREV": pager,
             "NHD_Z_SRC_NEXT": pager,
             **{f"NHD_Z_SRC{i}": slot for i in range(1, 7)},
-            # P9 Zone displays (shares NHD_Z_SRC* with P3)
+            # P9 Zone displays (drill-down from P3; shares NHD_Z_SRC* with P3; no mode tabs)
             "NHD_Z_BACK": [1],
             "NHD_Z_ZONE_ON": [1, 2],
             "NHD_Z_ZONE_OFF": [1, 2],
-            "P9_MODE_VW": [1],
             "NHD_Z_D_PREV": pager,
             "NHD_Z_D_NEXT": pager,
-            **{f"NHD_Z_D{i}": slot for i in range(1, 5)},
+            **{f"NHD_Z_D{i}": slot for i in range(1, 4)},
             "NHD_Z_DISP_ON": [1, 2],
             "NHD_Z_DISP_OFF": [1, 2],
             # P4 Video Walls
@@ -439,7 +442,6 @@ class NhdPanelLayoutTest(unittest.TestCase):
 
         assert_active("P3_MODE_DISP", "")
         assert_inactive("P3_MODE_VW", "P4")
-        assert_inactive("P9_MODE_VW", "P4")
         assert_active("P4_MODE_VW", "")
         for cid in ("P4", "P5", "P6"):
             assert_inactive(f"{cid}_MODE_DISP", "P3")
@@ -507,13 +509,16 @@ class NhdPanelLayoutTest(unittest.TestCase):
         self.assertEqual(target["statuses"][1]["backgroundFill"]["value"], 0xFF0B3530)
         self.assertEqual(target["statuses"][1]["icon"]["color"], 0xFF2DFFD8)
 
-        # P9 shares the left target list geometry and places Display On/Off under sources.
+        # P9 shares the left target list geometry (3 taller slots) and places Display On/Off under sources.
         p9 = {el["button"]["path"]: el["position"] for el in pages["P9"]}
         self.assertEqual([round(v) for v in p9["NHD_Z_D_PREV"]][:2], [92, 132])
+        self.assertEqual([round(v) for v in p9["NHD_Z_D_NEXT"]][2:], [416, 732])
+        self.assertNotIn("NHD_Z_D4", p9)
+        self.assertNotIn("P9_MODE_VW", p9)
         self.assertEqual([round(v) for v in p9["NHD_Z_DISP_ON"]], [436, 642, 834, 732])
         self.assertEqual([round(v) for v in p9["NHD_Z_DISP_OFF"]], [846, 642, 1244, 732])
-        self.assertEqual([round(v) for v in p9["NHD_Z_ZONE_ON"]], [318, 24, 616, 116])
-        self.assertEqual([round(v) for v in p9["NHD_Z_ZONE_OFF"]], [632, 24, 930, 116])
+        self.assertEqual([round(v) for v in p9["NHD_Z_ZONE_ON"]], [318, 24, 773, 116])
+        self.assertEqual([round(v) for v in p9["NHD_Z_ZONE_OFF"]], [789, 24, 1244, 116])
 
     def test_text_fits_every_button_and_status(self) -> None:
         for include_videowall in (True, False):
@@ -547,6 +552,24 @@ class NhdPanelLayoutTest(unittest.TestCase):
                      "NHD_Z_ZONE_OFF", "NHD_Z_BACK", "NHD_VW_W_NEXT", "NHD_VW_SC6",
                      "NHD_VW_TG2", "NHD_VW_SRC4", "NHD_VW_BACK_SC", "LOCK1_PIN"):
             self.assertTrue(nhd_panel_layout.runtime_text_samples(path), path)
+
+    def test_page_button_limit_enforced(self) -> None:
+        panel = nhd_panel_layout.build_nhd_panel(self.base_panel)
+        self.assertEqual(nhd_panel_layout.check_page_button_limits(panel), [])
+        bad = json.loads(json.dumps(panel))
+        extra = json.loads(json.dumps(bad["pages"][3]["layout"]["elements"][0]))
+        bad["pages"][3]["layout"]["elements"].append(extra)
+        errors = nhd_panel_layout.check_page_button_limits(bad)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("P9", errors[0])
+        self.assertIn("19", errors[0])
+        orig = nhd_panel_layout.MAX_BUTTONS_PER_PAGE
+        try:
+            nhd_panel_layout.MAX_BUTTONS_PER_PAGE = 17
+            with self.assertRaises(ValueError):
+                nhd_panel_layout.build_nhd_panel(self.base_panel)
+        finally:
+            nhd_panel_layout.MAX_BUTTONS_PER_PAGE = orig
 
     def test_text_fit_detects_overflow(self) -> None:
         el = self._by_path()["NHD_Z_Z1"]
