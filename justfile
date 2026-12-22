@@ -449,6 +449,18 @@ test-videowall-ui-formal *args:
 test-zones-ui-formal *args:
     node .claude/skills/verify-nhd-zones-ui-formal/scripts/verify_nhd_zones_ui.mjs "$@"
 
+# Run the nhd-service-ui formal verifier (pass --self-test to prove mutations are caught)
+[group('test')]
+[positional-arguments]
+test-service-ui-formal *args:
+    node .claude/skills/verify-nhd-service-ui-formal/scripts/verify_nhd_service_ui.mjs "$@"
+
+# Run the nhd-home-ui formal verifier (pass --self-test to prove mutations are caught)
+[group('test')]
+[positional-arguments]
+test-home-ui-formal *args:
+    node .claude/skills/verify-nhd-home-ui-formal/scripts/verify_nhd_home_ui.mjs "$@"
+
 # Run a driver simulator test (e.g. `just driver-test nhd-ctl` checks discovery, routing, video walls, zones, onlineSince, IR/serial/CEC send/listen and reboot)
 [group('test')]
 driver-test model:

@@ -1,0 +1,187 @@
+[
+    {
+        "id": "avcomp_nhd_service_ui",
+        "type": "subflow",
+        "name": "nhd-service-ui",
+        "info": "Drives the NetworkHD P7 Service reboot page from `global.<PREFIX>` (ADR 0025).\n\n**Categories (`_CAT1..5`, paged with `_CAT_PREV`/`_CAT_NEXT`)**\n1. **Controller**: reboot target `controller`.\n2. **All endpoints**: `All endpoints` tile first (when endpoints exist), then each encoder (`in<n>`) and decoder (`out<n>`).\n3. **Encoders**: `All encoders` tile first, then each encoder (`in<n>`).\n4. **Decoders**: `All decoders` tile first, then each decoder (`out<n>`).\n5. **Zones**: `All zones` tile first (when non-empty Console display groups exist in `global.<PREFIX>.groups`), then each non-empty group (`group:<name>`, alphabetical).\n\n**Safety and rebooting feedback**\n- Every reboot requires a `HOLD_MS` (default `3000`) hold on `_TGT1..k` (`Push` + `Release`). Releasing before `HOLD_MS` cancels the timer and emits nothing.\n- Every `CAT<s>` and `TGT<s>` Push verifies the last drawn slot snapshot (`state.shown`). A silent state change redraws instead of acting on stale content.\n- Rebooting state is derived solely from `global.<PREFIX>.rebooting` (never set optimistically). Active targets display `Rebooting m:ss` (status `2`) counted locally via a 1 s tick timer that runs only while at least one key is rebooting. `Controller` continues showing `Rebooting m:ss` even while `global.<PREFIX>.online` is `false`.\n- Lock screen gating (`LOCK2`) is wired by the site (Q41), not by this component.\n\n**Interface**\n- **Input:** `ui command` events for `<PATH_PREFIX>_*`, and state refresh triggers (any other message, e.g. `NHD State Changed`).\n- **Output 1 (Reboot):** `{ endpoint }` matching `nhd-ctl`'s `NHD Reboot` link in (`\"controller\"`, `\"in<n>\"`, `\"out<n>\"`, `\"group:<name>\"`, or non-empty array of endpoint IDs).\n- **Output 2 (Feedback):** array of `{ path, payload }`.\n- **Status:** active category, rebooting count, and offline flag.\n\n**Properties**\n- `CAT_SLOTS` (5), `TGT_SLOTS` (6): visible slots per page.\n- `HOLD_MS` (3000): hold duration to emit reboot (ms; values <= 0 fall back to `3000`).\n- `TICK_MS` (1000): elapsed timer update interval while rebooting (ms).\n- `PREFIX` (`nhd`), `PATH_PREFIX` (`NHD_SVC`).\n\n**Changelog**\n- `1.0.0`: Initial release for ADR 0025 P7 Service.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nsu_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 60,
+                "wires": [
+                    {
+                        "id": "avcomp_nsu_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 120,
+                "wires": [
+                    {
+                        "id": "avcomp_nsu_fn",
+                        "port": 1
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "CAT_SLOTS",
+                "type": "num",
+                "value": "5",
+                "ui": {
+                    "label": {
+                        "en-US": "Category slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "TGT_SLOTS",
+                "type": "num",
+                "value": "6",
+                "ui": {
+                    "label": {
+                        "en-US": "Target slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "3000",
+                "ui": {
+                    "label": {
+                        "en-US": "Hold duration to reboot (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "TICK_MS",
+                "type": "num",
+                "value": "1000",
+                "ui": {
+                    "label": {
+                        "en-US": "Reboot timer tick interval (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PREFIX",
+                "type": "str",
+                "value": "nhd",
+                "ui": {
+                    "label": {
+                        "en-US": "Global state prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PATH_PREFIX",
+                "type": "str",
+                "value": "NHD_SVC",
+                "ui": {
+                    "label": {
+                        "en-US": "Button path prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-nhd-service-ui",
+            "type": "nhd-service-ui",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "NetworkHD P7 Service reboot UI with 3 s hold safety and Rebooting m:ss timers."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Panel / State"
+        ],
+        "outputLabels": [
+            "Reboot",
+            "Feedback"
+        ],
+        "icon": "font-awesome/fa-refresh",
+        "status": {
+            "x": 460,
+            "y": 180,
+            "wires": [
+                {
+                    "id": "avcomp_nsu_fn",
+                    "port": 2
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_nsu_fn",
+        "type": "function",
+        "z": "avcomp_nhd_service_ui",
+        "name": "Service reboot UI",
+        "info": "Tracks active category, paging, 3 s target hold timers, local reboot start timestamps from global.<PREFIX>.rebooting, and the last drawn slot snapshot in one node-context state object for P7 Service.",
+        "func": "function readPosInt(name, fallback) {\n    const n = Number(env.get(name));\n    return Number.isSafeInteger(n) && n > 0 ? n : fallback;\n}\n\nfunction readPosMs(name, fallback) {\n    const raw = env.get(name);\n    if (raw === undefined || raw === null || raw === \"\") return fallback;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : fallback;\n}\n\nfunction displayLabel(alias, role) {\n    if (!alias || typeof alias !== \"string\") return \"\";\n    const trx = /^IN\\d+OUT\\d+(?:-(.*))?$/i.exec(alias);\n    if (trx) {\n        const rest = trx[1];\n        if (!rest) return alias;\n        const idx = rest.indexOf(\"-\");\n        if (idx === -1) return rest || alias;\n        const inName = rest.slice(0, idx);\n        const outName = rest.slice(idx + 1);\n        if (role === \"in\") return inName || alias;\n        if (role === \"out\") return outName || alias;\n        return rest;\n    }\n    const single = /^(?:IN|OUT)\\d+-(.+)$/i.exec(alias);\n    return single ? single[1] : alias;\n}\n\nfunction sortedNumericKeys(obj) {\n    if (!obj || typeof obj !== \"object\") return [];\n    const list = Array.isArray(obj) ? obj : Object.keys(obj);\n    return list\n        .map(Number)\n        .filter(n => Number.isSafeInteger(n) && n > 0)\n        .sort((a, b) => a - b);\n}\n\nfunction parseOutputNum(raw) {\n    if (typeof raw === \"string\") {\n        const m = /^out([1-9]\\d*)$/i.exec(raw);\n        return m ? Number(m[1]) : null;\n    }\n    if (typeof raw === \"number\" && Number.isSafeInteger(raw) && raw > 0) return raw;\n    return null;\n}\n\nfunction isPlainObject(value) {\n    return Boolean(value && typeof value === \"object\" && !Array.isArray(value));\n}\n\nfunction asObject(value) {\n    return isPlainObject(value) ? value : {};\n}\n\nfunction pageCount(length, slots) {\n    return Math.max(1, Math.ceil(length / slots));\n}\n\nfunction clampPage(page, pages) {\n    return Math.max(0, Math.min(page, pages - 1));\n}\n\nfunction outArg(ids) {\n    return ids.length === 1 ? ids[0] : ids.slice();\n}\n\nfunction formatMSS(elapsedMs) {\n    const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));\n    const mins = Math.floor(totalSec / 60);\n    const secs = totalSec % 60;\n    return mins + \":\" + (secs < 10 ? \"0\" + secs : String(secs));\n}\n\nfunction targetShownKey(target) {\n    return target.id + \"[\" + target.ids.join(\",\") + \"]\";\n}\n\nfunction endpointPayload(target) {\n    return Array.isArray(target.endpoint) ? outArg(target.endpoint) : target.endpoint;\n}\n\nfunction isTargetRebooting(target, rebooting) {\n    return target.ids.length > 0 && target.ids.some(id => rebooting[id] === true);\n}\n\nfunction targetRebootStart(target, rebooting, rebootSince) {\n    let earliest = null;\n    for (const id of target.ids) {\n        if (rebooting[id] === true && typeof rebootSince[id] === \"number\") {\n            if (earliest === null || rebootSince[id] < earliest) earliest = rebootSince[id];\n        }\n    }\n    return earliest;\n}\n\nconst CAT_KEYS = [\"controller\", \"all\", \"encoders\", \"decoders\", \"zones\"];\n\nconst state = context.get(\"state\") || {};\nconst defaults = {\n    category: \"controller\",\n    catPage: 0,\n    tgtPage: 0\n};\nfor (const key of Object.keys(defaults)) {\n    if (state[key] === undefined) state[key] = defaults[key];\n}\nif (!state.tgtHolds) state.tgtHolds = {};\nif (!state.rebootSince) state.rebootSince = {};\nif (state.tickTimer === undefined) state.tickTimer = null;\nif (state.shown === undefined) state.shown = null;\ncontext.set(\"state\", state);\n\nconst catSlots = readPosInt(\"CAT_SLOTS\", 5);\nconst tgtSlots = readPosInt(\"TGT_SLOTS\", 6);\nconst holdMs = readPosMs(\"HOLD_MS\", 3000);\nconst tickMs = readPosMs(\"TICK_MS\", 1000);\nconst prefix = String(env.get(\"PREFIX\") || \"nhd\");\nconst pathPrefix = String(env.get(\"PATH_PREFIX\") || \"NHD_SVC\");\n\nfunction cancelHold(slot) {\n    const entry = state.tgtHolds[slot];\n    if (!entry) return;\n    if (entry.timer) {\n        clearTimeout(entry.timer);\n        entry.timer = null;\n    }\n    delete state.tgtHolds[slot];\n}\n\nfunction clearAllHolds() {\n    for (const slot of Object.keys(state.tgtHolds)) {\n        const entry = state.tgtHolds[slot];\n        if (entry && entry.timer) clearTimeout(entry.timer);\n    }\n    state.tgtHolds = {};\n}\n\nfunction stopTickTimer() {\n    if (state.tickTimer && state.tickTimer.timer) {\n        clearTimeout(state.tickTimer.timer);\n    }\n    state.tickTimer = null;\n}\n\nfunction ensureTickTimer() {\n    if (state.tickTimer) return;\n    const entry = { timer: null };\n    state.tickTimer = entry;\n    entry.timer = setTimeout(() => {\n        if (state.tickTimer !== entry) return;\n        state.tickTimer = null;\n        emitFeedback(null);\n    }, tickMs);\n}\n\nfunction syncRebootTimers(rebooting, now) {\n    const activeIds = Object.keys(rebooting).filter(id => rebooting[id] === true);\n    const activeSet = new Set(activeIds);\n    for (const id of Object.keys(state.rebootSince)) {\n        if (!activeSet.has(id)) delete state.rebootSince[id];\n    }\n    for (const id of activeIds) {\n        if (typeof state.rebootSince[id] !== \"number\") state.rebootSince[id] = now;\n    }\n    if (activeIds.length > 0) {\n        ensureTickTimer();\n    } else {\n        stopTickTimer();\n    }\n}\n\nfunction buildCategories(nhd) {\n    const inputs = asObject(nhd.endpoints && nhd.endpoints.inputs);\n    const outputs = asObject(nhd.endpoints && nhd.endpoints.outputs);\n    const groups = asObject(nhd.groups);\n\n    const inNums = sortedNumericKeys(inputs);\n    const outNums = sortedNumericKeys(outputs);\n    const inIds = inNums.map(n => \"in\" + n);\n    const outIds = outNums.map(n => \"out\" + n);\n    const allEpIds = inIds.concat(outIds);\n\n    const encTargets = inNums.map(n => ({\n        id: \"ep:in\" + n,\n        label: displayLabel(inputs[String(n)], \"in\") || (\"IN\" + n),\n        endpoint: \"in\" + n,\n        ids: [\"in\" + n],\n        kind: \"encoder\"\n    }));\n    const decTargets = outNums.map(n => ({\n        id: \"ep:out\" + n,\n        label: displayLabel(outputs[String(n)], \"out\") || (\"OUT\" + n),\n        endpoint: \"out\" + n,\n        ids: [\"out\" + n],\n        kind: \"decoder\"\n    }));\n\n    const ctlTargets = [{\n        id: \"controller\",\n        label: \"Controller\",\n        endpoint: \"controller\",\n        ids: [\"controller\"],\n        kind: \"controller\"\n    }];\n\n    const allTargets = allEpIds.length > 0\n        ? [{ id: \"all:endpoints\", label: \"All endpoints\", endpoint: allEpIds, ids: allEpIds, kind: \"all\" }]\n            .concat(encTargets, decTargets)\n        : [];\n\n    const encoderList = inIds.length > 0\n        ? [{ id: \"all:encoders\", label: \"All encoders\", endpoint: inIds, ids: inIds, kind: \"all\" }].concat(encTargets)\n        : [];\n\n    const decoderList = outIds.length > 0\n        ? [{ id: \"all:decoders\", label: \"All decoders\", endpoint: outIds, ids: outIds, kind: \"all\" }].concat(decTargets)\n        : [];\n\n    const zoneTargets = [];\n    const zoneIdSet = new Set();\n    for (const name of Object.keys(groups).sort()) {\n        const list = Array.isArray(groups[name]) ? groups[name] : [];\n        const seen = new Set();\n        const grpIds = [];\n        for (const item of list) {\n            const num = parseOutputNum(item);\n            if (num === null || outputs[String(num)] === undefined || seen.has(num)) continue;\n            seen.add(num);\n            const id = \"out\" + num;\n            grpIds.push(id);\n            zoneIdSet.add(id);\n        }\n        if (grpIds.length > 0) {\n            zoneTargets.push({\n                id: \"group:\" + name,\n                label: name,\n                endpoint: \"group:\" + name,\n                ids: grpIds,\n                kind: \"zone\"\n            });\n        }\n    }\n    const uniqueZoneIds = Array.from(zoneIdSet).sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));\n    const zoneList = zoneTargets.length > 0\n        ? [{ id: \"all:zones\", label: \"All zones\", endpoint: uniqueZoneIds, ids: uniqueZoneIds, kind: \"all\" }].concat(zoneTargets)\n        : [];\n\n    const countText = (n, singular, plural) => n + \" \" + (n === 1 ? singular : plural);\n    return [\n        { key: \"controller\", label: \"Controller\", countText: \"1 device\", ids: [\"controller\"], targets: ctlTargets },\n        { key: \"all\", label: \"All endpoints\", countText: countText(allEpIds.length, \"device\", \"devices\"), ids: allEpIds, targets: allTargets },\n        { key: \"encoders\", label: \"Encoders\", countText: countText(inIds.length, \"encoder\", \"encoders\"), ids: inIds, targets: encoderList },\n        { key: \"decoders\", label: \"Decoders\", countText: countText(outIds.length, \"decoder\", \"decoders\"), ids: outIds, targets: decoderList },\n        { key: \"zones\", label: \"Zones\", countText: countText(zoneTargets.length, \"zone\", \"zones\"), ids: uniqueZoneIds, targets: zoneList }\n    ];\n}\n\nfunction holdMatchesView(slot, entry, view) {\n    if (!entry || entry.category !== state.category || entry.tgtPage !== state.tgtPage) return false;\n    if (view.online !== true) return false; // unknown online state (before the first Watchdog) never reboots\n    const target = view.targets[state.tgtPage * tgtSlots + (Number(slot) - 1)];\n    if (!target || target.ids.length === 0) return false;\n    if (targetShownKey(target) !== entry.targetKey) return false;\n    if (isTargetRebooting(target, view.rebooting)) return false;\n    return true;\n}\n\nfunction reconcileHolds(view) {\n    for (const slot of Object.keys(state.tgtHolds)) {\n        const entry = state.tgtHolds[slot];\n        if (!entry || !entry.timer) continue;\n        if (!holdMatchesView(slot, entry, view)) cancelHold(slot);\n    }\n}\n\nfunction computeView(now) {\n    const nhd = global.get(prefix) || {};\n    const online = nhd.online;\n    const rebooting = asObject(nhd.rebooting);\n    syncRebootTimers(rebooting, now);\n\n    const categories = buildCategories(nhd);\n    if (!CAT_KEYS.includes(state.category)) {\n        state.category = \"controller\";\n        state.tgtPage = 0;\n    }\n    const activeCat = categories.find(c => c.key === state.category) || categories[0];\n    const targets = activeCat.targets;\n\n    const catPages = pageCount(categories.length, catSlots);\n    const tgtPages = pageCount(targets.length, tgtSlots);\n    state.catPage = clampPage(state.catPage, catPages);\n    state.tgtPage = clampPage(state.tgtPage, tgtPages);\n\n    const view = { online, rebooting, categories, activeCat, targets, catPages, tgtPages, now };\n    reconcileHolds(view);\n    return view;\n}\n\nfunction slotIdentities(view) {\n    const ids = {};\n    for (let s = 1; s <= catSlots; s++) {\n        const cat = view.categories[state.catPage * catSlots + (s - 1)];\n        ids[\"CAT\" + s] = cat ? cat.key : null;\n    }\n    for (let s = 1; s <= tgtSlots; s++) {\n        const target = view.targets[state.tgtPage * tgtSlots + (s - 1)];\n        ids[\"TGT\" + s] = target ? targetShownKey(target) : null;\n    }\n    return ids;\n}\n\nfunction categoryStatusText(cat, view) {\n    const hasCtlReboot = cat.key === \"controller\" && view.rebooting.controller === true;\n    const isReb = cat.ids.length > 0 && cat.ids.some(id => view.rebooting[id] === true);\n    if (view.online === false) {\n        if (hasCtlReboot) {\n            const since = state.rebootSince.controller;\n            return { text2: \"Rebooting \" + formatMSS(view.now - (typeof since === \"number\" ? since : view.now)), rebooting: true };\n        }\n        return { text2: \"Offline\", rebooting: false };\n    }\n    if (isReb) {\n        const since = targetRebootStart(cat, view.rebooting, state.rebootSince);\n        return { text2: \"Rebooting \" + formatMSS(view.now - (since !== null ? since : view.now)), rebooting: true };\n    }\n    return { text2: cat.countText, rebooting: false };\n}\n\nfunction emitFeedback(out) {\n    const view = computeView(Date.now());\n    const { online, rebooting, categories, activeCat, targets, catPages, tgtPages, now } = view;\n    state.shown = {\n        category: state.category,\n        catPage: state.catPage,\n        tgtPage: state.tgtPage,\n        ids: slotIdentities(view)\n    };\n\n    const fb = [];\n    const empty = () => ({ status: 3, text1: \"\", text2: \"\", value: \"\" });\n    const arrows = (prevSuffix, nextSuffix, page, pages) => {\n        const text2 = (page + 1) + \"/\" + pages;\n        fb.push({ path: pathPrefix + \"_\" + prevSuffix, payload: { status: page > 0 ? 1 : 2, text1: \"\", text2, value: \"\" } });\n        fb.push({ path: pathPrefix + \"_\" + nextSuffix, payload: { status: page < pages - 1 ? 1 : 2, text1: \"\", text2, value: \"\" } });\n    };\n\n    arrows(\"CAT_PREV\", \"CAT_NEXT\", state.catPage, catPages);\n    for (let s = 1; s <= catSlots; s++) {\n        const cat = categories[state.catPage * catSlots + (s - 1)];\n        if (!cat) {\n            fb.push({ path: pathPrefix + \"_CAT\" + s, payload: empty() });\n            continue;\n        }\n        const info = categoryStatusText(cat, view);\n        const selected = cat.key === state.category && (online !== false || info.rebooting);\n        fb.push({\n            path: pathPrefix + \"_CAT\" + s,\n            payload: {\n                status: selected ? 2 : 1,\n                text1: cat.label,\n                text2: info.text2,\n                value: \"\"\n            }\n        });\n    }\n\n    arrows(\"TGT_PREV\", \"TGT_NEXT\", state.tgtPage, tgtPages);\n    for (let s = 1; s <= tgtSlots; s++) {\n        const target = targets[state.tgtPage * tgtSlots + (s - 1)];\n        if (!target) {\n            fb.push({ path: pathPrefix + \"_TGT\" + s, payload: empty() });\n            continue;\n        }\n        const isReb = isTargetRebooting(target, rebooting);\n        const holdSec = holdMs % 1000 === 0 ? String(holdMs / 1000) : (holdMs / 1000).toFixed(1);\n        let text2 = \"hold \" + holdSec + \" s to reboot\";\n        let status = 1;\n        if (online === false) {\n            if (target.kind === \"controller\" && rebooting.controller === true) {\n                const since = state.rebootSince.controller;\n                text2 = \"Rebooting \" + formatMSS(now - (typeof since === \"number\" ? since : now));\n                status = 2;\n            } else {\n                text2 = \"Offline\";\n                status = 1;\n            }\n        } else if (isReb) {\n            const since = targetRebootStart(target, rebooting, state.rebootSince);\n            text2 = \"Rebooting \" + formatMSS(now - (since !== null ? since : now));\n            status = 2;\n        }\n        fb.push({\n            path: pathPrefix + \"_TGT\" + s,\n            payload: { status, text1: target.label, text2, value: \"\" }\n        });\n    }\n\n    const activeCount = Object.keys(state.rebootSince).length;\n    const statusObj = {\n        fill: online === false ? \"red\" : (activeCount > 0 ? \"yellow\" : \"green\"),\n        shape: \"dot\",\n        text: activeCat.label + (activeCount > 0 ? \" | \" + activeCount + \" rebooting\" : \"\") + (online === false ? \" | offline\" : \"\")\n    };\n    node.status(statusObj);\n    node.send([out || null, fb, { payload: statusObj }]);\n}\n\nfunction slotOf(re, max) {\n    const m = suffix ? re.exec(suffix) : null;\n    const n = m ? Number(m[1]) : 0;\n    return n > 0 && n <= max ? n : 0;\n}\n\nconst pfx = pathPrefix + \"_\";\nconst suffix = typeof msg.path === \"string\" && msg.path.startsWith(pfx) ? msg.path.slice(pfx.length) : null;\nconst event = msg.websocket && msg.websocket.originalData ? msg.websocket.originalData.event : undefined;\n\nconst catSlot = slotOf(/^CAT([1-9]\\d*)$/, catSlots);\nconst tgtSlot = slotOf(/^TGT([1-9]\\d*)$/, tgtSlots);\nconst isNav = [\"CAT_PREV\", \"CAT_NEXT\", \"TGT_PREV\", \"TGT_NEXT\"].includes(suffix);\nconst isBack = suffix === \"BACK\";\n\nif (!catSlot && !tgtSlot && !isNav && !isBack) {\n    emitFeedback(null);\n    return null;\n}\n\nif (tgtSlot) {\n    if (event === \"Push\") {\n        const view = computeView(Date.now());\n        const liveIds = slotIdentities(view);\n        const shownIds = (state.shown && state.shown.ids) || {};\n        if (!state.shown || liveIds[\"TGT\" + tgtSlot] !== shownIds[\"TGT\" + tgtSlot]) {\n            emitFeedback(null);\n            return null;\n        }\n        if (view.online !== true) return null;\n        const target = view.targets[state.tgtPage * tgtSlots + (tgtSlot - 1)];\n        if (!target || target.ids.length === 0 || isTargetRebooting(target, view.rebooting)) return null;\n        cancelHold(tgtSlot);\n        const entry = {\n            timer: null,\n            fired: false,\n            targetKey: targetShownKey(target),\n            category: state.category,\n            tgtPage: state.tgtPage\n        };\n        state.tgtHolds[tgtSlot] = entry;\n        entry.timer = setTimeout(() => {\n            if (state.tgtHolds[tgtSlot] !== entry) return;\n            entry.timer = null;\n            const liveView = computeView(Date.now());\n            if (state.tgtHolds[tgtSlot] !== entry) return;\n            entry.fired = true;\n            if (liveView.online !== true || state.category !== entry.category || state.tgtPage !== entry.tgtPage) return;\n            const liveShown = (state.shown && state.shown.ids) || {};\n            if (liveShown[\"TGT\" + tgtSlot] !== entry.targetKey) return;\n            const liveTarget = liveView.targets[state.tgtPage * tgtSlots + (tgtSlot - 1)];\n            if (!liveTarget || targetShownKey(liveTarget) !== entry.targetKey || liveTarget.ids.length === 0) return;\n            if (isTargetRebooting(liveTarget, liveView.rebooting)) return;\n            emitFeedback({ endpoint: endpointPayload(liveTarget) });\n        }, holdMs);\n        return null;\n    }\n    if (event === \"Release\") {\n        const entry = state.tgtHolds[tgtSlot];\n        delete state.tgtHolds[tgtSlot];\n        if (entry && entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        return null;\n    }\n    return null;\n}\n\nif (event !== \"Push\") return null;\n\nconst view = computeView(Date.now());\n\nif (isBack) {\n    clearAllHolds();\n    emitFeedback(null);\n    return null;\n}\n\nif (isNav) {\n    if (suffix === \"CAT_PREV\" && state.catPage > 0) {\n        clearAllHolds();\n        state.catPage--;\n    } else if (suffix === \"CAT_NEXT\" && state.catPage < view.catPages - 1) {\n        clearAllHolds();\n        state.catPage++;\n    } else if (suffix === \"TGT_PREV\" && state.tgtPage > 0) {\n        clearAllHolds();\n        state.tgtPage--;\n    } else if (suffix === \"TGT_NEXT\" && state.tgtPage < view.tgtPages - 1) {\n        clearAllHolds();\n        state.tgtPage++;\n    }\n    emitFeedback(null);\n    return null;\n}\n\nif (catSlot) {\n    const liveIds = slotIdentities(view);\n    const shownIds = (state.shown && state.shown.ids) || {};\n    if (!state.shown || liveIds[\"CAT\" + catSlot] !== shownIds[\"CAT\" + catSlot]) {\n        emitFeedback(null);\n        return null;\n    }\n    const cat = view.categories[state.catPage * catSlots + (catSlot - 1)];\n    if (!cat) return null;\n    clearAllHolds();\n    if (cat.key !== state.category) {\n        state.category = cat.key;\n        state.tgtPage = 0;\n    }\n    emitFeedback(null);\n    return null;\n}\n\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", { category: \"controller\", catPage: 0, tgtPage: 0, tgtHolds: {}, rebootSince: {}, tickTimer: null, shown: null });",
+        "finalize": "const state = context.get(\"state\");\nif (state) {\n    if (state.tgtHolds) {\n        for (const k of Object.keys(state.tgtHolds)) {\n            const entry = state.tgtHolds[k];\n            if (entry && entry.timer) clearTimeout(entry.timer);\n        }\n        state.tgtHolds = {};\n    }\n    if (state.tickTimer && state.tickTimer.timer) clearTimeout(state.tickTimer.timer);\n    state.tickTimer = null;\n    state.rebootSince = {};\n}",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            []
+        ]
+    }
+]
