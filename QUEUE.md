@@ -30,13 +30,13 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_4702930f398c (antigravity gemini-helium high, feature role)
   - branch: Messaiga/feat/q47-lockdemo-zones-walls
   - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
-
-## claimed
-
 - **Q40** [feature] Service and Home components: P7 reboot page and P1 status banner and Displays On/Off (2026-12-22)
   - ADR 0025. Service: categories Controller, All endpoints, Encoders, Decoders, Zones; every reboot is a 3 s hold; Rebooting m:ss until the endpoint is online. Home: banner online/offline and time since global.nhd.onlineSince, hold 2 s opens P8; Displays On/Off sends cec to every decoder and shows the decoders the NHD did not acknowledge within 15 s. After nhd-ctl 2.5.0.
-  - branch: Messaiga/feat/q40-service-home
   - dispatch: ctx_9d89322703f9 (antigravity gemini-helium high, feature role)
+  - branch: Messaiga/feat/q40-service-home
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+
+## claimed
 
 ## queued
 
