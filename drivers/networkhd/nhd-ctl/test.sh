@@ -272,11 +272,17 @@ grp_inject("test_rb_bad_missing", "NHD Reboot")
 grp_inject("test_rb_bad_empty", "NHD Reboot", endpoint=[])
 grp_inject("test_rb_bad_mix_ctl", "NHD Reboot", endpoint=["controller", "in1"])
 grp_inject("test_rb_bad_grp", "NHD Reboot", endpoint="group:Nope")
+grp_inject("test_rb_bad_grp_case", "NHD Reboot", endpoint="GROUP:Lobby")
 grp_inject("test_rb_bad_empty_grp", "NHD Reboot", endpoint="group:Empty")
 grp_inject("test_rb_bad_alias", "NHD Reboot", endpoint="in9")
 grp_inject("test_rb_bad_partial", "NHD Reboot", endpoint=["in1", "in9"])
 grp_inject("test_rb_bad_usb", "NHD Reboot", endpoint="usb1")
 grp_inject("test_rb_bad_str", "NHD Reboot", endpoint="bogus")
+flow.append({"id": "test_rb_backdate_in1", "type": "inject", "z": tab["id"], "name": "test_rb_backdate_in1", "props": [],
+             "repeat": "", "crontab": "", "once": False, "onceDelay": 0.1, "topic": "", "x": 100, "y": 520, "wires": [["test_rb_backdate_in1_chg"]]})
+flow.append({"id": "test_rb_backdate_in1_chg", "type": "change", "z": tab["id"], "name": "test_rb_backdate_in1_chg",
+             "rules": [{"t": "set", "p": "nhd_parser.rebootMeta.in1.ackAt", "pt": "global", "to": "$millis() - 100000", "tot": "jsonata"}],
+             "action": "", "property": "", "from": "", "to": "", "reg": False, "x": 260, "y": 520, "wires": [[]]})
 flow.append({"id": "test_rb_set_reboot_open", "type": "inject", "z": tab["id"], "name": "test_rb_set_reboot_open", "props": [],
              "repeat": "", "crontab": "", "once": False, "onceDelay": 0.1, "topic": "", "x": 100, "y": 470, "wires": [["test_rb_set_reboot_open_chg"]]})
 flow.append({"id": "test_rb_set_reboot_open_chg", "type": "change", "z": tab["id"], "name": "test_rb_set_reboot_open_chg",
@@ -1503,32 +1509,63 @@ printf 'PASS nhd-ctl Q33 notify irinfo/serialinfo(hex+ascii multiline+0len+inter
 "$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("online") is True and g.get("rebooting") == {} and g.get("endpoints",{}).get("inputs",{}).get("1") == "IN1-PRESENT" and g.get("groups",{}).get("Lobby") == ["out2","out1"]' 12
 
-# 1. Single encoder reboot: ack sets rebooting.in1, offline devicelist keeps it, online devicelist clears it
+# 1. Single encoder reboot: ack sets rebooting.in1, immediate stale devicelist keeps it, offline sets seenOffline, online clears it
 "$NR" sim show nhd-ctl > "$WORK_DIR/rb-in1-before.json"
 fire_inject_id test_rb_in1
 wait_sim_cmds_since "$WORK_DIR/rb-in1-before.json" 8 '["config set device reboot IN1-PRESENT"]'
 wait_nhd 'g.get("rebooting") == {"in1": True}' 8
+wait_parser 'g.get("rebootMeta", {}).get("in1", {}).get("seenOffline") is False' 6
 wait_log "[e['p'] for e in g if e['t'] == 'nhd.rebooting'][-1] == {'in1': True}" 8
+# Immediate stale devicelist still listing IN1-PRESENT must NOT clear rebooting.in1
+"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+sleep 0.5
+wait_nhd 'g.get("rebooting") == {"in1": True}' 6
+wait_parser 'g.get("rebootMeta", {}).get("in1", {}).get("seenOffline") is False' 6
+# Absent from devicelist marks seenOffline=true while keeping rebooting.in1
 "$NR" sim set nhd-ctl devicelist '"IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE"' >/dev/null
 "$NR" sim send nhd-ctl 'devicelist is IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("endpointsOnline") == ["in2","out1","out2","in3","out3"] and g.get("rebooting") == {"in1": True}' 8
+wait_parser 'g.get("rebootMeta", {}).get("in1", {}).get("seenOffline") is True' 6
+# Back in devicelist after seenOffline clears rebooting.in1 and rebootMeta.in1
 "$NR" sim set nhd-ctl devicelist '"IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE"' >/dev/null
 "$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("rebooting") == {}' 8
+wait_parser 'g.get("rebootMeta", {}) == {}' 6
 wait_log "[e['p'] for e in g if e['t'] == 'nhd.rebooting'][-1] == {}" 8
-printf 'PASS nhd-ctl Q34 single encoder reboot sets/keeps offline/clears on online\n'
+# Fallback: if devicelist lists endpoint >= REBOOT_CLEAR_MS (90000 ms) after ack without ever seeing it absent, clear it
+"$NR" sim show nhd-ctl > "$WORK_DIR/rb-in1-fb-before.json"
+fire_inject_id test_rb_in1
+wait_sim_cmds_since "$WORK_DIR/rb-in1-fb-before.json" 8 '["config set device reboot IN1-PRESENT"]'
+wait_nhd 'g.get("rebooting") == {"in1": True}' 8
+"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+sleep 0.5
+wait_nhd 'g.get("rebooting") == {"in1": True}' 6
+fire_inject_id test_rb_backdate_in1
+sleep 0.3
+"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+wait_nhd 'g.get("rebooting") == {}' 8
+wait_parser 'g.get("rebootMeta", {}) == {}' 6
+printf 'PASS nhd-ctl Q34 single encoder reboot resists stale devicelist, clears after offline->online and REBOOT_CLEAR_MS fallback\n'
 
-# 2. Zone + encoder reboot: expands group:Lobby in sequence order, sets all three without clobbering, clears incrementally
+# 2. Zone + encoder reboot: expands group:Lobby in sequence order, sets all three without clobbering, clears incrementally after seenOffline
 "$NR" sim show nhd-ctl > "$WORK_DIR/rb-zone-before.json"
 fire_inject_id test_rb_zone_mix
 wait_sim_cmds_since "$WORK_DIR/rb-zone-before.json" 8 '["config set device reboot OUT2-COLLAB OUT1-MAIN IN1-PRESENT"]'
 wait_nhd 'g.get("rebooting") == {"out2": True, "out1": True, "in1": True}' 8
+# All three go offline
+"$NR" sim set nhd-ctl devicelist '"IN2-COLLAB IN3OUT3-HUDDLE-LOUNGE"' >/dev/null
+"$NR" sim send nhd-ctl 'devicelist is IN2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+wait_nhd 'g.get("rebooting") == {"out2": True, "out1": True, "in1": True}' 8
+wait_parser 'all(g.get("rebootMeta", {}).get(k, {}).get("seenOffline") is True for k in ["out2","out1","in1"])' 6
+# OUT2 returns first; OUT1 and IN1 stay rebooting
 "$NR" sim set nhd-ctl devicelist '"IN2-COLLAB OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE"' >/dev/null
 "$NR" sim send nhd-ctl 'devicelist is IN2-COLLAB OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("rebooting") == {"out1": True, "in1": True}' 8
+# OUT1 and IN1 return
 "$NR" sim set nhd-ctl devicelist '"IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE"' >/dev/null
 "$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("rebooting") == {}' 8
+wait_parser 'g.get("rebootMeta", {}) == {}' 6
 printf 'PASS nhd-ctl Q34 zone + endpoint reboot expands in sequence order and clears per endpoint\n'
 
 # 3. Combined TRX deduplication: ["in3", "out3"] sends one alias, sets both in3 and out3, clears both together
@@ -1539,6 +1576,7 @@ wait_nhd 'g.get("rebooting") == {"in3": True, "out3": True}' 8
 "$NR" sim set nhd-ctl devicelist '"IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB"' >/dev/null
 "$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB' >/dev/null
 wait_nhd 'g.get("rebooting") == {"in3": True, "out3": True}' 8
+wait_parser 'g.get("rebootMeta", {}).get("in3", {}).get("seenOffline") is True and g.get("rebootMeta", {}).get("out3", {}).get("seenOffline") is True' 6
 "$NR" sim set nhd-ctl devicelist '"IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE"' >/dev/null
 "$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("rebooting") == {}' 8
@@ -1558,28 +1596,48 @@ wait_nhd 'g.get("online") is True and isinstance(g.get("onlineSince"), int) and 
 printf 'PASS nhd-ctl Q34 controller reboot persists across offline drop and clears on Back online\n'
 
 # 5. Reboot reply with NO blank line followed immediately (same chunk) by a matrix poll reply + stray unknown token
+#    Also verifies a stale devicelist right after ack does NOT clear rebooting.in1
 "$NR" sim send nhd-ctl 'the following device will reboot now:' 'IN1-PRESENT' 'matrix video information:' 'IN2-COLLAB OUT1-MAIN' '' >/dev/null
 wait_nhd 'g.get("rebooting") == {"in1": True} and g.get("routes", {}).get("video", {}).get("out1") == "in2"' 8
 wait_parser 'g.get("rebootOpen") is False' 6
+"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+sleep 0.5
+wait_nhd 'g.get("rebooting") == {"in1": True}' 6
+"$NR" sim send nhd-ctl 'devicelist is IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+wait_parser 'g.get("rebootMeta", {}).get("in1", {}).get("seenOffline") is True' 6
 "$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("rebooting") == {}' 8
 "$NR" sim send nhd-ctl 'the following device will reboot now:' 'OUT2-COLLAB' 'notanalias' >/dev/null
 wait_nhd 'g.get("rebooting") == {"out2": True}' 8
 wait_parser 'g.get("rebootOpen") is False' 6
 wait_ctx nhd_unparsed '"notanalias" in g' 6
+"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+wait_parser 'g.get("rebootMeta", {}).get("out2", {}).get("seenOffline") is True' 6
 "$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("rebooting") == {}' 8
-printf 'PASS nhd-ctl Q34 reboot list closes cleanly on poll header and unknown token\n'
+printf 'PASS nhd-ctl Q34 reboot list closes cleanly on poll header and unknown token and ignores stale devicelist\n'
 
-# 6. Controller reboot + endpoint reboot coexistence (devicelist keeps controller, Back online keeps out1)
+# 6. Controller reboot + endpoint reboot coexistence (deterministic: stale devicelist keeps both; seenOffline->online clears out1 while keeping controller; Back online keeps out1)
+"$NR" sim set nhd-ctl devicelist '"IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE"' >/dev/null
 "$NR" sim send nhd-ctl 'system will reboot now' 'the following device will reboot now:' 'OUT1-MAIN' '' >/dev/null
 wait_nhd 'g.get("rebooting") == {"controller": True, "out1": True}' 8
+# Stale devicelist still listing OUT1-MAIN keeps BOTH controller and out1
+"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+sleep 0.5
+wait_nhd 'g.get("rebooting") == {"controller": True, "out1": True}' 6
+# Absent then present clears out1 while preserving controller
+"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+wait_parser 'g.get("rebootMeta", {}).get("out1", {}).get("seenOffline") is True' 6
 "$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("rebooting") == {"controller": True}' 8
-"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' 'the following device will reboot now:' 'OUT1-MAIN' '' >/dev/null
+# Re-ack out1, keep it in sim devicelist (unseen offline), drop socket, verify rebootOpen resets on socket lost and Back online clears only controller
+"$NR" sim send nhd-ctl 'the following device will reboot now:' 'OUT1-MAIN' '' >/dev/null
 wait_nhd 'g.get("rebooting") == {"controller": True, "out1": True}' 8
+fire_inject_id test_rb_set_reboot_open
+wait_parser 'g.get("rebootOpen") is True' 6
 "$NR" sim stop nhd-ctl >/dev/null
 wait_nhd 'g.get("online") is False and g.get("rebooting") == {"controller": True, "out1": True}' 10
+wait_parser 'g.get("rebootOpen") is False' 6
 "$NR" sim start nhd-ctl nhd-ctl 127.0.0.11 >/dev/null
 seed_nhd_state
 "$NR" sim set nhd-ctl devicelist '"IN1-PRESENT IN2-COLLAB OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE"' >/dev/null
@@ -1593,9 +1651,12 @@ for _ in $(seq 1 20); do
   fi
   sleep 0.5
 done
+# Mark out1 offline then back online -> clears out1 to {}
+"$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
+wait_parser 'g.get("rebootMeta", {}).get("out1", {}).get("seenOffline") is True' 6
 "$NR" sim send nhd-ctl 'devicelist is IN1-PRESENT IN2-COLLAB OUT1-MAIN OUT2-COLLAB IN3OUT3-HUDDLE-LOUNGE' >/dev/null
 wait_nhd 'g.get("rebooting") == {}' 8
-printf 'PASS nhd-ctl Q34 controller and endpoint reboot states clear independently\n'
+printf 'PASS nhd-ctl Q34 controller and endpoint reboot states clear independently and socket loss resets rebootOpen\n'
 
 # 7. Reject invalid reboot targets (report problem, send nothing)
 fire_inject_id test_seed_empty_grp
@@ -1606,6 +1667,7 @@ for bad_inj in \
   test_rb_bad_empty \
   test_rb_bad_mix_ctl \
   test_rb_bad_grp \
+  test_rb_bad_grp_case \
   test_rb_bad_empty_grp \
   test_rb_bad_alias \
   test_rb_bad_partial \
@@ -1613,7 +1675,7 @@ for bad_inj in \
   test_rb_bad_str; do
   fire_inject_id "$bad_inj"
 done
-wait_nhd 'all(p in g.get("problems", []) for p in ["missing reboot endpoint", "cannot mix controller with endpoints", "unknown group Nope", "empty group Empty", "no alias for IN9", "invalid endpoint usb1", "invalid endpoint bogus"])' 8
+wait_nhd 'all(p in g.get("problems", []) for p in ["missing reboot endpoint", "cannot mix controller with endpoints", "unknown group Nope", "invalid endpoint GROUP:Lobby", "empty group Empty", "no alias for IN9", "invalid endpoint usb1", "invalid endpoint bogus"])' 8
 sleep 1
 "$NR" sim show nhd-ctl > "$WORK_DIR/rb-bad-after.json"
 python3 - "$WORK_DIR/rb-bad-before.json" "$WORK_DIR/rb-bad-after.json" <<'PY'

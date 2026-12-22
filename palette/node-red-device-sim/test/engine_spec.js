@@ -753,6 +753,15 @@ describe('engine', function () {
       assert.strictEqual(sim.getState().lastReboot, 'SOURCE1 DISPLAY1');
       c1.clear();
 
+      c1.send('config set device reboot S1 S2 S3 S4 S5 S6 S7\r\n');
+      const manyReply = await c1.waitFor((s) => s.includes('>S7\r\n'));
+      assert.strictEqual(
+        manyReply,
+        '>the following device will reboot now:\r\n>S1\r\n>S2\r\n>S3\r\n>S4\r\n>S5\r\n>S6\r\n>S7\r\n'
+      );
+      assert.strictEqual(sim.getState().lastReboot, 'S1 S2 S3 S4 S5 S6 S7');
+      c1.clear();
+
       c1.send('config set device reboot\r\n');
       assert.strictEqual(await c1.waitFor((s) => s.includes('\r\n')), '>unknown command\r\n');
       c1.clear();

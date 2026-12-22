@@ -142,6 +142,19 @@ function validateProfile(obj, sourceName) {
         error: `${prefix}rule[${i}] invalid regex "${rule.match}": ${err.message}`
       };
     }
+    if (rule.replyEach && typeof rule.replyEach === 'object' && rule.replyEach.split !== undefined) {
+      if (typeof rule.replyEach.split !== 'string') {
+        return { ok: false, error: `${prefix}rule[${i}].replyEach.split must be a string` };
+      }
+      try {
+        new RegExp(rule.replyEach.split);
+      } catch (err) {
+        return {
+          ok: false,
+          error: `${prefix}rule[${i}] invalid replyEach.split regex "${rule.replyEach.split}": ${err.message}`
+        };
+      }
+    }
   }
   return { ok: true, error: null };
 }
@@ -470,8 +483,13 @@ function createSimulator({ profile, host = '127.0.0.1', port, log }) {
     if (rule.replyEach && typeof rule.replyEach === 'object' && rule.replyEach.of) {
       const targetPath = expandGroups(rule.replyEach.of, match);
       const target = getPath(state, targetPath);
-      if (target && typeof target === 'object') {
-        const lineTpl = rule.replyEach.line !== undefined ? rule.replyEach.line : '{key}: {value}';
+      const lineTpl = rule.replyEach.line !== undefined ? rule.replyEach.line : '{key}: {value}';
+      if (typeof target === 'string' && typeof rule.replyEach.split === 'string') {
+        const items = target.split(new RegExp(rule.replyEach.split)).filter(Boolean);
+        for (let i = 0; i < items.length; i++) {
+          replyLines.push(renderTemplate(lineTpl, match, { key: String(i), value: items[i] }));
+        }
+      } else if (target && typeof target === 'object') {
         for (const [k, v] of Object.entries(target)) {
           replyLines.push(renderTemplate(lineTpl, match, { key: k, value: v }));
         }
