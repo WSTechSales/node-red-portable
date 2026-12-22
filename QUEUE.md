@@ -15,6 +15,12 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q44** [followup] Guard block: feat-q36-synctl-watch ran a delete with unexpanded $tmp (2026-12-22)
   - Blocked by guard during node-red-portable feat-q36-synctl-watch (now shipped and worktree removed): `$tmp`: can't verify what an unexpanded variable deletes. No allow.txt rule proposed; unexpanded variables in rm should stay blocked, or tighten the guard only if you want temp-dir patterns allowed.
 - **Q45** [test] Hardware check for nhd-videowall-ui 3.0.0 (after Q41 wires lock-demo): 1) With MainWall active on Split, tap an inactive scene (e.g. Combined) on P5 to open P6 without recalling, then tap a source on its Logical Screen and record synctl watch output. Confirm whether vw change <wall>-<scene>_<lscreen> <TX> updates the inactive scene or returns an error/affects live output. 2) Test 800 ms hold feel on P5 scene recall (stays on P5, updates P4 active scene) and P6 lit display source clear (shows Unrouted, Release does not re-route); verify holding a lit Logical Screen source or unlit display source does nothing. (2026-12-22)
+- **Q39** [feature] nhd-videowall-ui 3.0.0 for the zones-first panel (2026-12-22)
+  - ADR 0025. P4 card shows active scene and tap opens P6; P5 tap opens P6, hold 800 ms recalls; P6 target-first (Logical screens then uncovered wall displays on the left, sources on the right), hold a lit source to clear a display, Scenes button in the top bar. Keep the formal verifier and specs passing and extend them.
+  - branch: Messaiga/feat/q39-videowall-ui-3
+  - Ryan 2026-12-22 grill Q19 order: after Q38 landed (c5d0fed).
+  - dispatch: ctx_ff452a2dd91b (antigravity gemini-helium high, feature role)
+  - Branch Messaiga/feat/q39-videowall-ui-3 at f51a36d passes just check (13 Mocha specs, 2446 verifier transitions / 632 states / 34 mutations caught). Ship stopped after 3 tries (exit 4) on one remaining gpt-6.3-astra review blocker: overlapping source presses (hold lit SRC1, tap SRC2 at 600-700 ms, then reach 800 ms before device confirms IN2) emit route IN2 followed by clear on the same display. Fix: call clearHoldMap("srcHolds") when routing in srcSlot Release (and optionally suppress clear when a different pendingRoutes entry exists) plus add the overlapping SRC1/SRC2 case to the spec and formal verifier. Also filed Q45 (needs-ryan) for post-Q41 hardware checks.
 
 ## queued-for-review
 
@@ -25,11 +31,12 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - branch: Messaiga/feat/q33-nhd-send-listen
   - Ryan 2026-12-22 grill Q19 order: next after Q32 landed (d036e9d).
   - dispatch: ctx_b59b23e4a2dc (antigravity gemini-helium high, feature role)
-- **Q39** [feature] nhd-videowall-ui 3.0.0 for the zones-first panel (2026-12-22)
-  - ADR 0025. P4 card shows active scene and tap opens P6; P5 tap opens P6, hold 800 ms recalls; P6 target-first (Logical screens then uncovered wall displays on the left, sources on the right), hold a lit source to clear a display, Scenes button in the top bar. Keep the formal verifier and specs passing and extend them.
-  - branch: Messaiga/feat/q39-videowall-ui-3
-  - Ryan 2026-12-22 grill Q19 order: after Q38 landed (c5d0fed).
-  - dispatch: ctx_ff452a2dd91b (antigravity gemini-helium high, feature role)
+- **Q37** [followup] Scope sections for Watchdog, Hold-press, Expect-confirm and nhd-videowall-ui (2026-12-22)
+  - ADR 0024 and AGENTS.md Scope rule. Write each component's ## Scope (In, Out, Non-goals, exit criteria) in components/README.md from what it does today; nhd-videowall-ui's In list follows ADR 0025. Skip nhd-matrix-ui, which the zones component replaces. Docs only.
+  - Ryan 2026-12-22: dispatch next, when Q33 or Q39 frees a worker slot (2 per project). Leave nhd-videowall-ui's Scope to Q39, which rewrites that component and its README entry; Q37 covers Watchdog, Hold-press and Expect-confirm.
+  - branch: Messaiga/docs/q37-component-scopes
+  - Slot freed by Q39.
+  - dispatch: ctx_272ee77bce33 (antigravity gemini-helium medium; docs only)
 
 ## queued
 
@@ -41,9 +48,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - ADR 0025. Service: categories Controller, All endpoints, Encoders, Decoders, Zones; every reboot is a 3 s hold; Rebooting m:ss until the endpoint is online. Home: banner online/offline and time since global.nhd.onlineSince, hold 2 s opens P8; Displays On/Off sends cec to every decoder and shows the decoders the NHD did not acknowledge within 15 s. After nhd-ctl 2.5.0.
 - **Q41** [feature] lock-demo zones-first panel: generator layout, panel source and wiring (2026-12-22)
   - ADR 0025. tools/nhd_panel_layout.py builds the 9 pages (P1-P9, Multiview tab placeholder), lock-demo panel source and manifest regenerate, Room tab wires the new components and a second Lock screen instance LOCK2 for P8 with LOCK2_PIN. After the zones, videowall 3.0.0 and Service/Home items. Then Ryan runs a recorded bench pass per page.
-- **Q37** [followup] Scope sections for Watchdog, Hold-press, Expect-confirm and nhd-videowall-ui (2026-12-22)
-  - ADR 0024 and AGENTS.md Scope rule. Write each component's ## Scope (In, Out, Non-goals, exit criteria) in components/README.md from what it does today; nhd-videowall-ui's In list follows ADR 0025. Skip nhd-matrix-ui, which the zones component replaces. Docs only.
-  - Ryan 2026-12-22: dispatch next, when Q33 or Q39 frees a worker slot (2 per project). Leave nhd-videowall-ui's Scope to Q39, which rewrites that component and its README entry; Q37 covers Watchdog, Hold-press and Expect-confirm.
 
 ## approved
 
