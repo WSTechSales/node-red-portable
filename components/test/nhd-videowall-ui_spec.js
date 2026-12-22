@@ -11,7 +11,7 @@ const DEFAULTS = readEnvDefaults(template);
 
 helper.init(require.resolve("node-red"));
 
-const NUM_ENV = ["WALL_SLOTS", "SCENE_SLOTS", "IN_SLOTS", "TARGET_SLOTS", "CLEAR_HOLD_MS", "EXPECT_TIMEOUT_MS"];
+const NUM_ENV = ["WALL_SLOTS", "SCENE_SLOTS", "TARGET_SLOTS", "SRC_SLOTS", "HOLD_MS", "EXPECT_TIMEOUT_MS"];
 
 function envList(values) {
   return Object.entries(values).map(([name, value]) => ({
@@ -23,7 +23,7 @@ function envList(values) {
 
 async function loadVideowall(settings = {}, nhdState = null, prefix = "nhd") {
   const config = { ...DEFAULTS, ...settings };
-  const fbPerEmit = config.WALL_SLOTS + config.SCENE_SLOTS + config.IN_SLOTS + config.TARGET_SLOTS + 8;
+  const fbPerEmit = config.WALL_SLOTS + config.SCENE_SLOTS + config.TARGET_SLOTS + config.SRC_SLOTS + 8;
   const flow = [
     { id: "tab", type: "tab", label: "Test" },
     ...definitions,
@@ -166,45 +166,46 @@ const wallState = active => ({
   },
 });
 
-function targets(received, slots = 6) {
+function slotList(received, kind, slots) {
   const list = [];
   for (let s = 1; s <= slots; s++) {
-    const fb = received.byPath["NHD_VW_TG" + s];
+    const fb = received.byPath["NHD_VW_" + kind + s];
     if (fb.status !== 3) list.push([fb.text1, fb.text2, fb.status]);
   }
   return list;
 }
 
-describe("nhd-videowall-ui component subflow", function () {
+describe("nhd-videowall-ui 3.0.0 component subflow", function () {
   this.timeout(10000);
   before(() => helper.startServer());
   after(() => helper.stopServer());
   afterEach(() => helper.unload());
 
-  it("P4 lists walls with scene counts and a wall tap selects it and flips to P5", async () => {
-    const { received, mark, waitForEmit } = await loadVideowall({}, wallState({ type: "scene", name: "Split" }));
+  it("P4 shows each wall's active scene (or No active scene) and tap opens P6 directly", async () => {
+    const { received, mark, waitForEmit } = await loadVideowall({}, wallState(undefined));
     let before = mark();
     sendRefresh();
     await waitForEmit(before, "initial P4 wall list feedback");
 
-    assert.deepEqual(received.byPath.NHD_VW_W1, { status: 2, text1: "LobbyWall", text2: "1 scene", value: "" });
-    assert.deepEqual(received.byPath.NHD_VW_W2, { status: 1, text1: "MainWall", text2: "3 scenes", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_W1, { status: 2, text1: "LobbyWall", text2: "Welcome", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_W2, { status: 1, text1: "MainWall", text2: "No active scene", value: "" });
     assert.deepEqual(received.byPath.NHD_VW_W3, { status: 3, text1: "", text2: "", value: "" });
     assert.deepEqual(received.byPath.NHD_VW_W_PREV, { status: 2, text1: "", text2: "1/1", value: "" });
-    assert.deepEqual(received.byPath.NHD_VW_SC1, { status: 2, text1: "Welcome", text2: "LobbyWall", value: "" });
     assert.deepEqual(received.pages, [], "background refresh never sends page");
 
+    // Tapping a wall opens P6 directly without sending scene active
     before = mark();
     sendPanel("NHD_VW_W2", "Push");
-    await waitForEmit(before, "MainWall selection and P5 flip", { pages: 1 });
-    assert.deepEqual(received.pages, [{ path: "NHD_VW_W2", page: "P5" }]);
+    await waitForEmit(before, "MainWall selection and P6 flip", { pages: 1 });
+    assert.deepEqual(received.pages, [{ path: "NHD_VW_W2", page: "P6" }]);
+    assert.deepEqual(received.scene, []);
     assert.equal(received.byPath.NHD_VW_W1.status, 1);
     assert.equal(received.byPath.NHD_VW_W2.status, 2);
-    assert.deepEqual(received.byPath.NHD_VW_SC1, { status: 1, text1: "Combined", text2: "MainWall", value: "" });
-    assert.deepEqual(received.byPath.NHD_VW_SC2, { status: 2, text1: "Split", text2: "MainWall", value: "" });
-    assert.deepEqual(received.byPath.NHD_VW_SC3, { status: 1, text1: "Hybrid", text2: "MainWall", value: "" });
-    assert.equal(received.byPath.NHD_VW_SC4.status, 3);
-    assert.deepEqual(received.scene, []);
+    assert.deepEqual(received.byPath.NHD_VW_SC1, { status: 1, text1: "Combined", text2: "hold to recall", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SC2, { status: 1, text1: "Split", text2: "hold to recall", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SC3, { status: 1, text1: "Hybrid", text2: "hold to recall", value: "" });
+    assert.equal(received.byPath.NHD_VW_TG1.status, 3, "unknown active scene shows empty target list");
+    assert.equal(received.status.at(-1).text, "MainWall | no scene | no target");
 
     // Release and empty slots do nothing; a later refresh sends no page
     before = mark();
@@ -216,137 +217,182 @@ describe("nhd-videowall-ui component subflow", function () {
     assert.equal(received.byPath.NHD_VW_W2.status, 2);
   });
 
-  it("P5 scene tap recalls the scene, shows it active at once and flips to P6", async () => {
-    const { received, mark, waitForEmit } = await loadVideowall({}, wallState({ type: "scene", name: "Split" }));
+  it("P5 tap opens P6 for active or inactive scene without recalling it, keeping P4 active scene intact", async () => {
+    const { received, mark, waitForEmit } = await loadVideowall(
+      { HOLD_MS: 120 },
+      wallState({ type: "scene", name: "Split" })
+    );
     let before = mark();
     sendRefresh();
     await waitForEmit(before, "initial wall feedback");
     before = mark();
     sendPanel("NHD_VW_W2", "Push");
-    await waitForEmit(before, "MainWall selection feedback", { pages: 1 });
+    await waitForEmit(before, "MainWall selection", { pages: 1 });
+    assert.deepEqual(received.byPath.NHD_VW_W2, { status: 2, text1: "MainWall", text2: "Split", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SC1, { status: 1, text1: "Combined", text2: "hold to recall", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SC2, { status: 2, text1: "Split", text2: "Active", value: "" });
 
+    // Tap inactive Combined scene -> opens P6 showing Combined, sends no scene active, P4 still says Split
     before = mark();
-    sendPanel("NHD_VW_SC1", "Push");
-    await waitForEmit(before, "Combined scene recall and P6 flip", { scene: 1, pages: 1 });
-    assert.deepEqual(received.scene, [{ wall: "MainWall", scene: "Combined" }]);
+    await tap("NHD_VW_SC1");
+    await waitForEmit(before, "tap inactive Combined scene opens P6", { pages: 1 });
+    assert.deepEqual(received.scene, []);
     assert.deepEqual(received.pages.at(-1), { path: "NHD_VW_SC1", page: "P6" });
-    assert.equal(received.byPath.NHD_VW_SC1.status, 2);
-    assert.equal(received.byPath.NHD_VW_SC2.status, 1);
-    assert.deepEqual(targets(received), [["Full", "Media", 2]]);
-    assert.equal(received.status.at(-1).text, "MainWall | Combined | IN1");
-  });
+    assert.deepEqual(slotList(received, "TG", 4), [["Full", "Media", 2]]);
+    assert.equal(received.byPath.NHD_VW_W2.text2, "Split");
+    assert.equal(received.byPath.NHD_VW_SC1.status, 1);
+    assert.equal(received.byPath.NHD_VW_SC1.text2, "hold to recall");
+    assert.equal(received.byPath.NHD_VW_SC2.status, 2);
+    assert.equal(received.status.at(-1).text, "MainWall | Combined | Full");
 
-  it("P5 tap on the already-active scene flips to P6 without resending scene active", async () => {
-    const { received, mark, waitForEmit } = await loadVideowall({}, wallState({ type: "scene", name: "Split" }));
-    let before = mark();
-    sendRefresh();
-    await waitForEmit(before, "initial wall feedback");
+    // External refresh with Split still active keeps P6 on the viewed inactive scene
     before = mark();
-    sendPanel("NHD_VW_W2", "Push");
-    await waitForEmit(before, "MainWall selection feedback", { pages: 1 });
+    sendRefresh("nhd.videowalls");
+    await waitForEmit(before, "refresh keeps viewed inactive scene");
+    assert.deepEqual(slotList(received, "TG", 4), [["Full", "Media", 2]]);
 
-    // Active scene: navigate only, so live Split-mode routes are not reset
+    // Tap active Split scene -> opens P6 for Split without recalling
     before = mark();
-    sendPanel("NHD_VW_SC2", "Push");
-    await waitForEmit(before, "already-active Split scene P6 flip", { pages: 1 });
+    await tap("NHD_VW_SC2");
+    await waitForEmit(before, "tap active Split scene opens P6", { pages: 1 });
     assert.deepEqual(received.scene, []);
     assert.deepEqual(received.pages.at(-1), { path: "NHD_VW_SC2", page: "P6" });
-    assert.equal(received.byPath.NHD_VW_SC2.status, 2);
-    assert.equal(targets(received).length, 4);
-
-    // A different scene still recalls and flips
-    before = mark();
-    sendPanel("NHD_VW_SC1", "Push");
-    await waitForEmit(before, "Combined scene recall and P6 flip", { scene: 1, pages: 1 });
-    assert.deepEqual(received.scene, [{ wall: "MainWall", scene: "Combined" }]);
-    assert.deepEqual(received.pages.at(-1), { path: "NHD_VW_SC1", page: "P6" });
-
-    // While Combined is pending, tapping the device's Split scene recalls it again
-    before = mark();
-    sendPanel("NHD_VW_SC2", "Push");
-    await waitForEmit(before, "Split scene recall while Combined is pending", { scene: 1, pages: 1 });
-    assert.deepEqual(received.scene.at(-1), { wall: "MainWall", scene: "Split" });
-    assert.equal(received.scene.length, 2);
-  });
-
-  it("P5 scene tap recalls the scene when the wall's active scene is unknown", async () => {
-    const { received, mark, waitForEmit } = await loadVideowall({}, wallState(undefined));
-    let before = mark();
-    sendRefresh();
-    await waitForEmit(before, "initial wall feedback");
-    before = mark();
-    sendPanel("NHD_VW_W2", "Push");
-    sendPanel("NHD_VW_SC2", "Push");
-    await waitForEmit(before, "MainWall selection and Split scene recall", { count: 2, scene: 1, pages: 2 });
-    assert.deepEqual(received.scene, [{ wall: "MainWall", scene: "Split" }]);
-    assert.deepEqual(received.pages.at(-1), { path: "NHD_VW_SC2", page: "P6" });
-  });
-
-  it("P6 Combined scene shows only its Logical Screen and routes it on Push (Port 1)", async () => {
-    const { received, config, mark, waitForEmit } = await loadVideowall({}, wallState({ type: "scene", name: "Combined" }));
-    let before = mark();
-    sendRefresh();
-    await waitForEmit(before, "initial wall feedback");
-    before = mark();
-    sendPanel("NHD_VW_W2", "Push");
-    sendPanel("NHD_VW_SC1", "Push");
-    sendPanel("NHD_VW_IN2", "Push");
-    await waitForEmit(before, "MainWall Combined scene with IN2 selected", { count: 3, pages: 2 });
-    assert.deepEqual(targets(received), [["Full", "Media", 1]]);
-
-    before = mark();
-    sendPanel("NHD_VW_TG1", "Push");
-    await waitForEmit(before, "Combined Logical Screen route output", { lscreen: 1 });
-    assert.deepEqual(received.lscreen, [{ wall: "MainWall", scene: "Combined", lscreen: "Full", input: 2 }]);
-    assert.deepEqual(targets(received), [["Full", "Laptop", 2]]);
-
-    // Release after a Logical Screen Push does nothing more; nor does an empty slot
-    sendPanel("NHD_VW_TG1", "Release");
-    await tap("NHD_VW_TG2");
-    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
-    assert.equal(received.lscreen.length, 1);
-    assert.deepEqual(received.route, []);
-    assert.deepEqual(received.clear, []);
-  });
-
-  it("P6 Split scene lists every wall decoder: tap routes (Port 2), hold clears (Port 3)", async () => {
-    const { received, config, mark, waitForEmit } = await loadVideowall({ CLEAR_HOLD_MS: 60 }, wallState({ type: "scene", name: "Split" }));
-    let before = mark();
-    sendRefresh();
-    await waitForEmit(before, "initial wall feedback");
-    before = mark();
-    sendPanel("NHD_VW_W2", "Push");
-    sendPanel("NHD_VW_SC2", "Push");
-    await waitForEmit(before, "MainWall Split scene target list", { count: 2, pages: 2 });
-    assert.deepEqual(targets(received), [
+    assert.deepEqual(slotList(received, "TG", 4), [
       ["TL", "Media", 2],
-      ["TR", "Media", 2],
+      ["TR", "Media", 1],
       ["BL", "Laptop", 1],
       ["BR", "Unrouted", 1],
     ]);
-
-    before = mark();
-    sendPanel("NHD_VW_IN3", "Push");
-    await waitForEmit(before, "IN3 selection feedback");
-    before = mark();
-    await tap("NHD_VW_TG4");
-    await waitForEmit(before, "NHD_VW_TG4 route output", { route: 1 });
-    assert.deepEqual(received.route, [{ input: 3, output: 4, stream: "all" }]);
-    assert.deepEqual(received.clear, []);
-    assert.deepEqual(received.lscreen, []);
-    assert.deepEqual(received.byPath.NHD_VW_TG4, { status: 2, text1: "BR", text2: "BluRay", value: "" });
-
-    before = mark();
-    sendPanel("NHD_VW_TG1", "Push");
-    await waitForEmit(before, "NHD_VW_TG1 hold clear output", { clear: 1 });
-    assert.deepEqual(received.clear, [{ output: 1, stream: "all" }]);
-    assert.deepEqual(received.byPath.NHD_VW_TG1, { status: 1, text1: "TL", text2: "Unrouted", value: "" });
-    sendPanel("NHD_VW_TG1", "Release");
-    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
-    assert.equal(received.route.length, 1, "release after a hold does not route");
   });
 
-  it("P6 Hybrid scene mixes its Logical Screens with the uncovered decoders in one grid", async () => {
+  it("P5 hold recalls the scene in place without flipping pages, including re-recalling the active scene", async () => {
+    const { received, config, mark, waitForEmit } = await loadVideowall(
+      { HOLD_MS: 60 },
+      wallState({ type: "scene", name: "Split" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall selection", { pages: 1 });
+
+    // Hold inactive Combined scene -> recalls it, updates P4/P5/P6 optimistically, emits no page
+    before = mark();
+    sendPanel("NHD_VW_SC1", "Push");
+    await waitForEmit(before, "hold Combined recalls scene", { scene: 1 });
+    assert.deepEqual(received.scene, [{ wall: "MainWall", scene: "Combined" }]);
+    assert.equal(received.pages.length, 1, "scene hold does not emit page");
+    assert.equal(received.byPath.NHD_VW_W2.text2, "Combined");
+    assert.deepEqual(received.byPath.NHD_VW_SC1, { status: 2, text1: "Combined", text2: "Active", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SC2, { status: 1, text1: "Split", text2: "hold to recall", value: "" });
+    assert.deepEqual(slotList(received, "TG", 4), [["Full", "Media", 2]]);
+
+    // Release after hold must not emit a page flip
+    sendPanel("NHD_VW_SC1", "Release");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.equal(received.pages.length, 1);
+
+    // Hold the now-pending/active scene explicitly re-recalls it
+    before = mark();
+    sendPanel("NHD_VW_SC1", "Push");
+    await waitForEmit(before, "hold active scene re-recalls", { scene: 1 });
+    assert.equal(received.scene.length, 2);
+    assert.deepEqual(received.scene.at(-1), { wall: "MainWall", scene: "Combined" });
+    sendPanel("NHD_VW_SC1", "Release");
+  });
+
+  it("P6 Combined scene puts Logical Screen on the left, routes on source tap, and ignores source holds", async () => {
+    const { received, config, mark, waitForEmit } = await loadVideowall(
+      { HOLD_MS: 60 },
+      wallState({ type: "scene", name: "Combined" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall Combined target list", { pages: 1 });
+    assert.deepEqual(slotList(received, "TG", 4), [["Full", "Media", 2]]);
+    // Lit source on a Logical Screen shows IN1 (never hold: clear)
+    assert.deepEqual(received.byPath.NHD_VW_SRC1, { status: 2, text1: "Media", text2: "IN1", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SRC2, { status: 1, text1: "Laptop", text2: "IN2", value: "" });
+
+    // Hold lit source on Logical Screen -> does nothing (no clear, no route)
+    sendPanel("NHD_VW_SRC1", "Push");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    sendPanel("NHD_VW_SRC1", "Release");
+    await wait(40);
+    assert.deepEqual(received.clear, []);
+    assert.deepEqual(received.lscreen, []);
+    assert.deepEqual(received.route, []);
+
+    // Tap source IN2 -> routes Logical Screen Full via Output 2
+    before = mark();
+    await tap("NHD_VW_SRC2");
+    await waitForEmit(before, "Combined Logical Screen route output", { lscreen: 1 });
+    assert.deepEqual(received.lscreen, [{ wall: "MainWall", scene: "Combined", lscreen: "Full", input: 2 }]);
+    assert.deepEqual(received.route, []);
+    assert.deepEqual(received.clear, []);
+    assert.deepEqual(slotList(received, "TG", 4), [["Full", "Laptop", 2]]);
+    assert.deepEqual(received.byPath.NHD_VW_SRC1, { status: 1, text1: "Media", text2: "IN1", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SRC2, { status: 2, text1: "Laptop", text2: "IN2", value: "" });
+  });
+
+  it("P6 Split scene routes selected display on source tap, clears on lit source hold, ignores unlit source hold", async () => {
+    const { received, config, mark, waitForEmit } = await loadVideowall(
+      { HOLD_MS: 60 },
+      wallState({ type: "scene", name: "Split" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall Split target list", { pages: 1 });
+    assert.deepEqual(slotList(received, "TG", 4), [
+      ["TL", "Media", 2],
+      ["TR", "Media", 1],
+      ["BL", "Laptop", 1],
+      ["BR", "Unrouted", 1],
+    ]);
+    assert.deepEqual(received.byPath.NHD_VW_SRC1, { status: 2, text1: "Media", text2: "hold: clear", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SRC2, { status: 1, text1: "Laptop", text2: "IN2", value: "" });
+
+    // Hold unlit source IN2 on TL -> does nothing (no clear, no route)
+    sendPanel("NHD_VW_SRC2", "Push");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    sendPanel("NHD_VW_SRC2", "Release");
+    await wait(40);
+    assert.deepEqual(received.clear, []);
+    assert.deepEqual(received.route, []);
+
+    // Select BR (unrouted) and tap IN3 -> routes output 4
+    before = mark();
+    sendPanel("NHD_VW_TG4", "Push");
+    await waitForEmit(before, "select BR target");
+    assert.equal(received.byPath.NHD_VW_SRC1.status, 1);
+    assert.equal(received.byPath.NHD_VW_SRC2.status, 1);
+    before = mark();
+    await tap("NHD_VW_SRC3");
+    await waitForEmit(before, "route IN3 to BR", { route: 1 });
+    assert.deepEqual(received.route, [{ input: 3, output: 4, stream: "all" }]);
+    assert.deepEqual(received.byPath.NHD_VW_TG4, { status: 2, text1: "BR", text2: "BluRay", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SRC3, { status: 2, text1: "BluRay", text2: "hold: clear", value: "" });
+
+    // Hold lit IN3 -> clears output 4; Release after hold does not re-route
+    before = mark();
+    sendPanel("NHD_VW_SRC3", "Push");
+    await waitForEmit(before, "hold lit IN3 clears BR", { clear: 1 });
+    assert.deepEqual(received.clear, [{ output: 4, stream: "all" }]);
+    assert.deepEqual(received.byPath.NHD_VW_TG4, { status: 2, text1: "BR", text2: "Unrouted", value: "" });
+    assert.deepEqual(received.byPath.NHD_VW_SRC3, { status: 1, text1: "BluRay", text2: "IN3", value: "" });
+    sendPanel("NHD_VW_SRC3", "Release");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.equal(received.route.length, 1, "release after clear hold must not route");
+  });
+
+  it("P6 Hybrid scene mixes Logical Screens and uncovered wall displays and switches source hold: clear text", async () => {
     const { received, mark, waitForEmit } = await loadVideowall({}, wallState({ type: "scene", name: "Hybrid" }));
     let before = mark();
     sendRefresh();
@@ -354,59 +400,107 @@ describe("nhd-videowall-ui component subflow", function () {
     before = mark();
     sendPanel("NHD_VW_W2", "Push");
     await waitForEmit(before, "MainWall Hybrid target list", { pages: 1 });
-    // Logical Screens alphabetically, then decoders 3 and 4 (TopTwo covers 1 and 2)
-    assert.deepEqual(targets(received), [
-      ["Side", "RawAlias", 1],
+    assert.deepEqual(slotList(received, "TG", 4), [
+      ["Side", "RawAlias", 2],
       ["TopTwo", "BluRay", 1],
       ["BL", "Laptop", 1],
       ["BR", "Unrouted", 1],
     ]);
 
+    // Select TopTwo (Logical Screen showing IN3) -> SRC3 lit without hold: clear
     before = mark();
-    sendPanel("NHD_VW_IN2", "Push");
     sendPanel("NHD_VW_TG2", "Push");
-    await waitForEmit(before, "Hybrid TopTwo Logical Screen route", { count: 2, lscreen: 1 });
-    assert.deepEqual(received.lscreen, [{ wall: "MainWall", scene: "Hybrid", lscreen: "TopTwo", input: 2 }]);
+    await waitForEmit(before, "select TopTwo Logical Screen");
+    assert.deepEqual(received.byPath.NHD_VW_SRC3, { status: 2, text1: "BluRay", text2: "IN3", value: "" });
+
+    // Route IN2 to TopTwo (Output 2)
     before = mark();
-    await tap("NHD_VW_TG4");
-    await waitForEmit(before, "Hybrid decoder 4 route output", { route: 1 });
-    assert.deepEqual(received.route, [{ input: 2, output: 4, stream: "all" }]);
-    assert.deepEqual(targets(received), [
-      ["Side", "RawAlias", 1],
-      ["TopTwo", "Laptop", 2],
-      ["BL", "Laptop", 2],
-      ["BR", "Laptop", 2],
-    ]);
+    await tap("NHD_VW_SRC2");
+    await waitForEmit(before, "route IN2 to TopTwo", { lscreen: 1 });
+    assert.deepEqual(received.lscreen, [{ wall: "MainWall", scene: "Hybrid", lscreen: "TopTwo", input: 2 }]);
+
+    // Select BL (uncovered display showing IN2) -> SRC2 lit with hold: clear
+    before = mark();
+    sendPanel("NHD_VW_TG3", "Push");
+    await waitForEmit(before, "select BL display");
+    assert.deepEqual(received.byPath.NHD_VW_SRC2, { status: 2, text1: "Laptop", text2: "hold: clear", value: "" });
+
+    // Route IN1 to BL (Output 3)
+    before = mark();
+    await tap("NHD_VW_SRC1");
+    await waitForEmit(before, "route IN1 to BL", { route: 1 });
+    assert.deepEqual(received.route, [{ input: 1, output: 3, stream: "all" }]);
   });
 
-  it("reverts optimistic scene, Logical Screen and decoder feedback on timeout and clears it on confirmation", async () => {
+  it("preserves raw unknown source aliases on displays and keeps pending clear until alias is gone", async () => {
     const state = wallState({ type: "scene", name: "Split" });
-    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall({ EXPECT_TIMEOUT_MS: 120 }, state);
+    state.routes.video.out1 = "MysteryTX";
+    const { received, globalCtx, mark, waitForEmit } = await loadVideowall({ HOLD_MS: 60 }, state);
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall Split raw alias", { pages: 1 });
+    assert.deepEqual(received.byPath.NHD_VW_TG1, { status: 2, text1: "TL", text2: "MysteryTX", value: "" });
+    assert.equal(received.byPath.NHD_VW_SRC1.status, 1, "unknown alias lights no source");
+
+    // Route IN1, then clear it, then confirm with MysteryTX still present -> still pending Unrouted
+    before = mark();
+    await tap("NHD_VW_SRC1");
+    await waitForEmit(before, "route IN1 over raw alias", { route: 1 });
+    before = mark();
+    sendPanel("NHD_VW_SRC1", "Push");
+    await waitForEmit(before, "clear IN1 on TL", { clear: 1 });
+    sendPanel("NHD_VW_SRC1", "Release");
+    assert.equal(received.byPath.NHD_VW_TG1.text2, "Unrouted");
+
+    before = mark();
+    sendRefresh("nhd.routes");
+    await waitForEmit(before, "refresh with raw alias does not confirm clear");
+    assert.equal(received.byPath.NHD_VW_TG1.text2, "Unrouted");
+
+    // Now device truly reports null -> clear confirmed
+    const cleared = wallState({ type: "scene", name: "Split" });
+    cleared.routes.video.out1 = "null";
+    globalCtx.set("nhd", cleared);
+    before = mark();
+    sendRefresh("nhd.routes");
+    await waitForEmit(before, "refresh with null confirms clear");
+    assert.equal(received.byPath.NHD_VW_TG1.text2, "Unrouted");
+  });
+
+  it("reverts optimistic scene, Logical Screen and display feedback on timeout and clears on confirm", async () => {
+    const state = wallState({ type: "scene", name: "Split" });
+    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
+      { HOLD_MS: 60, EXPECT_TIMEOUT_MS: 120 },
+      state
+    );
     let before = mark();
     sendRefresh();
     await waitForEmit(before, "initial wall feedback");
     before = mark();
     sendPanel("NHD_VW_W2", "Push");
-    sendPanel("NHD_VW_IN2", "Push");
-    await waitForEmit(before, "MainWall selection and IN2 selection", { count: 2, pages: 1 });
+    sendPanel("NHD_VW_TG4", "Push");
+    await waitForEmit(before, "MainWall BR selected", { count: 2, pages: 1 });
 
-    // Decoder route reverts without confirmation
+    // Display route reverts without confirmation
     before = mark();
-    await tap("NHD_VW_TG4");
-    await waitForEmit(before, "optimistic decoder route feedback", { route: 1 });
+    await tap("NHD_VW_SRC2");
+    await waitForEmit(before, "optimistic display route", { route: 1 });
     assert.equal(received.byPath.NHD_VW_TG4.text2, "Laptop");
     before = mark();
     sendRefresh("nhd.routes");
-    await waitForEmit(before, "unrelated nhd.routes refresh");
-    assert.equal(received.byPath.NHD_VW_TG4.text2, "Laptop", "unrelated refresh keeps pending state");
+    await waitForEmit(before, "unrelated refresh keeps pending");
+    assert.equal(received.byPath.NHD_VW_TG4.text2, "Laptop");
     before = mark();
-    await waitForEmit(before, "decoder route timeout reversion");
+    await waitForEmit(before, "display route timeout reversion");
     assert.equal(received.byPath.NHD_VW_TG4.text2, "Unrouted");
 
     // Confirmed route clears its timer
     before = mark();
-    await tap("NHD_VW_TG4");
-    await waitForEmit(before, "second decoder route output", { route: 1 });
+    await tap("NHD_VW_SRC2");
+    await waitForEmit(before, "second display route", { route: 1 });
     globalCtx.set("nhd", { ...state, routes: { video: { ...state.routes.video, out4: "in2" } } });
     before = mark();
     sendRefresh("nhd.routes");
@@ -415,22 +509,30 @@ describe("nhd-videowall-ui component subflow", function () {
     await wait(config.EXPECT_TIMEOUT_MS + NO_SEND_MARGIN_MS);
     assert.equal(received.feedback.length, countAfterConfirm);
 
-    // Scene and Logical Screen revert to the device's Split scene
+    // Scene recall reverts to device Split scene on timeout
     before = mark();
     sendPanel("NHD_VW_SC1", "Push");
-    sendPanel("NHD_VW_TG1", "Push");
-    await waitForEmit(before, "optimistic scene and Logical Screen feedback", { count: 2, scene: 1, lscreen: 1, pages: 1 });
+    await waitForEmit(before, "hold Combined recall", { scene: 1 });
+    assert.equal(received.byPath.NHD_VW_W2.text2, "Combined");
     assert.equal(received.byPath.NHD_VW_SC1.status, 2);
-    assert.deepEqual(targets(received), [["Full", "Laptop", 2]]);
+    assert.deepEqual(slotList(received, "TG", 4), [["Full", "Media", 2]]);
+    sendPanel("NHD_VW_SC1", "Release");
+
+    // Route Logical Screen Full optimistically, then both revert on timeout
     before = mark();
-    await waitForEmit(before, "scene and Logical Screen timeout reversion", { count: 2 });
+    await tap("NHD_VW_SRC2");
+    await waitForEmit(before, "optimistic lscreen route", { lscreen: 1 });
+    assert.deepEqual(slotList(received, "TG", 4), [["Full", "Laptop", 2]]);
+    before = mark();
+    await waitForEmit(before, "scene and lscreen timeout reversion", { count: 2 });
+    assert.equal(received.byPath.NHD_VW_W2.text2, "Split");
     assert.equal(received.byPath.NHD_VW_SC1.status, 1);
     assert.equal(received.byPath.NHD_VW_SC2.status, 2);
     assert.equal(received.byPath.NHD_VW_TG1.text1, "TL");
-    assert.equal(received.pages.length, 2, "timeouts never send page");
+    assert.equal(received.pages.length, 1, "timeouts never send page");
   });
 
-  it("pages walls, scenes, inputs and targets and cancels holds on a target page change", async () => {
+  it("pages walls, scenes, targets, and sources, keeps target across target pages, and clears holds on _SCENES or page change", async () => {
     const outputs = {};
     const wallOutputs = {};
     for (let i = 1; i <= 8; i++) {
@@ -449,8 +551,8 @@ describe("nhd-videowall-ui component subflow", function () {
       lscreenOutputs: { S1_Left: { "1": true } },
     };
     const { received, config, mark, waitForEmit } = await loadVideowall(
-      { WALL_SLOTS: 2, SCENE_SLOTS: 2, IN_SLOTS: 2, TARGET_SLOTS: 3, CLEAR_HOLD_MS: 60 },
-      { online: true, endpoints: { inputs, outputs }, routes: { video: {} }, videowalls }
+      { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 3, SRC_SLOTS: 2, HOLD_MS: 60 },
+      { online: true, endpoints: { inputs, outputs }, routes: { video: { out2: "in1" } }, videowalls }
     );
     let before = mark();
     sendRefresh();
@@ -459,84 +561,143 @@ describe("nhd-videowall-ui component subflow", function () {
     assert.deepEqual(received.byPath.NHD_VW_W_NEXT, { status: 1, text1: "", text2: "1/2", value: "" });
     before = mark();
     sendPanel("NHD_VW_W_NEXT", "Push");
-    await waitForEmit(before, "wall next page feedback");
+    await waitForEmit(before, "wall next page");
     assert.equal(received.byPath.NHD_VW_W1.text1, "C");
     assert.equal(received.byPath.NHD_VW_W2.status, 3);
     assert.deepEqual(received.byPath.NHD_VW_W_PREV, { status: 1, text1: "", text2: "2/2", value: "" });
     assert.equal(received.byPath.NHD_VW_W_NEXT.status, 2);
 
+    // Scene paging cancels an active scene hold
+    sendPanel("NHD_VW_SC1", "Push");
+    await wait(10);
     before = mark();
     sendPanel("NHD_VW_SC_NEXT", "Push");
-    sendPanel("NHD_VW_IN_DN", "Push");
-    sendPanel("NHD_VW_IN_DN", "Push");
-    await waitForEmit(before, "scene and input paging feedback", { count: 3 });
+    await waitForEmit(before, "scene next page cancels hold");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.scene, []);
     assert.equal(received.byPath.NHD_VW_SC1.text1, "S3");
     assert.equal(received.byPath.NHD_VW_SC_NEXT.status, 2);
-    assert.equal(received.byPath.NHD_VW_IN1.text2, "IN5");
-    assert.equal(received.byPath.NHD_VW_IN_DN.text2, "3/3");
+    sendPanel("NHD_VW_SC1", "Release");
 
-    // 1 Logical Screen + 7 uncovered decoders = 8 targets over 3 pages
-    assert.equal(received.byPath.NHD_VW_TG1.text1, "Left");
-    assert.equal(received.byPath.NHD_VW_TG2.text1, "D2");
-    assert.equal(received.byPath.NHD_VW_TG_NEXT.text2, "1/3");
-    sendPanel("NHD_VW_TG1", "Push");
+    // Source paging cancels an active source hold
+    before = mark();
+    sendPanel("NHD_VW_TG2", "Push");
+    await waitForEmit(before, "select D2 showing IN1");
+    sendPanel("NHD_VW_SRC1", "Push");
     await wait(10);
-    sendPanel("NHD_VW_TG3", "Push");
     before = mark();
-    sendPanel("NHD_VW_TG_NEXT", "Push");
-    await waitForEmit(before, "target next page cancelling hold");
-    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
-    assert.deepEqual(received.clear, [], "page change cancels the pending hold");
-    sendPanel("NHD_VW_TG3", "Release");
-    before = mark();
-    sendPanel("NHD_VW_TG_NEXT", "Push");
-    await waitForEmit(before, "final target page feedback");
-    assert.equal(received.byPath.NHD_VW_TG1.text1, "D7");
-    assert.equal(received.byPath.NHD_VW_TG3.status, 3);
-    assert.equal(received.byPath.NHD_VW_TG_NEXT.status, 2);
+    sendPanel("NHD_VW_SRC_NEXT", "Push");
+    await waitForEmit(before, "source next page cancels hold");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, []);
+    assert.equal(received.byPath.NHD_VW_SRC1.text2, "IN3");
+    sendPanel("NHD_VW_SRC1", "Release");
 
-    // Selecting a wall resets the scene and target pages
+    // Target paging keeps selectedTarget (D2) across pages and cancels holds
     before = mark();
-    sendPanel("NHD_VW_W_PREV", "Push");
-    sendPanel("NHD_VW_W1", "Push");
-    await waitForEmit(before, "wall re-selection resetting scene and target pages", { count: 2, pages: 1 });
-    assert.equal(received.byPath.NHD_VW_SC1.text1, "S1");
-    assert.equal(received.byPath.NHD_VW_TG1.text1, "Left");
+    sendPanel("NHD_VW_SRC_PREV", "Push");
+    await waitForEmit(before, "source prev page");
+    sendPanel("NHD_VW_SRC1", "Push");
+    await wait(10);
+    before = mark();
+    sendPanel("NHD_VW_TG_NEXT", "Push");
+    await waitForEmit(before, "target next page cancels hold");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, []);
+    assert.equal(received.byPath.NHD_VW_TG1.text1, "D4");
+    assert.equal(received.status.at(-1).text, "A | S1 | D2", "target paging preserves selectedTarget");
+
+    // _SCENES top bar button clears holds without emitting page
+    sendPanel("NHD_VW_SRC1", "Push");
+    await wait(10);
+    before = mark();
+    sendPanel("NHD_VW_SCENES", "Push");
+    await waitForEmit(before, "_SCENES clears holds without page");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, []);
+    assert.equal(received.pages.length, 0);
   });
 
-  it("handles offline state, custom prefixes and page IDs, and clears timers on unload", async () => {
+  it("handles offline state, custom prefixes/pages, and clears timers on unload", async () => {
     const state = wallState({ type: "scene", name: "Split" });
     state.online = false;
     const { received, config, mark, waitForEmit } = await loadVideowall(
-      { PREFIX: "nhd2", PATH_PREFIX: "VW2", SCENES_PAGE: "Scenes", ROUTE_PAGE: "Route", CLEAR_HOLD_MS: 60 },
+      { PREFIX: "nhd2", PATH_PREFIX: "VW2", ROUTE_PAGE: "Route", HOLD_MS: 60 },
       state,
       "nhd2"
     );
     let before = mark();
     sendRefresh();
     await waitForEmit(before, "initial offline feedback");
-    before = mark();
-    sendPanel("VW2_W2", "Push");
-    await waitForEmit(before, "custom prefix wall selection and Scenes page flip", { pages: 1 });
-    assert.deepEqual(received.pages, [{ path: "VW2_W2", page: "Scenes" }]);
-    assert.equal(received.byPath.VW2_SC2.status, 1, "offline -> no active highlight");
-    assert.deepEqual(received.byPath.VW2_TG1, { status: 1, text1: "TL", text2: "Offline", value: "" });
+    assert.deepEqual(received.byPath.VW2_W1, { status: 1, text1: "LobbyWall", text2: "Offline", value: "" });
+    assert.deepEqual(received.byPath.VW2_SC1, { status: 1, text1: "Welcome", text2: "Offline", value: "" });
     assert.equal(received.status.at(-1).fill, "red");
 
     before = mark();
-    sendPanel("VW2_SC2", "Push");
-    await waitForEmit(before, "custom prefix scene selection and Route page flip", { pages: 1 });
-    assert.deepEqual(received.pages.at(-1), { path: "VW2_SC2", page: "Route" });
+    sendPanel("VW2_W2", "Push");
+    await waitForEmit(before, "custom prefix wall selection and Route flip", { pages: 1 });
+    assert.deepEqual(received.pages, [{ path: "VW2_W2", page: "Route" }]);
+    assert.deepEqual(received.byPath.VW2_SC2, { status: 1, text1: "Split", text2: "Offline", value: "" });
+    assert.deepEqual(received.byPath.VW2_TG1, { status: 1, text1: "TL", text2: "Offline", value: "" });
+    assert.deepEqual(received.byPath.VW2_SRC1, { status: 1, text1: "Media", text2: "Offline", value: "" });
 
-    sendPanel("VW2_TG1", "Push");
+    // Unload clears active hold timers
+    sendPanel("VW2_SC1", "Push");
+    sendPanel("VW2_SRC1", "Push");
     await helper.unload();
-    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.scene, []);
     assert.deepEqual(received.clear, []);
   });
 
-  it("cancels an active decoder hold on external scene change so no stale clear fires at CLEAR_HOLD_MS", async () => {
+  it("cancels active scene hold when scene is removed or wall changes", async () => {
     const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
-      { CLEAR_HOLD_MS: 200 },
+      { HOLD_MS: 120 },
+      wallState({ type: "scene", name: "Split" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall selection", { pages: 1 });
+
+    // Remove Combined scene while holding SC1 -> no recall, no page flip on release
+    before = mark();
+    sendPanel("NHD_VW_SC1", "Push");
+    sendRefresh("sync");
+    await waitForEmit(before, "SC1 hold Push barrier");
+    const shrunk = wallState({ type: "scene", name: "Split" });
+    shrunk.videowalls.MainWall.scenes = ["Split"];
+    globalCtx.set("nhd", shrunk);
+    before = mark();
+    sendRefresh("nhd.videowalls");
+    await waitForEmit(before, "scene list shrunk");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    sendPanel("NHD_VW_SC1", "Release");
+    await wait(40);
+    assert.deepEqual(received.scene, [], "removed scene must not recall");
+    assert.equal(received.pages.length, 1, "removed scene must not flip to P6");
+
+    // Wall switch cancels active scene hold
+    globalCtx.set("nhd", wallState({ type: "scene", name: "Split" }));
+    before = mark();
+    sendRefresh("nhd.videowalls");
+    await waitForEmit(before, "restore MainWall scenes");
+    before = mark();
+    sendPanel("NHD_VW_SC1", "Push");
+    sendRefresh("sync");
+    await waitForEmit(before, "second SC1 hold barrier");
+    before = mark();
+    sendPanel("NHD_VW_W1", "Push");
+    await waitForEmit(before, "switch to LobbyWall cancels scene hold", { pages: 1 });
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.scene, [], "wall switch must cancel scene hold");
+  });
+
+  it("cancels active source hold on external or silent scene change so no stale clear or route fires", async () => {
+    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
+      { HOLD_MS: 180 },
       wallState({ type: "scene", name: "Split" })
     );
     let before = mark();
@@ -545,13 +706,12 @@ describe("nhd-videowall-ui component subflow", function () {
     before = mark();
     sendPanel("NHD_VW_W2", "Push");
     await waitForEmit(before, "MainWall Split target list", { pages: 1 });
-    assert.equal(received.byPath.NHD_VW_TG1.text1, "TL");
 
-    // Queue a same-scene refresh as a FIFO barrier so TG1 Push runs before globalCtx mutates.
+    // External scene change with refresh cancels active hold timer and prevents stale Release route
     before = mark();
-    sendPanel("NHD_VW_TG1", "Push");
+    sendPanel("NHD_VW_SRC1", "Push");
     sendRefresh("sync");
-    await waitForEmit(before, "TG1 decoder hold Push barrier");
+    await waitForEmit(before, "SRC1 lit hold Push barrier");
 
     globalCtx.set("nhd", wallState({ type: "scene", name: "Combined" }));
     before = mark();
@@ -559,97 +719,56 @@ describe("nhd-videowall-ui component subflow", function () {
     await waitForEmit(before, "Combined scene refresh feedback");
     assert.equal(received.byPath.NHD_VW_TG1.text1, "Full");
 
-    before = mark();
-    sendPanel("NHD_VW_TG1", "Push");
-    await waitForEmit(before, "Combined Logical Screen route output", { lscreen: 1 });
+    sendPanel("NHD_VW_SRC1", "Release");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, [], "stale hold timer must not clear out1");
+    assert.deepEqual(received.route, [], "stale Release must not route out1");
+    assert.deepEqual(received.lscreen, [], "stale Release must not route Full");
 
-    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
-    assert.deepEqual(received.clear, [], "stale hold timer must not clear out1 after scene change");
-  });
-
-  it("cancels an active decoder hold on external scene change so Release emits no stale route", async () => {
-    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
-      { CLEAR_HOLD_MS: 200 },
-      wallState({ type: "scene", name: "Split" })
-    );
-    let before = mark();
-    sendRefresh();
-    await waitForEmit(before, "initial wall feedback");
-    before = mark();
-    sendPanel("NHD_VW_W2", "Push");
-    await waitForEmit(before, "MainWall Split target list", { pages: 1 });
-    assert.equal(received.byPath.NHD_VW_TG1.text1, "TL");
-
-    before = mark();
-    sendPanel("NHD_VW_TG1", "Push");
-    sendRefresh("sync");
-    await waitForEmit(before, "TG1 decoder hold Push barrier");
-
-    globalCtx.set("nhd", wallState({ type: "scene", name: "Combined" }));
-    before = mark();
-    sendRefresh("nhd.videowalls");
-    await waitForEmit(before, "Combined scene refresh feedback");
-    assert.equal(received.byPath.NHD_VW_TG1.text1, "Full");
-
-    sendPanel("NHD_VW_TG1", "Release");
-
-    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
-    assert.deepEqual(received.route, [], "Release after external scene change must not route old decoder out1");
-    assert.deepEqual(received.clear, [], "cancelled hold timer must not clear old decoder out1");
-  });
-
-  it("cancels an active decoder hold when the active scene changes without a prior refresh", async () => {
-    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
-      { CLEAR_HOLD_MS: 200 },
-      wallState({ type: "scene", name: "Split" })
-    );
-    let before = mark();
-    sendRefresh();
-    await waitForEmit(before, "initial wall feedback");
-    before = mark();
-    sendPanel("NHD_VW_W2", "Push");
-    await waitForEmit(before, "MainWall Split target list", { pages: 1 });
-
-    // Silent global state change before Push on the new Logical Screen
-    before = mark();
-    sendPanel("NHD_VW_TG1", "Push");
-    sendRefresh("sync");
-    await waitForEmit(before, "TG1 decoder hold Push barrier");
-    globalCtx.set("nhd", wallState({ type: "scene", name: "Combined" }));
-    before = mark();
-    sendPanel("NHD_VW_TG1", "Push");
-    await waitForEmit(before, "Combined Logical Screen route without prior refresh", { lscreen: 1 });
-    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
-    assert.deepEqual(received.clear, [], "Push on new Logical Screen must cancel stale hold");
-
-    // Silent global state change leaving TG1 empty before CLEAR_HOLD_MS
+    // Silent scene change (no refresh) before HOLD_MS expiry
     globalCtx.set("nhd", wallState({ type: "scene", name: "Split" }));
     before = mark();
     sendRefresh("nhd.videowalls");
     await waitForEmit(before, "restore Split scene");
     before = mark();
-    sendPanel("NHD_VW_TG1", "Push");
+    sendPanel("NHD_VW_SRC1", "Push");
     sendRefresh("sync");
-    await waitForEmit(before, "second TG1 decoder hold Push barrier");
-    const removedOutputs = wallState({ type: "scene", name: "Split" });
-    removedOutputs.videowalls.MainWall.outputs = {};
-    removedOutputs.videowallOutputs = {};
-    globalCtx.set("nhd", removedOutputs);
-    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
-    assert.deepEqual(received.clear, [], "hold timer must not clear removed decoder");
-    sendPanel("NHD_VW_TG1", "Release");
-    await wait(config.CLEAR_HOLD_MS + NO_SEND_MARGIN_MS);
-    assert.deepEqual(received.route, [], "Release on removed decoder must not route");
+    await waitForEmit(before, "second SRC1 hold barrier");
+    globalCtx.set("nhd", wallState({ type: "scene", name: "Combined" }));
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, [], "silent scene change must cancel hold timer");
+    sendPanel("NHD_VW_SRC1", "Release");
+    await wait(40);
+    assert.deepEqual(received.lscreen, [], "Release after silent scene change must not route");
   });
 
-  it("shows empty grids when there are no walls", async () => {
-    const { received, mark, waitForEmit } = await loadVideowall({}, { online: true, endpoints: { inputs: {} }, videowalls: {} });
-    const before = mark();
+  it("shows empty grids when there are no walls and supports single-wall videowallOutputs fallback", async () => {
+    const { received, globalCtx, mark, waitForEmit } = await loadVideowall(
+      {},
+      { online: true, endpoints: { inputs: {}, outputs: {} }, videowalls: {} }
+    );
+    let before = mark();
     sendRefresh();
     await waitForEmit(before, "empty grid feedback");
     assert.deepEqual(received.byPath.NHD_VW_W1, { status: 3, text1: "", text2: "", value: "" });
     assert.equal(received.byPath.NHD_VW_SC1.status, 3);
     assert.equal(received.byPath.NHD_VW_TG1.status, 3);
-    assert.equal(received.status.at(-1).text, "no wall | no scene | none");
+    assert.equal(received.byPath.NHD_VW_SRC1.status, 3);
+    assert.equal(received.status.at(-1).text, "no wall | no scene | no target");
+
+    globalCtx.set("nhd", {
+      online: true,
+      endpoints: { inputs: { "1": "IN1-A" }, outputs: { "1": "OUT1-A", "2": "OUT2-B" } },
+      routes: { video: {} },
+      videowallOutputs: { "1": true, "2": true },
+      videowalls: { Only: { scenes: ["S1"], active: { type: "scene", name: "S1" }, lscreens: {}, outputs: {} } },
+    });
+    before = mark();
+    sendRefresh("nhd.videowalls");
+    await waitForEmit(before, "single-wall fallback outputs");
+    assert.deepEqual(slotList(received, "TG", 4), [
+      ["A", "Unrouted", 2],
+      ["B", "Unrouted", 1],
+    ]);
   });
 });
