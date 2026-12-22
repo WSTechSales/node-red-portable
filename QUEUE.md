@@ -24,8 +24,16 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q53** [test] Test Synergy's 18-buttons-per-page and 10-page guidance on the SYN-TP10-B (2026-12-22)
   - Ryan 2026-12-22: both numbers come from the vendor plugin docs and look like WyreStorm design recommendations. Build a throwaway panel with one 19+ button page and 11+ pages, push it to the bench panel, and record whether Designer and the panel accept, render and send every button. Update the style guide quirks row with the result. Until then tools/nhd_panel_layout.py keeps enforcing 18 per page.
 - **Q57** [test] Q55 bench after Q56. Record NHD raw replies while opening a mixed wall on P6. With no selection tap a display and expect silence. Pick one input on the left and tap a Logical screen and two uncovered displays on the right. Expect one route per tap, matching source labels and lit outputs. Hold a display 800 ms for one clear and no release route. Hold a Logical screen for no command. Leave via Scenes, tap a scene and verify P6 opens unselected without recall. Hold a P5 scene 800 ms and verify one recall in place. (2026-12-22)
+- **Q58** [test] After Q56, record P3 and P9 source-first routing and hold timing on the SYN-TP10-B (2026-12-22)
+  - After Q56 is on the bench, run runtime/nr synctl watch lock-demo --out /tmp/q54-zones.log --duration 180 with a fresh log path. On P3 tap a zone before selecting an input (no route), select one input and tap two zones (one matrix set per zone, selection stays lit). Hold a zone 800 ms (only P9 opens, selection resets). Check names, highlights and partial on n of m counts. Select an input, tap a display and press Display On then Zone Off. Expect CEC for that display then the whole zone. Hold a display and Whole zone for 800 ms each. Expect matrix set null for just that display then every non-wall member, no route on release. Go Back and tap a zone without selecting an input (no command). Check pacing, label fit and record both page results and log in site notes.
 
 ## queued-for-review
+
+- **Q55** [feature] nhd-videowall-ui 4.0.0: source-first routing on P6 Wall Routing (ADR 0026) (2026-12-22)
+  - ADR 0026. P6: inputs left, Logical screens then uncovered wall displays right. Same select-input/tap-output/hold-display-to-clear rules as zones 2.0.0; Logical screen has no clear. P4/P5 unchanged. Act only on what the panel last drew. Update specs, formal verifier (+self-test), README. Component only: do not touch sites/ or tools/.
+  - dispatch: ctx_43e4fd99a257 (codex gpt-6.3-astra high, feature role)
+  - branch: Messaiga/feat/q55-videowall-source-first
+  - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.))
 
 ## claimed
 
@@ -33,10 +41,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - ADR 0026. Inputs left, zones/displays right. Tap input selects (stays selected until another input or leaving the page); tap output routes it; outputs on the selected input are lit; tiles name current source; zone shows 'on n of m'; hold display 800 ms clears; P3 hold zone opens P9; P9 hold Whole zone clears the zone; output tap with no input does nothing. Act only on what the panel last drew. Update specs, formal verifier (+self-test), README Scope and wiring. Component only: do not touch sites/ or tools/nhd_panel_layout.py.
   - branch: Messaiga/feat/q54-zones-source-first
   - dispatch: ctx_5455592cf40b (codex gpt-6.3-astra high, feature role)
-- **Q55** [feature] nhd-videowall-ui 4.0.0: source-first routing on P6 Wall Routing (ADR 0026) (2026-12-22)
-  - ADR 0026. P6: inputs left, Logical screens then uncovered wall displays right. Same select-input/tap-output/hold-display-to-clear rules as zones 2.0.0; Logical screen has no clear. P4/P5 unchanged. Act only on what the panel last drew. Update specs, formal verifier (+self-test), README. Component only: do not touch sites/ or tools/.
-  - branch: Messaiga/feat/q55-videowall-source-first
-  - dispatch: ctx_43e4fd99a257 (codex gpt-6.3-astra high, feature role)
 
 ## queued
 
