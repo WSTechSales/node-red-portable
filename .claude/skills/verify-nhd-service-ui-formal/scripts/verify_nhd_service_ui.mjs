@@ -352,6 +352,16 @@ function runChecks(fnSource) {
     h.panel("TGT2", "Push");
     h.tick(4000);
     assert.equal(h.events.reboots.length, 0, "I1: no decoder reboot while offline");
+
+    // Online state unknown (before the first Watchdog) never reboots
+    const unknown = baseNhd({ rebooting: {} });
+    delete unknown.online;
+    h.setNhd(unknown);
+    h.refresh();
+    h.panel("CAT1", "Push");
+    h.panel("TGT1", "Push");
+    h.tick(4000);
+    assert.equal(h.events.reboots.length, 0, "I1: no reboot while online state is unknown");
     h.finalize();
     checks++;
   }
@@ -494,9 +504,9 @@ if (!selfTest) {
 const mutations = [
   ["I1: Release emits reboot (tap)", [['if (event === "Release") {', 'if (event === "Release") { emitFeedback({ endpoint: "controller" });']]],
   ["I1: Allow reboot while offline", [
-    ['if (view.online === false) return null;', '/* mutated */'],
-    ['if (view.online === false) return false;', '/* mutated */'],
-    ['if (liveView.online === false || state.category !== entry.category || state.tgtPage !== entry.tgtPage) return;', 'if (state.category !== entry.category || state.tgtPage !== entry.tgtPage) return;'],
+    ['if (view.online !== true) return null;', '/* mutated */'],
+    ['if (view.online !== true) return false;', '/* mutated */'],
+    ['if (liveView.online !== true || state.category !== entry.category || state.tgtPage !== entry.tgtPage) return;', 'if (state.category !== entry.category || state.tgtPage !== entry.tgtPage) return;'],
   ]],
   ["I1: Allow hold on already-rebooting target", [
     ['if (!target || target.ids.length === 0 || isTargetRebooting(target, view.rebooting)) return null;', 'if (!target || target.ids.length === 0) return null;'],

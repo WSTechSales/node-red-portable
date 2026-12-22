@@ -181,6 +181,20 @@ describe("nhd-service-ui component", function () {
         assert.deepEqual(received.reboots, [{ endpoint: "controller" }]);
     });
 
+    it("never reboots while the NHD online state is still unknown (before the first Watchdog)", async () => {
+        await load();
+        const nhd = sampleNhd();
+        delete nhd.online;
+        globalCtx.set("nhd", nhd);
+        await sendRefresh("online unknown");
+
+        sendPanel("NHD_SVC_TGT1", "Push");
+        await wait(HOLD_MS + NO_SEND_MARGIN_MS);
+        sendPanel("NHD_SVC_TGT1", "Release");
+        await wait(NO_SEND_MARGIN_MS);
+        assert.deepEqual(received.reboots, []);
+    });
+
     it("lists All tile first for All endpoints, Encoders, Decoders and Zones", async () => {
         await load();
         await sendRefresh();
