@@ -3,7 +3,7 @@
 Back to [Control drivers](../../README.md) and [README](../../../README.md). See also [Setup wizard](../../../palette/node-red-setup-wizard/README.md).
 
 - **Category:** `networkhd`
-- **Flow:** `nhd-ctl.json` (`Driver version: 2.3.0`, node-ID prefix `drv_nhd_`)
+- **Flow:** `nhd-ctl.json` (`Driver version: 2.4.0`, node-ID prefix `drv_nhd_`)
 - **Transport:** TCP `:23` (raw Telnet, no login)
 - **API document:** `api/NetworkHD_API_v6.7.pdf`
 - **Simulator profile:** `nhd-ctl`
@@ -20,7 +20,7 @@ This driver covers what a SYN-CTL panel or a **Room tab** needs to run an NHD sy
 - Standard and wall-in-wall video walls.
 - CEC on and standby, sink power, RX analog volume and mute.
 - **Zones** (2.3.0): Console display groups from `config get devicejsonstring`, published as `global.nhd.groups`. A decoder list also accepts `group:<name>`, sent as one command for every decoder in the group. The driver also publishes when it last saw the NHD come online (`global.nhd.onlineSince`).
-- Send IR, serial and CEC to an endpoint (2.4.0): `infrared`, `serial` and `cec` (API 8.1, 8.2). Listen for received IR, serial and CEC on an endpoint (`matrix infrared2 set`, `serial2`, `config set device cec notify`) and pass `notify irinfo`, `serialinfo` and `cecinfo` out as events on one link out (API 6.5, 6.6, 12.2). The codes belong to the site or to the controlled device's driver, never to this driver.
+- Send IR, serial and CEC to an endpoint: `infrared`, `serial` and `cec` (API 8.2). Listen for received IR, serial and CEC on an endpoint (`matrix infrared2 set`, `serial2`, `config set device cec notify`, API 6.5, 6.6, 12.1) and pass `notify irinfo`, `serialinfo` and `cecinfo` out as events on `-> NHD Received` (API 12.2). The codes belong to the site or to the controlled device's driver, never to this driver.
 - Reboot (2.5.0): the controller (`config set reboot`), and any list of encoders, decoders or a zone (`config set device reboot`, API 5.1).
 - Multiview (2.6.0): every API section 11 command and the 13.5 queries, with published Multiview state per decoder.
 
@@ -79,6 +79,12 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
   - `NHD: Sink power output` (`msg.output` number, `"group:<name>"`, or array mixing them, `msg.power` = `"on"` | `"off"`)
   - `NHD: Analog volume output` (`msg.output`, `msg.action` = `"up"` | `"down"` | `"mute"` | `"unmute"`)
   - `NHD: Video source switch input` (`msg.input`, `msg.source` = `"hdmi"` | `"usb-c"`)
+- **IR, serial and CEC link ins** (see `NHD IR, Serial and CEC Commands`; `group:<name>` expands to `global.nhd.groups` in sequence order, deduplicated by resolved alias; quotes/CR/LF or invalid parameters record a problem and send nothing):
+  - `NHD Send IR` (`msg.endpoint` = `"in<n>"` | `"out<n>"` | `"group:<name>"` | array mixing them, `msg.data` string with no `"`, CR or LF)
+  - `NHD Send Serial` (`msg.endpoint`, `msg.data` string with no `"`, CR or LF, optional `msg.baud` `9600`, `msg.bits` `8`, `msg.parity` `"n"`, `msg.stop` `1`, `msg.cr`/`msg.lf`/`msg.hex` bool or `"on"`/`"off"`, default `false`)
+  - `NHD Send CEC` (`msg.output` number, `"group:<name>"`, or array mixing them, `msg.data` hex string without spaces)
+  - `NHD Listen` (`msg.endpoint`, `msg.kind` = `"ir"` | `"serial"` | `"cec"`, `msg.enabled` bool or `"on"`/`"off"`)
+- **Link out `-> NHD Received`:** event stream, not stored in `global.nhd` (also wired to `NHD Received` -> disabled debug `NHD received events` so sites that do not subscribe stay clean). Emits `{ topic: "nhd.received.<kind>.<endpoint>", payload: { endpoint, kind, format, data } }` from `notify irinfo` (`kind: "ir"`, `format: "raw"`), `notify serialinfo` (`kind: "serial"`, `format: "hex"` | `"ascii"`, multi-line body joined with `\n`), and `notify cecinfo` (`kind: "cec"`, `format: "hex"`) (API 12.2). Combined TRX resolves via `<alias> rx` first; unknown aliases pass through as sent.
 - **Video wall link ins (by name):** see [Video Walls](#video-walls). Every one takes `msg.wall` and `msg.scene` (the scene or wscene name):
   - `NHD: Scene active`
   - `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`)
@@ -105,6 +111,12 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
 | `config set device cec onetouchplay\|standby <out...>` | Sec 8.1 |
 | `config set device sinkpower on\|off <out...>` | Sec 8.1 |
 | `config set device audio volume up\|down\|mute\|unmute analog <out>` | Sec 9.1 |
+| `infrared "<irdata>" <in\|out>` | Sec 8.2 |
+| `serial -b <baud>-<bits><parity><stop> -r <on\|off> -n <on\|off> -h <on\|off> "<data>" <in\|out>` | Sec 8.2 |
+| `cec "<cecdata>" <out>` | Sec 8.2 |
+| `matrix infrared2 set <in\|out> api\|null` | Sec 6.5 |
+| `matrix serial2 set <in\|out> api\|null` | Sec 6.6 |
+| `config set device cec notify on\|off <in\|out>` | Sec 12.1 |
 | `config get devicelist`, `config get name` | Sec 13.1, 13.2 |
 | `config get devicejsonstring` | Sec 13.1, Appendix A |
 | `matrix video get`, `matrix audio get`, `matrix usb get` | Sec 13.3 |
@@ -182,7 +194,7 @@ global.nhd = {
 | `videowalls.<wall>.lscreenOutputs` | `nhd-matrix-ui`, `nhd-videowall-ui` | Maps each `<scene>_<lscreen>` key to the decoder numbers (`{ "<outNum>": true }`) its `Row n:` lines cover; committed on the blank-line end of `vw get`. |
 | `videowalls.<wall>.windows` | Room tabs | Only meaningful while `active.type` is `"wscene"`; activating a wscene clears it. |
 
-**Parser working state (`global.nhd_parser`).** Internal cursors and discovery staging live in a separate sibling global object (`matrixSection`, `vwSection`, `discovered`) per [ADR 0022](../../../docs/adr/0022-parser-working-state-separate-global.md). `Route by keyword` keeps all rules pure regex so lines remain strictly FIFO; multi-line `scene get`, `wscene2 get`, `vw get` and `config get devicejsonstring` body lines buffer in core `join` nodes and commit to `global.nhd` in one write on the blank line (or closing `]` for `devicejsonstring`) ending each reply. Room tabs and components never read `global.nhd_parser`.
+**Parser working state (`global.nhd_parser`).** Internal cursors and discovery staging live in a separate sibling global object (`matrixSection`, `vwSection`, `serialOpen`, `serialGot`, `serialLen`, `discovered`) per [ADR 0022](../../../docs/adr/0022-parser-working-state-separate-global.md). `Route by keyword` keeps all rules pure regex so lines remain strictly FIFO; multi-line `scene get`, `wscene2 get`, `vw get` and `config get devicejsonstring` body lines buffer in core `join` nodes and commit to `global.nhd` in one write on the blank line (or closing `]` for `devicejsonstring`) ending each reply. `notify serialinfo` preserves `rawLine` (stripping at most one leading `>` Telnet prompt so device `>` and whitespace remain verbatim), buffers in its own core `join` node while `global.nhd_parser.serialOpen` is `true`, and flushes to `-> NHD Received` when `infolen` is reached, on the next `notify` or poll/reply header, or after 250 ms quiet (reset on deploy). Room tabs and components never read `global.nhd_parser`.
 
 ## Video Walls
 
@@ -230,8 +242,8 @@ The Q-SYS NetworkHD plugin (1.2.1.0, `docs/reference/qsys-networkhd-1.2.1.0/`) i
 | Analog audio routing (`matrix audio2 set`) | 6.3, 7.2 | Out |
 | Audio return, ARC (`matrix audio3 set`, ARC query) | 6.3, 13.3 | Out |
 | TX and RX audio settings beyond RX analog volume and mute | 7.2, 9.1 | Out |
-| IR and serial per endpoint (send, listen) | 6.5, 6.6, 8.2, 12.2 | In (2.4.0) |
-| CEC per endpoint beyond on and standby (raw `cec`, listen) | 8.1, 12.2 | In (2.4.0) |
+| IR and serial per endpoint (send, listen) | 6.5, 6.6, 8.2, 12.2 | In, built (not proven on hardware) |
+| CEC per endpoint beyond on and standby (raw `cec`, listen) | 8.2, 12.1, 12.2 | In, built |
 | Reboot per endpoint and controller | 5.1 | In (2.5.0) |
 | Multiview (single encoder, preset and custom layouts, PiP, queries) | 11, 13.5 | In (2.6.0) |
 | Image preview | 14 | Non-goal |

@@ -682,5 +682,55 @@ describe('engine', function () {
       const trx = devices.find((d) => d.aliasName === 'IN5OUT5-LAPTOP-LOUNGE');
       assert.deepStrictEqual(trx.group, [{ name: 'Lounge', sequence: 1 }]);
     });
+
+    it('nhd-ctl handles IR, serial and CEC send/listen commands and broadcasts notify irinfo/cecinfo', async function () {
+      const sim = await startSim(profiles.get('nhd-ctl'));
+      const c1 = await openClient(sim.port);
+      const c2 = await openClient(sim.port);
+      await c1.waitFor((s) => s.includes('Welcome to NetworkHD\r\n'));
+      await c2.waitFor((s) => s.includes('Welcome to NetworkHD\r\n'));
+      c1.clear();
+      c2.clear();
+
+      c1.send('matrix infrared2 set DISPLAY1 api\r\n');
+      assert.strictEqual(await c1.waitFor((s) => s.includes('\r\n')), '>matrix infrared2 set DISPLAY1 api\r\n');
+      assert.strictEqual(sim.getState().infrared2.DISPLAY1, 'api');
+      c1.clear();
+
+      c1.send('matrix serial2 set DISPLAY1 api\r\n');
+      assert.strictEqual(await c1.waitFor((s) => s.includes('\r\n')), '>matrix serial2 set DISPLAY1 api\r\n');
+      assert.strictEqual(sim.getState().serial2.DISPLAY1, 'api');
+      c1.clear();
+
+      c1.send('config set device cec notify on DISPLAY1\r\n');
+      assert.strictEqual(await c1.waitFor((s) => s.includes('\r\n')), '>config set device cec notify on DISPLAY1\r\n');
+      assert.strictEqual(sim.getState().cecNotify.DISPLAY1, 'on');
+      c1.clear();
+
+      c1.send('cec "FF36" DISPLAY1\r\n');
+      assert.strictEqual(await c1.waitFor((s) => s.includes('\r\n')), '>cec "FF36" DISPLAY1\r\n');
+      assert.strictEqual(await c2.waitFor((s) => s.includes('notify cecinfo')), '>notify cecinfo DISPLAY1 "FF36"\r\n');
+      c1.clear();
+      c2.clear();
+
+      c1.send('infrared "0000 0067 0000 0015" SOURCE1\r\n');
+      assert.strictEqual(await c1.waitFor((s) => s.includes('\r\n')), '>infrared "0000 0067 0000 0015" SOURCE1\r\n');
+      assert.strictEqual(await c2.waitFor((s) => s.includes('notify irinfo')), '>notify irinfo SOURCE1 "0000 0067 0000 0015"\r\n');
+      c1.clear();
+      c2.clear();
+
+      c1.send('serial -b 115200-8n1 -r on -n on -h off "vol +80dB" SOURCE1\r\n');
+      assert.strictEqual(
+        await c1.waitFor((s) => s.includes('\r\n')),
+        '>serial -b 115200-8n1 -r on -n on -h off "vol +80dB" SOURCE1\r\n'
+      );
+      c1.clear();
+
+      c1.send('serial -b 19200-7e2 -r off -n off -h on "4c 6f 72 65 6d" DISPLAY1\r\n');
+      assert.strictEqual(
+        await c1.waitFor((s) => s.includes('\r\n')),
+        '>serial -b 19200-7e2 -r off -n off -h on "4c 6f 72 65 6d" DISPLAY1\r\n'
+      );
+    });
   });
 });

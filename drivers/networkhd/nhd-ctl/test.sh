@@ -175,7 +175,9 @@ def grp_inject(tid, link_name, **fields):
     link_in = next(n["id"] for n in flow if n.get("type") == "link in" and n.get("name") == link_name)
     props = []
     for k, v in fields.items():
-        if isinstance(v, (list, dict)):
+        if isinstance(v, bool):
+            props.append({"p": k, "v": "true" if v else "false", "vt": "bool"})
+        elif isinstance(v, (list, dict)):
             props.append({"p": k, "v": json.dumps(v), "vt": "json"})
         elif isinstance(v, int):
             props.append({"p": k, "v": str(v), "vt": "num"})
@@ -214,6 +216,53 @@ for n in flow:
     for port in n.get("wires") or []:
         if dbg in port:
             port.append("test_tap_unparsed")
+# third test-only tap: every event emitted on NHD Received
+flow.append({"id": "test_tap_recv", "type": "function", "z": tab["id"], "name": "test tap recv",
+             "func": "const l = global.get('nhd_received') || [];\nl.push({t: msg.topic, p: msg.payload});\nglobal.set('nhd_received', l);\nreturn null;",
+             "outputs": 1, "x": 100, "y": 180, "wires": [[]]})
+next(n for n in flow if n.get("name") == "NHD Received" and n.get("type") == "link in")["wires"][0].append("test_tap_recv")
+# test-only injects for Q33 IR, serial, CEC send and listen
+grp_inject("test_sl_ir_tx", "NHD Send IR", endpoint="in1", data="0000 0067 0000 0015")
+grp_inject("test_sl_ir_rx", "NHD Send IR", endpoint="out1", data="0000 006D 0022 0002")
+grp_inject("test_sl_ir_grp", "NHD Send IR", endpoint="group:Lobby", data="0000 0067 0001")
+grp_inject("test_sl_ir_trx_dedup", "NHD Send IR", endpoint=["in3", "out3"], data="0000 0067 0002")
+grp_inject("test_sl_ser_def", "NHD Send Serial", endpoint="out1", data="PWR=1")
+grp_inject("test_sl_ser_ascii", "NHD Send Serial", endpoint="in1", data="vol +80dB", baud=115200, bits=8, parity="n", stop=1, cr=True, lf=True, hex=False)
+grp_inject("test_sl_ser_hex", "NHD Send Serial", endpoint="group:Lobby", data="4c 6f 0D 0A", baud=19200, bits=7, parity="E", stop=2, cr="off", lf="off", hex="on")
+grp_inject("test_sl_cec_num", "NHD Send CEC", output=1, data="FF36")
+grp_inject("test_sl_cec_grp", "NHD Send CEC", output="group:Lobby", data="4004")
+grp_inject("test_sl_cec_mixed", "NHD Send CEC", output=["group:Lounge", 1], data="0000")
+grp_inject("test_sl_lst_ir_on", "NHD Listen", endpoint="out1", kind="ir", enabled=True)
+grp_inject("test_sl_lst_ir_off", "NHD Listen", endpoint="group:Lobby", kind="ir", enabled=False)
+grp_inject("test_sl_lst_ser_on", "NHD Listen", endpoint=["in3", "out3"], kind="serial", enabled="on")
+grp_inject("test_sl_lst_ser_off", "NHD Listen", endpoint="in1", kind="serial", enabled="off")
+grp_inject("test_sl_lst_cec_on", "NHD Listen", endpoint="group:Lobby", kind="cec", enabled=True)
+grp_inject("test_sl_lst_cec_off", "NHD Listen", endpoint="out2", kind="cec", enabled=False)
+# Invalid / rejection cases (must report problem and send nothing)
+grp_inject("test_sl_bad_ir_quote", "NHD Send IR", endpoint="in1", data='0000 "bad"')
+grp_inject("test_sl_bad_ser_quote", "NHD Send Serial", endpoint="out1", data='vol "bad"')
+grp_inject("test_sl_bad_ser_spec", "NHD Send Serial", endpoint="out1", data="OK", baud=1234)
+grp_inject("test_sl_bad_ser_cr", "NHD Send Serial", endpoint="out1", data="OK", cr=1)
+grp_inject("test_sl_bad_ser_lf", "NHD Send Serial", endpoint="out1", data="OK", lf="yes")
+grp_inject("test_sl_bad_ser_hex", "NHD Send Serial", endpoint="out1", data="4c 6f", hex="true")
+grp_inject("test_sl_bad_ser_hex_gg", "NHD Send Serial", endpoint="out1", data="GG", hex=True)
+grp_inject("test_sl_bad_ser_hex_nospace", "NHD Send Serial", endpoint="out1", data="4c6f", hex=True)
+grp_inject("test_sl_bad_cec_quote", "NHD Send CEC", output=1, data='FF"36')
+grp_inject("test_sl_bad_cec_space", "NHD Send CEC", output=1, data="FF 36")
+grp_inject("test_sl_bad_cec_odd", "NHD Send CEC", output=1, data="FF3")
+grp_inject("test_sl_bad_cec_tx", "NHD Send CEC", output="in1", data="FF36")
+grp_inject("test_sl_bad_lst_kind", "NHD Listen", endpoint="out1", kind="audio", enabled=True)
+grp_inject("test_sl_bad_lst_en", "NHD Listen", endpoint="out1", kind="cec")
+grp_inject("test_sl_bad_grp", "NHD Send IR", endpoint="group:Nope", data="0000")
+grp_inject("test_sl_bad_empty_grp", "NHD Send Serial", endpoint="group:Empty", data="OK")
+grp_inject("test_sl_bad_alias", "NHD Send IR", endpoint="in9", data="0000")
+grp_inject("test_sl_bad_ep", "NHD Listen", endpoint="usb1", kind="ir", enabled=True)
+# Test helper: clear nhd_received and set serialOpen=true to verify deploy reset
+flow.append({"id": "test_sl_set_serial_open", "type": "inject", "z": tab["id"], "name": "test_sl_set_serial_open", "props": [],
+             "repeat": "", "crontab": "", "once": False, "onceDelay": 0.1, "topic": "", "x": 100, "y": 420, "wires": [["test_sl_set_serial_open_chg"]]})
+flow.append({"id": "test_sl_set_serial_open_chg", "type": "change", "z": tab["id"], "name": "test_sl_set_serial_open_chg",
+             "rules": [{"t": "set", "p": "nhd_parser.serialOpen", "pt": "global", "to": "true", "tot": "bool"}],
+             "action": "", "property": "", "from": "", "to": "", "reg": False, "x": 240, "y": 420, "wires": [[]]})
 json.dump(flow, open(dst, "w"))
 PY
   "$NR" deploy "$tmp" >/dev/null
@@ -590,6 +639,7 @@ printf 'PASS nhd-ctl Q5 aliases with spaces (regular + combined) -> unrecognised
 
 # A single discovered USB2 must still report the gap before it.
 "$NR" sim set nhd-ctl aliases "${CLEAN_ALIASES/USB1-Camera/USB2-Camera}" >/dev/null
+"$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL","USB2-Camera":"NULL"}' >/dev/null
 nhd_discover
 wait_nhd 'g.get("problems") == ["USB1 is missing (numbering has a gap)"] and g.get("endpoints", {}).get("usb") == {"2":"USB2-Camera"}'
 nhd_status_wait red "1 problem(s)"
@@ -599,6 +649,7 @@ printf 'PASS nhd-ctl discovery reports missing USB1 when only USB2 is present\n'
 nhd_discover
 CLEAN_MAP='g.get("problems") == [] and g.get("endpoints") == {"inputs":{"1":"IN1-PRESENT","2":"IN2-COLLAB"},"outputs":{"1":"OUT1-MAIN","2":"OUT2-COLLAB"},"usb":{"1":"USB1-Camera"}} and g.get("ids") == {"in1-present":"in1","in2-collab":"in2","out1-main":"out1","out2-collab":"out2","usb1-camera":"usb1"}'
 wait_nhd "$CLEAN_MAP"
+"$NR" sim set nhd-ctl usb '{"USB1-Camera":"NULL"}' >/dev/null
 nhd_status_wait green "endpoints ok"
 printf 'PASS nhd-ctl Q8 clean discovery clears problems (green endpoints ok)\n'
 
@@ -1192,6 +1243,240 @@ if bad != ["Row 1: OUT1-MAIN", "zzz control line", "{stray-brace}"]:
     sys.exit(1)
 PY
 printf 'PASS nhd-ctl Q32 devicejsonstring inline/empty/truncated/invalid/stray handled cleanly\n'
+
+# Q33. IR, serial and CEC send/listen commands, quoting, group expansion, TRX dedup, rejections, and -> NHD Received events
+# Disable periodic 30s polling so the no-poll assertion below cannot race with a scheduled poll
+deploy_flow "" "" "" "" "" 1
+wait_nhd 'g.get("online") is True' 12
+# Restore Lobby/Lounge groups for Q33 command tests
+"$NR" sim send nhd-ctl \
+  'device json string:[' \
+  '{"aliasName":"OUT2-COLLAB","group":[{"name":"Lobby","sequence":1}]},' \
+  '{"aliasName":"OUT1-MAIN","group":[{"name":"Lobby","sequence":2},{"name":"Lounge","sequence":2}]},' \
+  '{"aliasName":"IN3OUT3-HUDDLE-LOUNGE","group":[{"name":"Lounge","sequence":1}]}' \
+  ']' >/dev/null
+wait_nhd 'g.get("groups") == {"Lobby": ["out2", "out1"], "Lounge": ["out3", "out1"]}' 6
+
+sim_snapshot "$WORK_DIR/sl-cmds-b.json"
+fire_inject_id test_sl_ir_tx
+wait_sent 'infrared "0000 0067 0000 0015" IN1-PRESENT'
+fire_inject_id test_sl_ir_rx
+wait_sent 'infrared "0000 006D 0022 0002" OUT1-MAIN'
+fire_inject_id test_sl_ir_grp
+wait_sent 'infrared "0000 0067 0001" OUT2-COLLAB'
+wait_sent 'infrared "0000 0067 0001" OUT1-MAIN'
+fire_inject_id test_sl_ir_trx_dedup
+wait_sent 'infrared "0000 0067 0002" IN3OUT3-HUDDLE-LOUNGE'
+
+fire_inject_id test_sl_ser_def
+wait_sent 'serial -b 9600-8n1 -r off -n off -h off "PWR=1" OUT1-MAIN'
+fire_inject_id test_sl_ser_ascii
+wait_sent 'serial -b 115200-8n1 -r on -n on -h off "vol +80dB" IN1-PRESENT'
+fire_inject_id test_sl_ser_hex
+wait_sent 'serial -b 19200-7e2 -r off -n off -h on "4c 6f 0D 0A" OUT2-COLLAB'
+wait_sent 'serial -b 19200-7e2 -r off -n off -h on "4c 6f 0D 0A" OUT1-MAIN'
+
+fire_inject_id test_sl_cec_num
+wait_sent 'cec "FF36" OUT1-MAIN'
+fire_inject_id test_sl_cec_grp
+wait_sent 'cec "4004" OUT2-COLLAB'
+wait_sent 'cec "4004" OUT1-MAIN'
+fire_inject_id test_sl_cec_mixed
+wait_sent 'cec "0000" IN3OUT3-HUDDLE-LOUNGE'
+
+fire_inject_id test_sl_lst_ir_on
+wait_sent 'matrix infrared2 set OUT1-MAIN api'
+fire_inject_id test_sl_lst_ir_off
+wait_sent 'matrix infrared2 set OUT2-COLLAB null'
+wait_sent 'matrix infrared2 set OUT1-MAIN null'
+fire_inject_id test_sl_lst_ser_on
+wait_sent 'matrix serial2 set IN3OUT3-HUDDLE-LOUNGE api'
+fire_inject_id test_sl_lst_ser_off
+wait_sent 'matrix serial2 set IN1-PRESENT null'
+fire_inject_id test_sl_lst_cec_on
+wait_sent 'config set device cec notify on OUT2-COLLAB'
+wait_sent 'config set device cec notify on OUT1-MAIN'
+fire_inject_id test_sl_lst_cec_off
+wait_sent 'config set device cec notify off OUT2-COLLAB'
+
+sleep 0.5
+"$NR" sim show nhd-ctl > "$WORK_DIR/sl-cmds-a.json"
+python3 - "$WORK_DIR/sl-cmds-b.json" "$WORK_DIR/sl-cmds-a.json" <<'PY'
+import json, sys
+before = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[1])).get("log", [])]
+after = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[2])).get("log", [])]
+overlap = 0
+for k in range(min(len(before), len(after)), 0, -1):
+    if before[-k:] == after[:k]:
+        overlap = k
+        break
+sent = [e[2].strip() for e in after[overlap:] if e[1] == "in"]
+dedup = sent.count('infrared "0000 0067 0002" IN3OUT3-HUDDLE-LOUNGE')
+ser_dedup = sent.count('matrix serial2 set IN3OUT3-HUDDLE-LOUNGE api')
+cec_dedup = sent.count('cec "0000" OUT1-MAIN')
+if dedup != 1 or ser_dedup != 1 or cec_dedup != 1:
+    print(f"FAIL nhd-ctl Q33: expected dedup counts 1/1/1, got {dedup}/{ser_dedup}/{cec_dedup}; sent={sent}", file=sys.stderr)
+    sys.exit(1)
+# Ensure matrix infrared2/serial2 set did not trigger a poll burst
+if any(s in ("matrix video get", "matrix audio get", "matrix usb get") for s in sent):
+    print(f"FAIL nhd-ctl Q33: send/listen triggered matrix poll: {sent}", file=sys.stderr)
+    sys.exit(1)
+PY
+printf 'PASS nhd-ctl Q33 IR/serial/CEC send and listen expand groups, dedup TRX, and skip polling\n'
+
+# Rejections: double quotes, invalid serial spec, CEC spaces/TX, bad listen kind/enabled, unknown/empty group, missing alias
+sim_snapshot "$WORK_DIR/sl-bad-b.json"
+fire_inject_id test_seed_empty_grp
+sleep 0.3
+for tid in \
+  test_sl_bad_ir_quote \
+  test_sl_bad_ser_quote \
+  test_sl_bad_ser_spec \
+  test_sl_bad_ser_cr \
+  test_sl_bad_ser_lf \
+  test_sl_bad_ser_hex \
+  test_sl_bad_ser_hex_gg \
+  test_sl_bad_ser_hex_nospace \
+  test_sl_bad_cec_quote \
+  test_sl_bad_cec_space \
+  test_sl_bad_cec_odd \
+  test_sl_bad_cec_tx \
+  test_sl_bad_lst_kind \
+  test_sl_bad_lst_en \
+  test_sl_bad_grp \
+  test_sl_bad_empty_grp \
+  test_sl_bad_alias \
+  test_sl_bad_ep; do
+  fire_inject_id "$tid"
+done
+wait_nhd 'all(p in g.get("problems", []) for p in [
+  "IR data contains double quote",
+  "serial data contains double quote",
+  "invalid serial settings 1234-8n1",
+  "invalid serial cr",
+  "invalid serial lf",
+  "invalid serial hex",
+  "invalid serial hex data",
+  "CEC data contains double quote",
+  "invalid CEC data",
+  "invalid endpoint in1",
+  "invalid listen kind audio",
+  "invalid listen enabled",
+  "unknown group Nope",
+  "empty group Empty",
+  "no alias for IN9",
+  "invalid endpoint usb1"
+])' 8
+sleep 0.5
+"$NR" sim show nhd-ctl > "$WORK_DIR/sl-bad-a.json"
+python3 - "$WORK_DIR/sl-bad-b.json" "$WORK_DIR/sl-bad-a.json" <<'PY'
+import json, sys
+before = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[1])).get("log", [])]
+after = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[2])).get("log", [])]
+overlap = 0
+for k in range(min(len(before), len(after)), 0, -1):
+    if before[-k:] == after[:k]:
+        overlap = k
+        break
+sent = [e[2].strip() for e in after[overlap:] if e[1] == "in"]
+bad = [s for s in sent if s.startswith(("infrared ", "serial ", "cec ", "matrix infrared2", "matrix serial2", "config set device cec notify"))]
+if bad:
+    print(f"FAIL nhd-ctl Q33: invalid commands were sent: {bad}", file=sys.stderr)
+    sys.exit(1)
+PY
+printf 'PASS nhd-ctl Q33 invalid/quoted send and listen commands report problems and send nothing\n'
+
+# Received notifications -> NHD Received (events, not state; global.nhd untouched)
+"$NR" sim send nhd-ctl \
+  'notify irinfo OUT1-MAIN "0000 0067 0000 0015"' \
+  'notify irinfo IN1-PRESENT "0000 006D 0001"' \
+  'notify irinfo IN3OUT3-HUDDLE-LOUNGE "0000 006E 0002"' \
+  'notify irinfo UNKNOWN-RX "0000 006F"' \
+  'notify cecinfo OUT2-COLLAB "FF36"' \
+  'notify cecinfo IN3OUT3-HUDDLE-LOUNGE "4004"' >/dev/null
+wait_ctx nhd_received 'len(g) >= 6' 6
+
+# serialinfo single-line hex
+"$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN hex 11:' '4c 6f 0D 0A' >/dev/null
+wait_ctx nhd_received 'len(g) >= 7' 6
+
+# serialinfo multi-line hex (exact infolen: 14 + 1 + 14 = 29)
+"$NR" sim send nhd-ctl 'notify serialinfo OUT2-COLLAB hex 29:' '4c 6f 72 65 6d' '69 70 73 75 6d' >/dev/null
+wait_ctx nhd_received 'len(g) >= 8' 6
+
+# serialinfo multi-line ascii (API 12.2 example: 63 + 1 + 58 = 122)
+"$NR" sim send nhd-ctl \
+  'notify serialinfo OUT1-MAIN ascii 122:' \
+  'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do' \
+  'eiusmod tempor incididunt ut labore et dolore magna aliqua' >/dev/null
+wait_ctx nhd_received 'len(g) >= 9' 6
+
+# serialinfo containing lines that look like NHD replies (exact infolen: 15 + 1 + 7 + 1 + 8 = 32; must NOT hit unparsed)
+"$NR" sim send nhd-ctl 'notify serialinfo IN1-PRESENT ascii 32:' 'unknown command' '{brace}' 'Row 1: x' >/dev/null
+wait_ctx nhd_received 'len(g) >= 10' 6
+
+# serialinfo zero-length flushed immediately, then serialinfo interrupted immediately by notify cecinfo
+"$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN ascii 0:' >/dev/null
+wait_ctx nhd_received 'len(g) >= 11' 6
+"$NR" sim send nhd-ctl 'notify serialinfo OUT2-COLLAB ascii 12:' 'PWR=ON' 'notify cecinfo OUT1-MAIN "0F84"' >/dev/null
+wait_ctx nhd_received 'len(g) >= 13' 6
+
+# serialinfo preserving leading '>' and surrounding whitespace (exact infolen = 9)
+"$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN ascii 9:' '>  READY ' >/dev/null
+wait_ctx nhd_received 'len(g) >= 14' 6
+
+# serialinfo completed by infolen followed immediately (0ms, same TCP chunk) by a multi-line poll reply
+"$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN ascii 7:' 'VOL=042' 'matrix video information:' 'IN1-PRESENT OUT1-MAIN' '' >/dev/null
+wait_ctx nhd_received 'len(g) >= 15' 6
+wait_nhd 'g.get("routes", {}).get("video", {}).get("out1") == "in1"' 6
+
+python3 - "http://127.0.0.1:${NR_PORT}/context/global/nhd_received?store=default" "http://127.0.0.1:${NR_PORT}/context/global/nhd?store=default" "http://127.0.0.1:${NR_PORT}/context/global/nhd_unparsed?store=default" <<'PY'
+import json, sys, urllib.request
+def get_ctx(url):
+    body = urllib.request.urlopen(url, timeout=3).read().decode("utf-8").strip()
+    d = json.loads(body) if body else {}
+    return None if d.get("format") == "undefined" else json.loads(d["msg"])
+
+recv = get_ctx(sys.argv[1])
+nhd = get_ctx(sys.argv[2])
+unparsed = get_ctx(sys.argv[3]) or []
+
+expected = [
+    {"t": "nhd.received.ir.out1", "p": {"endpoint": "out1", "kind": "ir", "format": "raw", "data": "0000 0067 0000 0015"}},
+    {"t": "nhd.received.ir.in1", "p": {"endpoint": "in1", "kind": "ir", "format": "raw", "data": "0000 006D 0001"}},
+    {"t": "nhd.received.ir.out3", "p": {"endpoint": "out3", "kind": "ir", "format": "raw", "data": "0000 006E 0002"}},
+    {"t": "nhd.received.ir.UNKNOWN-RX", "p": {"endpoint": "UNKNOWN-RX", "kind": "ir", "format": "raw", "data": "0000 006F"}},
+    {"t": "nhd.received.cec.out2", "p": {"endpoint": "out2", "kind": "cec", "format": "hex", "data": "FF36"}},
+    {"t": "nhd.received.cec.out3", "p": {"endpoint": "out3", "kind": "cec", "format": "hex", "data": "4004"}},
+    {"t": "nhd.received.serial.out1", "p": {"endpoint": "out1", "kind": "serial", "format": "hex", "data": "4c 6f 0D 0A"}},
+    {"t": "nhd.received.serial.out2", "p": {"endpoint": "out2", "kind": "serial", "format": "hex", "data": "4c 6f 72 65 6d\n69 70 73 75 6d"}},
+    {"t": "nhd.received.serial.out1", "p": {"endpoint": "out1", "kind": "serial", "format": "ascii", "data": "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do\neiusmod tempor incididunt ut labore et dolore magna aliqua"}},
+    {"t": "nhd.received.serial.in1", "p": {"endpoint": "in1", "kind": "serial", "format": "ascii", "data": "unknown command\n{brace}\nRow 1: x"}},
+    {"t": "nhd.received.serial.out1", "p": {"endpoint": "out1", "kind": "serial", "format": "ascii", "data": ""}},
+    {"t": "nhd.received.serial.out2", "p": {"endpoint": "out2", "kind": "serial", "format": "ascii", "data": "PWR=ON"}},
+    {"t": "nhd.received.cec.out1", "p": {"endpoint": "out1", "kind": "cec", "format": "hex", "data": "0F84"}},
+    {"t": "nhd.received.serial.out1", "p": {"endpoint": "out1", "kind": "serial", "format": "ascii", "data": ">  READY "}},
+    {"t": "nhd.received.serial.out1", "p": {"endpoint": "out1", "kind": "serial", "format": "ascii", "data": "VOL=042"}},
+]
+if recv != expected:
+    print("FAIL nhd-ctl Q33: received mismatch", file=sys.stderr)
+    print("got:     ", json.dumps(recv, indent=2), file=sys.stderr)
+    print("expected:", json.dumps(expected, indent=2), file=sys.stderr)
+    sys.exit(1)
+if any(k in nhd for k in ("received", "serialOpen", "irinfo", "serialinfo", "cecinfo")):
+    print(f"FAIL nhd-ctl Q33: received events leaked into global.nhd: {sorted(nhd.keys())}", file=sys.stderr)
+    sys.exit(1)
+bad_unp = [l for l in unparsed if not l.startswith("unknown command")]
+if bad_unp != ["Row 1: OUT1-MAIN", "zzz control line", "{stray-brace}"]:
+    print(f"FAIL nhd-ctl Q33: unexpected unparsed lines after Q33: {bad_unp}", file=sys.stderr)
+    sys.exit(1)
+PY
+# Verify deploy resets global.nhd_parser.serialOpen to false
+fire_inject_id test_sl_set_serial_open
+wait_parser 'g.get("serialOpen") is True' 6
+deploy_flow
+wait_parser 'g.get("serialOpen") is False' 6
+printf 'PASS nhd-ctl Q33 notify irinfo/serialinfo(hex+ascii multiline+0len+interrupted)/cecinfo emit -> NHD Received events\n'
 
 # V9d. Q13 in-place upgrade: deploying over a pre-Q13 global.nhd removes the five legacy parser keys
 # while leaving published keys intact, and a second deploy is idempotent.

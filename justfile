@@ -449,7 +449,7 @@ test-videowall-ui-formal *args:
 test-zones-ui-formal *args:
     node .claude/skills/verify-nhd-zones-ui-formal/scripts/verify_nhd_zones_ui.mjs "$@"
 
-# Run a driver simulator test (e.g. `just driver-test nhd-ctl` checks discovery, routing, video walls, zones and onlineSince)
+# Run a driver simulator test (e.g. `just driver-test nhd-ctl` checks discovery, routing, video walls, zones, onlineSince and IR/serial/CEC send/listen)
 [group('test')]
 driver-test model:
     #!/usr/bin/env bash

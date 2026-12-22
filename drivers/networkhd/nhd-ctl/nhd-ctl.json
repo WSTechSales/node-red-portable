@@ -109,7 +109,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "Driver version: 2.3.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, no spaces, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input \u2192 output`:** `msg.input`, `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n \u2192 input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them).\n- **Link in `NHD: Sink power output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`, `config get devicejsonstring`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.onlineSince`, `nhd.endpointsOnline`, `nhd.groups`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, onlineSince, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, groups, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowallOutputs, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, outputs, lscreenOutputs, windows } } }`. `videowallOutputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.outputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.lscreens` (`{ \"<scene>_<lscreen>\": \"in<n>\" | alias }`) and `videowalls.<wall>.lscreenOutputs` (`{ \"<scene>_<lscreen>\": { \"<outNum>\": true } }`) are buffered during `vw get` and committed together on the blank line ending the reply. `scenes` and `wscenes` are buffered the same way on `scene get` and `wscene2 get`; `groups` (`{ \"<name>\": [\"out<n>\", ...] }` in Console `sequence` order, excluding TX and `\"ungrouped\"`) is buffered during `config get devicejsonstring` and committed on the closing `]` (or immediately for single-line JSON). `onlineSince` is the ms epoch set when the Watchdog emits `Back online`, cleared to `null` on `Offline`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`. Parser and discovery working state lives in `global.nhd_parser` (`matrixSection`, `vwSection`, `discovered`, per ADR 0022); room tabs and components never read it. On deploy (0.1 s), the parser removes any legacy `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` keys from `global.nhd`.",
+        "info": "Driver version: 2.4.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, no spaces, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input \u2192 output`:** `msg.input`, `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n \u2192 input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them).\n- **Link in `NHD: Sink power output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Link in `NHD Send IR`:** `msg.endpoint` (`\"in<n>\"`, `\"out<n>\"`, `\"group:<name>\"`, or array mixing them), `msg.data` (IR string, no `\"`, CR or LF). Sends `infrared \"<data>\" <alias>` (API 8.2).\n- **Link in `NHD Send Serial`:** `msg.endpoint` (same as `NHD Send IR`), `msg.data` (ASCII or space-separated hex, no `\"`, CR or LF), optional `msg.baud` (`9600`), `msg.bits` (`8`), `msg.parity` (`\"n\"`), `msg.stop` (`1`), `msg.cr`/`msg.lf`/`msg.hex` (bool or `\"on\"`/`\"off\"`, default `false`). Sends `serial -b <baud>-<bits><parity><stop> -r <on|off> -n <on|off> -h <on|off> \"<data>\" <alias>` (API 8.2).\n- **Link in `NHD Send CEC`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), `msg.data` (hex string without spaces, no `\"`, CR or LF). Sends `cec \"<data>\" <alias>` (API 8.2).\n- **Link in `NHD Listen`:** `msg.endpoint` (same as `NHD Send IR`), `msg.kind` (`\"ir\"` | `\"serial\"` | `\"cec\"`), `msg.enabled` (bool or `\"on\"`/`\"off\"`). Sends `matrix infrared2 set <alias> api|null` (6.5), `matrix serial2 set <alias> api|null` (6.6, 600-series), or `config set device cec notify on|off <alias>` (12.1).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`, `config get devicejsonstring`).\n- **Link out `-> NHD Received`:** event stream (never stored in `global.nhd`). Emits `{ topic: \"nhd.received.<kind>.<endpoint>\", payload: { endpoint, kind, format, data } }` from `notify irinfo` (`kind: \"ir\"`, `format: \"raw\"`), `notify serialinfo` (`kind: \"serial\"`, `format: \"hex\"|\"ascii\"`, multi-line body joined with `\\n`), and `notify cecinfo` (`kind: \"cec\"`, `format: \"hex\"`) (API 12.2). Combined TRX resolves via `<alias> rx` first; unknown aliases pass through as sent.\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.onlineSince`, `nhd.endpointsOnline`, `nhd.groups`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, onlineSince, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, groups, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowallOutputs, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, outputs, lscreenOutputs, windows } } }`. `videowallOutputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.outputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.lscreens` (`{ \"<scene>_<lscreen>\": \"in<n>\" | alias }`) and `videowalls.<wall>.lscreenOutputs` (`{ \"<scene>_<lscreen>\": { \"<outNum>\": true } }`) are buffered during `vw get` and committed together on the blank line ending the reply. `scenes` and `wscenes` are buffered the same way on `scene get` and `wscene2 get`; `groups` (`{ \"<name>\": [\"out<n>\", ...] }` in Console `sequence` order, excluding TX and `\"ungrouped\"`) is buffered during `config get devicejsonstring` and committed on the closing `]` (or immediately for single-line JSON). `onlineSince` is the ms epoch set when the Watchdog emits `Back online`, cleared to `null` on `Offline`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`. Parser and discovery working state lives in `global.nhd_parser` (`matrixSection`, `vwSection`, `serialOpen`, `discovered`, per ADR 0022); room tabs and components never read it. On deploy (0.1 s), the parser removes any legacy `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` keys from `global.nhd`.",
         "env": [
             {
                 "name": "NHD_IP",
@@ -354,12 +354,38 @@
             "drv_nhd_z_dj_build",
             "drv_nhd_z_dj_store",
             "drv_nhd_z_dj_catch",
-            "drv_nhd_z_dj_prob"
+            "drv_nhd_z_dj_prob",
+            "drv_nhd_sl_ser_open_sw",
+            "drv_nhd_sl_ser_start",
+            "drv_nhd_sl_ser_timer",
+            "drv_nhd_sl_ser_cancel",
+            "drv_nhd_sl_ser_flush",
+            "drv_nhd_sl_ser_join",
+            "drv_nhd_sl_parse_cec",
+            "drv_nhd_sl_parse_ir",
+            "drv_nhd_sl_parse_ser",
+            "drv_nhd_sl_lo_recv",
+            "drv_nhd_sl_ser_reenter",
+            "drv_nhd_sl_ser_body",
+            "drv_nhd_sl_ser_deploy_rst",
+            "drv_nhd_sl_ser_hdr_sw",
+            "drv_nhd_sl_ser_hdr_maybe_flush",
+            "drv_nhd_sl_ser_hdr_prev_flush",
+            "drv_nhd_sl_ser_hdr_pass",
+            "drv_nhd_sl_ser_zero_sw",
+            "drv_nhd_sl_ser_done_sw",
+            "drv_nhd_sl_ser_break",
+            "drv_nhd_sl_ser_brk_maybe_flush",
+            "drv_nhd_sl_ser_brk_flush",
+            "drv_nhd_sl_ser_body_pad",
+            "drv_nhd_sl_ser_rk_pad1",
+            "drv_nhd_sl_ser_rk_pad2",
+            "drv_nhd_sl_ser_still_open_sw"
         ],
         "x": 40,
         "y": 3896,
         "w": 1420,
-        "h": 2160
+        "h": 2640
     },
     {
         "id": "drv_nhd_005",
@@ -377,12 +403,14 @@
             "drv_nhd_053",
             "drv_nhd_054",
             "drv_nhd_055",
-            "drv_nhd_056"
+            "drv_nhd_056",
+            "drv_nhd_sl_li_recv",
+            "drv_nhd_sl_dbg_recv"
         ],
         "x": 1500,
         "y": 3896,
         "w": 524,
-        "h": 186
+        "h": 236
     },
     {
         "id": "drv_nhd_006",
@@ -549,6 +577,13 @@
         "g": "drv_nhd_001",
         "name": "Clean line (strip > prompt)",
         "rules": [
+            {
+                "t": "set",
+                "p": "rawLine",
+                "pt": "msg",
+                "to": "payload",
+                "tot": "msg"
+            },
             {
                 "t": "set",
                 "p": "payload",
@@ -935,7 +970,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_004",
         "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
-        "info": "`Route by keyword` stops at the first match. Rule 1 normally drops blank lines, except during multi-line `scene get`, `wscene2 get` and `vw get` replies where the blank line commits the staged buffer to `global.nhd`. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: commits staged `scene get`, `wscene2 get` or `vw get` replies to `global.nhd`; otherwise dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `\u2019`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.\n\n**In-place upgrade cleanup:** `Drop legacy parser keys on deploy` fires once 0.1 s after deploy (before discovery at 0.5 s and the first poll at 3 s) and deletes `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` from `global.nhd`. It is safe and idempotent on fresh installs.",
+        "info": "`Route by keyword` stops at the first match. Rule 1 normally drops blank lines, except during multi-line `scene get`, `wscene2 get` and `vw get` replies where the blank line commits the staged buffer to `global.nhd`. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: commits staged `scene get`, `wscene2 get` or `vw get` replies to `global.nhd`; otherwise dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `\u2019`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.\n\n**In-place upgrade cleanup:** `Drop legacy parser keys on deploy` fires once 0.1 s after deploy (before discovery at 0.5 s and the first poll at 3 s) and deletes `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` from `global.nhd`. It is safe and idempotent on fresh installs.\n\nnotify irinfo/serialinfo/cecinfo emit events on -> NHD Received (not stored in global.nhd). serialinfo buffers raw lines (stripping at most one leading > Telnet prompt, preserving whitespace) while global.nhd_parser.serialOpen is true and flushes when infolen is reached, on the next notify/poll header, or after 250 ms quiet.",
         "x": 290,
         "y": 3936,
         "wires": []
@@ -953,7 +988,7 @@
         "y": 3996,
         "wires": [
             [
-                "drv_nhd_041"
+                "drv_nhd_sl_ser_hdr_sw"
             ]
         ]
     },
@@ -1022,6 +1057,12 @@
             },
             {
                 "t": "regex",
+                "v": "^matrix (infrared2|serial2) set\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
                 "v": "^matrix( \\w+)? set\\s",
                 "vt": "str",
                 "case": true
@@ -1034,6 +1075,18 @@
             },
             {
                 "t": "regex",
+                "v": "^notify cecinfo\\s+\\S+\\s+\"[^\"]*\"$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^notify irinfo\\s+\\S+\\s+\"[^\"]*\"$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
                 "v": "^config set device cec (onetouchplay|standby)\\s",
                 "vt": "str",
                 "case": true
@@ -1041,6 +1094,12 @@
             {
                 "t": "regex",
                 "v": "^config set device cec\\s",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^(infrared|serial|cec)\\s",
                 "vt": "str",
                 "case": true
             },
@@ -1134,9 +1193,9 @@
         ],
         "checkall": "false",
         "repair": false,
-        "outputs": 28,
-        "x": 250,
-        "y": 4196,
+        "outputs": 32,
+        "x": 420,
+        "y": 4246,
         "wires": [
             [
                 "drv_nhd_pstage_end_sw"
@@ -1163,15 +1222,23 @@
             [
                 "drv_nhd_126"
             ],
+            [],
             [
                 "drv_nhd_045"
             ],
             [
                 "drv_nhd_045"
+            ],
+            [
+                "drv_nhd_sl_parse_cec"
+            ],
+            [
+                "drv_nhd_sl_parse_ir"
             ],
             [
                 "drv_nhd_132"
             ],
+            [],
             [],
             [
                 "drv_nhd_129"
@@ -1561,7 +1628,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_005",
         "name": "Wire touch panel and dashboard feedback here",
-        "info": "**NHD State Changed** receives one message per real change: `msg.topic` names the state (e.g. `nhd.routes.out1` (value `in1`)) and `msg.payload` is its new value. Wire feedback from here.\n\n`Show global.nhd` prints the whole state object.",
+        "info": "NHD State Changed carries global.nhd updates. NHD Received carries IR/serial/CEC notify events (not stored in global.nhd).",
         "x": 1733,
         "y": 3945,
         "wires": []
@@ -9564,6 +9631,27 @@
                 "t": "delete",
                 "p": "nhd.discovered",
                 "pt": "global"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialOpen",
+                "pt": "global",
+                "to": "false",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "0",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "-1",
+                "tot": "num"
             }
         ],
         "action": "",
@@ -9574,7 +9662,9 @@
         "x": 1240,
         "y": 3996,
         "wires": [
-            []
+            [
+                "drv_nhd_sl_ser_deploy_rst"
+            ]
         ]
     },
     {
@@ -10129,5 +10219,1929 @@
         ],
         "z": "drv_nhd_tab",
         "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_sl_grp",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD IR, Serial and CEC Commands",
+        "style": {
+            "stroke": "#0d6efd",
+            "fill": "#cfe2ff",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_sl_cmt",
+            "drv_nhd_sl_ir_in",
+            "drv_nhd_sl_ser_in",
+            "drv_nhd_sl_cec_in",
+            "drv_nhd_sl_lst_in",
+            "drv_nhd_sl_ir_bld",
+            "drv_nhd_sl_ser_bld",
+            "drv_nhd_sl_cec_bld",
+            "drv_nhd_sl_lst_bld",
+            "drv_nhd_sl_resolve",
+            "drv_nhd_sl_valid_sw",
+            "drv_nhd_sl_unpack",
+            "drv_nhd_sl_split",
+            "drv_nhd_sl_setcmd",
+            "drv_nhd_sl_lo_telnet",
+            "drv_nhd_sl_prob",
+            "drv_nhd_sl_lo_prob"
+        ],
+        "x": 1460,
+        "y": 2210,
+        "w": 1280,
+        "h": 420
+    },
+    {
+        "id": "drv_nhd_sl_cmt",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Send IR, serial and CEC commands or toggle API receive notifications per endpoint or group",
+        "info": "API v6.7 sections 6.5 (matrix infrared2 set), 6.6 (matrix serial2 set, 600-series), 8.2 (infrared, serial, cec), and 12.1 (config set device cec notify).\nAccepts group:<name> wherever a list of endpoints is accepted (expands to global.nhd.groups in sequence order).\nQuotes IR, serial and CEC data exactly as API 8.2 shows; data containing double quotes, CR or LF records a problem on NHD problems and sends nothing.\nReceived notifications arrive on -> NHD Received (events, not state; never written to global.nhd).\nIR and serial are built, not proven on hardware.",
+        "x": 1800,
+        "y": 2250,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_sl_ir_in",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "NHD Send IR",
+        "links": [],
+        "x": 1560,
+        "y": 2320,
+        "wires": [
+            [
+                "drv_nhd_sl_ir_bld"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_in",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "NHD Send Serial",
+        "links": [],
+        "x": 1560,
+        "y": 2390,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_bld"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_cec_in",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "NHD Send CEC",
+        "links": [],
+        "x": 1560,
+        "y": 2460,
+        "wires": [
+            [
+                "drv_nhd_sl_cec_bld"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_lst_in",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "NHD Listen",
+        "links": [],
+        "x": 1560,
+        "y": 2530,
+        "wires": [
+            [
+                "drv_nhd_sl_lst_bld"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ir_bld",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Build IR command",
+        "rules": [
+            {
+                "t": "set",
+                "p": "rawTargets",
+                "pt": "msg",
+                "to": "$type(endpoint) = \"array\" ? endpoint : ($exists(endpoint) ? [endpoint] : [])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "dataStr",
+                "pt": "msg",
+                "to": "$type(data) = \"string\" ? data : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badEmpty",
+                "pt": "msg",
+                "to": "$type(data) != \"string\" or $length(data) = 0 ? [\"missing IR data\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badQuote",
+                "pt": "msg",
+                "to": "$contains(dataStr, \"\\\"\") ? [\"IR data contains double quote\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badNl",
+                "pt": "msg",
+                "to": "$contains(dataStr, /[\\r\\n]/) ? [\"IR data contains newline\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "fieldProblems",
+                "pt": "msg",
+                "to": "$append(badEmpty, $append(badQuote, badNl))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "rxOnly",
+                "pt": "msg",
+                "to": "false",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "cmdPrefix",
+                "pt": "msg",
+                "to": "'infrared \"' & dataStr & '\" '",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "cmdSuffix",
+                "pt": "msg",
+                "to": "",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topicPrefix",
+                "pt": "msg",
+                "to": "NHD: send IR ",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 1770,
+        "y": 2320,
+        "wires": [
+            [
+                "drv_nhd_sl_resolve"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_bld",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Build serial command",
+        "rules": [
+            {
+                "t": "set",
+                "p": "rawTargets",
+                "pt": "msg",
+                "to": "$type(endpoint) = \"array\" ? endpoint : ($exists(endpoint) ? [endpoint] : [])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "dataStr",
+                "pt": "msg",
+                "to": "$type(data) = \"string\" ? data : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badEmpty",
+                "pt": "msg",
+                "to": "$type(data) != \"string\" or $length(data) = 0 ? [\"missing serial data\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badQuote",
+                "pt": "msg",
+                "to": "$contains(dataStr, \"\\\"\") ? [\"serial data contains double quote\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badNl",
+                "pt": "msg",
+                "to": "$contains(dataStr, /[\\r\\n]/) ? [\"serial data contains newline\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sBaud",
+                "pt": "msg",
+                "to": "$exists(baud) ? $string(baud) : \"9600\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sBits",
+                "pt": "msg",
+                "to": "$exists(bits) ? $string(bits) : \"8\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sParity",
+                "pt": "msg",
+                "to": "$exists(parity) ? $lowercase($string(parity)) : \"n\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sStop",
+                "pt": "msg",
+                "to": "$exists(stop) ? $string(stop) : \"1\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sSpec",
+                "pt": "msg",
+                "to": "sBaud & \"-\" & sBits & sParity & sStop",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badSpec",
+                "pt": "msg",
+                "to": "$contains(sSpec, /^(2400|4800|9600|19200|38400|57600|115200)-[678][oen][12]$/) ? [] : [\"invalid serial settings \" & sSpec]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badCr",
+                "pt": "msg",
+                "to": "$exists(cr) and $not($type(cr) = \"boolean\" or $lowercase($trim($string(cr))) in [\"on\", \"off\"]) ? [\"invalid serial cr\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sCr",
+                "pt": "msg",
+                "to": "$exists(cr) ? (cr = true or $lowercase($trim($string(cr))) = \"on\" ? \"on\" : \"off\") : \"off\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badLf",
+                "pt": "msg",
+                "to": "$exists(lf) and $not($type(lf) = \"boolean\" or $lowercase($trim($string(lf))) in [\"on\", \"off\"]) ? [\"invalid serial lf\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sLf",
+                "pt": "msg",
+                "to": "$exists(lf) ? (lf = true or $lowercase($trim($string(lf))) = \"on\" ? \"on\" : \"off\") : \"off\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badHex",
+                "pt": "msg",
+                "to": "$exists(hex) and $not($type(hex) = \"boolean\" or $lowercase($trim($string(hex))) in [\"on\", \"off\"]) ? [\"invalid serial hex\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sHex",
+                "pt": "msg",
+                "to": "$exists(hex) ? (hex = true or $lowercase($trim($string(hex))) = \"on\" ? \"on\" : \"off\") : \"off\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badHexData",
+                "pt": "msg",
+                "to": "sHex = \"on\" and $count(badHex) = 0 and $length(dataStr) > 0 and $not($contains(dataStr, \"\\\"\")) and $not($contains(dataStr, /^[0-9A-Fa-f]{2}( [0-9A-Fa-f]{2})*$/)) ? [\"invalid serial hex data\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badFlags",
+                "pt": "msg",
+                "to": "$append(badCr, $append(badLf, $append(badHex, badHexData)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "fieldProblems",
+                "pt": "msg",
+                "to": "$append(badEmpty, $append(badQuote, $append(badNl, $append(badSpec, badFlags))))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "rxOnly",
+                "pt": "msg",
+                "to": "false",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "cmdPrefix",
+                "pt": "msg",
+                "to": "'serial -b ' & sSpec & ' -r ' & sCr & ' -n ' & sLf & ' -h ' & sHex & ' \"' & dataStr & '\" '",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "cmdSuffix",
+                "pt": "msg",
+                "to": "",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topicPrefix",
+                "pt": "msg",
+                "to": "NHD: send serial ",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 1770,
+        "y": 2390,
+        "wires": [
+            [
+                "drv_nhd_sl_resolve"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_cec_bld",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Build CEC command",
+        "rules": [
+            {
+                "t": "set",
+                "p": "outItems",
+                "pt": "msg",
+                "to": "$type(output) = \"array\" ? output : ($exists(output) ? [output] : [])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "rawTargets",
+                "pt": "msg",
+                "to": "$append([], outItems.($s := $trim($string($)); $contains($s, /^group:/) ? $s : ($contains($s, /^\\d+$/) ? \"out\" & $s : $s)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "dataStr",
+                "pt": "msg",
+                "to": "$type(data) = \"string\" ? data : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badEmpty",
+                "pt": "msg",
+                "to": "$type(data) != \"string\" or $length(data) = 0 ? [\"missing CEC data\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badQuote",
+                "pt": "msg",
+                "to": "$contains(dataStr, \"\\\"\") ? [\"CEC data contains double quote\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badHex",
+                "pt": "msg",
+                "to": "$length(dataStr) > 0 and $not($contains(dataStr, \"\\\"\")) and $not($contains(dataStr, /^([0-9A-Fa-f]{2})+$/)) ? [\"invalid CEC data\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "fieldProblems",
+                "pt": "msg",
+                "to": "$append(badEmpty, $append(badQuote, badHex))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "rxOnly",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "cmdPrefix",
+                "pt": "msg",
+                "to": "'cec \"' & dataStr & '\" '",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "cmdSuffix",
+                "pt": "msg",
+                "to": "",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topicPrefix",
+                "pt": "msg",
+                "to": "NHD: send CEC ",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 1770,
+        "y": 2460,
+        "wires": [
+            [
+                "drv_nhd_sl_resolve"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_lst_bld",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Build listen command",
+        "rules": [
+            {
+                "t": "set",
+                "p": "rawTargets",
+                "pt": "msg",
+                "to": "$type(endpoint) = \"array\" ? endpoint : ($exists(endpoint) ? [endpoint] : [])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "lKind",
+                "pt": "msg",
+                "to": "$type(kind) = \"string\" ? $lowercase($trim(kind)) : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badKind",
+                "pt": "msg",
+                "to": "lKind in [\"ir\", \"serial\", \"cec\"] ? [] : [\"invalid listen kind \" & $string(kind)]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "hasEn",
+                "pt": "msg",
+                "to": "$type(enabled) = \"boolean\" or $lowercase($trim($string(enabled))) in [\"on\", \"off\"]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "lEn",
+                "pt": "msg",
+                "to": "enabled = true or $lowercase($trim($string(enabled))) = \"on\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badEn",
+                "pt": "msg",
+                "to": "hasEn ? [] : [\"invalid listen enabled\"]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "fieldProblems",
+                "pt": "msg",
+                "to": "$append(badKind, badEn)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "rxOnly",
+                "pt": "msg",
+                "to": "false",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "cmdPrefix",
+                "pt": "msg",
+                "to": "lKind = \"ir\" ? \"matrix infrared2 set \" : (lKind = \"serial\" ? \"matrix serial2 set \" : \"config set device cec notify \" & (lEn ? \"on \" : \"off \"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "cmdSuffix",
+                "pt": "msg",
+                "to": "lKind = \"cec\" ? \"\" : (lEn ? \" api\" : \" null\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topicPrefix",
+                "pt": "msg",
+                "to": "\"NHD: listen \" & lKind & \" \" & (lEn ? \"on \" : \"off \")",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 1770,
+        "y": 2530,
+        "wires": [
+            [
+                "drv_nhd_sl_resolve"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_resolve",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Resolve endpoints",
+        "rules": [
+            {
+                "t": "set",
+                "p": "inMap",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.endpoints.inputs\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outMap",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.endpoints.outputs\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "grpMap",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.groups\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "normTargets",
+                "pt": "msg",
+                "to": "$append([], rawTargets.$trim($string($)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "emptyTarget",
+                "pt": "msg",
+                "to": "$count(normTargets) = 0 ? [\"missing endpoint\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "epIds",
+                "pt": "msg",
+                "to": "$append([], normTargets.($contains($, /^group:/) ? $lookup($$.grpMap, $substringAfter($, \"group:\")) : $lowercase($)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "groupRefs",
+                "pt": "msg",
+                "to": "$append([], normTargets[$contains($, /^group:/)].$substringAfter($, \"group:\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badGroups",
+                "pt": "msg",
+                "to": "$append([], groupRefs.($m := $lookup($$.grpMap, $); $not($exists($m)) ? \"unknown group \" & $ : $count($m) = 0 ? \"empty group \" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "epRe",
+                "pt": "msg",
+                "to": "rxOnly = true ? /^(out\\d+|group:.+)$/i : /^(in\\d+|out\\d+|group:.+)$/i",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badFormat",
+                "pt": "msg",
+                "to": "$append([], normTargets[$not($contains($, $$.epRe))].(\"invalid endpoint \" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "validEpIds",
+                "pt": "msg",
+                "to": "$append([], epIds[$contains($, /^(in|out)\\d+$/)])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "epResolved",
+                "pt": "msg",
+                "to": "$append([], validEpIds.{\"ep\": $, \"alias\": $contains($, /^in/) ? $lookup($$.inMap, $substring($, 2)) : $lookup($$.outMap, $substring($, 3))})",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badAliases",
+                "pt": "msg",
+                "to": "$append([], epResolved[$not($exists(alias))].(\"no alias for \" & $uppercase(ep)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "aliases",
+                "pt": "msg",
+                "to": "$append([], $distinct(epResolved[$exists(alias)].alias))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "$append([], $distinct($append(fieldProblems, $append(emptyTarget, $append(badGroups, $append(badFormat, badAliases))))))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "cmds",
+                "pt": "msg",
+                "to": "$append([], aliases.{\"payload\": $$.cmdPrefix & $ & $$.cmdSuffix, \"topic\": $$.topicPrefix & $})",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 2010,
+        "y": 2420,
+        "wires": [
+            [
+                "drv_nhd_sl_valid_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_valid_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Commands valid?",
+        "property": "$count(missing) = 0",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 2210,
+        "y": 2420,
+        "wires": [
+            [
+                "drv_nhd_sl_unpack"
+            ],
+            [
+                "drv_nhd_sl_prob"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_unpack",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Unpack commands",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "cmds",
+                "tot": "msg"
+            },
+            {
+                "t": "delete",
+                "p": "parts",
+                "pt": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 2400,
+        "y": 2370,
+        "wires": [
+            [
+                "drv_nhd_sl_split"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_split",
+        "type": "split",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Split commands",
+        "splt": "\\n",
+        "spltType": "str",
+        "arraySplt": 1,
+        "arraySpltType": "len",
+        "stream": false,
+        "addname": "",
+        "property": "payload",
+        "x": 2400,
+        "y": 2430,
+        "wires": [
+            [
+                "drv_nhd_sl_setcmd"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_setcmd",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Set cmd fields",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "payload.topic",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "payload.payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 2570,
+        "y": 2370,
+        "wires": [
+            [
+                "drv_nhd_sl_lo_telnet"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_lo_telnet",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "-> NHD Telnet",
+        "mode": "link",
+        "links": [
+            "drv_nhd_007"
+        ],
+        "x": 2690,
+        "y": 2370,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_sl_prob",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "Problem: invalid send/listen command",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "$append([], $distinct($append($globalContext(\"nhd.problems\"), missing)))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 2460,
+        "y": 2520,
+        "wires": [
+            [
+                "drv_nhd_sl_lo_prob"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_lo_prob",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_sl_grp",
+        "name": "-> NHD Problems Changed",
+        "mode": "link",
+        "links": [
+            "drv_nhd_098"
+        ],
+        "x": 2690,
+        "y": 2520,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_sl_ser_open_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Serialinfo open?",
+        "property": "nhd_parser.serialOpen",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 480,
+        "y": 4096,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_body_pad"
+            ],
+            [
+                "drv_nhd_sl_ser_rk_pad1"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_start",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Start serialinfo",
+        "rules": [
+            {
+                "t": "set",
+                "p": "wasOpen",
+                "pt": "msg",
+                "to": "nhd_parser.serialOpen",
+                "tot": "global"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialOpen",
+                "pt": "global",
+                "to": "true",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "0",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "-1",
+                "tot": "num"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 480,
+        "y": 6256,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_hdr_maybe_flush"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_timer",
+        "type": "trigger",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Wait for serialinfo end (250ms)",
+        "op1": "",
+        "op2": "true",
+        "op1type": "nul",
+        "op2type": "bool",
+        "duration": "250",
+        "extend": true,
+        "overrideDelay": false,
+        "units": "ms",
+        "reset": "",
+        "bytopic": "all",
+        "topic": "topic",
+        "outputs": 1,
+        "x": 740,
+        "y": 6316,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_flush"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_cancel",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Cancel serialinfo timer",
+        "rules": [
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 740,
+        "y": 6256,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_timer"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_flush",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Flush serialinfo",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd_parser.serialOpen",
+                "pt": "global",
+                "to": "false",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "0",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "-1",
+                "tot": "num"
+            },
+            {
+                "t": "delete",
+                "p": "payload",
+                "pt": "msg"
+            },
+            {
+                "t": "set",
+                "p": "complete",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 960,
+        "y": 6256,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_join"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_join",
+        "type": "join",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Buffer serialinfo lines",
+        "mode": "custom",
+        "build": "array",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "accumulate": false,
+        "timeout": "",
+        "count": "0",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "useparts": false,
+        "x": 960,
+        "y": 6186,
+        "wires": [
+            [
+                "drv_nhd_sl_parse_ser"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_parse_cec",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Parse cecinfo event",
+        "rules": [
+            {
+                "t": "set",
+                "p": "parts_h",
+                "pt": "msg",
+                "to": "$split($trim(payload), /\\s+/)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "alias",
+                "pt": "msg",
+                "to": "$lowercase(parts_h[2])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "ids",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.ids\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "ep",
+                "pt": "msg",
+                "to": "$lookup(ids, alias & \" rx\") ? $lookup(ids, alias & \" rx\") : ($lookup(ids, alias) ? $lookup(ids, alias) : parts_h[2])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "data",
+                "pt": "msg",
+                "to": "$substringBefore($substringAfter(payload, \"\\\"\"), \"\\\"\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"nhd.received.cec.\" & ep",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"endpoint\": ep, \"kind\": \"cec\", \"format\": \"hex\", \"data\": data}",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 1180,
+        "y": 6086,
+        "wires": [
+            [
+                "drv_nhd_sl_lo_recv"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_parse_ir",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Parse irinfo event",
+        "rules": [
+            {
+                "t": "set",
+                "p": "parts_h",
+                "pt": "msg",
+                "to": "$split($trim(payload), /\\s+/)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "alias",
+                "pt": "msg",
+                "to": "$lowercase(parts_h[2])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "ids",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.ids\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "ep",
+                "pt": "msg",
+                "to": "$lookup(ids, alias & \" rx\") ? $lookup(ids, alias & \" rx\") : ($lookup(ids, alias) ? $lookup(ids, alias) : parts_h[2])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "data",
+                "pt": "msg",
+                "to": "$substringBefore($substringAfter(payload, \"\\\"\"), \"\\\"\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"nhd.received.ir.\" & ep",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"endpoint\": ep, \"kind\": \"ir\", \"format\": \"raw\", \"data\": data}",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 1180,
+        "y": 6136,
+        "wires": [
+            [
+                "drv_nhd_sl_lo_recv"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_parse_ser",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Parse serialinfo event",
+        "rules": [
+            {
+                "t": "set",
+                "p": "header",
+                "pt": "msg",
+                "to": "payload[0]",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "parts_h",
+                "pt": "msg",
+                "to": "$split($trim(header), /\\s+/)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "alias",
+                "pt": "msg",
+                "to": "$lowercase(parts_h[2])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "ids",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.ids\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "ep",
+                "pt": "msg",
+                "to": "$lookup(ids, alias & \" rx\") ? $lookup(ids, alias & \" rx\") : ($lookup(ids, alias) ? $lookup(ids, alias) : parts_h[2])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "fmt",
+                "pt": "msg",
+                "to": "$lowercase(parts_h[3])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "bodyLines",
+                "pt": "msg",
+                "to": "$append([], $filter(payload, function($v, $i) {$i > 0}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "data",
+                "pt": "msg",
+                "to": "$count(bodyLines) > 0 ? $join(bodyLines, \"\\n\") : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"nhd.received.serial.\" & ep",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"endpoint\": ep, \"kind\": \"serial\", \"format\": fmt, \"data\": data}",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 1180,
+        "y": 6186,
+        "wires": [
+            [
+                "drv_nhd_sl_lo_recv"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_lo_recv",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "-> NHD Received",
+        "mode": "link",
+        "links": [
+            "drv_nhd_sl_li_recv"
+        ],
+        "x": 1370,
+        "y": 6136,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_sl_li_recv",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_005",
+        "name": "NHD Received",
+        "links": [
+            "drv_nhd_sl_lo_recv"
+        ],
+        "x": 1573,
+        "y": 4095,
+        "wires": [
+            [
+                "drv_nhd_sl_dbg_recv"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_dbg_recv",
+        "type": "debug",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_005",
+        "name": "NHD received events",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1843,
+        "y": 4095,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_sl_ser_reenter",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Route notify after flush",
+        "rules": [],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Delays the interrupting notify line by one hop so Flush serialinfo emits first under Node-RED BFS delivery.",
+        "x": 740,
+        "y": 6136,
+        "wires": [
+            [
+                "drv_nhd_041"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_body",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Keep raw serial line & count infolen",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$replace($string($exists(rawLine) ? rawLine : payload), /^>/, \"\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "lineLen",
+                "pt": "msg",
+                "to": "$length(payload)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "prevGot",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd_parser.serialGot\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "newGot",
+                "pt": "msg",
+                "to": "prevGot = 0 ? lineLen : prevGot + 1 + lineLen",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "newGot",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "targetLen",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd_parser.serialLen\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "serialDone",
+                "pt": "msg",
+                "to": "targetLen >= 0 and newGot >= targetLen",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Equalizes BFS hop count with Start serialinfo and Flush serialinfo so header, body lines, and complete arrive at Buffer serialinfo lines in FIFO order.",
+        "x": 740,
+        "y": 6196,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_join",
+                "drv_nhd_sl_ser_timer",
+                "drv_nhd_sl_ser_done_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_deploy_rst",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Reset serialinfo buffer",
+        "rules": [
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Clears any partial serialinfo buffer left across a deploy.",
+        "x": 740,
+        "y": 6376,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_join"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_hdr_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Serialinfo boundary?",
+        "property": "payload",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "regex",
+                "v": "^notify serialinfo\\s+\\S+\\s+(hex|ascii)\\s+\\d+:\\s*$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^(notify (irinfo|cecinfo|video|endpoint)\\s|matrix\\s+(video\\s+|audio\\s+|usb\\s+)?information:|devicelist is\\b|Video wall information:|scene list:|wscene2 list:|device json string:|config set device |\\S+['\u2019]s alias is\\s)",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 3,
+        "info": "Intercepts notify serialinfo headers at wave 0 so Start serialinfo sets serialOpen=true in wave 1 before body1 checks Serialinfo open? in wave 1.",
+        "x": 180,
+        "y": 4046,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_start"
+            ],
+            [
+                "drv_nhd_sl_ser_break"
+            ],
+            [
+                "drv_nhd_sl_ser_open_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_hdr_maybe_flush",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Previous serialinfo open?",
+        "property": "wasOpen",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 480,
+        "y": 6316,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_hdr_prev_flush",
+                "drv_nhd_sl_ser_hdr_pass"
+            ],
+            [
+                "drv_nhd_sl_ser_hdr_pass"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_hdr_prev_flush",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Flush previous serialinfo",
+        "rules": [
+            {
+                "t": "delete",
+                "p": "payload",
+                "pt": "msg"
+            },
+            {
+                "t": "set",
+                "p": "complete",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Completes the previous serialinfo buffer when a new notify serialinfo header arrives before flush, leaving serialOpen=true.",
+        "x": 740,
+        "y": 6426,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_join"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_hdr_pass",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Parse serialinfo infolen & seed",
+        "rules": [
+            {
+                "t": "set",
+                "p": "targetLen",
+                "pt": "msg",
+                "to": "$number($replace($split($trim(payload), /\\s+/)[4], \":\", \"\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "targetLen",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Equalizes BFS hop count (4 hops from Serialinfo header?) so header, body lines, and flush arrive at Buffer serialinfo lines in FIFO order.",
+        "x": 740,
+        "y": 6476,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_join",
+                "drv_nhd_sl_ser_timer",
+                "drv_nhd_sl_ser_zero_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_zero_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "serialinfo infolen = 0?",
+        "property": "targetLen",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "0",
+                "vt": "num"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 960,
+        "y": 6476,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_still_open_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_done_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "serialinfo infolen reached?",
+        "property": "serialDone",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 960,
+        "y": 6376,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_still_open_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_break",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Break serialinfo on header",
+        "rules": [
+            {
+                "t": "set",
+                "p": "wasOpen",
+                "pt": "msg",
+                "to": "nhd_parser.serialOpen",
+                "tot": "global"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialOpen",
+                "pt": "global",
+                "to": "false",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "0",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "-1",
+                "tot": "num"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Clears serialOpen in wave 1 so any route/body line arriving in the same TCP chunk goes straight to Route by keyword.",
+        "x": 480,
+        "y": 4046,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_brk_maybe_flush"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_brk_maybe_flush",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Break flushed serialinfo?",
+        "property": "wasOpen",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 480,
+        "y": 6096,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_brk_flush",
+                "drv_nhd_sl_ser_cancel",
+                "drv_nhd_sl_ser_reenter"
+            ],
+            [
+                "drv_nhd_sl_ser_reenter"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_brk_flush",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Flush serialinfo on header",
+        "rules": [
+            {
+                "t": "delete",
+                "p": "payload",
+                "pt": "msg"
+            },
+            {
+                "t": "set",
+                "p": "complete",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 740,
+        "y": 6046,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_join"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_body_pad",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Serialinfo body hop",
+        "rules": [],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Equalizes BFS hop count (4 hops from Serialinfo boundary?) into Buffer serialinfo lines.",
+        "x": 480,
+        "y": 6196,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_body"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_rk_pad1",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Normal line hop 1",
+        "rules": [],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Equalizes BFS hop count (4 hops from Serialinfo boundary?) with interrupting headers into Route by keyword.",
+        "x": 200,
+        "y": 4146,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_rk_pad2"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_rk_pad2",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Normal line hop 2",
+        "rules": [],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Equalizes BFS hop count (4 hops from Serialinfo boundary?) with interrupting headers into Route by keyword.",
+        "x": 200,
+        "y": 4196,
+        "wires": [
+            [
+                "drv_nhd_041"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_still_open_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Serialinfo still open?",
+        "property": "nhd_parser.serialOpen",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 960,
+        "y": 6426,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_flush",
+                "drv_nhd_sl_ser_cancel"
+            ]
+        ]
     }
 ]
