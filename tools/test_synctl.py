@@ -72,6 +72,7 @@ class FakeNodeRed:
         self.restore_alter: bool = False
         self.deploy_count: int = 0
         self.on_ws_subscribe: Any = None
+        self.on_get_flows: Any = None
         self.on_first_deploy: Any = None
         self.after_first_deploy: Any = None
 
@@ -95,6 +96,9 @@ class FakeNodeRed:
         if path == "/settings":
             return 200, {"version": "4.0.9"}
         if path == "/flows" and method == "GET":
+            if self.on_get_flows:
+                hook, self.on_get_flows = self.on_get_flows, None
+                hook()
             return 200, {"rev": str(self.rev), "flows": self.flows}
         if path == "/flows" and method == "POST":
             if headers.get("node-red-api-version") != "v2" or headers.get("node-red-deployment-type") != "full":
@@ -1066,7 +1070,7 @@ class SynctlTests(unittest.TestCase):
 
         self.fake.ws_close_after_send = False
         self.fake.ws_auth_override = "fail"
-        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "1.0")
+        code, out = self.run_cli("watch", str(self.site), "--out", str(self.tmp / "auth.log"), "--duration", "1.0")
         self.assertEqual(code, 1, out)
         self.assertIn("rejected /comms authentication", out)
         self.assertIn("restored previous flows and verified", out)
@@ -1131,6 +1135,31 @@ class SynctlTests(unittest.TestCase):
         self.assertEqual(self.fake.active, "other")
         self.assertEqual(self.fake.flows, other)
 
+    def test_watch_refuses_when_project_switches_while_reading_flows(self) -> None:
+        self._set_live_debug_flow("false")
+        self.fake.projects_on = True
+        self.fake.projects["other"] = [{"id": "other_tab", "type": "tab", "label": "Other project"}]
+
+        def switch() -> None:
+            self.fake.active = "other"
+
+        self.fake.on_get_flows = switch
+        code, out = self.run_cli("watch", str(self.site), "--out", str(self.tmp / "race.log"), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("project changed while reading flows", out)
+        self.assertEqual(self.writes(), [])
+        self.assertFalse((self.tmp / "race.log").exists())
+
+    def test_watch_refuses_existing_out_file_before_any_write(self) -> None:
+        self._set_live_debug_flow("false")
+        out_file = self.tmp / "kept.log"
+        out_file.write_text("earlier bench pass\n")
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_REFUSED, out)
+        self.assertIn("already exists", out)
+        self.assertEqual(out_file.read_text(), "earlier bench pass\n")
+        self.assertEqual(self.writes(), [])
+
     def test_watch_defers_sigint_during_initial_toggle_and_restores(self) -> None:
         original = self._set_live_debug_flow("false")
         self.fake.on_first_deploy = lambda: signal.raise_signal(signal.SIGINT)
@@ -1162,10 +1191,10 @@ class SynctlTests(unittest.TestCase):
     def test_watch_handles_output_oserror_with_restore_failure(self) -> None:
         self._set_live_debug_flow("false")
         self.fake.restore_bump_rev = True
-        # Point --out at an existing directory so open(..., "w") raises IsADirectoryError (OSError).
-        out_dir = self.tmp / "is-a-dir"
-        out_dir.mkdir()
-        code, out = self.run_cli("watch", str(self.site), "--out", str(out_dir), "--duration", "0.2")
+        # Put --out under a regular file so creating its folder raises an OSError after the toggle.
+        blocker = self.tmp / "a-file"
+        blocker.write_text("")
+        code, out = self.run_cli("watch", str(self.site), "--out", str(blocker / "x.log"), "--duration", "0.2")
         self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
         self.assertIn("could not restore previous flows", out)
         self.assertIn("synctl rollback", out)

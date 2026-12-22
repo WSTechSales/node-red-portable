@@ -1104,10 +1104,15 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
     if args.duration is not None and args.duration <= 0:
         raise SynctlError("--duration must be a positive number of seconds", EXIT_REFUSED)
     require_write_ok(site, args.yes, "watch")
+    out_path = Path(args.out)
+    if out_path.exists():
+        raise SynctlError(f"{out_path} already exists; choose a new --out file", EXIT_REFUSED)
 
     api = connect()
     project = active_project(api)
     rev, live = read_flows(api)
+    if active_project(api) != project:
+        raise SynctlError("the active Node-RED project changed while reading flows; run watch again", EXIT_REFUSED)
     patched = apply_tab_env(live, {"DEBUG_RAW": True}, check_device_addrs=False)
     need_toggle = _canonical(patched) != _canonical(live)
 
@@ -1125,7 +1130,6 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
         prev_sigint = signal.getsignal(signal.SIGINT)
         signal.signal(signal.SIGTERM, lambda _sig, _frame: stop_event.set())
 
-    out_path = Path(args.out)
     target_node = str(args.node)
     filter_desc = "all debug nodes" if args.all else f"'{target_node}'"
     count = 0
@@ -1178,7 +1182,7 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
             print(f"watching {filter_desc} -> {out_path} (Ctrl-C to stop)")
 
             deadline = (time.monotonic() + args.duration) if args.duration is not None else None
-            with out_path.open("w", encoding="utf-8") as fh:
+            with out_path.open("x", encoding="utf-8") as fh:
                 while not stop_event.is_set():
                     timeout = 0.5
                     if deadline is not None:
