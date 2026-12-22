@@ -11,7 +11,7 @@ Reusable Node-RED subflows for WyreStorm AV control flows. Each component lives 
 - `components/watchdog.json` (`watchdog`): Owns a device's online state (`waiting` / `online` / `offline`). Every device reply resets it; a message with `msg.topic = "socket lost"` takes it offline at once. Emits `Offline` (`msg.payload = false`, once) on `socket lost` or when `TIMEOUT_MS` (default `60000`) passes with no reply, and `Back online` (`msg.payload = true`) on the first reply after deploy or after going offline. Node status shows `waiting`, `online`, `offline – no reply <TIMEOUT_MS/1000> s` or `offline – socket lost`.
 - [Lock screen](lock-screen.json) (`lock-screen`, 2.3.0) checks a four-digit PIN (`0`–`9`, `LOCK<n>_K0`..`K9`) before it opens a protected page, tracks an unlocked session (`LOCK<n>_OPEN` skips the keypad until `LOCK<n>_RELOCK`, which always returns to `LOCK_PAGE`), and keeps each instance's entry and strike count separate.
 - [NHD Matrix UI](nhd-matrix-ui.json) (`nhd-matrix-ui`, 1.3.0): drives a paged 10-inch NetworkHD matrix page (`IN_SLOTS` inputs on the left with Up/Down arrows, `OUT_SLOTS` outputs on the right with Left/Right arrows) directly from `global.nhd`. Excludes only decoders currently covered by an active Logical Screen (`EXCLUDE_VW_OUTPUTS`, default `true`) plus optional `EXCLUDE_OUTPUTS`, so Split-mode and uncovered wall displays remain accessible on P3 Displays. Tap an input to select it, tap an output to route, hold an output for `CLEAR_HOLD_MS` (default `800`) to clear. Emits instant optimistic feedback (`EXPECT_TIMEOUT_MS`, default `8000`) and reconciles on state refresh.
-- [NHD Video Wall UI](nhd-videowall-ui.json) (`nhd-videowall-ui`, 2.0.2): drives the 3-step 10-inch NetworkHD Video Wall wizard across P4 Walls (`W1..6`), P5 Scenes (`SC1..6`), and P6 Wall Routing (`IN1..4` + `TG1..6` showing active scene Logical Screens via `vw change` alongside any uncovered individual wall displays via `matrix set` with tap-to-route and hold-to-clear). Emits instant optimistic feedback (`EXPECT_TIMEOUT_MS`, default `8000`).
+- [NHD Video Wall UI](nhd-videowall-ui.json) (`nhd-videowall-ui`, 3.0.0): target-first NetworkHD video wall UI for P4 Video Walls, P5 Scenes, and P6 Wall Routing (ADR 0025). P4 cards show each wall's active scene and tap straight to P6; P5 cards tap to open P6 for that scene without recalling it, hold `HOLD_MS` (default `800`) to recall, and show `hold to recall` when inactive; P6 puts Logical Screens then uncovered wall displays on the left (`_TG1..4`) and sources on the right (`_SRC1..6`), lights the source matching the active target, shows `hold: clear` on lit display sources (holding a lit source clears a display; Logical Screens and unlit sources ignore holds), and includes `_SCENES` to clean up holds on P6's local flip to P5. Emits instant optimistic feedback (`EXPECT_TIMEOUT_MS`, default `8000`).
 - [NHD Zones UI](nhd-zones-ui.json) (`nhd-zones-ui`, 1.0.0): target-first NetworkHD routing and power component for P3 Zones and P9 Zone displays (ADR 0025, replaces `nhd-matrix-ui`). Lists **All Displays** first followed by non-empty Console display groups (`global.nhd.groups`, excluding all video wall decoders and `EXCLUDE_OUTPUTS`). Tap a zone to select it or hold for `HOLD_MS` (default `800`) to open P9; P9 lists **Whole zone** then each display with **Display On** / **Display Off** (active target) and **Zone On** / **Zone Off** (entire zone). Tap a source to route, hold a lit source to clear only matching displays (holding an unlit source does nothing). Emits instant optimistic route, clear, and power feedback (`EXPECT_TIMEOUT_MS`, default `8000`).
 
 ## Lock screen
@@ -197,6 +197,53 @@ Device online-state machine (`components/watchdog.json`, 1.1.0).
 
 - One spec per behaviour in `components/test/watchdog_spec.js`.
 - `tools/validate_flow.py components/examples/watchdog-example.json` exits `0`.
+
+## NHD Video Wall UI
+
+Target-first video wall component for P4 Video Walls, P5 Scenes, and P6 Wall Routing (`components/nhd-videowall-ui.json`, 3.0.0, [ADR 0025](../docs/adr/0025-zones-first-nhd-panel.md)). Matches `nhd-zones-ui`'s target-first routing pattern so zones and walls work the same way.
+
+### Scope
+
+**In**
+
+- P4 Video Walls (`WALLS_PAGE`): wall cards (`_W1..n`, `_W_PREV`/`_W_NEXT`) showing each wall's active scene (`"No active scene"` when unknown, `"Offline"` when offline). Tap a wall to select it and open P6 (`ROUTE_PAGE`).
+- P5 Scenes (`SCENES_PAGE`): scene cards (`_SC1..n`, `_SC_PREV`/`_SC_NEXT`) with `Push` + `Release`. Active scene shows `status: 2` and `text2: "Active"`; inactive cards show `text2: "hold to recall"`. Tap (Release before `HOLD_MS`) opens P6 for that scene without recalling it; hold `HOLD_MS` (default `800`) recalls it (Output 1) and shows it active in place without changing pages.
+- P6 Wall Routing (`ROUTE_PAGE`): Logical Screens (`<scene>_<name>`, alphabetical) then uncovered wall displays (`lscreenOutputs`, numerical) on the left (`TARGET_SLOTS` default `4`, `_TG1..m`, `_TG_PREV`/`_TG_NEXT`), sources on the right (`SRC_SLOTS` default `6`, `_SRC1..k`, `_SRC_PREV`/`_SRC_NEXT`), and `_SCENES` (clears holds without emitting `page`, for P6's local flip to P5).
+- Tap a source (`Release` before `HOLD_MS`) to route the active target (Output 2 for Logical Screen, Output 3 for display). A source tile is lit (`status: 2`) when the active target shows it. On a display target, a lit source shows `text2: "hold: clear"` and holding it for `HOLD_MS` emits Output 4 (Clear). On a Logical Screen, a lit source shows `text2: "IN<n>"` and holding it does nothing. Holding an unlit source always does nothing.
+- Optimistic pending scenes, Logical Screens, and display routes (`EXPECT_TIMEOUT_MS`, default `8000`) with refresh reconciliation, timeout reversion, raw unknown source alias preservation, and offline suppression (`"Offline"`, `status: 1`).
+- Single node-context state object `"state"` (ADR 0021) with complete feedback payloads and arrow `text1: ""`.
+
+**Out**
+
+- Zone routing and display power (`nhd-zones-ui`).
+- Endpoint and controller reboot (Service component, P7).
+- Multiview and wscene2 window layout control.
+- Wiring into `sites/lock-demo` and regenerating `tools/nhd_panel_layout.py` (Q41).
+
+**Non-goals**
+
+- Polling the active scene (no NHD API query exists; ADR 0013).
+- Clearing a Logical Screen (ADR 0025).
+- Issuing commands directly (the component emits link messages for `nhd-ctl`).
+
+**Exit criteria**
+
+- One spec per behaviour in `components/test/nhd-videowall-ui_spec.js`.
+- The formal verifier (`.claude/skills/verify-nhd-videowall-ui-formal`) passes in `tests/check.sh` and catches all deliberate mutations under `--self-test`.
+- `tools/validate_flow.py components/nhd-videowall-ui.json` exits `0`.
+- Proven on hardware once wired into `lock-demo` (Q41).
+
+### Migrating from 2.x to 3.0.0
+
+- **Env vars:** rename `CLEAR_HOLD_MS` to `HOLD_MS` (default `800`, shared by P5 scene holds and P6 lit-source holds). Rename `IN_SLOTS` to `SRC_SLOTS` (default `6`). Default `TARGET_SLOTS` changes from `6` to `4` (targets moved to the left list, matching `nhd-zones-ui`).
+- **Button paths and events:**
+  - P4 `_W1..n` (`Push`): unchanged path; `text2` now shows the wall's active scene instead of its scene count, and tapping flips to `ROUTE_PAGE` (P6) instead of `SCENES_PAGE` (P5).
+  - P5 `_SC1..n`: add `Release` alongside `Push`. Tapping (Release before `HOLD_MS`) opens `ROUTE_PAGE` (P6) for that scene without sending Output 1; holding `HOLD_MS` sends Output 1 (`scene active`) in place without emitting `page`. Inactive cards show `text2: "hold to recall"`, active cards show `"Active"`.
+  - P6 targets `_TG1..m` (`Push` only; `Release` is no longer needed on targets) now sit on the left list (`TARGET_SLOTS` default `4`).
+  - P6 sources rename `_IN_UP`/`_IN_DN` to `_SRC_PREV`/`_SRC_NEXT` and `_IN1..k` to `_SRC1..k` (`SRC_SLOTS` default `6`, `Push` + `Release` for tap-to-route and hold-to-clear).
+  - P6 top bar **Scenes** button: wire `Push` on `<PATH_PREFIX>_SCENES` alongside its local page flip to P5 so holds are cancelled cleanly.
+- **Outputs:** unchanged 5-port layout (Output 1 `scene`, Output 2 `lscreen`, Output 3 `route`, Output 4 `clear`, Output 5 `feedback`) plus status port.
+- **Internal state:** replaces `selectedScene`, `selectedInput`, `inPage`, and `holds` with `viewedScene`, `selectedTarget`, `srcPage`, `sceneHolds`, and `srcHolds`.
 
 ## Component rules
 
