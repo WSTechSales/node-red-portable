@@ -411,7 +411,9 @@ function checkFeedback(fbArr, h, expectedNav, label) {
       assert.equal(p.status, 3, `${label}: empty SRC${slot} status`);
       assert.equal(p.text1, "", `${label}: empty SRC${slot} text1`);
     } else {
-      const isLit = v.online !== false && v.activeTarget && v.activeTarget.srcNum !== null && v.activeTarget.srcNum === inNum;
+      const tgPage = v.targets.slice(s.targetPage * cfg.TARGET_SLOTS, (s.targetPage + 1) * cfg.TARGET_SLOTS);
+      const targetVisible = !!v.activeTarget && tgPage.some(t => t.selKey === v.activeTarget.selKey);
+      const isLit = v.online !== false && targetVisible && v.activeTarget.srcNum !== null && v.activeTarget.srcNum === inNum;
       assert.equal(p.status, isLit ? 2 : 1, `${label}: SRC${slot} lit status`);
       const expText2 = v.online === false ? "Offline" : (isLit && v.activeTarget.mode === "display" ? "hold: clear" : "IN" + inNum);
       assert.equal(p.text2, expText2, `${label}: SRC${slot} text2`);
@@ -1212,6 +1214,8 @@ if (selfTest) {
      "text2: online === false ? \"Offline\" : (p6Scene || \"No active scene\"),"],
     ["text2: online === false ? \"Offline\" : (isActive ? \"Active\" : \"hold to recall\"),",
      "text2: online === false ? \"Offline\" : (currentWall || \"\"),"],
+    ["litIn: targetVisible && online !== false ? activeTarget.srcNum : null,",
+     "litIn: activeTarget && online !== false ? activeTarget.srcNum : null,"],
     ["else if (isLit && activeTarget.mode === \"display\") {\n            text2 = \"hold: clear\";\n        }",
      "else if (isLit) {\n            text2 = \"hold: clear\";\n        }"],
     ["{ status: page > 0 ? 1 : 2, text1: \"\", text2, value: \"\" }",

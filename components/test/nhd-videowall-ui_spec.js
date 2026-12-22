@@ -700,6 +700,8 @@ describe("nhd-videowall-ui 3.0.0 component subflow", function () {
     assert.deepEqual(received.clear, []);
     assert.equal(received.byPath.NHD_VW_TG1.text1, "D4");
     assert.equal(received.status.at(-1).text, "A | S1 | D2", "target paging preserves selectedTarget");
+    assert.equal(received.byPath.NHD_VW_SRC1.status, 1, "a selected target paged off P6 lights no source");
+    assert.equal(received.byPath.NHD_VW_SRC1.text2, "IN1", "no hold: clear hint for a target off screen");
 
     // _SCENES top bar button clears holds without emitting page
     sendPanel("NHD_VW_SRC1", "Push");

@@ -26,6 +26,8 @@ Derived from `components/README.md`, the `nhd-videowall-ui` subflow `info` (v3.0
    - *Harm if broken:* the same display is controlled twice (Logical Screen and raw decoder), or invalid route commands hit the controller.
 8. **I8 — Single-object node state (ADR 0021):** Internal state uses only node-context key `"state"`, with zero writes to `global` context and no `flow` context access.
    - *Harm if broken:* multiple component instances collide or violate the ADR 0021 encapsulation rule.
+9. **I9 — Presses act only on what the panel drew:** every W, SC, TG or SRC Push acts on the slot identity in the last emitted feedback (`state.shown`), or only redraws. A source press acts only when the selected target is visible on the shown target page, a route's output and input equal the shown target and slot, and a hold clears only a source that was lit when pressed. A selected target paged off P6 lights no source.
+   - *Harm if broken:* a press routes, recalls or clears something the user never saw on screen.
 
 ## Tool & Scope
 
@@ -52,7 +54,7 @@ From the repository root:
 # Default check (also run by tests/check.sh):
 node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs
 
-# Prove every invariant has teeth (34 deliberate mutations of the real code):
+# Prove every invariant has teeth (36 deliberate mutations of the real code):
 node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --self-test
 ```
 
