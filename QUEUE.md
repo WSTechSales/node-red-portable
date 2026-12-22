@@ -23,13 +23,15 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-## claimed
-
 - **Q47** [feature] lock-demo zones and video walls first: P3, P9 and P4-P6 wired to nhd-zones-ui and nhd-videowall-ui 3.0.0 (2026-12-22)
   - Split from Q41 (Ryan 2026-12-22) so Ryan can bench-test zones and walls before Service/Home exist. ADR 0025 pages P3 Zones, P9 Zone displays, P4 Walls, P5 Scenes, P6 Wall Routing. tools/nhd_panel_layout.py builds those pages and keeps today's P1/P2 (Home, Control keypad) working; lock-demo panel source and manifest regenerate; the Room tab replaces nhd-matrix-ui with nhd-zones-ui 1.0.0 and updates nhd-videowall-ui to 3.0.0, wired per both component READMEs. Remove nhd-matrix-ui from the site. No P7/P8 or Home banner (Q40/Q41). Simulator-proved; add a needs-ryan item for a recorded synctl watch bench pass per new page.
   - Dispatch after Q34 lands: Q34 regenerates sites/lock-demo/flows/lock-demo.json.
-  - branch: Messaiga/feat/q47-lockdemo-zones-walls
   - dispatch: ctx_4702930f398c (antigravity gemini-helium high, feature role)
+  - branch: Messaiga/feat/q47-lockdemo-zones-walls
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+
+## claimed
+
 - **Q40** [feature] Service and Home components: P7 reboot page and P1 status banner and Displays On/Off (2026-12-22)
   - ADR 0025. Service: categories Controller, All endpoints, Encoders, Decoders, Zones; every reboot is a 3 s hold; Rebooting m:ss until the endpoint is online. Home: banner online/offline and time since global.nhd.onlineSince, hold 2 s opens P8; Displays On/Off sends cec to every decoder and shows the decoders the NHD did not acknowledge within 15 s. After nhd-ctl 2.5.0.
   - branch: Messaiga/feat/q40-service-home
