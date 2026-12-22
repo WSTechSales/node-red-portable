@@ -9,7 +9,7 @@ Pages: P1 Home (status banner + Displays On/Off), P2 Lock (LOCK1), P3 Zones, P9 
 keypad (LOCK2). P3..P6 share one 92 px top bar:
 Back | Zones | Video Wall | Multiview (P6 replaces Multiview with Scenes; P9 is a drill-down
 from P3 with Back | Zone On | Zone Off; P7 has Back | Service | Home).
-Every page stays within Synergy's 18-button limit (`MAX_BUTTONS_PER_PAGE`).
+Every page stays within the recommended 18 buttons (`MAX_BUTTONS_PER_PAGE`).
 Every status of every button must pass `check_button_text_fit`, also with the longest runtime
 labels the flow components push (`runtime_text_samples`); `build_nhd_panel` raises otherwise.
 
@@ -206,23 +206,20 @@ def runtime_text_samples(path: str) -> List[Tuple[str, str]]:
         return [("", "1/1"), ("", RUNTIME_PAGE)]
     if re.match(r"^NHD_Z_(Z|D)\d+$", path):
         return [
-            ("All Displays", "12 displays"),
+            ("All Displays", "Mixed · on 10 of 12"),
             ("Conference Rm 12", "Offline"),
-            ("Whole zone", "Conference Rm 12"),
-            (RUNTIME_LABEL, RUNTIME_LABEL),
+            ("Whole zone", RUNTIME_LABEL + " · on 10 of 12"),
             (RUNTIME_LABEL, "Unrouted"),
         ]
-    if re.match(r"^NHD_(Z|VW)_SRC\d+$", path):
+    if re.match(r"^NHD_(Z|Z9|VW)_SRC\d+$", path):
         return [
-            (RUNTIME_LABEL, "on 10 of 12 · hold: clear"),
-            (RUNTIME_LABEL, "hold: clear"),
             (RUNTIME_LABEL, "Offline"),
             (RUNTIME_LABEL, "IN12"),
         ]
     if _PWR_RE.match(path):
         return [
-            ("Display Off", "off 10 of 12"),
-            ("Zone Off", "off 10 of 12"),
+            ("Display Off", "Whole zone · off 10 of 12"),
+            ("Zone Off", RUNTIME_LABEL + " · off 10 of 12"),
             ("Zone On", "Offline"),
         ]
     if _SLOT_RE.match(path):
@@ -762,31 +759,27 @@ def _top_bar(page_path: str, include_videowall: bool = True) -> List[Dict[str, A
 # Content blocks
 # ---------------------------------------------------------------------------
 
-# Left target list (P3 zones, P9 displays, P6 wall targets): x=92..416, y=132..732.
+# Left input list (P3, P9, P6): x=92..416, y=132..732.
 # 64 px pagers, four 108 px slots, 8 px gaps.
 INPUTS_X = (92, 416)
 INPUT_PAGER_H = 64
 INPUT_SLOT_H = 108
 INPUT_GAP = 8
 
-# Sources grid (P3, P6): x=436..1244. 72 px pagers, 2x3 grid of 314x192, 12 px gaps.
+# Output grid (P3, P6): x=436..1244. 72 px pagers, 2x3 grid of 314x192, 12 px gaps.
 TARGETS_PREV_X = (436, 508)
 TARGETS_COLS = ((520, 834), (846, 1160))
 TARGETS_ROWS = ((132, 324), (336, 528), (540, 732))
 TARGETS_NEXT_X = (1172, 1244)
 
-# P9 compact sources grid (leaves room for Display On / Off row at y=642..732).
-P9_SRC_ROWS = ((132, 290), (302, 460), (472, 630))
-P9_SRC_BOTTOM = 630
+# P9 compact display grid (leaves room for Display On / Off row at y=642..732).
+P9_DISP_ROWS = ((132, 375), (387, 630))
 P9_PWR_TOP = 642
 P9_DISP_ON_X = (436, 834)
 P9_DISP_OFF_X = (846, 1244)
-# P9 top bar (no mode tabs so the drill-down stays at Synergy's 18-button page cap).
+# P9 top bar
 P9_ZONE_ON_X = (318, 773)
 P9_ZONE_OFF_X = (789, 1244)
-# P9 left displays list: 62 px pagers, three 148 px slots, 8 px gaps (= 600 px).
-P9_DISP_PAGER_H = 62
-P9_DISP_SLOT_H = 148
 
 # Card grid (P4 walls, P5 scenes): 82 px pagers, 3x2 grid of 308x292 cards, 16 px gaps.
 CARDS_PREV_X = (92, 174)
@@ -936,26 +929,27 @@ def _paged_grid(
     return elements
 
 
-def _sources_grid(
-    page_path: str,
-    prefix: str,
-    *,
-    rows: Sequence[Tuple[int, int]] = TARGETS_ROWS,
-    bottom: int = SAFE_BOTTOM,
-) -> List[Dict[str, Any]]:
+def _inputs(page_path: str, prefix: str) -> List[Dict[str, Any]]:
+    return _list_column(
+        page_path, prefix, prev_suffix="PREV", next_suffix="NEXT", label="Input", icon_name="btn-hdmi"
+    )
+
+
+def _outputs_grid(page_path: str, prefix: str, label: str) -> List[Dict[str, Any]]:
+    rows = P9_DISP_ROWS if page_path == "P9" else TARGETS_ROWS
     return _paged_grid(
         page_path,
         prev_path=f"{prefix}_PREV",
         slot_prefix=prefix,
         next_path=f"{prefix}_NEXT",
-        label="Source",
-        icon_name="btn-hdmi",
+        label=label,
+        icon_name="btn-full-screen" if page_path == "P6" else "btn-all-display",
         prev_x=TARGETS_PREV_X,
         cols=TARGETS_COLS,
         rows=rows,
         next_x=TARGETS_NEXT_X,
-        slot_sizes=dict(icon_size=28, text1_size=24, text2_size=16),
-        bottom=bottom,
+        slot_sizes=dict(icon_size=28, text1_size=24, text2_size=16 if page_path == "P6" else 15),
+        bottom=rows[-1][1],
     )
 
 
@@ -983,21 +977,14 @@ def _cards_grid(page_path: str, prefix: str, label: str) -> List[Dict[str, Any]]
 def _build_zones_page(include_videowall: bool) -> Dict[str, Any]:
     elements = (
         _top_bar("P3", include_videowall)
-        + _list_column(
-            "P3",
-            "NHD_Z_Z",
-            prev_suffix="PREV",
-            next_suffix="NEXT",
-            label="Zone",
-            icon_name="btn-all-display",
-        )
-        + _sources_grid("P3", "NHD_Z_SRC")
+        + _inputs("P3", "NHD_Z_SRC")
+        + _outputs_grid("P3", "NHD_Z_Z", "Zone")
     )
     return _page("P3", "Zones", elements)
 
 
 def _build_zone_displays_page() -> Dict[str, Any]:
-    # Drill-down from P3: no mode tabs, 3 display slots + pagers, 8 shared sources, 4 power buttons = 18 total.
+    # Drill-down from P3: Back + 4 power buttons + two paged sets of 4 slots = 17 buttons.
     top_bar = [
         _element(
             [BACK_X[0], TOP_BAR_TOP, BACK_X[1], TOP_BAR_BOTTOM],
@@ -1057,18 +1044,8 @@ def _build_zone_displays_page() -> Dict[str, Any]:
     ]
     elements = (
         top_bar
-        + _list_column(
-            "P9",
-            "NHD_Z_D",
-            prev_suffix="PREV",
-            next_suffix="NEXT",
-            label="Display",
-            icon_name="btn-all-display",
-            slot_count=3,
-            pager_h=P9_DISP_PAGER_H,
-            slot_h=P9_DISP_SLOT_H,
-        )
-        + _sources_grid("P9", "NHD_Z_SRC", rows=P9_SRC_ROWS, bottom=P9_SRC_BOTTOM)
+        + _inputs("P9", "NHD_Z9_SRC")
+        + _outputs_grid("P9", "NHD_Z_D", "Display")
         + power_row
     )
     return _page("P9", "Zone displays", elements)
@@ -1085,15 +1062,8 @@ def _build_scenes_page() -> Dict[str, Any]:
 def _build_wall_routing_page() -> Dict[str, Any]:
     elements = (
         _top_bar("P6")
-        + _list_column(
-            "P6",
-            "NHD_VW_TG",
-            prev_suffix="PREV",
-            next_suffix="NEXT",
-            label="Target",
-            icon_name="btn-full-screen",
-        )
-        + _sources_grid("P6", "NHD_VW_SRC")
+        + _inputs("P6", "NHD_VW_SRC")
+        + _outputs_grid("P6", "NHD_VW_TG", "Target")
     )
     return _page("P6", "Wall Routing", elements)
 
@@ -1187,13 +1157,13 @@ def _build_service_page() -> Dict[str, Any]:
 
 
 def check_page_button_limits(panel: Dict[str, Any]) -> List[str]:
-    """Return errors for any page exceeding Synergy's MAX_BUTTONS_PER_PAGE cap."""
+    """Return errors for any page exceeding the recommended MAX_BUTTONS_PER_PAGE."""
     errors: List[str] = []
     for page in panel["pages"]:
         cid = page["tab"]["componentID"]
         count = len(page["layout"]["elements"])
         if count > MAX_BUTTONS_PER_PAGE:
-            errors.append(f"{cid}: {count} buttons exceeds Synergy max {MAX_BUTTONS_PER_PAGE}")
+            errors.append(f"{cid}: {count} buttons exceeds design maximum {MAX_BUTTONS_PER_PAGE}")
     return errors
 
 

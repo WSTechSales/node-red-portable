@@ -244,10 +244,10 @@ b = p.get("buttons", {})
 keys = (
     "LOCK1_PIN", "NHD_Z_Z1", "NHD_Z_Z2", "NHD_Z_Z3",
     "NHD_Z_D1", "NHD_Z_D2", "NHD_Z_D3",
-    "NHD_Z_SRC1", "NHD_Z_SRC2",
+    "NHD_Z_SRC1", "NHD_Z_SRC2", "NHD_Z9_SRC1", "NHD_Z9_SRC2",
     "NHD_Z_DISP_ON", "NHD_Z_ZONE_OFF",
     "NHD_VW_W1", "NHD_VW_W2", "NHD_VW_SC1", "NHD_VW_SC2",
-    "NHD_VW_TG1", "NHD_VW_SRC1", "NHD_VW_SRC2",
+    "NHD_VW_TG1", "NHD_VW_TG2", "NHD_VW_TG3", "NHD_VW_SRC1", "NHD_VW_SRC2",
     "NHD_HOME_STATUS", "NHD_HOME_DISP_ON", "NHD_HOME_DISP_OFF",
     "LOCK2_PIN", "NHD_SVC_CAT1", "NHD_SVC_CAT2", "NHD_SVC_CAT3",
     "NHD_SVC_CAT4", "NHD_SVC_CAT5", "NHD_SVC_TGT1", "NHD_SVC_TGT2",
@@ -442,77 +442,125 @@ else
   fail_f LOCK-UNLOCK "PIN 1234 unlocks to P3 Zones" "page=P3, Z1=All Displays, Z2=Lobby, Z3=Lounge" "state=$(summarize_panel "$st_out")"
 fi
 
-# 4. P3 tap Lobby (Z2) then tap BYOD (SRC2) routes OUT2-TR OUT1-TL and lights SRC2 with hold: clear
-got_cmd="" got_nhd="" st_src=""
-"$NR" press 1 NHD_Z_Z2 100 >/dev/null
-if st_z="$(panel_wait 'b.get("NHD_Z_Z2", {}).get("status") == 2 and b.get("NHD_Z_Z1", {}).get("status") == 1' 4)"; then
-  sim_snapshot "$WORK_DIR/nhd-zroute-b.json"
-  "$NR" press 1 NHD_Z_SRC2 100 >/dev/null
-  if got_cmd="$(wait_sim_cmds "$WORK_DIR/nhd-zroute-b.json" 8 '["matrix set IN2-BYOD OUT2-TR OUT1-TL"]')" && \
-     got_nhd="$(nhd_wait 'g.get("routes",{}).get("video",{}).get("out1") == "in2" and g.get("routes",{}).get("video",{}).get("out2") == "in2"' 8)" && \
-     st_src="$(panel_wait 'b.get("NHD_Z_SRC2", {}).get("status") == 2 and "hold: clear" in str(b.get("NHD_Z_SRC2", {}).get("text2", ""))' 5)"; then
-    pass_f P3-ZONES-ROUTE "P3 Lobby -> BYOD sends matrix set for Lobby outputs and lights SRC2"
+# The stand-in schedules Release after returning. Finish each gesture before the next.
+tap() {
+  "$NR" press 1 "$1" 100 >/dev/null
+  sleep 0.15
+}
+
+hold() {
+  "$NR" press 1 "$1" 1000 >/dev/null
+  sleep 1.1
+}
+
+check_panel() {
+  local state
+  if state="$(panel_wait "$2" 4)"; then
+    pass_f "$1" "panel feedback"
   else
-    fail_f P3-ZONES-ROUTE "P3 Lobby -> BYOD" "matrix set IN2-BYOD OUT2-TR OUT1-TL, out1/out2=in2, SRC2 status=2 hold: clear" "cmds=${got_cmd:-?} nhd=${got_nhd:-?} state=$(summarize_panel "$st_src")"
+    fail_f "$1" "panel feedback" "$2" "$(summarize_panel "$state")"
   fi
-else
-  fail_f P3-ZONES-ROUTE "P3 select Lobby" "NHD_Z_Z2 status=2" "state=$(summarize_panel "$st_z")"
-fi
+}
 
-# 5. P3 hold unlit source (SRC1) does nothing
-sim_snapshot "$WORK_DIR/nhd-unlit-b.json"
-"$NR" press 1 NHD_Z_SRC1 1000 >/dev/null
-sleep 0.5
-if bad="$(assert_no_sim_cmd "$WORK_DIR/nhd-unlit-b.json" '^matrix set')"; then
-  pass_f P3-HOLD-UNLIT "Holding unlit SRC1 sends no matrix command"
-else
-  fail_f P3-HOLD-UNLIT "Holding unlit SRC1 is a no-op" "no matrix set" "got=${bad:-?}"
-fi
-
-# 6. P3 hold lit source (SRC2) clears Lobby outputs
-got_cmd="" got_nhd="" st_clr=""
-sim_snapshot "$WORK_DIR/nhd-zclear-b.json"
-"$NR" press 1 NHD_Z_SRC2 1000 >/dev/null
-if got_cmd="$(wait_sim_cmds "$WORK_DIR/nhd-zclear-b.json" 8 '["matrix set null OUT2-TR OUT1-TL"]')" && \
-   got_nhd="$(nhd_wait 'g.get("routes",{}).get("video",{}).get("out1") == "null" and g.get("routes",{}).get("video",{}).get("out2") == "null"' 8)" && \
-   st_clr="$(panel_wait 'b.get("NHD_Z_SRC2", {}).get("status") == 1' 5)"; then
-  pass_f P3-HOLD-CLEAR "Hold lit SRC2 sends matrix set null for Lobby outputs"
-else
-  fail_f P3-HOLD-CLEAR "Hold lit SRC2 clears Lobby" "matrix set null OUT2-TR OUT1-TL, out1/out2=null, SRC2 status=1" "cmds=${got_cmd:-?} nhd=${got_nhd:-?} state=$(summarize_panel "$st_clr")"
-fi
-
-# 7. P3 hold Lobby (Z2) opens P9 Zone displays
-"$NR" press 1 NHD_Z_Z2 1000 >/dev/null
-if st_p9="$(panel_wait 'p.get("lastPage") == "P9" and b.get("NHD_Z_D1", {}).get("text1") == "Whole zone" and b.get("NHD_Z_D1", {}).get("status") == 2 and b.get("NHD_Z_D2", {}).get("text1") == "TR" and b.get("NHD_Z_D3", {}).get("text1") == "TL"' 5)"; then
-  pass_f P3-HOLD-ZONE-P9 "Hold Lobby opens P9 with Whole zone, TR, TL"
-else
-  fail_f P3-HOLD-ZONE-P9 "Hold Lobby opens P9" "lastPage=P9, D1=Whole zone (status 2), D2=TR, D3=TL" "state=$(summarize_panel "$st_p9")"
-fi
-
-# 8. P9 select single display (D2 = TR = out2), route Media (SRC1), Display On, Zone Off, Back
-got_cmd="" got_pwr=""
-"$NR" press 1 NHD_Z_D2 100 >/dev/null
-if st_d2="$(panel_wait 'b.get("NHD_Z_D2", {}).get("status") == 2 and b.get("NHD_Z_D1", {}).get("status") == 1' 4)"; then
-  sim_snapshot "$WORK_DIR/nhd-p9-b.json"
-  "$NR" press 1 NHD_Z_SRC1 100 >/dev/null
-  sleep 0.25
-  "$NR" press 1 NHD_Z_DISP_ON 100 >/dev/null
-  sleep 0.1
-  "$NR" press 1 NHD_Z_ZONE_OFF 100 >/dev/null
-  if got_cmd="$(wait_sim_cmds "$WORK_DIR/nhd-p9-b.json" 8 '["matrix set IN1-Media OUT2-TR","config set device cec onetouchplay OUT2-TR","config set device cec standby OUT2-TR OUT1-TL"]')"; then
-    "$NR" press 1 NHD_Z_BACK 100 >/dev/null
-    sleep 0.4
-    if st_back="$(panel_wait 'b.get("NHD_Z_D1", {}).get("status") == 2 and b.get("NHD_Z_D2", {}).get("status") == 1' 4)"; then
-      pass_f P9-ROUTE-POWER-BACK "P9 single display route, Display On, Zone Off, and Back reset to Whole zone"
-    else
-      fail_f P9-ROUTE-POWER-BACK "P9 Back resets to Whole zone" "D1 status=2, D2 status=1" "state=$(summarize_panel "$st_back")"
-    fi
+# Compare all writes since the snapshot, including an accidental route on Release.
+before="$WORK_DIR/before-routing.json"
+check_writes() {
+  local name="$1" expected="$2" delta actual
+  wait_sim_cmds "$before" 10 "$expected" >/dev/null || true
+  sleep 0.7
+  sim_snapshot "$WORK_DIR/after-routing.json"
+  delta="$(sim_delta_in "$before" "$WORK_DIR/after-routing.json")"
+  if actual="$(python3 -c '
+import json, sys
+writes = [s.strip() for s in json.loads(sys.argv[1])
+          if s.strip().startswith(("matrix set ", "vw change ", "scene active ", "config set "))]
+print(json.dumps(writes))
+sys.exit(writes != json.loads(sys.argv[2]))
+' "$delta" "$expected")"; then
+    pass_f "$name" "$actual"
   else
-    fail_f P9-ROUTE-POWER-BACK "P9 route + power cmds" "matrix set + cec onetouchplay OUT2-TR + cec standby OUT2-TR OUT1-TL" "cmds=${got_cmd:-?}"
+    fail_f "$name" "simulator writes" "$expected" "$actual"
   fi
-else
-  fail_f P9-ROUTE-POWER-BACK "P9 select D2" "D2 status=2" "state=$(summarize_panel "$st_d2")"
-fi
+}
+
+# 4. No selection, then one input to two zones.
+sim_snapshot "$before"
+tap NHD_Z_Z2
+tap NHD_Z_SRC2
+check_panel P3-SELECT 'b["NHD_Z_SRC2"]["status"] == 2 and b["NHD_Z_Z2"]["status"] == 1'
+check_writes P3-UNSELECTED '[]'
+sim_snapshot "$before"
+tap NHD_Z_Z2
+tap NHD_Z_Z3
+check_writes P3-ROUTE '["matrix set IN2-BYOD OUT2-TR OUT1-TL","matrix set IN2-BYOD OUT3-BL OUT4-BR"]'
+nhd_wait 'all(g["routes"]["video"]["out"+str(n)] == "in2" for n in range(1,5))' 10
+check_panel P3-LIT 'b["NHD_Z_SRC2"]["status"] == 2 and all(b[k]["status"] == 2 and b[k]["text2"] == "BYOD · on 2 of 2" for k in ("NHD_Z_Z2", "NHD_Z_Z3")) and b["NHD_Z_Z1"]["text2"] == "Mixed · on 4 of 5"'
+
+# 5. Holding Lobby opens P9 without routing or carrying the selected input.
+sim_snapshot "$before"
+hold NHD_Z_Z2
+check_panel P3-OPEN-P9 'p["lastPage"] == "P9" and b["NHD_Z_SRC2"]["status"] == b["NHD_Z9_SRC2"]["status"] == 1 and [b["NHD_Z_D"+str(i)]["text1"] for i in (1,2,3)] == ["Whole zone","TR","TL"]'
+tap NHD_Z_D2
+check_writes P9-UNSELECTED '[]'
+
+# 6. Route two displays and verify display versus zone power.
+sim_snapshot "$before"
+tap NHD_Z9_SRC1
+tap NHD_Z_D3
+check_panel P9-PARTIAL 'b["NHD_Z_D1"]["text2"] == "Mixed · on 1 of 2" and b["NHD_Z_D1"]["status"] == 2'
+tap NHD_Z_D2
+check_panel P9-LIT 'b["NHD_Z9_SRC1"]["status"] == 2 and all(b[k]["status"] == 2 and b[k]["text2"] == "Media" for k in ("NHD_Z_D2","NHD_Z_D3")) and b["NHD_Z_DISP_ON"]["text2"].startswith("TR")'
+tap NHD_Z_DISP_ON
+tap NHD_Z_ZONE_OFF
+check_writes P9-ROUTE-POWER '["matrix set IN1-Media OUT1-TL","matrix set IN1-Media OUT2-TR","config set device cec onetouchplay OUT2-TR","config set device cec standby OUT2-TR OUT1-TL"]'
+nhd_wait 'g["routes"]["video"]["out1"] == g["routes"]["video"]["out2"] == "in1"' 10
+
+# 7. Clear a single display, then Whole zone, with the input still selected.
+sim_snapshot "$before"
+hold NHD_Z_D2
+check_panel P9-CLEAR-ONE 'b["NHD_Z_D2"]["text2"] == "Unrouted" and b["NHD_Z_D2"]["status"] == 1 and b["NHD_Z_D3"]["status"] == 2'
+hold NHD_Z_D1
+check_writes P9-CLEAR '["matrix set null OUT2-TR","matrix set null OUT2-TR OUT1-TL"]'
+nhd_wait 'g["routes"]["video"]["out1"] == g["routes"]["video"]["out2"] == "null"' 10
+check_panel P9-CLEAR-ALL 'b["NHD_Z_D1"]["text2"] == "Unrouted · on 0 of 2" and b["NHD_Z_D3"]["status"] == 1 and b["NHD_Z9_SRC1"]["status"] == 2'
+
+# 8. Exercise each exit during a hold. Check before returning, since re-entry can also reset.
+check_exit() {
+  local source="$1" output="$2" exit_path="$3" gesture="$4" page="$5"
+  sim_snapshot "$before"
+  tap "$source"
+  check_panel "$exit_path-SELECT" "b['$source']['status'] == 2"
+  "$NR" event 1 "$output" Push >/dev/null
+  "$gesture" "$exit_path"
+  sleep 0.9
+  "$NR" event 1 "$output" Release >/dev/null
+  check_panel "$exit_path-$gesture" "b['$source']['status'] == 1 and p['lastPage'] == '$page'"
+  check_writes "$exit_path-CANCEL" '[]'
+}
+
+# Local flips leave the stand-in's lastPage unchanged.
+check_exit NHD_Z9_SRC1 NHD_Z_D2 NHD_Z_BACK tap P9
+sim_snapshot "$before"
+tap NHD_Z_Z2
+check_writes P3-AFTER-BACK '[]'
+check_exit NHD_Z_SRC2 NHD_Z_Z2 NHD_BACK tap P1
+tap LOCK1_OPEN
+check_exit NHD_Z_SRC2 NHD_Z_Z2 NHD_BACK hold P2
+press_digits 1 2 3 4
+check_exit NHD_Z_SRC2 NHD_Z_Z2 P3_MODE_VW tap P3
+
+# The simulator emits each lscreens entry as "key value". Include the Row lines in
+# every poll so BL and BR belong to OfficeVW but are uncovered in Combined.
+"$NR" sim set "$SIM_NAME" videowall '{
+  "sceneList":" OfficeVW-Splitmode OfficeVW-Combined LobbyVW-Grid",
+  "wsceneList":" OfficeVW-windowscene LobbyVW-pip",
+  "active":"","sceneSources":{},"windows":{},
+  "lscreens":{"OfficeVW-Combined_TopTwo":"IN1-Media","Row 1:":"OUT1-TL OUT2-TR",
+              "OfficeVW-Splitmode_BottomTwo":"IN1-Media","Row 2:":"OUT3-BL OUT4-BR",
+              "LobbyVW-Grid_Center":"IN1-Media"}
+}' >/dev/null
+"$NR" sim send "$SIM_NAME" 'notify endpoint found' >/dev/null
+nhd_wait 'g["videowalls"]["OfficeVW"]["outputs"] == {"1":True,"2":True,"3":True,"4":True}' 10
 
 # 9. P4 tap OfficeVW (W2) opens P6 directly (not P5)
 "$NR" press 1 NHD_VW_W2 100 >/dev/null
@@ -535,37 +583,37 @@ else
   fail_f P5-HOLD-RECALL "P5 hold Combined recalls in place" "scene active OfficeVW-Combined, SC2 status=2 Active, lastPage unchanged" "cmds=${got_cmd:-?} nhd=${got_nhd:-?} state=$(summarize_panel "$st_sc")"
 fi
 
-# 11. P5 tap Combined (SC2) opens P6 without recalling; P6 routes BYOD (SRC2) to TopTwo (TG1)
-sim_snapshot "$WORK_DIR/nhd-sc-tap-b.json"
-"$NR" press 1 NHD_VW_SC2 100 >/dev/null
-if st_tg="$(panel_wait 'b.get("NHD_VW_TG1", {}).get("status") == 2 and b.get("NHD_VW_TG1", {}).get("text1") == "TopTwo"' 5)"; then
-  sleep 0.3
-  if bad="$(assert_no_sim_cmd "$WORK_DIR/nhd-sc-tap-b.json" '^scene active')"; then
-    sim_snapshot "$WORK_DIR/nhd-vw-b.json"
-    "$NR" press 1 NHD_VW_SRC2 100 >/dev/null
-    if got_cmd="$(wait_sim_cmds "$WORK_DIR/nhd-vw-b.json" 8 '["vw change OfficeVW-Combined_TopTwo IN2-BYOD"]')" && \
-       got_nhd="$(nhd_wait 'g.get("videowalls",{}).get("OfficeVW",{}).get("lscreens",{}).get("Combined_TopTwo") == "in2"' 8)" && \
-       st_vwsrc="$(panel_wait 'b.get("NHD_VW_SRC2", {}).get("status") == 2 and b.get("NHD_VW_SRC2", {}).get("text2") == "IN2"' 5)"; then
-      sim_snapshot "$WORK_DIR/nhd-ls-hold-b.json"
-      "$NR" press 1 NHD_VW_SRC2 1000 >/dev/null
-      sleep 0.4
-      if bad2="$(assert_no_sim_cmd "$WORK_DIR/nhd-ls-hold-b.json" '^matrix set')"; then
-        pass_f P6-LSCREEN-ROUTE "P5 tap views P6 without recall; P6 routes BYOD -> TopTwo and ignores hold on Logical Screen"
-      else
-        fail_f P6-LSCREEN-ROUTE "Hold on Logical Screen is ignored" "no matrix set" "got=${bad2:-?}"
-      fi
-    else
-      fail_f P6-LSCREEN-ROUTE "P6 SRC2 -> TopTwo" "vw change OfficeVW-Combined_TopTwo IN2-BYOD, SRC2 status=2 IN2" "cmds=${got_cmd:-?} nhd=${got_nhd:-?} state=$(summarize_panel "$st_vwsrc")"
-    fi
-  else
-    fail_f P6-LSCREEN-ROUTE "P5 tap skips scene active" "no scene active" "got=${bad:-?}"
-  fi
-else
-  fail_f P6-LSCREEN-ROUTE "P5 tap opens P6 with TG1=TopTwo" "TG1=TopTwo status=2" "state=$(summarize_panel "$st_tg")"
-fi
+# 11. Tap a scene to view it. Pick Media once, then route TopTwo, BL and BR.
+sim_snapshot "$before"
+tap NHD_VW_SC2
+check_panel P5-VIEW 'p["lastPage"] == "P6" and b["NHD_VW_SC2"].get("page") == "P6" and [b["NHD_VW_TG"+str(i)]["text1"] for i in (1,2,3)] == ["TopTwo","BL","BR"]'
+tap NHD_VW_TG2
+tap NHD_VW_SRC1
+check_writes P6-UNSELECTED '[]'
+sim_snapshot "$before"
+tap NHD_VW_TG1
+tap NHD_VW_TG2
+tap NHD_VW_TG3
+check_writes P6-ROUTE '["vw change OfficeVW-Combined_TopTwo IN1-Media","matrix set IN1-Media OUT3-BL","matrix set IN1-Media OUT4-BR"]'
+nhd_wait 'g["videowalls"]["OfficeVW"]["lscreens"]["Combined_TopTwo"] == "in1" and g["routes"]["video"]["out3"] == g["routes"]["video"]["out4"] == "in1"' 10
+check_panel P6-LIT 'b["NHD_VW_SRC1"]["status"] == 2 and all(b[k]["status"] == 2 and b[k]["text2"] == "Media" for k in ("NHD_VW_TG1","NHD_VW_TG2","NHD_VW_TG3"))'
+sim_snapshot "$before"
+hold NHD_VW_TG1
+hold NHD_VW_TG2
+check_writes P6-CLEAR '["matrix set null OUT3-BL"]'
+check_panel P6-CLEAR 'b["NHD_VW_TG2"]["text2"] == "Unrouted" and b["NHD_VW_TG2"]["status"] == 1 and b["NHD_VW_TG3"]["status"] == 2'
 
-# 12. Hold Back (P6 NHD_VW_BACK_TG 800 ms > 600 ms) relocks to P2 and blocks LOCK1_OPEN
-"$NR" press 1 NHD_VW_BACK_TG 800 >/dev/null
+# 12. Reset selection and cancel a pending clear via each P6 exit.
+check_exit NHD_VW_SRC1 NHD_VW_TG3 NHD_VW_SCENES tap P6
+tap NHD_VW_SC2
+check_exit NHD_VW_SRC1 NHD_VW_TG3 P6_MODE_DISP tap P6
+tap P3_MODE_VW
+tap NHD_VW_W2
+check_exit NHD_VW_SRC1 NHD_VW_TG3 P6_MODE_VW tap P6
+tap NHD_VW_W2
+check_exit NHD_VW_SRC1 NHD_VW_TG3 NHD_VW_BACK_TG tap P4
+tap NHD_VW_W2
+check_exit NHD_VW_SRC1 NHD_VW_TG3 NHD_VW_BACK_TG hold P2
 if st_out="$(panel_wait 'b.get("LOCK1_PIN", {}).get("status") == 1 and b.get("LOCK1_PIN", {}).get("page") == "P2" and p.get("lastPage") == "P2"' 5)"; then
   "$NR" press 1 LOCK1_OPEN 100 >/dev/null
   sleep 0.5

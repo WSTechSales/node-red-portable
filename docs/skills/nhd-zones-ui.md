@@ -4,7 +4,7 @@ Q54 implements [ADR 0026](../adr/0026-source-first-routing.md). Follow the [comp
 
 ## Panel wiring
 
-- Share `NHD_Z_SRC*` on P3 and P9. Wire Push only on the input grid. Wire both outputs of `push_release` on every zone and display tile. A missing Release turns every tap into a hold and can clear a whole zone.
+- Share `NHD_Z_SRC*` on P3 and P9 (or, as in `lock-demo` Q56 to keep every Component ID unique per ADR 0019, use `NHD_Z9_SRC*` on P9 with a change node translating `NHD_Z9_` to `NHD_Z_` into the single instance and fanning out `NHD_Z_SRC*` feedback to both nodes). Wire Push only on the input grid. Wire both outputs of `push_release` on every zone and display tile. A missing Release turns every tap into a hold and can clear a whole zone.
 - The component opens P9 itself. The panel performs the other page flips. Wire P9 Back and map every P3 exit to `NHD_Z_BACK` as well as its normal destination. A local flip alone leaves the prior input selected. Keep a single instance for the shared grid.
 - Display power follows the last P9 action and names its scope. Zone power names the open Console group. Check the two lines on the panel, especially long names and partial counts.
 - Pass the filtered numbers through to the driver. The driver expands a raw Console group to include its wall decoders. Wait for known wall membership before enabling gestures. An empty `videowallOutputs` object is a valid completed discovery.

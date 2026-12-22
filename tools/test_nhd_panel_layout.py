@@ -56,7 +56,7 @@ class NhdPanelLayoutTest(unittest.TestCase):
         for include_videowall in (True, False):
             with self.subTest(include_videowall=include_videowall):
                 pages = self._pages(include_videowall)
-                expected_counts = {"P1": 5, "P2": 13, "P3": 18, "P9": 18, "P7": 18, "P8": 13}
+                expected_counts = {"P1": 5, "P2": 13, "P3": 18, "P9": 17, "P7": 18, "P8": 13}
                 if include_videowall:
                     expected_counts.update({"P4": 12, "P5": 12, "P6": 18})
                 self.assertEqual({cid: len(els) for cid, els in pages.items()}, expected_counts)
@@ -137,7 +137,7 @@ class NhdPanelLayoutTest(unittest.TestCase):
         # Empty slots (status 3) have icon=None; icon-only pager arrows have text1="".
         arrow_paths = {
             "NHD_Z_Z_PREV", "NHD_Z_Z_NEXT", "NHD_Z_D_PREV", "NHD_Z_D_NEXT",
-            "NHD_Z_SRC_PREV", "NHD_Z_SRC_NEXT",
+            "NHD_Z_SRC_PREV", "NHD_Z_SRC_NEXT", "NHD_Z9_SRC_PREV", "NHD_Z9_SRC_NEXT",
             "NHD_VW_W_PREV", "NHD_VW_W_NEXT",
             "NHD_VW_SC_PREV", "NHD_VW_SC_NEXT",
             "NHD_VW_TG_PREV", "NHD_VW_TG_NEXT",
@@ -232,17 +232,20 @@ class NhdPanelLayoutTest(unittest.TestCase):
             "P3_MODE_MV": [1],
             "NHD_Z_Z_PREV": pager,
             "NHD_Z_Z_NEXT": pager,
-            **{f"NHD_Z_Z{i}": slot for i in range(1, 5)},
+            **{f"NHD_Z_Z{i}": slot for i in range(1, 7)},
             "NHD_Z_SRC_PREV": pager,
             "NHD_Z_SRC_NEXT": pager,
-            **{f"NHD_Z_SRC{i}": slot for i in range(1, 7)},
-            # P9 Zone displays (drill-down from P3; shares NHD_Z_SRC* with P3; no mode tabs)
+            **{f"NHD_Z_SRC{i}": slot for i in range(1, 5)},
+            # P9 Zone displays
+            "NHD_Z9_SRC_PREV": pager,
+            "NHD_Z9_SRC_NEXT": pager,
+            **{f"NHD_Z9_SRC{i}": slot for i in range(1, 5)},
             "NHD_Z_BACK": [1],
             "NHD_Z_ZONE_ON": [1, 2],
             "NHD_Z_ZONE_OFF": [1, 2],
             "NHD_Z_D_PREV": pager,
             "NHD_Z_D_NEXT": pager,
-            **{f"NHD_Z_D{i}": slot for i in range(1, 4)},
+            **{f"NHD_Z_D{i}": slot for i in range(1, 5)},
             "NHD_Z_DISP_ON": [1, 2],
             "NHD_Z_DISP_OFF": [1, 2],
             # P4 Video Walls
@@ -268,10 +271,10 @@ class NhdPanelLayoutTest(unittest.TestCase):
             "NHD_VW_SCENES": [1],
             "NHD_VW_TG_PREV": pager,
             "NHD_VW_TG_NEXT": pager,
-            **{f"NHD_VW_TG{i}": slot for i in range(1, 5)},
+            **{f"NHD_VW_TG{i}": slot for i in range(1, 7)},
             "NHD_VW_SRC_PREV": pager,
             "NHD_VW_SRC_NEXT": pager,
-            **{f"NHD_VW_SRC{i}": slot for i in range(1, 7)},
+            **{f"NHD_VW_SRC{i}": slot for i in range(1, 5)},
         }
 
         self.assertEqual(set(manifest["buttons"].keys()), set(expected_statuses.keys()))
@@ -346,11 +349,9 @@ class NhdPanelLayoutTest(unittest.TestCase):
                 self.assertEqual([cid for cid, to in edges.items() if "P7" in to], [])
 
     def test_every_element_has_unique_non_empty_path(self) -> None:
-        shared_allowed = {"NHD_Z_SRC_PREV", "NHD_Z_SRC_NEXT"} | {f"NHD_Z_SRC{i}" for i in range(1, 7)}
         for include_videowall in (True, False):
             with self.subTest(include_videowall=include_videowall):
-                seen_on_page: Set[Tuple[str, str]] = set()
-                seen: Dict[str, Dict[str, Any]] = {}
+                seen: Set[str] = set()
                 for cid, elements in self._pages(include_videowall).items():
                     for el in elements:
                         path = el["button"].get("path", "")
@@ -359,14 +360,8 @@ class NhdPanelLayoutTest(unittest.TestCase):
                             path.strip(),
                             f"Empty button.path on {cid} ({el['button'].get('name')!r})",
                         )
-                        self.assertNotIn((cid, path), seen_on_page, f"Duplicate {path!r} on {cid}")
-                        seen_on_page.add((cid, path))
-                        if path in seen:
-                            self.assertIn(path, shared_allowed, f"Unexpected shared path {path!r} on {cid}")
-                            self.assertEqual(el["button"]["type"], seen[path]["type"], path)
-                            self.assertEqual(el["button"]["statuses"], seen[path]["statuses"], path)
-                        else:
-                            seen[path] = el["button"]
+                        self.assertNotIn(path, seen, f"Duplicate {path!r} on {cid}")
+                        seen.add(path)
 
                 self.assertIn("P1_TITLE", seen)
                 self.assertIn("P3_MODE_DISP", seen)
@@ -520,17 +515,18 @@ class NhdPanelLayoutTest(unittest.TestCase):
         p3 = {el["button"]["path"]: el["position"] for el in pages["P3"]}
         p6 = {el["button"]["path"]: el["position"] for el in pages["P6"]}
         pairs = [("NHD_Z_Z_PREV", "NHD_VW_TG_PREV"), ("NHD_Z_Z_NEXT", "NHD_VW_TG_NEXT")]
-        pairs += [(f"NHD_Z_Z{i}", f"NHD_VW_TG{i}") for i in range(1, 5)]
+        pairs += [(f"NHD_Z_Z{i}", f"NHD_VW_TG{i}") for i in range(1, 7)]
         pairs += [("NHD_Z_SRC_PREV", "NHD_VW_SRC_PREV"), ("NHD_Z_SRC_NEXT", "NHD_VW_SRC_NEXT")]
-        pairs += [(f"NHD_Z_SRC{i}", f"NHD_VW_SRC{i}") for i in range(1, 7)]
+        pairs += [(f"NHD_Z_SRC{i}", f"NHD_VW_SRC{i}") for i in range(1, 5)]
         for p3_path, p6_path in pairs:
             self.assertEqual(p3[p3_path], p6[p6_path], f"{p3_path} vs {p6_path}")
-        # Target list column x=92..416, sources grid x=436..1244, both y=132..732.
-        self.assertEqual([round(v) for v in p3["NHD_Z_Z_PREV"]][:2], [92, 132])
-        self.assertEqual(round(p3["NHD_Z_Z_NEXT"][2]), 416)
-        self.assertEqual(round(p3["NHD_Z_Z_NEXT"][3]), 732)
-        self.assertEqual(round(p3["NHD_Z_SRC_PREV"][0]), 436)
-        self.assertEqual(round(p3["NHD_Z_SRC_NEXT"][2]), 1244)
+        for page, source, output in (("P3", "Z_SRC", "Z_Z"), ("P9", "Z9_SRC", "Z_D"), ("P6", "VW_SRC", "VW_TG")):
+            for element in pages[page]:
+                path = element["button"]["path"]
+                if path.startswith("NHD_" + source):
+                    self.assertLessEqual(round(element["position"][2]), 416, path)
+                if path.startswith("NHD_" + output) and path[-1].isdigit():
+                    self.assertGreaterEqual(round(element["position"][0]), 436, path)
 
         by_path = self._by_path()
         target = by_path["NHD_VW_TG1"]["button"]
@@ -538,11 +534,10 @@ class NhdPanelLayoutTest(unittest.TestCase):
         self.assertEqual(target["statuses"][1]["backgroundFill"]["value"], 0xFF0B3530)
         self.assertEqual(target["statuses"][1]["icon"]["color"], 0xFF2DFFD8)
 
-        # P9 shares the left target list geometry (3 taller slots) and places Display On/Off under sources.
         p9 = {el["button"]["path"]: el["position"] for el in pages["P9"]}
-        self.assertEqual([round(v) for v in p9["NHD_Z_D_PREV"]][:2], [92, 132])
-        self.assertEqual([round(v) for v in p9["NHD_Z_D_NEXT"]][2:], [416, 732])
-        self.assertNotIn("NHD_Z_D4", p9)
+        for suffix in ("_PREV", "1", "2", "3", "4", "_NEXT"):
+            self.assertEqual(p9["NHD_Z9_SRC" + suffix], p3["NHD_Z_SRC" + suffix])
+        self.assertEqual(round(p9["NHD_Z_D4"][3]), 630)
         self.assertNotIn("P9_MODE_VW", p9)
         self.assertEqual([round(v) for v in p9["NHD_Z_DISP_ON"]], [436, 642, 834, 732])
         self.assertEqual([round(v) for v in p9["NHD_Z_DISP_OFF"]], [846, 642, 1244, 732])
@@ -590,7 +585,7 @@ class NhdPanelLayoutTest(unittest.TestCase):
         self.assertEqual(nhd_panel_layout.check_page_button_limits(panel), [])
         bad = json.loads(json.dumps(panel))
         extra = json.loads(json.dumps(bad["pages"][3]["layout"]["elements"][0]))
-        bad["pages"][3]["layout"]["elements"].append(extra)
+        bad["pages"][3]["layout"]["elements"].extend([extra, extra])
         errors = nhd_panel_layout.check_page_button_limits(bad)
         self.assertEqual(len(errors), 1)
         self.assertIn("P9", errors[0])
@@ -608,7 +603,7 @@ class NhdPanelLayoutTest(unittest.TestCase):
         errors = nhd_panel_layout.check_button_text_fit(el, [("X" * 40, "")])
         self.assertTrue(any("width" in e for e in errors), errors)
         tall = json.loads(json.dumps(el))
-        tall["button"]["statuses"][0]["text1FontSize"] = 60
+        tall["button"]["statuses"][0]["text1FontSize"] = 120
         errors = nhd_panel_layout.check_button_text_fit(tall)
         self.assertTrue(any("height" in e for e in errors), errors)
         with self.assertRaises(ValueError):
