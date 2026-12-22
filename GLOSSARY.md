@@ -63,6 +63,10 @@ The convention-based identifier `IN<n>`, `OUT<n>` or `USB<n>` that **Room tabs**
 **Discovery**:
 The NHD tab's runtime step that maps each **Endpoint number** to its **Alias**.
 
+**Zone**:
+A NetworkHD Console display group: a named, ordered set of decoders, learned by **Discovery**. Decoders that belong to a **Video wall** are left out of zones on the panel (ADR 0025).
+_Avoid_: room, group (on its own)
+
 **Telnet**:
 The name used in a **Device**'s link in and `tcp request` node; the transport is raw TCP on the device's Telnet port.
 
@@ -168,6 +172,14 @@ _Avoid_: reference flow, reference build
 **Reference site**:
 The **Site** that shows the **Reference driver** working behind a real **Touch panel**, with a generated **Device tab** and the **Lock screen**. Today that is lock-demo. It is not the example for multi-device room modes, which is E4 Boston.
 _Avoid_: reference room, reference flow
+
+**Scope**:
+The `## Scope` section of a **Control driver**, **Component** or **Reference site** README: its **In**, **Out** and **Non-goals** lists and its exit criteria (ADR 0024).
+_Avoid_: roadmap, parity
+
+**Finished**:
+Every **In** item of a **Scope** is built and its exit criteria pass. A finished artifact takes only bug fixes, hardware **Quirks**, API revisions and regeneration (ADR 0024).
+_Avoid_: done (for a queue item, which is a different thing)
 
 **Room tab**:
 The site-specific tab (`AV Room Control`) holding modes, **Panel** wiring and site values in env vars.

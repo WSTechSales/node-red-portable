@@ -9,6 +9,41 @@ Back to [Control drivers](../../README.md) and [README](../../../README.md). See
 - **Simulator profile:** `nhd-ctl`
 - **Embedded components:** `Watchdog` (`components/watchdog.json`)
 
+## Scope
+
+This driver covers what a SYN-CTL panel or a **Room tab** needs to run an NHD system day to day (ADR 0024). Versions in brackets are planned releases. A feature without a version is built.
+
+**In**
+
+- Discovery, online state, endpoint online state and problems.
+- Video, audio and USB routing, video and audio breakaway, video source port.
+- Standard and wall-in-wall video walls.
+- CEC on and standby, sink power, RX analog volume and mute.
+- **Zones** (2.3.0): Console display groups from `config get devicejsonstring`, published as `global.nhd.groups`. A decoder list also accepts `group:<name>`, sent as one command for every decoder in the group. The driver also publishes when it last saw the NHD come online.
+- Send IR, serial and CEC to an endpoint (2.4.0): `infrared`, `serial` and `cec` (API 8.1, 8.2). Listen for received IR, serial and CEC on an endpoint (`matrix infrared2 set`, `serial2`, `config set device cec notify`) and pass `notify irinfo`, `serialinfo` and `cecinfo` out as events on one link out (API 6.5, 6.6, 12.2). The codes belong to the site or to the controlled device's driver, never to this driver.
+- Reboot (2.5.0): the controller (`config set reboot`), and any list of encoders, decoders or a zone (`config set device reboot`, API 5.1).
+- Multiview (2.6.0): every API section 11 command and the 13.5 queries, with published Multiview state per decoder.
+
+**Out**
+
+- Analog audio routing (`matrix audio2`) and ARC (`matrix audio3`).
+- TX and RX audio settings beyond RX analog volume and mute, and the TX audio source.
+- IR and serial routing between two endpoints. Set it up in NetworkHD Console.
+
+**Non-goals**
+
+- Device reset (API 5.2), session alias mode (API 4.1) and USB port mode (API 7.3).
+- Image preview streams (API 14).
+- Zones defined only in the NetworkHD Touch App.
+
+**Exit criteria**
+
+- All eight bars of the Reference Driver Checklist ([`drivers/README.md`](../../README.md)) hold.
+- Every **In** item is in "Commands Sent".
+- Every **In** feature has one recorded bench pass (`runtime/nr synctl watch`).
+
+Built, not proven on hardware: IR and serial (no device on the bench ports) and Multiview (no Multiview decoder on the bench). The driver is not **Finished** until a bench proves them.
+
 ## Environment Variables
 
 | Variable | Type | Default | Description |
@@ -180,21 +215,21 @@ The `NHD Video Wall (test)` group (purple, below the generated test groups) has 
 - `wscene2 window adjust`: the API lists the size as `<H> <W>` and calls `W` the vertical size; the driver sends `<H> <V>` in that order.
 - Confirmed on hardware (NHD-500-RX, 2026-12-17): `scene active` acks `scene active <w>-<s> success`; an unknown name answers `<name> does not exist`; `wscene2 active` failure is `failure: <reason>`; `wscene2 window ...` echoes the command plus `success` or `failure`; `vw change` acks `videowall <w>-<s>_<l> tx connect to <TX>`. See the style guide's quirks table.
 
-## Q-SYS parity
+## Q-SYS parity (reference only)
 
-What the Q-SYS NetworkHD plugin (1.2.1.0, `docs/reference/qsys-networkhd-1.2.1.0/`) covers that this driver does not yet, with the feature built in 2.2.0 marked done. The rest is not built.
+The Q-SYS NetworkHD plugin (1.2.1.0, `docs/reference/qsys-networkhd-1.2.1.0/`) is a reference list, not this driver's scope. Each of its features has a verdict in [Scope](#scope).
 
-| Feature | API section | Status |
+| Feature | API section | Verdict |
 | --- | --- | --- |
-| Combined TRX alias `IN<n>OUT<m>-<in-name>-<out-name>`: discovery registers one TRX or TRXF endpoint as both `IN<n>` and `OUT<m>` (2.2.0, decided in ADR 0007) | 3.7, 13.2 | done |
-| Analog audio routing (`matrix audio2 set`) | 6.3, 7.2 | planned |
-| Audio return, ARC (`matrix audio3 set`, ARC query) | 6.3, 13.3 | planned |
-| TX and RX audio settings: mute, volume, audio source (`config set device audiosource`) beyond the RX analog volume and mute already sent | 7.2, 9.1 | planned |
-| IR and serial per endpoint (send, serial settings) | 6.5, 6.6, 8.2 | planned |
-| CEC proxy commands per endpoint beyond display on and standby | 8.1 | planned |
-| Reboot per endpoint and controller | 5.1 | planned |
-| Multiview (single encoder, preset and custom layouts, PiP, queries) | 11, 13.5 | planned |
-| Image preview | 14 | planned |
+| Combined TRX alias `IN<n>OUT<m>-<in-name>-<out-name>` (2.2.0, ADR 0007) | 3.7, 13.2 | In, built |
+| Analog audio routing (`matrix audio2 set`) | 6.3, 7.2 | Out |
+| Audio return, ARC (`matrix audio3 set`, ARC query) | 6.3, 13.3 | Out |
+| TX and RX audio settings beyond RX analog volume and mute | 7.2, 9.1 | Out |
+| IR and serial per endpoint (send, listen) | 6.5, 6.6, 8.2, 12.2 | In (2.4.0) |
+| CEC per endpoint beyond on and standby (raw `cec`, listen) | 8.1, 12.2 | In (2.4.0) |
+| Reboot per endpoint and controller | 5.1 | In (2.5.0) |
+| Multiview (single encoder, preset and custom layouts, PiP, queries) | 11, 13.5 | In (2.6.0) |
+| Image preview | 14 | Non-goal |
 
 ## Sizing the Single Tab (`generate.py`)
 

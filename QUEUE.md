@@ -6,14 +6,39 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## needs-ryan
 
+- **Q30** [test] Bench: recorded check of the Q28 stale-hold fix on the panel (2026-12-22)
+  - Ryan tested on 2026-12-21 after the 15:38 bench deploy, but nothing recorded the run. Next time: before testing, start a logger that captures the commands the flow sends to the NHD-CTL (not only 1 s samples of global.nhd, which can miss a clear followed by a route). Then on a Split scene, hold a TG target, switch the active scene from outside the panel, and press/release the target again. Pass = no matrix set/clear reaches the old decoder. Logger scripts from 2026-12-21: ~/.local/share/node-red-portable-bench/ (q26_watch.py samples global.nhd; watch_comms.py watches SYN-CTL /comms).
+  - Test item moved from queued by foreman; hardware/bench tests are Ryan's.
+- **Q31** [followup] Guard block: approval flag rejected (2026-12-22)
+  - Guard blocked an agent command in node-red-portable for using Ryan's approval flag. Review whether this was an unintended attempt or a note mentioning the flag (no allow.txt rule proposed; it is a protected gate flag).
+  - Claude 2026-12-22: this was my 2026-12-21 memory note that quoted the flag name while explaining how ship works, not an attempt to pass it. I reworded the note; nothing to change in the guard.
+
 ## queued-for-review
 
 ## claimed
 
 ## queued
 
-- **Q30** [test] Bench: recorded check of the Q28 stale-hold fix on the panel (2026-12-21)
-  - Ryan tested on 2026-12-21 after the 15:38 bench deploy, but nothing recorded the run. Next time: before testing, start a logger that captures the commands the flow sends to the NHD-CTL (not only 1 s samples of global.nhd, which can miss a clear followed by a route). Then on a Split scene, hold a TG target, switch the active scene from outside the panel, and press/release the target again. Pass = no matrix set/clear reaches the old decoder. Logger scripts from 2026-12-21: ~/.local/share/node-red-portable-bench/ (q26_watch.py samples global.nhd; watch_comms.py watches SYN-CTL /comms).
+- **Q32** [feature] nhd-ctl 2.3.0: Zones (Console display groups) and online-since (2026-12-22)
+  - ADR 0024/0025, driver README Scope. Discover each decoder's Console display group from config get devicejsonstring (API 13.2, Appendix A), publish global.nhd.groups {<name>: [out<n>...] in sequence order}, accept group:<name> wherever the driver takes a decoder list (route, breakaway, sinkpower, cec, later reboot) and send one command covering the group. Also publish global.nhd.onlineSince (ms epoch, set when the Watchdog sees the NHD come online, cleared offline) for the P1 status banner. Simulator profile gets groups. Regenerate lock-demo's tab (ADR 0023). Bench: Ryan creates a Console display group.
+- **Q33** [feature] nhd-ctl 2.4.0: send IR, serial and CEC; listen for received IR, serial and CEC (2026-12-22)
+  - Driver README Scope. Link ins NHD Send IR (infrared, API 8.2), NHD Send Serial (serial -b/-r/-n/-h, 8.2), NHD Send CEC (cec, 8.1); NHD Listen on/off per endpoint or group (matrix infrared2 set <ep> api, serial2 on 600-series, config set device cec notify, 6.5/6.6/12.2); one link out -> NHD Received with {endpoint, kind, format, data} from notify irinfo/serialinfo/cecinfo. Events, not state. After the 2.3.0 Zones item lands. IR and serial stay built, not proven on hardware.
+- **Q34** [feature] nhd-ctl 2.5.0: reboot controller, endpoints and zones (2026-12-22)
+  - Driver README Scope. Link in NHD Reboot: controller (config set reboot) or a list of encoders, decoders or group:<name> (config set device reboot, API 5.1). Publish per-endpoint rebooting state cleared when the endpoint is seen online again, for the Service page countdown. After 2.4.0.
+- **Q35** [feature] nhd-ctl 2.6.0: Multiview (2026-12-22)
+  - Driver README Scope. Every API section 11 command and the 13.5 queries, with published Multiview state per decoder; simulator support. Built, not proven on hardware (no Multiview decoder on the bench). After 2.5.0, because every driver item edits nhd-ctl.json, generate.py, test.sh and lock-demo's generated tab.
+- **Q36** [feature] runtime/nr synctl watch <site>: record controller debug output for bench passes (2026-12-22)
+  - ADR 0024 exit criteria. Turn DEBUG_RAW on via the deploy-time tab env override (ADR 0020) only for the session, subscribe to the editor's debug stream, and write timestamped messages from NHD raw replies (the NHD-CTL echoes each accepted command) to --out FILE. Read-only apart from the debug toggle; restore it on exit. Test against a scratch container, never real hardware. Update justfile and README System requirements if needed. Prior art: ~/.local/share/node-red-portable-bench/watch_comms.py.
+- **Q37** [followup] Scope sections for Watchdog, Hold-press, Expect-confirm and nhd-videowall-ui (2026-12-22)
+  - ADR 0024 and AGENTS.md Scope rule. Write each component's ## Scope (In, Out, Non-goals, exit criteria) in components/README.md from what it does today; nhd-videowall-ui's In list follows ADR 0025. Skip nhd-matrix-ui, which the zones component replaces. Docs only.
+- **Q38** [feature] nhd-zones-ui component for P3 Zones and P9 Zone displays (replaces nhd-matrix-ui) (2026-12-22)
+  - ADR 0025. Stateful UI component per ADR 0021 with a spec per behaviour and a formal verifier (ADR 0024). Target-first: zones (All Displays first, wall decoders excluded) on the left, sources on the right; lit sources with counts; hold a lit source to clear; hold a zone to open P9; P9 whole zone and each display, Display On/Off, Zone On/Off. After the 2.3.0 Zones driver item. Delete nhd-matrix-ui in the same wave once lock-demo uses this.
+- **Q39** [feature] nhd-videowall-ui 3.0.0 for the zones-first panel (2026-12-22)
+  - ADR 0025. P4 card shows active scene and tap opens P6; P5 tap opens P6, hold 800 ms recalls; P6 target-first (Logical screens then uncovered wall displays on the left, sources on the right), hold a lit source to clear a display, Scenes button in the top bar. Keep the formal verifier and specs passing and extend them.
+- **Q40** [feature] Service and Home components: P7 reboot page and P1 status banner and Displays On/Off (2026-12-22)
+  - ADR 0025. Service: categories Controller, All endpoints, Encoders, Decoders, Zones; every reboot is a 3 s hold; Rebooting m:ss until the endpoint is online. Home: banner online/offline and time since global.nhd.onlineSince, hold 2 s opens P8; Displays On/Off sends cec to every decoder and shows the decoders the NHD did not acknowledge within 15 s. After nhd-ctl 2.5.0.
+- **Q41** [feature] lock-demo zones-first panel: generator layout, panel source and wiring (2026-12-22)
+  - ADR 0025. tools/nhd_panel_layout.py builds the 9 pages (P1-P9, Multiview tab placeholder), lock-demo panel source and manifest regenerate, Room tab wires the new components and a second Lock screen instance LOCK2 for P8 with LOCK2_PIN. After the zones, videowall 3.0.0 and Service/Home items. Then Ryan runs a recorded bench pass per page.
 
 ## approved
 
@@ -26,12 +51,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Ryan 2026-12-21: E4 Boston is a reference flow; backburner. Priority is nhd-ctl-pro v2 and lock-demo.
 - **Q22** [feature] Move E4 Boston to the generated NHD driver tab (2026-12-21)
   - Grill 2026-12-21 Q2, ADR 0023. E4 Boston's NHD tab is hand-built (0 shared node IDs, 117 vs 262 nodes) and lacks Q13. On hold with E4 Boston; needs Ryan's approval and a hardware retest.
-- **Q24** [followup] Extend drivers/*/apo-vx20-ucv2/test.sh to the full driver contract (Reference Driver Checklist bar 3) (2026-12-21)
-  - Grill 2026-12-21 Q6 (Ryan: yes). Today it checks only startup and camera mode Gallery. Cover every link in, every State Changed topic, offline after reply silence and socket lost, and the unparsed debug staying empty; drivers/networkhd/nhd-ctl/test.sh is the template. Start after Q20 puts driver tests in CI.
-- **Q25** [followup] Extend drivers/*/kodi/test.sh to the full driver contract (Reference Driver Checklist bar 3) (2026-12-21)
-  - Grill 2026-12-21 Q6 (Ryan: yes). Today it checks only startup and Player.Open. Cover every link in, every State Changed topic, offline after reply silence and socket lost, and the unparsed debug staying empty; drivers/networkhd/nhd-ctl/test.sh is the template. Start after Q20 puts driver tests in CI.
 - **Q29** [bug] nhd-ctl driver test: a bare 'USB2-Camera' line intermittently reaches nhd_unparsed (CI arm64 flake) (2026-12-21)
   - CI run 50891258001 (main 7f78cb8, Q23, which did not touch the driver) failed on container-arm64 in just driver-test-all at drivers/networkhd/nhd-ctl/test.sh:972 (V10): unparsed was ['USB2-Camera', 'Row 1: OUT1-MAIN', 'zzz control line']. The runs before (ab69112) and after passed. 'USB2-Camera' comes from the alias-gap step at test.sh:511, where the sim alias set changes and discovery re-runs, so a config get name reply landed outside the parser's expected window. Find out whether that is a driver race (a real controller could do it too, so fix the driver and port per ADR 0023) or only a test race (wait for discovery to settle), prove it with repeated throttled runs of just driver-test-all, and do not widen V10's allowed list to hide it.
+- **Q24** [followup] Extend drivers/*/apo-vx20-ucv2/test.sh to the full driver contract (Reference Driver Checklist bar 3) (2026-12-22)
+  - Grill 2026-12-21 Q6 (Ryan: yes). Today it checks only startup and camera mode Gallery. Cover every link in, every State Changed topic, offline after reply silence and socket lost, and the unparsed debug staying empty; drivers/networkhd/nhd-ctl/test.sh is the template. Start after Q20 puts driver tests in CI.
+  - Grill 2026-12-22 (ADR 0024): start by writing this driver's README ## Scope (In, Out, Non-goals, exit criteria), then extend the test to it.
+- **Q25** [followup] Extend drivers/*/kodi/test.sh to the full driver contract (Reference Driver Checklist bar 3) (2026-12-22)
+  - Grill 2026-12-21 Q6 (Ryan: yes). Today it checks only startup and Player.Open. Cover every link in, every State Changed topic, offline after reply silence and socket lost, and the unparsed debug staying empty; drivers/networkhd/nhd-ctl/test.sh is the template. Start after Q20 puts driver tests in CI.
+  - Grill 2026-12-22 (ADR 0024): start by writing this driver's README ## Scope (In, Out, Non-goals, exit criteria), then extend the test to it.
 
 ## done
 

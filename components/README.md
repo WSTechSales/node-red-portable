@@ -29,6 +29,32 @@ Replace the sample PINs before use. The PIN lives in a tab variable such as `LOC
 3. Set `PIN` to an environment variable reference (default `${LOCK1_PIN}`). For the second instance use `${LOCK2_PIN}`. Use exactly four digits from 0 through 9. An invalid PIN shows `PIN config error` and blocks entry.
 4. Set `UNLOCK_PAGE` (default `P3`). In home mode leave `RETURN_PAGE` blank and set `LOCK_PAGE` (default `P2`) to the keypad. In called mode set `RETURN_PAGE` (default `P1`) to the calling page.
 
+### Scope
+
+**Finished** at 2.3.0 (ADR 0024). It takes only bug fixes from here.
+
+**In**
+
+- A four-digit PIN from `0` to `9`, read from a tab env var.
+- Home mode and called mode, per keypad number `LOCK<n>`.
+- Strikes, timed **Lockout** with a countdown, and the 20 s idle clear of a part-entered PIN.
+- An unlocked session: `LOCK<n>_OPEN` skips the keypad until `LOCK<n>_RELOCK`.
+
+**Non-goals**
+
+- A PIN length other than four digits.
+- Changing the PIN from the panel.
+- More than one user or PIN per keypad.
+- An audit log of unlocks.
+- A **Lockout** that grows with repeated failures.
+- Relock after idle time. Only `LOCK<n>_RELOCK` relocks a session.
+
+**Exit criteria**
+
+- One spec per behaviour in `components/test/`.
+- The formal verifier (`.claude/skills/verify-lock-screen-formal`) passes.
+- The example flow validates against its manifest.
+
 ### Migrating from 1.x to 2.0.0
 
 Remove `LOCK<n>_ENTER`. Push on digits K1–K9 submits automatically on digit four. Connect both outputs of `LOCK<n>_DEL` (`push_release`) directly to the lock. Release deletes one digit. Holding for `HOLD_MS` (600) clears all digits. Inputs use `msg.path` and `msg.websocket.originalData.event`.
