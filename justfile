@@ -437,7 +437,7 @@ test-lock:
 test-nhd-generate:
     python3 -m unittest drivers/networkhd/nhd-ctl/test_generate.py
 
-# Run a driver simulator test (e.g. `just driver-test nhd-ctl` checks discovery and routing)
+# Run a driver simulator test (e.g. `just driver-test nhd-ctl` checks discovery, routing, video walls, zones and onlineSince)
 [group('test')]
 driver-test model:
     #!/usr/bin/env bash

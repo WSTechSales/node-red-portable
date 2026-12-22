@@ -109,7 +109,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "Driver version: 2.2.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, no spaces, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input \u2192 output`:** `msg.input`, `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number or array), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n \u2192 input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number or array).\n- **Link in `NHD: Sink power output`:** `msg.output` (number or array), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowallOutputs, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, outputs, lscreenOutputs, windows } } }`. `videowallOutputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.outputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.lscreens` (`{ \"<scene>_<lscreen>\": \"in<n>\" | alias }`) and `videowalls.<wall>.lscreenOutputs` (`{ \"<scene>_<lscreen>\": { \"<outNum>\": true } }`) are buffered during `vw get` and committed together on the blank line ending the reply. `scenes` and `wscenes` are buffered the same way on `scene get` and `wscene2 get`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`. Parser and discovery working state lives in `global.nhd_parser` (`matrixSection`, `vwSection`, `discovered`, per ADR 0022); room tabs and components never read it. On deploy (0.1 s), the parser removes any legacy `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` keys from `global.nhd`.",
+        "info": "Driver version: 2.3.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, no spaces, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input \u2192 output`:** `msg.input`, `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n \u2192 input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them).\n- **Link in `NHD: Sink power output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`, `config get devicejsonstring`).\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.onlineSince`, `nhd.endpointsOnline`, `nhd.groups`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, onlineSince, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, groups, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowallOutputs, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, outputs, lscreenOutputs, windows } } }`. `videowallOutputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.outputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.lscreens` (`{ \"<scene>_<lscreen>\": \"in<n>\" | alias }`) and `videowalls.<wall>.lscreenOutputs` (`{ \"<scene>_<lscreen>\": { \"<outNum>\": true } }`) are buffered during `vw get` and committed together on the blank line ending the reply. `scenes` and `wscenes` are buffered the same way on `scene get` and `wscene2 get`; `groups` (`{ \"<name>\": [\"out<n>\", ...] }` in Console `sequence` order, excluding TX and `\"ungrouped\"`) is buffered during `config get devicejsonstring` and committed on the closing `]` (or immediately for single-line JSON). `onlineSince` is the ms epoch set when the Watchdog emits `Back online`, cleared to `null` on `Offline`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`. Parser and discovery working state lives in `global.nhd_parser` (`matrixSection`, `vwSection`, `discovered`, per ADR 0022); room tabs and components never read it. On deploy (0.1 s), the parser removes any legacy `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` keys from `global.nhd`.",
         "env": [
             {
                 "name": "NHD_IP",
@@ -339,12 +339,27 @@
             "drv_nhd_pstage_emit_ls",
             "drv_nhd_pstage_ls_msg",
             "drv_nhd_pstage_clean_legacy",
-            "drv_nhd_pstage_del_legacy"
+            "drv_nhd_pstage_del_legacy",
+            "drv_nhd_z_store_online_since",
+            "drv_nhd_z_dj_start",
+            "drv_nhd_z_dj_inline",
+            "drv_nhd_z_dj_reset",
+            "drv_nhd_z_dj_in_sw",
+            "drv_nhd_z_dj_end_sw",
+            "drv_nhd_z_dj_end",
+            "drv_nhd_z_dj_join",
+            "drv_nhd_z_dj_wrap",
+            "drv_nhd_z_dj_json",
+            "drv_nhd_z_dj_arr_sw",
+            "drv_nhd_z_dj_build",
+            "drv_nhd_z_dj_store",
+            "drv_nhd_z_dj_catch",
+            "drv_nhd_z_dj_prob"
         ],
         "x": 40,
         "y": 3896,
         "w": 1420,
-        "h": 1900
+        "h": 2160
     },
     {
         "id": "drv_nhd_005",
@@ -971,6 +986,24 @@
             },
             {
                 "t": "regex",
+                "v": "^device json string:\\s*\\[.*\\]$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^device json string:\\s*\\[$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^[\"{}\\[\\]]",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
                 "v": "^matrix\\s+audio\\s+information:",
                 "vt": "str",
                 "case": true
@@ -1101,7 +1134,7 @@
         ],
         "checkall": "false",
         "repair": false,
-        "outputs": 25,
+        "outputs": 28,
         "x": 250,
         "y": 4196,
         "wires": [
@@ -1112,6 +1145,15 @@
                 "drv_nhd_044"
             ],
             [],
+            [
+                "drv_nhd_z_dj_inline"
+            ],
+            [
+                "drv_nhd_z_dj_start"
+            ],
+            [
+                "drv_nhd_z_dj_in_sw"
+            ],
             [
                 "drv_nhd_pstage_mat_aud"
             ],
@@ -1466,7 +1508,8 @@
         "y": 4496,
         "wires": [
             [
-                "drv_nhd_051"
+                "drv_nhd_051",
+                "drv_nhd_z_store_online_since"
             ]
         ]
     },
@@ -1748,9 +1791,44 @@
             },
             {
                 "t": "set",
+                "p": "outItems",
+                "pt": "msg",
+                "to": "$append([], output)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outRaw",
+                "pt": "msg",
+                "to": "$append([], outItems.($s := $string($); $contains($s, /^group:/) ? $lookup($globalContext(\"nhd.groups\"), $substringAfter($s, \"group:\")).$substring($, 3) : $s))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outNums",
+                "pt": "msg",
+                "to": "$append([], $distinct(outRaw))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "groupRefs",
+                "pt": "msg",
+                "to": "$append([], outItems[$contains($string($), /^group:/)].$substringAfter($string($), \"group:\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missingGroups",
+                "pt": "msg",
+                "to": "$append([], groupRefs.($m := $lookup($globalContext(\"nhd.groups\"), $); $not($exists($m)) ? \"unknown group \" & $ : $count($m) = 0 ? \"empty group \" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "outAliases",
                 "pt": "msg",
-                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "to": "$append([], outNums.$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($)))",
                 "tot": "jsonata"
             },
             {
@@ -1758,6 +1836,13 @@
                 "p": "outAlias",
                 "pt": "msg",
                 "to": "$join(outAliases, \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missingOuts",
+                "pt": "msg",
+                "to": "$append([], outNums[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $))",
                 "tot": "jsonata"
             },
             {
@@ -1771,7 +1856,7 @@
                 "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "$append($not($exists(inAlias)) ? [\"IN\" & input] : [], [$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)])",
+                "to": "$append($not($exists(inAlias)) ? [\"IN\" & input] : [], $append(missingGroups, missingOuts))",
                 "tot": "jsonata"
             },
             {
@@ -1785,7 +1870,7 @@
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "\"NHD: route \" & (streamCmd != \"\" ? streamCmd : \"all \") & \"IN\" & input & \" -> OUT\" & $join($append([], output).$string($), \",OUT\")",
+                "to": "\"NHD: route \" & (streamCmd != \"\" ? streamCmd : \"all \") & \"IN\" & input & \" -> OUT\" & $join(outNums, \",OUT\")",
                 "tot": "jsonata"
             }
         ],
@@ -1811,9 +1896,44 @@
         "rules": [
             {
                 "t": "set",
+                "p": "outItems",
+                "pt": "msg",
+                "to": "$append([], output)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outRaw",
+                "pt": "msg",
+                "to": "$append([], outItems.($s := $string($); $contains($s, /^group:/) ? $lookup($globalContext(\"nhd.groups\"), $substringAfter($s, \"group:\")).$substring($, 3) : $s))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outNums",
+                "pt": "msg",
+                "to": "$append([], $distinct(outRaw))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "groupRefs",
+                "pt": "msg",
+                "to": "$append([], outItems[$contains($string($), /^group:/)].$substringAfter($string($), \"group:\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missingGroups",
+                "pt": "msg",
+                "to": "$append([], groupRefs.($m := $lookup($globalContext(\"nhd.groups\"), $); $not($exists($m)) ? \"unknown group \" & $ : $count($m) = 0 ? \"empty group \" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "outAliases",
                 "pt": "msg",
-                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "to": "$append([], outNums.$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($)))",
                 "tot": "jsonata"
             },
             {
@@ -1821,6 +1941,13 @@
                 "p": "outAlias",
                 "pt": "msg",
                 "to": "$join(outAliases, \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missingOuts",
+                "pt": "msg",
+                "to": "$append([], outNums[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $))",
                 "tot": "jsonata"
             },
             {
@@ -1834,7 +1961,7 @@
                 "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)]",
+                "to": "$append(missingGroups, missingOuts)",
                 "tot": "jsonata"
             },
             {
@@ -1848,7 +1975,7 @@
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "\"NHD: clear \" & (streamCmd != \"\" ? streamCmd : \"all \") & \"OUT\" & $join($append([], output).$string($), \",OUT\")",
+                "to": "\"NHD: clear \" & (streamCmd != \"\" ? streamCmd : \"all \") & \"OUT\" & $join(outNums, \",OUT\")",
                 "tot": "jsonata"
             }
         ],
@@ -1930,9 +2057,44 @@
         "rules": [
             {
                 "t": "set",
+                "p": "outItems",
+                "pt": "msg",
+                "to": "$append([], output)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outRaw",
+                "pt": "msg",
+                "to": "$append([], outItems.($s := $string($); $contains($s, /^group:/) ? $lookup($globalContext(\"nhd.groups\"), $substringAfter($s, \"group:\")).$substring($, 3) : $s))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outNums",
+                "pt": "msg",
+                "to": "$append([], $distinct(outRaw))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "groupRefs",
+                "pt": "msg",
+                "to": "$append([], outItems[$contains($string($), /^group:/)].$substringAfter($string($), \"group:\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missingGroups",
+                "pt": "msg",
+                "to": "$append([], groupRefs.($m := $lookup($globalContext(\"nhd.groups\"), $); $not($exists($m)) ? \"unknown group \" & $ : $count($m) = 0 ? \"empty group \" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "outAliases",
                 "pt": "msg",
-                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "to": "$append([], outNums.$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($)))",
                 "tot": "jsonata"
             },
             {
@@ -1944,9 +2106,16 @@
             },
             {
                 "t": "set",
+                "p": "missingOuts",
+                "pt": "msg",
+                "to": "$append([], outNums[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)]",
+                "to": "$append(missingGroups, missingOuts)",
                 "tot": "jsonata"
             },
             {
@@ -1960,7 +2129,7 @@
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "\"NHD: OUT\" & $join($append([], output).$string($), \",OUT\") & \" display on\"",
+                "to": "\"NHD: OUT\" & $join(outNums, \",OUT\") & \" display on\"",
                 "tot": "jsonata"
             }
         ],
@@ -1986,9 +2155,44 @@
         "rules": [
             {
                 "t": "set",
+                "p": "outItems",
+                "pt": "msg",
+                "to": "$append([], output)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outRaw",
+                "pt": "msg",
+                "to": "$append([], outItems.($s := $string($); $contains($s, /^group:/) ? $lookup($globalContext(\"nhd.groups\"), $substringAfter($s, \"group:\")).$substring($, 3) : $s))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outNums",
+                "pt": "msg",
+                "to": "$append([], $distinct(outRaw))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "groupRefs",
+                "pt": "msg",
+                "to": "$append([], outItems[$contains($string($), /^group:/)].$substringAfter($string($), \"group:\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missingGroups",
+                "pt": "msg",
+                "to": "$append([], groupRefs.($m := $lookup($globalContext(\"nhd.groups\"), $); $not($exists($m)) ? \"unknown group \" & $ : $count($m) = 0 ? \"empty group \" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "outAliases",
                 "pt": "msg",
-                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "to": "$append([], outNums.$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($)))",
                 "tot": "jsonata"
             },
             {
@@ -2000,9 +2204,16 @@
             },
             {
                 "t": "set",
+                "p": "missingOuts",
+                "pt": "msg",
+                "to": "$append([], outNums[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)]",
+                "to": "$append(missingGroups, missingOuts)",
                 "tot": "jsonata"
             },
             {
@@ -2016,7 +2227,7 @@
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "\"NHD: OUT\" & $join($append([], output).$string($), \",OUT\") & \" display standby\"",
+                "to": "\"NHD: OUT\" & $join(outNums, \",OUT\") & \" display standby\"",
                 "tot": "jsonata"
             }
         ],
@@ -2107,7 +2318,7 @@
                 "t": "set",
                 "p": "nhd.problems",
                 "pt": "global",
-                "to": "$append([], $distinct($append($globalContext(\"nhd.problems\"), missing.(\"no alias for \" & $))))",
+                "to": "$append([], $distinct($append($globalContext(\"nhd.problems\"), missing.($contains($, /^(unknown|empty) group /) ? $ : \"no alias for \" & $))))",
                 "tot": "jsonata"
             }
         ],
@@ -2195,7 +2406,8 @@
             "drv_nhd_q6_no_alias_sw",
             "drv_nhd_q6_report_empty",
             "drv_nhd_q6_cancel_wait",
-            "drv_nhd_q6_has_alias_sw"
+            "drv_nhd_q6_has_alias_sw",
+            "drv_nhd_z_disc_json"
         ],
         "x": 40,
         "y": 2800,
@@ -3280,9 +3492,44 @@
         "rules": [
             {
                 "t": "set",
+                "p": "outItems",
+                "pt": "msg",
+                "to": "$append([], output)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outRaw",
+                "pt": "msg",
+                "to": "$append([], outItems.($s := $string($); $contains($s, /^group:/) ? $lookup($globalContext(\"nhd.groups\"), $substringAfter($s, \"group:\")).$substring($, 3) : $s))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outNums",
+                "pt": "msg",
+                "to": "$append([], $distinct(outRaw))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "groupRefs",
+                "pt": "msg",
+                "to": "$append([], outItems[$contains($string($), /^group:/)].$substringAfter($string($), \"group:\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missingGroups",
+                "pt": "msg",
+                "to": "$append([], groupRefs.($m := $lookup($globalContext(\"nhd.groups\"), $); $not($exists($m)) ? \"unknown group \" & $ : $count($m) = 0 ? \"empty group \" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "outAliases",
                 "pt": "msg",
-                "to": "[$append([], output).$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))]",
+                "to": "$append([], outNums.$lookup($globalContext(\"nhd.endpoints.outputs\"), $string($)))",
                 "tot": "jsonata"
             },
             {
@@ -3290,6 +3537,13 @@
                 "p": "outAlias",
                 "pt": "msg",
                 "to": "$join(outAliases, \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missingOuts",
+                "pt": "msg",
+                "to": "$append([], outNums[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $))",
                 "tot": "jsonata"
             },
             {
@@ -3303,7 +3557,7 @@
                 "t": "set",
                 "p": "missing",
                 "pt": "msg",
-                "to": "[$append([], output)[$not($exists($lookup($globalContext(\"nhd.endpoints.outputs\"), $string($))))].(\"OUT\" & $)]",
+                "to": "$append(missingGroups, missingOuts)",
                 "tot": "jsonata"
             },
             {
@@ -3317,7 +3571,7 @@
                 "t": "set",
                 "p": "topic",
                 "pt": "msg",
-                "to": "\"NHD: sinkpower \" & pwr & \" OUT\" & $join($append([], output).$string($), \",OUT\")",
+                "to": "\"NHD: sinkpower \" & pwr & \" OUT\" & $join(outNums, \",OUT\")",
                 "tot": "jsonata"
             }
         ],
@@ -3503,7 +3757,8 @@
             [
                 "drv_nhd_pstage_join_scene",
                 "drv_nhd_pstage_join_wscene",
-                "drv_nhd_pstage_join_vw"
+                "drv_nhd_pstage_join_vw",
+                "drv_nhd_z_dj_join"
             ]
         ],
         "z": "drv_nhd_tab",
@@ -4727,7 +4982,8 @@
         "y": 3009,
         "wires": [
             [
-                "drv_nhd_081"
+                "drv_nhd_081",
+                "drv_nhd_z_disc_json"
             ]
         ],
         "z": "drv_nhd_tab",
@@ -4810,7 +5066,8 @@
             [
                 "drv_nhd_pstage_join_scene",
                 "drv_nhd_pstage_join_wscene",
-                "drv_nhd_pstage_join_vw"
+                "drv_nhd_pstage_join_vw",
+                "drv_nhd_z_dj_join"
             ]
         ],
         "z": "drv_nhd_tab",
@@ -4847,7 +5104,8 @@
             [
                 "drv_nhd_pstage_join_scene",
                 "drv_nhd_pstage_join_wscene",
-                "drv_nhd_pstage_join_vw"
+                "drv_nhd_pstage_join_vw",
+                "drv_nhd_z_dj_join"
             ]
         ],
         "z": "drv_nhd_tab",
@@ -4884,7 +5142,8 @@
             [
                 "drv_nhd_pstage_join_scene",
                 "drv_nhd_pstage_join_wscene",
-                "drv_nhd_pstage_join_vw"
+                "drv_nhd_pstage_join_vw",
+                "drv_nhd_z_dj_join"
             ]
         ],
         "z": "drv_nhd_tab",
@@ -8545,7 +8804,8 @@
             [
                 "drv_nhd_pstage_join_scene",
                 "drv_nhd_pstage_join_wscene",
-                "drv_nhd_pstage_join_vw"
+                "drv_nhd_pstage_join_vw",
+                "drv_nhd_z_dj_join"
             ]
         ]
     },
@@ -8589,7 +8849,8 @@
             [
                 "drv_nhd_pstage_join_scene",
                 "drv_nhd_pstage_join_wscene",
-                "drv_nhd_pstage_join_vw"
+                "drv_nhd_pstage_join_vw",
+                "drv_nhd_z_dj_join"
             ]
         ]
     },
@@ -9315,5 +9576,558 @@
         "wires": [
             []
         ]
+    },
+    {
+        "id": "drv_nhd_z_disc_json",
+        "type": "change",
+        "name": "NHD: config get devicejsonstring",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "config get devicejsonstring",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "NHD: config get devicejsonstring",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1560,
+        "y": 3070,
+        "wires": [
+            [
+                "drv_nhd_081"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_075"
+    },
+    {
+        "id": "drv_nhd_z_store_online_since",
+        "type": "change",
+        "name": "Store nhd.onlineSince",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$boolean(payload) ? $millis() : null",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.onlineSince",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.onlineSince",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 520,
+        "y": 4546,
+        "wires": [
+            [
+                "drv_nhd_042"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_start",
+        "type": "change",
+        "name": "Start device json list",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd_parser.vwSection",
+                "pt": "global",
+                "to": "devicejson",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 480,
+        "y": 5846,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_scene",
+                "drv_nhd_pstage_join_wscene",
+                "drv_nhd_pstage_join_vw",
+                "drv_nhd_z_dj_join"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_inline",
+        "type": "change",
+        "name": "Extract inline device json",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"[\" & $substringAfter(payload, \"[\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.vwSection",
+                "pt": "global",
+                "to": "",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 480,
+        "y": 5896,
+        "wires": [
+            [
+                "drv_nhd_z_dj_json",
+                "drv_nhd_z_dj_reset"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_reset",
+        "type": "change",
+        "name": "Reset multi-line buffers",
+        "rules": [
+            {
+                "t": "set",
+                "p": "reset",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 480,
+        "y": 5946,
+        "wires": [
+            [
+                "drv_nhd_pstage_join_scene",
+                "drv_nhd_pstage_join_wscene",
+                "drv_nhd_pstage_join_vw",
+                "drv_nhd_z_dj_join"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_in_sw",
+        "type": "switch",
+        "name": "Inside device json?",
+        "property": "nhd_parser.vwSection",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "devicejson",
+                "vt": "str"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 480,
+        "y": 5996,
+        "wires": [
+            [
+                "drv_nhd_z_dj_end_sw"
+            ],
+            [
+                "drv_nhd_044"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_end_sw",
+        "type": "switch",
+        "name": "End of device json?",
+        "property": "payload",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "regex",
+                "v": "^\\]$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 710,
+        "y": 5996,
+        "wires": [
+            [
+                "drv_nhd_z_dj_end"
+            ],
+            [
+                "drv_nhd_z_dj_join"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_end",
+        "type": "change",
+        "name": "Complete device json",
+        "rules": [
+            {
+                "t": "set",
+                "p": "complete",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.vwSection",
+                "pt": "global",
+                "to": "",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 710,
+        "y": 5946,
+        "wires": [
+            [
+                "drv_nhd_z_dj_join"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_join",
+        "type": "join",
+        "name": "Buffer device json lines",
+        "mode": "custom",
+        "build": "array",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "accumulate": false,
+        "timeout": "",
+        "count": "0",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "x": 960,
+        "y": 5946,
+        "wires": [
+            [
+                "drv_nhd_z_dj_wrap"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "useparts": false
+    },
+    {
+        "id": "drv_nhd_z_dj_wrap",
+        "type": "change",
+        "name": "Join device json text",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"[\" & $join(payload, \"\\n\")",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 960,
+        "y": 5896,
+        "wires": [
+            [
+                "drv_nhd_z_dj_json"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_json",
+        "type": "json",
+        "name": "Parse devicejson",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 960,
+        "y": 5846,
+        "wires": [
+            [
+                "drv_nhd_z_dj_arr_sw"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_arr_sw",
+        "type": "switch",
+        "name": "Is device json array?",
+        "property": "$type(payload) = \"array\"",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 1,
+        "x": 1190,
+        "y": 5846,
+        "wires": [
+            [
+                "drv_nhd_z_dj_build"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_build",
+        "type": "change",
+        "name": "Build nhd.groups",
+        "rules": [
+            {
+                "t": "set",
+                "p": "ids",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.ids\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "devs",
+                "pt": "msg",
+                "to": "$append([], payload[$type(aliasName) = \"string\" and $type(group) = \"array\"])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "rxDevs",
+                "pt": "msg",
+                "to": "$append([], devs.($a := $lowercase(aliasName); $id := $lookup($$.ids, $a & \" rx\") ? $lookup($$.ids, $a & \" rx\") : $lookup($$.ids, $a); {\"id\": $id, \"g\": group}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "onlyOut",
+                "pt": "msg",
+                "to": "$append([], rxDevs[$contains($string(id), /^out\\d+$/)])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "members",
+                "pt": "msg",
+                "to": "$reduce(onlyOut, function($a, $d) {$append($a, $d.g.{\"n\": $type(name) = \"string\" ? $trim(name) : \"\", \"s\": $type(sequence) = \"number\" ? sequence : 0, \"id\": $d.id})}, [])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "validMembers",
+                "pt": "msg",
+                "to": "$append([], members[n != \"\" and $lowercase(n) != \"ungrouped\"])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "groupNames",
+                "pt": "msg",
+                "to": "$append([], $distinct(validMembers.n))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "sorted",
+                "pt": "msg",
+                "to": "$append([], $sort(validMembers, function($l, $r) {$l.s > $r.s or ($l.s = $r.s and $number($substring($l.id, 3)) > $number($substring($r.id, 3)))}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "groups",
+                "pt": "msg",
+                "to": "$merge($append([{}], groupNames.($gn := $; {$gn: $append([], $distinct($$.sorted[n = $gn].id))})))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 5896,
+        "wires": [
+            [
+                "drv_nhd_z_dj_store"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_store",
+        "type": "change",
+        "name": "Store nhd.groups",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "groups",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.groups",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.groups",
+                "pt": "global",
+                "to": "groups",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 5946,
+        "wires": [
+            [
+                "drv_nhd_042"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_catch",
+        "type": "catch",
+        "name": "Catch invalid devicejson",
+        "scope": [
+            "drv_nhd_z_dj_json"
+        ],
+        "uncaught": false,
+        "x": 960,
+        "y": 5996,
+        "wires": [
+            [
+                "drv_nhd_z_dj_prob"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
+    },
+    {
+        "id": "drv_nhd_z_dj_prob",
+        "type": "change",
+        "name": "Problem: invalid devicejsonstring",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "$append([], $distinct($append($globalContext(\"nhd.problems\"), \"invalid devicejsonstring reply\")))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1190,
+        "y": 5996,
+        "wires": [
+            [
+                "drv_nhd_vw_p_problems_out"
+            ]
+        ],
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004"
     }
 ]

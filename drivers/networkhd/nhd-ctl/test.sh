@@ -48,6 +48,51 @@ STARTED=1
 BASE_ALIASES='{"NHD-510-TX-00000001":"IN1-PRESENT","NHD-500-TXv2-00000002":"IN2-COLLAB","NHD-500-RXv2-00000003":"OUT1-MAIN","NHD-500-RXv2-00000004":"OUT2-COLLAB","NHD-USB-TRX-00000005":"USB1-Camera","NHD-500-TRX-00000006":"IN3OUT3-HUDDLE-LOUNGE","NHD-500-TRX-00000007":"IN4OUTx","NHD-510-TX-00000008":"IN5OUT5-BAD"}'
 CLEAN_ALIASES='{"NHD-510-TX-00000001":"IN1-PRESENT","NHD-500-TXv2-00000002":"IN2-COLLAB","NHD-500-RXv2-00000003":"OUT1-MAIN","NHD-500-RXv2-00000004":"OUT2-COLLAB","NHD-USB-TRX-00000005":"USB1-Camera"}'
 VW_SEED='{"sceneList":" OfficeVW-Splitmode OfficeVW-Combined LobbyVW-Grid","wsceneList":" OfficeVW-windowscene LobbyVW-pip","active":"","lscreens":{"OfficeVW-Combined_TopTwo":"IN1-PRESENT","LobbyVW-Grid_Center":"IN1-PRESENT"},"sceneSources":{},"windows":{}}'
+DEVJSON_SEED='[
+  "\t{",
+  "\t\t\"aliasName\" : \"OUT1-MAIN\",",
+  "\t\t\"deviceType\" : \"Receiver\",",
+  "\t\t\"group\" : [",
+  "\t\t\t{ \"name\" : \"Lobby\", \"sequence\" : 2 },",
+  "\t\t\t{ \"name\" : \"Lounge\", \"sequence\" : 2 }",
+  "\t\t],",
+  "\t\t\"online\" : true,",
+  "\t\t\"sequence\" : 1,",
+  "\t\t\"trueName\" : \"NHD-500-RXv2-00000003\"",
+  "\t},",
+  "\t{",
+  "\t\t\"aliasName\" : \"OUT2-COLLAB\",",
+  "\t\t\"deviceType\" : \"Receiver\",",
+  "\t\t\"group\" : [",
+  "\t\t\t{ \"name\" : \"Lobby\", \"sequence\" : 1 }",
+  "\t\t],",
+  "\t\t\"online\" : true,",
+  "\t\t\"sequence\" : 2,",
+  "\t\t\"trueName\" : \"NHD-500-RXv2-00000004\"",
+  "\t},",
+  "\t{",
+  "\t\t\"aliasName\" : \"IN3OUT3-HUDDLE-LOUNGE\",",
+  "\t\t\"deviceType\" : \"Transceiver\",",
+  "\t\t\"group\" : [",
+  "\t\t\t{ \"name\" : \"Lounge\", \"sequence\" : 1 }",
+  "\t\t],",
+  "\t\t\"online\" : true,",
+  "\t\t\"sequence\" : 3,",
+  "\t\t\"trueName\" : \"NHD-500-TRX-00000006\"",
+  "\t},",
+  "\t{",
+  "\t\t\"aliasName\" : \"IN1-PRESENT\",",
+  "\t\t\"deviceType\" : \"Transmitter\",",
+  "\t\t\"group\" : [",
+  "\t\t\t{ \"name\" : \"Lobby\", \"sequence\" : 99 },",
+  "\t\t\t{ \"name\" : \"ungrouped\", \"sequence\" : 1 }",
+  "\t\t],",
+  "\t\t\"online\" : true,",
+  "\t\t\"sequence\" : 1,",
+  "\t\t\"trueName\" : \"NHD-510-TX-00000001\"",
+  "\t}",
+  "]"
+]'
 seed_nhd_state() {
   "$NR" sim set nhd-ctl aliases "$BASE_ALIASES" >/dev/null
   "$NR" sim set nhd-ctl all '{"OUT1-MAIN":"NULL","OUT2-COLLAB":"NULL","IN3OUT3-HUDDLE-LOUNGE":"NULL","USB1-Camera":"NULL"}' >/dev/null
@@ -57,6 +102,7 @@ seed_nhd_state() {
   "$NR" sim set nhd-ctl sinkpower '{"OUT1-MAIN":"off","OUT2-COLLAB":"off"}' >/dev/null
   "$NR" sim set nhd-ctl cec '{"OUT1-MAIN":"standby","OUT2-COLLAB":"standby"}' >/dev/null
   "$NR" sim set nhd-ctl videowall "$VW_SEED" >/dev/null
+  "$NR" sim set nhd-ctl deviceJsonLines "$DEVJSON_SEED" >/dev/null
 }
 seed_nhd_state
 
@@ -124,6 +170,41 @@ wall_inject("test_lobby_scene", "NHD: Scene active", wall="LobbyVW", scene="Grid
 wall_inject("test_lobby_wscene", "NHD: Wscene active", wall="LobbyVW", scene="pip")
 wall_inject("test_lobby_lscreen_in2", "NHD: Logical screen source", wall="LobbyVW", scene="Grid", lscreen="Center", input=2)
 wall_inject("test_office_lscreen_in2", "NHD: Logical screen source", wall="OfficeVW", scene="Combined", lscreen="TopTwo", input=2)
+# test-only injects for Zones (group:<name>) across all decoder-list command link ins
+def grp_inject(tid, link_name, **fields):
+    link_in = next(n["id"] for n in flow if n.get("type") == "link in" and n.get("name") == link_name)
+    props = []
+    for k, v in fields.items():
+        if isinstance(v, (list, dict)):
+            props.append({"p": k, "v": json.dumps(v), "vt": "json"})
+        elif isinstance(v, int):
+            props.append({"p": k, "v": str(v), "vt": "num"})
+        else:
+            props.append({"p": k, "v": str(v), "vt": "str"})
+    flow.append({"id": tid, "type": "inject", "z": tab["id"], "name": tid, "props": props,
+                 "repeat": "", "crontab": "", "once": False, "onceDelay": 0.1, "topic": "", "x": 100, "y": 350, "wires": [[tid + "_out"]]})
+    flow.append({"id": tid + "_out", "type": "link out", "z": tab["id"], "name": tid, "mode": "link", "links": [link_in], "x": 200, "y": 350, "wires": []})
+grp_inject("test_grp_route_lobby", "NHD: Route input \u2192 output", input=1, output="group:Lobby")
+grp_inject("test_grp_route_video_lobby", "NHD: Route input \u2192 output", input=2, output="group:Lobby", stream="video")
+grp_inject("test_grp_route_audio_lobby", "NHD: Route input \u2192 output", input=2, output="group:Lobby", stream="audio")
+grp_inject("test_grp_clear_audio_lobby", "NHD: Clear output", output="group:Lobby", stream="audio")
+grp_inject("test_grp_clear_lobby", "NHD: Clear output", output="group:Lobby")
+grp_inject("test_grp_sink_on_lobby", "NHD: Sink power output", output="group:Lobby", power="on")
+grp_inject("test_grp_sink_off_lobby", "NHD: Sink power output", output="group:Lobby", power="off")
+grp_inject("test_grp_cec_on_lobby", "NHD: Display on output", output="group:Lobby")
+grp_inject("test_grp_cec_off_lobby", "NHD: Display standby output", output="group:Lobby")
+grp_inject("test_grp_route_lounge", "NHD: Route input \u2192 output", input=1, output="group:Lounge")
+grp_inject("test_grp_route_mixed", "NHD: Route input \u2192 output", input=2, output=["group:Lobby", 1, 3])
+grp_inject("test_grp_route_unknown", "NHD: Route input \u2192 output", input=1, output="group:Nope")
+grp_inject("test_grp_sink_unknown", "NHD: Sink power output", output="group:Nope", power="on")
+grp_inject("test_grp_cec_unknown", "NHD: Display on output", output="group:Nope")
+grp_inject("test_grp_route_empty", "NHD: Route input \u2192 output", input=1, output="group:Empty")
+# test-only inject to add an Empty group to global.nhd.groups
+flow.append({"id": "test_seed_empty_grp", "type": "inject", "z": tab["id"], "name": "test_seed_empty_grp", "props": [],
+             "repeat": "", "crontab": "", "once": False, "onceDelay": 0.1, "topic": "", "x": 100, "y": 400, "wires": [["test_seed_empty_grp_chg"]]})
+flow.append({"id": "test_seed_empty_grp_chg", "type": "change", "z": tab["id"], "name": "test_seed_empty_grp_chg",
+             "rules": [{"t": "set", "p": "nhd.groups.Empty", "pt": "global", "to": "[]", "tot": "json"}],
+             "action": "", "property": "", "from": "", "to": "", "reg": False, "x": 240, "y": 400, "wires": [[]]})
 # second test-only tap: every line that reaches the "NHD unparsed / errors" debug node
 dbg = next(n["id"] for n in flow if n.get("type") == "debug" and n.get("name") == "NHD unparsed / errors")
 flow.append({"id": "test_tap_unparsed", "type": "function", "z": tab["id"], "name": "test tap unparsed",
@@ -605,18 +686,22 @@ wait_nhd 'g.get("problems") == ["NHD_INPUTS is not set", "NHD_OUTPUTS is not set
 nhd_status_wait red "2 problem(s)"
 printf 'PASS nhd-ctl NHD_INPUTS/NHD_OUTPUTS count mismatch + blank/non-numeric guards\n'
 
-# 15. Watchdog socket lost (simulator stopped) and recovery on reconnect
+# 15. Watchdog socket lost (simulator stopped) and recovery on reconnect (+ onlineSince)
 deploy_flow
-wait_nhd 'g.get("online") is True'
+wait_nhd 'g.get("online") is True and isinstance(g.get("onlineSince"), int) and g["onlineSince"] > 1700000000000'
+ONLINE_SINCE_1="$(python3 -c 'import json,urllib.request; d=json.loads(urllib.request.urlopen("http://127.0.0.1:'"${NR_PORT}"'/context/global/nhd?store=default",timeout=3).read()); print(json.loads(d["msg"])["onlineSince"])')"
+wait_log "any(e['t'] == 'nhd.onlineSince' and e['p'] == ${ONLINE_SINCE_1} for e in g)"
 wd_status_wait green dot "online"
 "$NR" sim stop nhd-ctl >/dev/null
-wait_nhd 'g.get("online") is False' 10
+wait_nhd 'g.get("online") is False and g.get("onlineSince") is None' 10
+wait_log "[e['p'] for e in g if e['t'] == 'nhd.onlineSince'][-1] is None"
 wd_status_wait red ring "offline – socket lost"
+sleep 0.1
 "$NR" sim start nhd-ctl nhd-ctl "$SIM_HOST" >/dev/null
 seed_nhd_state
-wait_nhd 'g.get("online") is True' 35
+wait_nhd "g.get('online') is True and isinstance(g.get('onlineSince'), int) and g['onlineSince'] > ${ONLINE_SINCE_1}" 35
 wd_status_wait green dot "online"
-printf 'PASS nhd-ctl watchdog socket lost -> offline and recovers on next reply\n'
+printf 'PASS nhd-ctl watchdog socket lost -> offline (onlineSince null) and recovers with new onlineSince\n'
 
 # 16. Watchdog offline on reply silence (TIMEOUT_MS=3000 with silent loopback TCP server inside the container)
 "$ENGINE" exec -d "$NR_CONTAINER" node -e '
@@ -980,6 +1065,133 @@ if bad != ["Row 1: OUT1-MAIN", "zzz control line"]:
     sys.exit(1)
 PY
 printf 'PASS nhd-ctl no video wall reply reached the unparsed debug\n'
+
+# Z1. Q32: Console display groups discovered from config get devicejsonstring (sorted by sequence, TX & ungrouped excluded, combined TRX included)
+wait_nhd 'g.get("groups") == {"Lobby": ["out2", "out1"], "Lounge": ["out3", "out1"]}' 10
+wait_log "any(e['t'] == 'nhd.groups' and e['p'] == {'Lobby': ['out2', 'out1'], 'Lounge': ['out3', 'out1']} for e in g)"
+printf 'PASS nhd-ctl Q32 discovery builds global.nhd.groups in sequence order (excl. TX/ungrouped, incl. combined TRX)\n'
+
+# Z2. Q32: group:<name> expands to one command on route, breakaway, clear, sinkpower, CEC, mixed arrays; unknown/empty -> problem, nothing sent
+wait_sent() {
+  local want="$1" tries=0
+  while [ "$tries" -lt 30 ]; do
+    if sim_in | grep -Fxq -- "$want"; then return 0; fi
+    sleep 0.2
+    tries=$((tries + 1))
+  done
+  printf 'FAIL nhd-ctl: simulator never received: %s\n' "$want" >&2
+  exit 1
+}
+
+fire_inject_id test_grp_route_lobby
+wait_sent 'matrix set IN1-PRESENT OUT2-COLLAB OUT1-MAIN'
+wait_nhd 'g.get("routes",{}).get("video",{}).get("out1") == "in1" and g.get("routes",{}).get("video",{}).get("out2") == "in1"'
+
+fire_inject_id test_grp_route_video_lobby
+wait_sent 'matrix video set IN2-COLLAB OUT2-COLLAB OUT1-MAIN'
+wait_nhd 'g.get("routes",{}).get("video",{}).get("out1") == "in2" and g.get("routes",{}).get("video",{}).get("out2") == "in2"'
+
+fire_inject_id test_grp_route_audio_lobby
+wait_sent 'matrix audio set IN2-COLLAB OUT2-COLLAB OUT1-MAIN'
+wait_nhd 'g.get("routes",{}).get("audio",{}).get("out1") == "in2" and g.get("routes",{}).get("audio",{}).get("out2") == "in2"'
+
+fire_inject_id test_grp_clear_audio_lobby
+wait_sent 'matrix audio set null OUT2-COLLAB OUT1-MAIN'
+wait_nhd 'g.get("routes",{}).get("audio",{}).get("out1") == "null" and g.get("routes",{}).get("audio",{}).get("out2") == "null"'
+
+fire_inject_id test_grp_clear_lobby
+wait_sent 'matrix set null OUT2-COLLAB OUT1-MAIN'
+wait_nhd 'g.get("routes",{}).get("video",{}).get("out1") == "null" and g.get("routes",{}).get("video",{}).get("out2") == "null"'
+
+fire_inject_id test_grp_sink_on_lobby
+wait_sent 'config set device sinkpower on OUT2-COLLAB OUT1-MAIN'
+wait_nhd 'g.get("sinkPower",{}).get("out1") == "on" and g.get("sinkPower",{}).get("out2") == "on"'
+
+fire_inject_id test_grp_sink_off_lobby
+wait_sent 'config set device sinkpower off OUT2-COLLAB OUT1-MAIN'
+wait_nhd 'g.get("sinkPower",{}).get("out1") == "off" and g.get("sinkPower",{}).get("out2") == "off"'
+
+fire_inject_id test_grp_cec_on_lobby
+wait_sent 'config set device cec onetouchplay OUT2-COLLAB OUT1-MAIN'
+wait_nhd 'g.get("displayPower",{}).get("out1") == "on" and g.get("displayPower",{}).get("out2") == "on"'
+
+fire_inject_id test_grp_cec_off_lobby
+wait_sent 'config set device cec standby OUT2-COLLAB OUT1-MAIN'
+wait_nhd 'g.get("displayPower",{}).get("out1") == "standby" and g.get("displayPower",{}).get("out2") == "standby"'
+
+fire_inject_id test_grp_route_lounge
+wait_sent 'matrix set IN1-PRESENT IN3OUT3-HUDDLE-LOUNGE OUT1-MAIN'
+wait_nhd 'g.get("routes",{}).get("video",{}).get("out3") == "in1" and g.get("routes",{}).get("video",{}).get("out1") == "in1"'
+
+fire_inject_id test_grp_route_mixed
+wait_sent 'matrix set IN2-COLLAB OUT2-COLLAB OUT1-MAIN IN3OUT3-HUDDLE-LOUNGE'
+wait_nhd 'g.get("routes",{}).get("video",{}).get("out1") == "in2" and g.get("routes",{}).get("video",{}).get("out2") == "in2" and g.get("routes",{}).get("video",{}).get("out3") == "in2"'
+printf 'PASS nhd-ctl Q32 group:<name> expands to one command across route/breakaway/clear/sinkpower/cec/mixed/TRX\n'
+
+# Unknown and empty groups report a problem and send nothing
+sim_snapshot "$WORK_DIR/grp-unknown-b.json"
+fire_inject_id test_grp_route_unknown
+fire_inject_id test_grp_sink_unknown
+fire_inject_id test_grp_cec_unknown
+wait_nhd '"unknown group Nope" in g.get("problems", [])' 6
+fire_inject_id test_seed_empty_grp
+sleep 0.3
+fire_inject_id test_grp_route_empty
+wait_nhd '"empty group Empty" in g.get("problems", [])' 6
+sleep 1
+"$NR" sim show nhd-ctl > "$WORK_DIR/grp-unknown-a.json"
+python3 - "$WORK_DIR/grp-unknown-b.json" "$WORK_DIR/grp-unknown-a.json" <<'PY'
+import json, sys
+before = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[1])).get("log", [])]
+after = [(e.get("t"), e.get("dir"), e.get("text")) for e in json.load(open(sys.argv[2])).get("log", [])]
+overlap = 0
+for k in range(min(len(before), len(after)), 0, -1):
+    if before[-k:] == after[:k]:
+        overlap = k
+        break
+sent = [e[2].strip() for e in after[overlap:] if e[1] == "in"]
+bad = [s for s in sent if s.startswith(("matrix set", "config set device sinkpower", "config set device cec"))]
+if bad:
+    print(f"FAIL nhd-ctl Q32: unknown/empty group sent commands: {bad}", file=sys.stderr)
+    sys.exit(1)
+PY
+printf 'PASS nhd-ctl Q32 unknown/empty group reports problem and sends nothing\n'
+
+# Z3. Q32 devicejsonstring edge cases: inline JSON, empty inline/multiline, truncated reply, malformed JSON, stray brace
+"$NR" sim send nhd-ctl 'device json string: [{"aliasName":"OUT1-MAIN","group":[{"name":"Solo","sequence":1}]}]' >/dev/null
+wait_nhd 'g.get("groups") == {"Solo": ["out1"]}' 6
+"$NR" sim send nhd-ctl 'device json string:[]' >/dev/null
+wait_nhd 'g.get("groups") == {}' 6
+"$NR" sim send nhd-ctl 'device json string:[' '{' '"aliasName" : "OUT2-COLLAB",' '"group" : [{ "name" : "Back", "sequence" : 1 }]' '}' ']' >/dev/null
+wait_nhd 'g.get("groups") == {"Back": ["out2"]}' 6
+"$NR" sim send nhd-ctl 'device json string:[' ']' >/dev/null
+wait_nhd 'g.get("groups") == {}' 6
+"$NR" sim send nhd-ctl 'device json string:[' '{' '"aliasName" : "OUT1-MAIN",' '"group" : [{ "name" : "Keep", "sequence" : 1 }]' '}' ']' >/dev/null
+wait_nhd 'g.get("groups") == {"Keep": ["out1"]}' 6
+# Truncated reply interrupted by matrix header preserves previous groups
+"$NR" sim send nhd-ctl 'device json string:[' '{' '"aliasName" : "OUT2-COLLAB",' >/dev/null
+wait_parser 'g.get("vwSection") == "devicejson"' 6
+"$NR" sim send nhd-ctl 'matrix video information:' '' >/dev/null
+wait_parser 'g.get("vwSection") == "" and g.get("matrixSection") == "video"' 6
+wait_nhd 'g.get("groups") == {"Keep": ["out1"]}' 6
+# Malformed JSON triggers catch -> problem, preserves previous groups
+"$NR" sim send nhd-ctl 'device json string:[' '{not valid json' ']' >/dev/null
+wait_nhd '"invalid devicejsonstring reply" in g.get("problems", []) and g.get("groups") == {"Keep": ["out1"]}' 6
+# Stray JSON brace outside devicejson goes to unparsed
+"$NR" sim send nhd-ctl '{stray-brace}' >/dev/null
+wait_ctx nhd_unparsed '"{stray-brace}" in g' 6
+sleep 0.5
+python3 - "http://127.0.0.1:${NR_PORT}/context/global/nhd_unparsed?store=default" <<'PY' || { echo "FAIL nhd-ctl Q32: unexpected unparsed lines" >&2; exit 1; }
+import json, sys, urllib.request
+body = urllib.request.urlopen(sys.argv[1], timeout=3).read().decode("utf-8").strip()
+d = json.loads(body) if body else {}
+lines = [] if d.get("format") == "undefined" else json.loads(d["msg"])
+bad = [l for l in lines if not l.startswith("unknown command")]
+if bad != ["Row 1: OUT1-MAIN", "zzz control line", "{stray-brace}"]:
+    print("unparsed:", bad, file=sys.stderr)
+    sys.exit(1)
+PY
+printf 'PASS nhd-ctl Q32 devicejsonstring inline/empty/truncated/invalid/stray handled cleanly\n'
 
 # V9d. Q13 in-place upgrade: deploying over a pre-Q13 global.nhd removes the five legacy parser keys
 # while leaving published keys intact, and a second deploy is idempotent.
