@@ -32,14 +32,17 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
+- **Q50** [feature] nhd-ctl 2.5.1: publish displayPowerAt per output on every CEC power echo (2026-12-22)
+  - Q40 dependency (2026-12-22): nhd-home-ui Displays On/Off counts a decoder as acknowledged when global.nhd.displayPowerAt["out<n>"] >= the time it sent. Set it to $millis() each time the parser sees a config set device cec onetouchplay|standby echo for that output (API 8.1), even when displayPower does not change (rbe suppresses repeat events today). Additive contract, README state table, driver test for a repeat on->on echo. Dispatch after Q47 lands (regenerates lock-demo.json); before Q41.
+  - Also fix the dangling link: link in drv_nhd_064 'NHD: Video source switch input' lists links ['drv_nhd_074'], a node that does not exist (seen by Q47, 2026-12-22). Fix in the driver and regenerate (ADR 0023).
+  - branch: Messaiga/feat/q50-display-power-at
+  - dispatch: ctx_c95cc030c905 (antigravity gemini-helium high, feature role)
+
 ## queued
 
 - **Q41** [feature] lock-demo zones-first panel: generator layout, panel source and wiring (2026-12-22)
   - ADR 0025. tools/nhd_panel_layout.py builds the 9 pages (P1-P9, Multiview tab placeholder), lock-demo panel source and manifest regenerate, Room tab wires the new components and a second Lock screen instance LOCK2 for P8 with LOCK2_PIN. After the zones, videowall 3.0.0 and Service/Home items. Then Ryan runs a recorded bench pass per page.
   - Split 2026-12-22: zones and video walls moved to the new item above. Q41 now covers P1 Home banner and Displays On/Off, P7 Service, P8 keypad with LOCK2/LOCK2_PIN, and the Multiview placeholder tab. After Q40.
-- **Q50** [feature] nhd-ctl 2.5.1: publish displayPowerAt per output on every CEC power echo (2026-12-22)
-  - Q40 dependency (2026-12-22): nhd-home-ui Displays On/Off counts a decoder as acknowledged when global.nhd.displayPowerAt["out<n>"] >= the time it sent. Set it to $millis() each time the parser sees a config set device cec onetouchplay|standby echo for that output (API 8.1), even when displayPower does not change (rbe suppresses repeat events today). Additive contract, README state table, driver test for a repeat on->on echo. Dispatch after Q47 lands (regenerates lock-demo.json); before Q41.
-  - Also fix the dangling link: link in drv_nhd_064 'NHD: Video source switch input' lists links ['drv_nhd_074'], a node that does not exist (seen by Q47, 2026-12-22). Fix in the driver and regenerate (ADR 0023).
 
 ## approved
 
