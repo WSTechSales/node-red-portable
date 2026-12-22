@@ -109,7 +109,7 @@
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
         "disabled": false,
-        "info": "Driver version: 2.4.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, no spaces, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input \u2192 output`:** `msg.input`, `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n \u2192 input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them).\n- **Link in `NHD: Sink power output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Link in `NHD Send IR`:** `msg.endpoint` (`\"in<n>\"`, `\"out<n>\"`, `\"group:<name>\"`, or array mixing them), `msg.data` (IR string, no `\"`, CR or LF). Sends `infrared \"<data>\" <alias>` (API 8.2).\n- **Link in `NHD Send Serial`:** `msg.endpoint` (same as `NHD Send IR`), `msg.data` (ASCII or space-separated hex, no `\"`, CR or LF), optional `msg.baud` (`9600`), `msg.bits` (`8`), `msg.parity` (`\"n\"`), `msg.stop` (`1`), `msg.cr`/`msg.lf`/`msg.hex` (bool or `\"on\"`/`\"off\"`, default `false`). Sends `serial -b <baud>-<bits><parity><stop> -r <on|off> -n <on|off> -h <on|off> \"<data>\" <alias>` (API 8.2).\n- **Link in `NHD Send CEC`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), `msg.data` (hex string without spaces, no `\"`, CR or LF). Sends `cec \"<data>\" <alias>` (API 8.2).\n- **Link in `NHD Listen`:** `msg.endpoint` (same as `NHD Send IR`), `msg.kind` (`\"ir\"` | `\"serial\"` | `\"cec\"`), `msg.enabled` (bool or `\"on\"`/`\"off\"`). Sends `matrix infrared2 set <alias> api|null` (6.5), `matrix serial2 set <alias> api|null` (6.6, 600-series), or `config set device cec notify on|off <alias>` (12.1).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`, `config get devicejsonstring`).\n- **Link out `-> NHD Received`:** event stream (never stored in `global.nhd`). Emits `{ topic: \"nhd.received.<kind>.<endpoint>\", payload: { endpoint, kind, format, data } }` from `notify irinfo` (`kind: \"ir\"`, `format: \"raw\"`), `notify serialinfo` (`kind: \"serial\"`, `format: \"hex\"|\"ascii\"`, multi-line body joined with `\\n`), and `notify cecinfo` (`kind: \"cec\"`, `format: \"hex\"`) (API 12.2). Combined TRX resolves via `<alias> rx` first; unknown aliases pass through as sent.\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.onlineSince`, `nhd.endpointsOnline`, `nhd.groups`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, onlineSince, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, groups, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowallOutputs, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, outputs, lscreenOutputs, windows } } }`. `videowallOutputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.outputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.lscreens` (`{ \"<scene>_<lscreen>\": \"in<n>\" | alias }`) and `videowalls.<wall>.lscreenOutputs` (`{ \"<scene>_<lscreen>\": { \"<outNum>\": true } }`) are buffered during `vw get` and committed together on the blank line ending the reply. `scenes` and `wscenes` are buffered the same way on `scene get` and `wscene2 get`; `groups` (`{ \"<name>\": [\"out<n>\", ...] }` in Console `sequence` order, excluding TX and `\"ungrouped\"`) is buffered during `config get devicejsonstring` and committed on the closing `]` (or immediately for single-line JSON). `onlineSince` is the ms epoch set when the Watchdog emits `Back online`, cleared to `null` on `Offline`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`. Parser and discovery working state lives in `global.nhd_parser` (`matrixSection`, `vwSection`, `serialOpen`, `discovered`, per ADR 0022); room tabs and components never read it. On deploy (0.1 s), the parser removes any legacy `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` keys from `global.nhd`.",
+        "info": "Driver version: 2.5.0\n\n**What this tab controls:** the NetworkHD system through its NHD-CTL-PROv2 controller (Telnet :23, no login). It discovers endpoint aliases from the controller and accepts commands by endpoint **number**.\n\n**Naming convention** (set in NetworkHD Console, case-insensitive, no spaces, number followed by `-` or end of alias): `IN<n>...` input n (TX or TRX), `OUT<n>...` output n (RX or TRX), `USB<n>...` USB endpoint n (TX, RX or TRX). A TRX may use `IN<n>OUT<m>-<in-name>-<out-name>` to be both input n and output m.\n\n**IP / Env:** `NHD_IP` (default `NHD-IP-NOT-SET`), `NHD_INPUTS` (`2`), `NHD_OUTPUTS` (`2`), `DEBUG_RAW` (`bool`, default `false`), `REBOOT_CLEAR_MS` (`90000`). Video wall test targets (all default empty): `NHD_VW_WALL`, `NHD_VW_SCENE`, `NHD_VW_LSCREEN`, `NHD_VW_WSCENE`.\n\n**Link contract**\n- **Link in `NHD Telnet`:** `msg.payload` = raw NetworkHD command without CR/LF.\n- **Link in `NHD: Route input \u2192 output`:** `msg.input`, `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: Clear output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), optional `msg.stream` (`\"all\"` default, `\"video\"`, `\"audio\"`).\n- **Link in `NHD: USB n \u2192 input`:** `msg.usb`, `msg.input`.\n- **Link in `NHD: Clear USB n`:** `msg.usb`.\n- **Link in `NHD: Display on output` / `NHD: Display standby output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them).\n- **Link in `NHD: Sink power output`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), `msg.power` (`\"on\"` | `\"off\"`).\n- **Link in `NHD: Analog volume output`:** `msg.output`, `msg.action` (`\"up\"` | `\"down\"` | `\"mute\"` | `\"unmute\"`).\n- **Link in `NHD: Video source switch input`:** `msg.input`, `msg.source` (`\"hdmi\"` | `\"usb-c\"`).\n- **Link in `NHD Send IR`:** `msg.endpoint` (`\"in<n>\"`, `\"out<n>\"`, `\"group:<name>\"`, or array mixing them), `msg.data` (IR string, no `\"`, CR or LF). Sends `infrared \"<data>\" <alias>` (API 8.2).\n- **Link in `NHD Send Serial`:** `msg.endpoint` (same as `NHD Send IR`), `msg.data` (ASCII or space-separated hex, no `\"`, CR or LF), optional `msg.baud` (`9600`), `msg.bits` (`8`), `msg.parity` (`\"n\"`), `msg.stop` (`1`), `msg.cr`/`msg.lf`/`msg.hex` (bool or `\"on\"`/`\"off\"`, default `false`). Sends `serial -b <baud>-<bits><parity><stop> -r <on|off> -n <on|off> -h <on|off> \"<data>\" <alias>` (API 8.2).\n- **Link in `NHD Send CEC`:** `msg.output` (number, `\"group:<name>\"`, or array mixing them), `msg.data` (hex string without spaces, no `\"`, CR or LF). Sends `cec \"<data>\" <alias>` (API 8.2).\n- **Link in `NHD Listen`:** `msg.endpoint` (same as `NHD Send IR`), `msg.kind` (`\"ir\"` | `\"serial\"` | `\"cec\"`), `msg.enabled` (bool or `\"on\"`/`\"off\"`). Sends `matrix infrared2 set <alias> api|null` (6.5), `matrix serial2 set <alias> api|null` (6.6, 600-series), or `config set device cec notify on|off <alias>` (12.1).\n- **Link in `NHD Reboot`:** `msg.endpoint` = `\"controller\"` (sends `config set reboot`) or `\"in<n>\"`, `\"out<n>\"`, `\"group:<name>\"`, or array mixing them (sends one `config set device reboot <alias1> <alias2> ...`, API 5.1; `group:<name>` expands from `global.nhd.groups` in sequence order, deduplicated by alias; unknown/empty/mixed targets record a problem and send nothing).\n- **Video wall link ins (by name):** `msg.wall` and `msg.scene` (the scene or wscene name) on every one, plus: `NHD: Scene active`; `NHD: Scene source` (`msg.x`, `msg.y`, `msg.input`); `NHD: Logical screen source` (`msg.lscreen`, `msg.input`); `NHD: Wscene active`; `NHD: Window open` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`, `msg.input`); `NHD: Window close` (`msg.window`); `NHD: Window source` (`msg.window`, `msg.input`); `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`); `NHD: Window layer` (`msg.window`, `msg.layer` = `\"up\"` | `\"down\"` | `\"top\"` | `\"bottom\"`). An unknown wall, scene or input alias sends nothing and goes to `global.nhd.problems`. Wall names must not contain `-`. Window positions are zero-indexed; `scene set` x/y base is to be confirmed on hardware.\n- **Link in `NHD Poll Now`:** 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`).\n- **Link in `NHD Discover`:** 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`, `config get devicejsonstring`).\n- **Link out `-> NHD Received`:** event stream (never stored in `global.nhd`). Emits `{ topic: \"nhd.received.<kind>.<endpoint>\", payload: { endpoint, kind, format, data } }` from `notify irinfo` (`kind: \"ir\"`, `format: \"raw\"`), `notify serialinfo` (`kind: \"serial\"`, `format: \"hex\"|\"ascii\"`, multi-line body joined with `\\n`), and `notify cecinfo` (`kind: \"cec\"`, `format: \"hex\"`) (API 12.2). Combined TRX resolves via `<alias> rx` first; unknown aliases pass through as sent.\n- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.onlineSince`, `nhd.endpointsOnline`, `nhd.rebooting`, `nhd.groups`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active` (`{type: \"scene\"|\"wscene\", name}`), `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>` (`\"in<n>\"` or the raw alias) and `nhd.videowall.<wall>.window.<window>` (`{input, x, y, h, v, layer?}`, `null` when closed).\n\n**State (`global.nhd`):** `{ online, onlineSince, endpoints: { inputs, outputs, usb }, ids, problems, endpointsOnline, rebooting, groups, routes: { video, audio, usb }, displayPower, sinkPower, audioMute, inputPort, videowallOutputs, videowalls: { \"<wall>\": { scenes, wscenes, active, lscreens, outputs, lscreenOutputs, windows } } }`. `videowallOutputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.outputs` (`{ \"<outNum>\": true }`), `videowalls.<wall>.lscreens` (`{ \"<scene>_<lscreen>\": \"in<n>\" | alias }`) and `videowalls.<wall>.lscreenOutputs` (`{ \"<scene>_<lscreen>\": { \"<outNum>\": true } }`) are buffered during `vw get` and committed together on the blank line ending the reply. `scenes` and `wscenes` are buffered the same way on `scene get` and `wscene2 get`; `groups` (`{ \"<name>\": [\"out<n>\", ...] }` in Console `sequence` order, excluding TX and `\"ungrouped\"`) is buffered during `config get devicejsonstring` and committed on the closing `]` (or immediately for single-line JSON). `onlineSince` is the ms epoch set when the Watchdog emits `Back online`, cleared to `null` on `Offline`. `videowalls.<wall>.active` comes from success acks only (no query exists); activating a wscene clears that wall's `windows`. Parser and discovery working state lives in `global.nhd_parser` (`matrixSection`, `vwSection`, `serialOpen`, `rebootOpen`, `rebootMeta`, `discovered`, per ADR 0022); room tabs and components never read it. On deploy (0.1 s), the parser removes any legacy `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` keys from `global.nhd`. `rebooting` maps `\"controller\"` and/or endpoint IDs (`\"in<n>\"`, `\"out<n>\"`) to `true` from `system will reboot now` / `the following device will reboot now:` acks (combined TRX sets both); endpoint keys clear only when a `devicelist` lists the endpoint after it was seen absent from a `devicelist` since the ack, or when listed in a `devicelist` at least `REBOOT_CLEAR_MS` ms (default `90000`) after the ack (so stale in-flight polls never clear it early and fast reboots never stick). `\"controller\"` stays `true` while offline and clears on Watchdog `Back online`.",
         "env": [
             {
                 "name": "NHD_IP",
@@ -150,6 +150,11 @@
                 "name": "NHD_VW_WSCENE",
                 "value": "Windows",
                 "type": "str"
+            },
+            {
+                "name": "REBOOT_CLEAR_MS",
+                "value": "90000",
+                "type": "num"
             }
         ]
     },
@@ -380,12 +385,25 @@
             "drv_nhd_sl_ser_body_pad",
             "drv_nhd_sl_ser_rk_pad1",
             "drv_nhd_sl_ser_rk_pad2",
-            "drv_nhd_sl_ser_still_open_sw"
+            "drv_nhd_sl_ser_still_open_sw",
+            "drv_nhd_rb_boundary_sw",
+            "drv_nhd_rb_p_start",
+            "drv_nhd_rb_p_ctl_close",
+            "drv_nhd_rb_p_store_ctl",
+            "drv_nhd_rb_p_open_sw",
+            "drv_nhd_rb_p_close",
+            "drv_nhd_rb_p_ep_lookup",
+            "drv_nhd_rb_p_known_sw",
+            "drv_nhd_rb_p_store_ep",
+            "drv_nhd_rb_p_has_ep_sw",
+            "drv_nhd_rb_p_clear_ep",
+            "drv_nhd_rb_p_back_online_sw",
+            "drv_nhd_rb_p_clear_ctl"
         ],
         "x": 40,
         "y": 4146,
         "w": 1420,
-        "h": 2640
+        "h": 2960
     },
     {
         "id": "drv_nhd_005",
@@ -433,7 +451,8 @@
             "drv_nhd_035",
             "drv_nhd_071",
             "drv_nhd_081",
-            "drv_nhd_vw_cmd_telnet"
+            "drv_nhd_vw_cmd_telnet",
+            "drv_nhd_rb_lo_telnet"
         ],
         "x": 866,
         "y": 3864,
@@ -743,6 +762,13 @@
                 "pt": "msg",
                 "to": "socket lost",
                 "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.rebootOpen",
+                "pt": "global",
+                "to": "false",
+                "tot": "bool"
             }
         ],
         "action": "",
@@ -1497,7 +1523,8 @@
         "y": 4596,
         "wires": [
             [
-                "drv_nhd_107"
+                "drv_nhd_107",
+                "drv_nhd_rb_p_has_ep_sw"
             ]
         ]
     },
@@ -1578,7 +1605,8 @@
         "wires": [
             [
                 "drv_nhd_051",
-                "drv_nhd_z_store_online_since"
+                "drv_nhd_z_store_online_since",
+                "drv_nhd_rb_p_back_online_sw"
             ]
         ]
     },
@@ -3255,7 +3283,8 @@
             "drv_nhd_095",
             "drv_nhd_102",
             "drv_nhd_vw_cmd_problems_out",
-            "drv_nhd_vw_p_problems_out"
+            "drv_nhd_vw_p_problems_out",
+            "drv_nhd_rb_lo_prob"
         ],
         "x": 150,
         "y": 3696,
@@ -10833,6 +10862,27 @@
                 "pt": "global",
                 "to": "-1",
                 "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.rebootOpen",
+                "pt": "global",
+                "to": "false",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd.rebooting",
+                "pt": "global",
+                "to": "$exists($globalContext(\"nhd.rebooting\")) ? $globalContext(\"nhd.rebooting\") : {}",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.rebootMeta",
+                "pt": "global",
+                "to": "$exists($globalContext(\"nhd_parser.rebootMeta\")) ? $globalContext(\"nhd_parser.rebootMeta\") : {}",
+                "tot": "jsonata"
             }
         ],
         "action": "",
@@ -12364,6 +12414,13 @@
                 "pt": "global",
                 "to": "-1",
                 "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.rebootOpen",
+                "pt": "global",
+                "to": "false",
+                "tot": "bool"
             }
         ],
         "action": "",
@@ -12820,7 +12877,7 @@
         "y": 6386,
         "wires": [
             [
-                "drv_nhd_041"
+                "drv_nhd_rb_boundary_sw"
             ]
         ]
     },
@@ -12943,7 +13000,7 @@
             },
             {
                 "t": "regex",
-                "v": "^(notify (irinfo|cecinfo|video|endpoint)\\s|matrix\\s+(video\\s+|audio\\s+|usb\\s+)?information:|devicelist is\\b|Video wall information:|scene list:|wscene2 list:|device json string:|config set device |\\S+['\u2019]s alias is\\s)",
+                "v": "^(notify (irinfo|cecinfo|video|endpoint)\\s|matrix\\s+(video\\s+|audio\\s+|usb\\s+)?information:|devicelist is\\b|Video wall information:|scene list:|wscene2 list:|device json string:|config set device |the following device will reboot now:\\s*$|system will reboot now\\s*$|\\S+['\u2019]s alias is\\s)",
                 "vt": "str",
                 "case": true
             },
@@ -13296,7 +13353,7 @@
         "y": 4446,
         "wires": [
             [
-                "drv_nhd_041"
+                "drv_nhd_rb_boundary_sw"
             ]
         ]
     },
@@ -13322,6 +13379,1015 @@
             [
                 "drv_nhd_sl_ser_flush",
                 "drv_nhd_sl_ser_cancel"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_grp",
+        "type": "group",
+        "z": "drv_nhd_tab",
+        "name": "NHD Reboot Commands",
+        "style": {
+            "stroke": "#6c757d",
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "drv_nhd_rb_cmt",
+            "drv_nhd_rb_in",
+            "drv_nhd_rb_resolve",
+            "drv_nhd_rb_valid_sw",
+            "drv_nhd_rb_ctl_sw",
+            "drv_nhd_rb_cmd_ctl",
+            "drv_nhd_rb_cmd_dev",
+            "drv_nhd_rb_prob",
+            "drv_nhd_rb_lo_telnet",
+            "drv_nhd_rb_lo_prob"
+        ],
+        "x": 1460,
+        "y": 1600,
+        "w": 1280,
+        "h": 300
+    },
+    {
+        "id": "drv_nhd_rb_cmt",
+        "type": "comment",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "Reboot the NHD-CTL controller or endpoints / zones (API 5.1)",
+        "info": "Link in `NHD Reboot` expects `msg.endpoint`:\n- \"controller\" -> sends `config set reboot`\n- \"in<n>\", \"out<n>\", \"group:<name>\", or array mixing them -> sends one `config set device reboot <alias1> <alias2> ...`\n\nGroups expand from `global.nhd.groups` in sequence order, deduplicated by alias (combined TRX resolves to one alias). Unknown, empty, invalid or mixed targets (e.g. controller + endpoint) record in `global.nhd.problems` and send nothing.\n\nAPI: api/NetworkHD_API_v6.7.pdf Section 5.1 (Device Reboot).",
+        "x": 1710,
+        "y": 1640,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_rb_in",
+        "type": "link in",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "NHD Reboot",
+        "links": [],
+        "x": 1560,
+        "y": 1730,
+        "wires": [
+            [
+                "drv_nhd_rb_resolve"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_resolve",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "Resolve reboot target",
+        "rules": [
+            {
+                "t": "set",
+                "p": "inMap",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.endpoints.inputs\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "outMap",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.endpoints.outputs\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "grpMap",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.groups\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "rawTargets",
+                "pt": "msg",
+                "to": "$type(endpoint) = \"array\" ? endpoint : ($exists(endpoint) and $type(endpoint) != \"null\" ? [endpoint] : [])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "normTargets",
+                "pt": "msg",
+                "to": "$append([], rawTargets.($type($) = \"string\" ? $trim($) : $string($)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "lowerTargets",
+                "pt": "msg",
+                "to": "$append([], normTargets.$lowercase($))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "hasCtl",
+                "pt": "msg",
+                "to": "\"controller\" in lowerTargets",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "emptyTarget",
+                "pt": "msg",
+                "to": "$count(normTargets) = 0 ? [\"missing reboot endpoint\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badCtlMix",
+                "pt": "msg",
+                "to": "hasCtl and $count(normTargets) > 1 ? [\"cannot mix controller with endpoints\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nonCtl",
+                "pt": "msg",
+                "to": "hasCtl ? [] : normTargets",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "epIds",
+                "pt": "msg",
+                "to": "$append([], nonCtl.($contains($, /^group:/) ? $lookup($$.grpMap, $substringAfter($, \"group:\")) : $lowercase($)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "groupRefs",
+                "pt": "msg",
+                "to": "$append([], nonCtl[$contains($, /^group:/)].$substringAfter($, \"group:\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badGroups",
+                "pt": "msg",
+                "to": "$append([], groupRefs.($m := $lookup($$.grpMap, $); $not($exists($m)) ? \"unknown group \" & $ : $count($m) = 0 ? \"empty group \" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badFormat",
+                "pt": "msg",
+                "to": "$append([], nonCtl[$not($contains($, /^([iI][nN]\\d+|[oO][uU][tT]\\d+|group:.+)$/))].(\"invalid endpoint \" & $))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "validEpIds",
+                "pt": "msg",
+                "to": "$append([], epIds[$contains($, /^(in|out)\\d+$/)])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "epResolved",
+                "pt": "msg",
+                "to": "$append([], validEpIds.{\"ep\": $, \"alias\": $contains($, /^in/) ? $lookup($$.inMap, $substring($, 2)) : $lookup($$.outMap, $substring($, 3))})",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badAliases",
+                "pt": "msg",
+                "to": "$append([], epResolved[$not($exists(alias))].(\"no alias for \" & $uppercase(ep)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "aliases",
+                "pt": "msg",
+                "to": "$append([], $distinct(epResolved[$exists(alias)].alias))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "missing",
+                "pt": "msg",
+                "to": "$append([], $distinct($append(emptyTarget, $append(badCtlMix, $append(badGroups, $append(badFormat, badAliases))))))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "",
+        "x": 1760,
+        "y": 1730,
+        "wires": [
+            [
+                "drv_nhd_rb_valid_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_valid_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "Reboot target valid?",
+        "property": "$count(missing) = 0 and (hasCtl or $count(aliases) > 0)",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 2000,
+        "y": 1730,
+        "wires": [
+            [
+                "drv_nhd_rb_ctl_sw"
+            ],
+            [
+                "drv_nhd_rb_prob"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_ctl_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "Controller reboot?",
+        "property": "hasCtl",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 2230,
+        "y": 1710,
+        "wires": [
+            [
+                "drv_nhd_rb_cmd_ctl"
+            ],
+            [
+                "drv_nhd_rb_cmd_dev"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_cmd_ctl",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "NHD: reboot controller",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "config set reboot",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "NHD: reboot controller",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 2460,
+        "y": 1680,
+        "wires": [
+            [
+                "drv_nhd_rb_lo_telnet"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_cmd_dev",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "NHD: reboot endpoints",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "\"config set device reboot \" & $join(aliases, \" \")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "\"NHD: reboot \" & $join(aliases, \" \")",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 2460,
+        "y": 1740,
+        "wires": [
+            [
+                "drv_nhd_rb_lo_telnet"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_prob",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "Problem: invalid reboot target",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd.problems",
+                "pt": "global",
+                "to": "$append([], $distinct($append($globalContext(\"nhd.problems\"), missing)))",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 2270,
+        "y": 1830,
+        "wires": [
+            [
+                "drv_nhd_rb_lo_prob"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_lo_telnet",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "-> NHD Telnet",
+        "mode": "link",
+        "links": [
+            "drv_nhd_007"
+        ],
+        "x": 2680,
+        "y": 1710,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_rb_lo_prob",
+        "type": "link out",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_rb_grp",
+        "name": "-> NHD Problems Changed",
+        "mode": "link",
+        "links": [
+            "drv_nhd_098"
+        ],
+        "x": 2680,
+        "y": 1830,
+        "wires": []
+    },
+    {
+        "id": "drv_nhd_rb_boundary_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Reboot boundary?",
+        "property": "payload",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "regex",
+                "v": "^the following device will reboot now:\\s*$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^system will reboot now\\s*$",
+                "vt": "str",
+                "case": true
+            },
+            {
+                "t": "regex",
+                "v": "^[^\\s\"{}\\[\\]]+$",
+                "vt": "str",
+                "case": false
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 4,
+        "info": "Tracks multi-line reboot acknowledgements synchronously before Route by keyword so endpoint aliases cannot match scene-list or unparsed rules.",
+        "x": 210,
+        "y": 6870,
+        "wires": [
+            [
+                "drv_nhd_rb_p_start"
+            ],
+            [
+                "drv_nhd_rb_p_ctl_close"
+            ],
+            [
+                "drv_nhd_rb_p_open_sw"
+            ],
+            [
+                "drv_nhd_rb_p_close"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_start",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Start reboot list",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd_parser.rebootOpen",
+                "pt": "global",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 490,
+        "y": 6810,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_ctl_close",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Close reboot list (ctl)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd_parser.rebootOpen",
+                "pt": "global",
+                "to": "false",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 500,
+        "y": 6860,
+        "wires": [
+            [
+                "drv_nhd_rb_p_store_ctl"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_store_ctl",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Store nhd.rebooting (controller)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "curReboot",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.rebooting\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$merge([curReboot ? curReboot : {}, {\"controller\": true}])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.rebooting",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.rebooting",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 820,
+        "y": 6860,
+        "wires": [
+            [
+                "drv_nhd_042"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_open_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Reboot list open?",
+        "property": "nhd_parser.rebootOpen",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 490,
+        "y": 6910,
+        "wires": [
+            [
+                "drv_nhd_rb_p_ep_lookup"
+            ],
+            [
+                "drv_nhd_041"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_close",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Close reboot list",
+        "rules": [
+            {
+                "t": "set",
+                "p": "nhd_parser.rebootOpen",
+                "pt": "global",
+                "to": "false",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 490,
+        "y": 6960,
+        "wires": [
+            [
+                "drv_nhd_041"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_ep_lookup",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Lookup reboot alias",
+        "rules": [
+            {
+                "t": "set",
+                "p": "ids",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.ids\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "aliasLower",
+                "pt": "msg",
+                "to": "$lowercase($trim(payload))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "epIds",
+                "pt": "msg",
+                "to": "$append([], [$lookup(ids, aliasLower), $lookup(ids, aliasLower & \" rx\")])",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 740,
+        "y": 6910,
+        "wires": [
+            [
+                "drv_nhd_rb_p_known_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_known_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Known reboot alias?",
+        "property": "$count(epIds) > 0",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 980,
+        "y": 6910,
+        "wires": [
+            [
+                "drv_nhd_rb_p_store_ep"
+            ],
+            [
+                "drv_nhd_rb_p_close"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_store_ep",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Store nhd.rebooting (endpoint)",
+        "rules": [
+            {
+                "t": "set",
+                "p": "curReboot",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.rebooting\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "curMeta",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd_parser.rebootMeta\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "ackAt",
+                "pt": "msg",
+                "to": "$millis()",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "addMap",
+                "pt": "msg",
+                "to": "$reduce(epIds, function($acc, $id) {$merge([$acc, {$id: true}])}, {})",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "addMeta",
+                "pt": "msg",
+                "to": "$reduce(epIds, function($acc, $id) {$merge([$acc, {$id: {\"ackAt\": $$.ackAt, \"seenOffline\": false}}])}, {})",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nextMeta",
+                "pt": "msg",
+                "to": "$merge([curMeta ? curMeta : {}, addMeta])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.rebootMeta",
+                "pt": "global",
+                "to": "nextMeta",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$merge([curReboot ? curReboot : {}, addMap])",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.rebooting",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.rebooting",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1240,
+        "y": 6910,
+        "wires": [
+            [
+                "drv_nhd_042"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_has_ep_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Any rebooting endpoints?",
+        "property": "$count($keys($globalContext(\"nhd.rebooting\"))) > 0",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 490,
+        "y": 7020,
+        "wires": [
+            [
+                "drv_nhd_rb_p_clear_ep"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_clear_ep",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Clear rebooting online endpoints",
+        "rules": [
+            {
+                "t": "set",
+                "p": "onlineIds",
+                "pt": "msg",
+                "to": "payload",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "nowMs",
+                "pt": "msg",
+                "to": "$millis()",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "rawClearMs",
+                "pt": "msg",
+                "to": "$env(\"REBOOT_CLEAR_MS\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "clearMsStr",
+                "pt": "msg",
+                "to": "$exists(rawClearMs) ? $trim($string(rawClearMs)) : \"\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "clearMs",
+                "pt": "msg",
+                "to": "$contains(clearMsStr, /^\\d+$/) ? $number(clearMsStr) : 90000",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "curReboot",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.rebooting\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "curMeta",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd_parser.rebootMeta\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "epKeys",
+                "pt": "msg",
+                "to": "$append([], $filter($keys(curReboot), function($k) {$k != \"controller\"}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "epEval",
+                "pt": "msg",
+                "to": "$append([], epKeys.($m := $lookup($$.curMeta, $); $a := $exists($m.ackAt) ? $m.ackAt : 0; $so := $m.seenOffline = true; $on := $ in $$.onlineIds; {\"k\": $, \"ackAt\": $a, \"so\": $so, \"on\": $on}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "keepEp",
+                "pt": "msg",
+                "to": "$append([], $filter(epEval, function($e) {$not($e.on) or ($not($e.so) and ($$.nowMs - $e.ackAt) < $$.clearMs)}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nextMeta",
+                "pt": "msg",
+                "to": "$count(keepEp) > 0 ? $reduce(keepEp, function($acc, $e) {$merge([$acc, {$e.k: {\"ackAt\": $e.ackAt, \"seenOffline\": ($e.so or $not($e.on))}}])}, {}) : {}",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.rebootMeta",
+                "pt": "global",
+                "to": "nextMeta",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "keepKeys",
+                "pt": "msg",
+                "to": "$append($lookup(curReboot, \"controller\") = true ? [\"controller\"] : [], keepEp.k)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$count(keepKeys) > 0 ? $reduce(keepKeys, function($acc, $k) {$merge([$acc, {$k: true}])}, {}) : {}",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.rebooting",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.rebooting",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 820,
+        "y": 7020,
+        "wires": [
+            [
+                "drv_nhd_042"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_back_online_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Back online while rebooting ctl?",
+        "property": "$boolean(payload) and $lookup($globalContext(\"nhd.rebooting\"), \"controller\") = true",
+        "propertyType": "jsonata",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 510,
+        "y": 7070,
+        "wires": [
+            [
+                "drv_nhd_rb_p_clear_ctl"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_rb_p_clear_ctl",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Clear rebooting controller",
+        "rules": [
+            {
+                "t": "set",
+                "p": "curReboot",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd.rebooting\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "keepKeys",
+                "pt": "msg",
+                "to": "$append([], $filter($keys(curReboot), function($k) {$k != \"controller\"}))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$count(keepKeys) > 0 ? $reduce(keepKeys, function($acc, $k) {$merge([$acc, {$k: true}])}, {}) : {}",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "nhd.rebooting",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "nhd.rebooting",
+                "pt": "global",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 820,
+        "y": 7070,
+        "wires": [
+            [
+                "drv_nhd_042"
             ]
         ]
     },

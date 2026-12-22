@@ -732,5 +732,43 @@ describe('engine', function () {
         '>serial -b 19200-7e2 -r off -n off -h on "4c 6f 72 65 6d" DISPLAY1\r\n'
       );
     });
+
+    it('nhd-ctl handles reboot commands per API v6.7 sec 5.1 and reads state.devicelist', async function () {
+      const sim = await startSim(profiles.get('nhd-ctl'));
+      const c1 = await openClient(sim.port);
+      await c1.waitFor((s) => s.includes('Welcome to NetworkHD\r\n'));
+      c1.clear();
+
+      c1.send('config set reboot\r\n');
+      assert.strictEqual(await c1.waitFor((s) => s.includes('\r\n')), '>system will reboot now\r\n');
+      assert.strictEqual(sim.getState().lastReboot, 'controller');
+      c1.clear();
+
+      c1.send('config set device reboot SOURCE1 DISPLAY1\r\n');
+      const devReply = await c1.waitFor((s) => s.includes('>DISPLAY1\r\n'));
+      assert.strictEqual(
+        devReply,
+        '>the following device will reboot now:\r\n>SOURCE1\r\n>DISPLAY1\r\n'
+      );
+      assert.strictEqual(sim.getState().lastReboot, 'SOURCE1 DISPLAY1');
+      c1.clear();
+
+      c1.send('config set device reboot S1 S2 S3 S4 S5 S6 S7\r\n');
+      const manyReply = await c1.waitFor((s) => s.includes('>S7\r\n'));
+      assert.strictEqual(
+        manyReply,
+        '>the following device will reboot now:\r\n>S1\r\n>S2\r\n>S3\r\n>S4\r\n>S5\r\n>S6\r\n>S7\r\n'
+      );
+      assert.strictEqual(sim.getState().lastReboot, 'S1 S2 S3 S4 S5 S6 S7');
+      c1.clear();
+
+      c1.send('config set device reboot\r\n');
+      assert.strictEqual(await c1.waitFor((s) => s.includes('\r\n')), '>unknown command\r\n');
+      c1.clear();
+
+      sim.setState('devicelist', 'SOURCE1 DISPLAY2');
+      c1.send('config get devicelist\r\n');
+      assert.strictEqual(await c1.waitFor((s) => s.includes('\r\n')), '>devicelist is SOURCE1 DISPLAY2\r\n');
+    });
   });
 });

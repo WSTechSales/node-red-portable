@@ -84,6 +84,8 @@
       "NHD-500-RX-000000000004": "DISPLAY4",
       "NHD-500-TRX-000000000005": "IN5OUT5-LAPTOP-LOUNGE"
     },
+    "devicelist": "SOURCE1 SOURCE2 SOURCE3 SOURCE4 DISPLAY1 DISPLAY2 DISPLAY3 DISPLAY4",
+    "lastReboot": "",
     "videoSourceSwitch": {
       "SOURCE1": "hdmi",
       "SOURCE2": "hdmi",
@@ -1118,9 +1120,32 @@
       ]
     },
     {
+      "match": "^config set reboot$",
+      "set": {
+        "lastReboot": "controller"
+      },
+      "reply": [
+        "system will reboot now"
+      ]
+    },
+    {
+      "match": "^config set device reboot (\\S+(?:\\s+\\S+)*)$",
+      "set": {
+        "lastReboot": "$1"
+      },
+      "reply": [
+        "the following device will reboot now:"
+      ],
+      "replyEach": {
+        "of": "lastReboot",
+        "split": "\\s+",
+        "line": "{value}"
+      }
+    },
+    {
       "match": "^config get devicelist$",
       "reply": [
-        "devicelist is SOURCE1 SOURCE2 SOURCE3 SOURCE4 DISPLAY1 DISPLAY2 DISPLAY3 DISPLAY4"
+        "devicelist is {devicelist}"
       ]
     },
     {
@@ -1372,6 +1397,7 @@
     "scene set is 1-based (positions 0 and past the wall size, here 1-2, answer 'unknown command') and acks with a straight apostrophe before 's source; vw change acks 'videowall <wall>-<scene>_<lscreen> tx connect to <TX>' (no word 'change'). Windows stay 0-based.",
     "scene active resets Combined_TopTwo to SOURCE1 (Section 10.1 vw change note); wscene2 active clears all windows. The sim does not check that a window is open before change/adjust/move/close (Section 10.2 says it must be); it always acks success for a known wall and wscene.",
     "scene get / wscene2 get / vw get answer a header line, the names on one line, then a blank line, as measured on a live controller (header and names are separate lines); state.videowall.sceneList / wsceneList hold the names line INCLUDING its leading space, as the live controller sends it (' TestVW-Split TestVW-Combined'); an empty string reproduces the live empty reply 'scene list:' plus two blank lines. vw get is built from state: one '<wall>-<scene>_<lscreen> <TX>' line per entry of videowall.lscreens, then two blank lines; it emits no 'Row n:' line (the driver ignores them). Window commands (wscene2 window ...) are built in for OfficeVW only.",
-    "Sections 6.5, 6.6, 8.2, 12.1 and 12.2 (IR, serial and CEC send/listen): matrix infrared2 set and matrix serial2 set mirror api|null and update state.infrared2 / state.serial2; cec and infrared mirror the quoted payload and broadcast notify cecinfo / notify irinfo to other clients; serial validates baud/data/parity/stop and flags and mirrors the command (serialinfo multi-line hex and ascii notifications are injected with exact infolen via sim.send because static templates cannot compute string lengths)."
+    "Sections 6.5, 6.6, 8.2, 12.1 and 12.2 (IR, serial and CEC send/listen): matrix infrared2 set and matrix serial2 set mirror api|null and update state.infrared2 / state.serial2; cec and infrared mirror the quoted payload and broadcast notify cecinfo / notify irinfo to other clients; serial validates baud/data/parity/stop and flags and mirrors the command (serialinfo multi-line hex and ascii notifications are injected with exact infolen via sim.send because static templates cannot compute string lengths).",
+    "Section 5.1 (reboot): config set reboot replies 'system will reboot now' and sets state.lastReboot to 'controller'; config set device reboot <any number of aliases> replies 'the following device will reboot now:' followed by one alias per line via replyEach.split and sets state.lastReboot. config get devicelist reads state.devicelist so tests can simulate endpoints going offline and returning online via sim set."
   ]
 }

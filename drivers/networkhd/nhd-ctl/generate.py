@@ -27,6 +27,7 @@ VW_TEST_GROUP = "NHD Video Wall (test)"
 
 CORE_GROUP_NAMES = {
     "NHD Commands (by number)",
+    "NHD Reboot Commands",
     "NHD Video Wall Commands (by name)",
     "NHD IR, Serial and CEC Commands",
     VW_TEST_GROUP,
