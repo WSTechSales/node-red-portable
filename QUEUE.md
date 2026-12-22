@@ -21,11 +21,12 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 - **Q39** [feature] nhd-videowall-ui 3.0.0 for the zones-first panel (2026-12-22)
   - ADR 0025. P4 card shows active scene and tap opens P6; P5 tap opens P6, hold 800 ms recalls; P6 target-first (Logical screens then uncovered wall displays on the left, sources on the right), hold a lit source to clear a display, Scenes button in the top bar. Keep the formal verifier and specs passing and extend them.
-  - branch: Messaiga/feat/q39-videowall-ui-3
   - Ryan 2026-12-22 grill Q19 order: after Q38 landed (c5d0fed).
   - dispatch: ctx_ff452a2dd91b (antigravity gemini-helium high, feature role)
   - Branch Messaiga/feat/q39-videowall-ui-3 at f51a36d passes just check (13 Mocha specs, 2446 verifier transitions / 632 states / 34 mutations caught). Ship stopped after 3 tries (exit 4) on one remaining gpt-6.3-astra review blocker: overlapping source presses (hold lit SRC1, tap SRC2 at 600-700 ms, then reach 800 ms before device confirms IN2) emit route IN2 followed by clear on the same display. Fix: call clearHoldMap("srcHolds") when routing in srcSlot Release (and optionally suppress clear when a different pendingRoutes entry exists) plus add the overlapping SRC1/SRC2 case to the spec and formal verifier. Also filed Q45 (needs-ryan) for post-Q41 hardware checks.
   - Claude 2026-12-22: fixed the last review block (route on Release cancels other srcHolds), spec + verifier invariant + boundary case; retrying ship.
+  - branch: Messaiga/feat/q39-videowall-ui-3
+  - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.))
 
 ## claimed
 
