@@ -15,14 +15,16 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q44** [followup] Guard block: feat-q36-synctl-watch ran a delete with unexpanded $tmp (2026-12-22)
   - Blocked by guard during node-red-portable feat-q36-synctl-watch (now shipped and worktree removed): `$tmp`: can't verify what an unexpanded variable deletes. No allow.txt rule proposed; unexpanded variables in rm should stay blocked, or tighten the guard only if you want temp-dir patterns allowed.
 - **Q45** [test] Hardware check for nhd-videowall-ui 3.0.0 (after Q41 wires lock-demo): 1) With MainWall active on Split, tap an inactive scene (e.g. Combined) on P5 to open P6 without recalling, then tap a source on its Logical Screen and record synctl watch output. Confirm whether vw change <wall>-<scene>_<lscreen> <TX> updates the inactive scene or returns an error/affects live output. 2) Test 800 ms hold feel on P5 scene recall (stays on P5, updates P4 active scene) and P6 lit display source clear (shows Unrouted, Release does not re-route); verify holding a lit Logical Screen source or unlit display source does nothing. (2026-12-22)
+
+## queued-for-review
+
 - **Q39** [feature] nhd-videowall-ui 3.0.0 for the zones-first panel (2026-12-22)
   - ADR 0025. P4 card shows active scene and tap opens P6; P5 tap opens P6, hold 800 ms recalls; P6 target-first (Logical screens then uncovered wall displays on the left, sources on the right), hold a lit source to clear a display, Scenes button in the top bar. Keep the formal verifier and specs passing and extend them.
   - branch: Messaiga/feat/q39-videowall-ui-3
   - Ryan 2026-12-22 grill Q19 order: after Q38 landed (c5d0fed).
   - dispatch: ctx_ff452a2dd91b (antigravity gemini-helium high, feature role)
   - Branch Messaiga/feat/q39-videowall-ui-3 at f51a36d passes just check (13 Mocha specs, 2446 verifier transitions / 632 states / 34 mutations caught). Ship stopped after 3 tries (exit 4) on one remaining gpt-6.3-astra review blocker: overlapping source presses (hold lit SRC1, tap SRC2 at 600-700 ms, then reach 800 ms before device confirms IN2) emit route IN2 followed by clear on the same display. Fix: call clearHoldMap("srcHolds") when routing in srcSlot Release (and optionally suppress clear when a different pendingRoutes entry exists) plus add the overlapping SRC1/SRC2 case to the spec and formal verifier. Also filed Q45 (needs-ryan) for post-Q41 hardware checks.
-
-## queued-for-review
+  - Claude 2026-12-22: fixed the last review block (route on Release cancels other srcHolds), spec + verifier invariant + boundary case; retrying ship.
 
 ## claimed
 
