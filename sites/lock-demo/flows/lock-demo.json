@@ -21258,7 +21258,8 @@
             "nhdsh_svc_back_tap",
             "nhdsh_svc_fb_BACK",
             "nhdsh_svc_back_hold",
-            "nhdsh_svc_lo_relock"
+            "nhdsh_svc_lo_relock",
+            "nhdsh_svc_tgt_gate"
         ],
         "x": 2580,
         "y": 360,
@@ -21539,7 +21540,7 @@
         "y": 850,
         "wires": [
             [
-                "nhdsh_svc_sub"
+                "nhdsh_svc_tgt_gate"
             ],
             [
                 "nhdsh_svc_sub"
@@ -21573,7 +21574,7 @@
         "y": 900,
         "wires": [
             [
-                "nhdsh_svc_sub"
+                "nhdsh_svc_tgt_gate"
             ],
             [
                 "nhdsh_svc_sub"
@@ -21607,7 +21608,7 @@
         "y": 950,
         "wires": [
             [
-                "nhdsh_svc_sub"
+                "nhdsh_svc_tgt_gate"
             ],
             [
                 "nhdsh_svc_sub"
@@ -21641,7 +21642,7 @@
         "y": 1000,
         "wires": [
             [
-                "nhdsh_svc_sub"
+                "nhdsh_svc_tgt_gate"
             ],
             [
                 "nhdsh_svc_sub"
@@ -21675,7 +21676,7 @@
         "y": 1050,
         "wires": [
             [
-                "nhdsh_svc_sub"
+                "nhdsh_svc_tgt_gate"
             ],
             [
                 "nhdsh_svc_sub"
@@ -21709,8 +21710,32 @@
         "y": 1100,
         "wires": [
             [
-                "nhdsh_svc_sub"
+                "nhdsh_svc_tgt_gate"
             ],
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_tgt_gate",
+        "type": "switch",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "LOCK2 unlocked? (target Push)",
+        "property": "lock2Unlocked",
+        "propertyType": "flow",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 2930,
+        "y": 975,
+        "wires": [
             [
                 "nhdsh_svc_sub"
             ]

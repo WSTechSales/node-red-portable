@@ -608,7 +608,8 @@ fi
 
 # 15. P1 banner < 2 s release does nothing; >= 2 s hold opens P8 Service keypad
 "$NR" press 1 NHD_HOME_STATUS 500 >/dev/null
-sleep 0.9
+# Wait past the 2 s banner timer so a broken Release handler would have flipped to P8.
+sleep 2.4
 if st_short="$(panel_wait 'p.get("lastPage") == "P2" and b.get("NHD_HOME_STATUS", {}).get("page") in (None, "")' 2)"; then
   "$NR" press 1 NHD_HOME_STATUS 2300 >/dev/null
   # Check lastPage (persistent) rather than NHD_HOME_STATUS.page, which the 1 s uptime tick replaces.
@@ -697,13 +698,30 @@ else
   fail_f P7-BACK-RELOCK "Hold P7 Back relocks LOCK2 to P8" "LOCK2_PIN status=1 page=P8, lastPage=P8" "state=$(summarize_panel "$st_l2rel")"
 fi
 
+# 18a. A reboot hold started while LOCK2 is locked never reboots, even if the PIN is entered during the hold
+sim_snapshot "$WORK_DIR/nhd-rb-locked-hold-b.json"
+"$NR" press 1 NHD_SVC_TGT2 3300 >/dev/null
+sleep 0.3
+press_lock2_digits 5 6 7 8
+sleep 3.5
+if bad="$(assert_no_sim_cmd "$WORK_DIR/nhd-rb-locked-hold-b.json" '^config set (device )?reboot')"; then
+  pass_f LOCK2-HOLD-BEFORE-UNLOCK "A reboot hold started while LOCK2 is locked sends nothing after the PIN is entered"
+else
+  fail_f LOCK2-HOLD-BEFORE-UNLOCK "Hold started while locked sends no reboot" "no reboot cmd" "got=${bad:-?}"
+fi
+# Relock to P8 for the redeploy check.
+"$NR" press 1 NHD_SVC_BACK 800 >/dev/null
+panel_wait 'p.get("lastPage") == "P8"' 5 >/dev/null || true
+
 # 18b. A redeploy while LOCK2 is unlocked must not leave the flow gate open (lock-screen re-initializes locked)
 press_lock2_digits 5 6 7 8
 if st_l2re="$(panel_wait 'b.get("LOCK2_PIN", {}).get("page") == "P7" and p.get("lastPage") == "P7"' 5)"; then
   "$NR" deploy "$TMP_FLOW" >/dev/null
   # Wait for the once-injects (Service refresh at 4 s) and the driver to be online again.
   sleep 6
-  nhd_wait 'g.get("online") is True' 15 >/dev/null || true
+  if ! nhd_wait 'g.get("online") is True' 15 >/dev/null; then
+    fail_f LOCK2-REDEPLOY "Driver back online after redeploy" "online=True" "driver stayed offline"
+  fi
   "$NR" press 1 NHD_SVC_CAT3 100 >/dev/null
   sleep 1
   sim_snapshot "$WORK_DIR/nhd-rb-redeploy-b.json"
