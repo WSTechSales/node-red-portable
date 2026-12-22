@@ -342,6 +342,8 @@ class NhdPanelLayoutTest(unittest.TestCase):
                 self.assertEqual(edges["P8"], {"P1"})
                 # P7 (Service) flips locally only to P1.
                 self.assertEqual(edges["P7"], {"P1"})
+                # The Service lock is navigation only (Ryan, 2026-12-22): no page flips locally to P7.
+                self.assertEqual([cid for cid, to in edges.items() if "P7" in to], [])
 
     def test_every_element_has_unique_non_empty_path(self) -> None:
         shared_allowed = {"NHD_Z_SRC_PREV", "NHD_Z_SRC_NEXT"} | {f"NHD_Z_SRC{i}" for i in range(1, 7)}
