@@ -854,7 +854,7 @@ describe("nhd-videowall-ui 4.0.0 component subflow", function () {
     assert.deepEqual(received.byPath.NHD_VW_W1, { status: 3, text1: "", text2: "", value: "" });
     assert.equal(received.byPath.NHD_VW_SC1.status, 3);
     assert.equal(received.byPath.NHD_VW_TG1.status, 3);
-    assert.equal(received.byPath.NHD_VW_TG1.status, 3);
+    assert.equal(received.byPath.NHD_VW_SRC1.status, 3);
     assert.equal(received.status.at(-1).text, "no wall | no scene | no input");
 
     globalCtx.set("nhd", {
