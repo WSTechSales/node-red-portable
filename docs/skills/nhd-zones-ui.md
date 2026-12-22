@@ -1,23 +1,21 @@
-# Building and verifying `nhd-zones-ui`
+# Wiring and testing nhd-zones-ui 2.0.0
 
-Lessons from Q38 (`components/nhd-zones-ui.json`, 1.0.0, [ADR 0025](../adr/0025-zones-first-nhd-panel.md)).
+Q54 implements [ADR 0026](../adr/0026-source-first-routing.md). Follow the [component wiring table](../../components/README.md#nhd-zones-ui) when Q56 updates the site.
 
-## Design choices to remember when wiring Q41
+## Panel wiring
 
-1. **Key Console groups as `group:<name>` internally.** **All Displays** uses `"__all__"`. Prefixing Console groups with `"group:"` guarantees a Console group literally named `__all__` cannot collide with **All Displays** (and sorts alphabetically after uppercase letters in standard JS `.sort()`).
+- Share `NHD_Z_SRC*` on P3 and P9. Wire Push only on the input grid. Wire both outputs of `push_release` on every zone and display tile. A missing Release turns every tap into a hold and can clear a whole zone.
+- The component opens P9 itself. The panel performs the other page flips. Wire P9 Back and map every P3 exit to `NHD_Z_BACK` as well as its normal destination. A local flip alone leaves the prior input selected. Keep a single instance for the shared grid.
+- Display power follows the last P9 action and names its scope. Zone power names the open Console group. Check the two lines on the panel, especially long names and partial counts.
+- Pass the filtered numbers through to the driver. The driver expands a raw Console group to include its wall decoders. Wait for known wall membership before enabling gestures. An empty `videowallOutputs` object is a valid completed discovery.
+- Q56 needs to set the three visible slot counts and recount P9 buttons. The component defaults are independent of panel size.
 
-2. **Exclude wall decoders unconditionally before emitting `output`.** Unlike `nhd-matrix-ui` 1.3.0 (which hid only active Logical Screen decoders), ADR 0025 excludes every decoder in `videowalls.<wall>.outputs`, `videowalls.<wall>.lscreenOutputs.*`, `videowallOutputs`, and `EXCLUDE_OUTPUTS` regardless of active scene. Because `nhd-ctl` expands `"group:<name>"` to every decoder in the raw Console group, `nhd-zones-ui` sends explicit filtered decoder numbers (a number for one display, an array for multiple) so wall decoders are never routed or powered from P3 or P9.
+## Gesture checks
 
-3. **Unlit source holds need a timer to suppress Release.** Starting a `HOLD_MS` timer with `litAtPush: false` makes holding an unlit source genuinely do nothing (neither Clear at `HOLD_MS` nor Route on Release afterwards). Requiring `litAtPush === true` at hold expiry also prevents an external refresh from turning a held unlit button into an unexpected Clear.
+A device can change between a draw and Push, between Push and Release, or before the timer runs. Keep `state.shown` tied to emitted feedback. Save the action identity on Push and recompute it on completion. A stable group name alone cannot detect changed members. An optimistic label can hide a real route change. Keep the previous reply with the pending route. The old reply and a confirmation of the value already drawn let the hold continue. A switch to a third source cancels it.
 
-4. **Wire `NHD_Z_BACK` on P9's local Back flip.** `NHD_Z_BACK` resets `page` to `"zones"` and `selectedDisplay` to `null` (cancelling `srcHolds`/`zoneHolds`) without emitting `page`, so returning to P3 immediately switches the shared `_SRC*` grid back to targeting the whole zone instead of the last single display selected on P9.
+Test a Whole zone hold alongside a tap on a member already showing the selected input. A comparison of labels alone misses that overlap. Test two held P3 zones as well. Only the first hold may open P9.
 
-5. **Output ports match `nhd-ctl` link ins directly.** Port 0 `Route`, Port 1 `Clear`, Port 2 `Display on`, Port 3 `Display off`, Port 4 `Feedback` (array of 24 items with default slot counts `4/4/6`), Port 5 status.
+In the Node-RED specs, send a refresh and wait for its feedback after a timer-only Push before changing the global object. Otherwise asynchronous delivery can make the Push see the new state. Copy arrays across VM boundaries before strict comparison.
 
-## Testing & verifier notes
-
-- **Cross-realm array prototype in Mocha:** `node:assert/strict` `deepEqual` rejects `node-red-node-test-helper` sandbox arrays compared to host array literals. Clone `Array.isArray(msg.output) ? [...msg.output] : msg.output` inside test helper listeners before asserting.
-- **Simultaneous pending-route expirations in virtual clock tests:** When one tap sets pending timers for multiple outputs at `t = 0`, `tick(ms)` fires them sequentially and emits one feedback array per timer. Check `exp.feedback.at(-1)` against the post-tick state (or fire timers individually with `fireTimer`) so the first intermediate emission is not compared against the final state.
-- **Formal verifier `--self-test`:** Runs 1,723 transitions across 479 states in ~1.2 s and catches 34 deliberate mutations in ~6.1 s. Testing a silent zone reorder (`Alpha` inserted before `Lobby` at `Z2`) and a silent zone fallback (`Lobby` removed while holding `SRC1`) gave `reconcileHolds`, `zoneHoldMatchesView`, and `srcHoldMatchesView` direct teeth.
-- **Gate on known wall membership before first `vw get`:** `nhd-ctl` starts discovery at 0.5 s and polling (`vw get`) at 3 s, committing `nhd.videowallOutputs` as `{}` (empty object) even when no walls exist. Treating `undefined` as "no wall decoders" lets a tap between 0.5 s and 3 s route a wall decoder from P3. Checking `isPlainObject(nhd.videowallOutputs)` (or `outputs`/`lscreenOutputs` on every wall entry) suppresses zones, routing, clearing, zone holds, and power until wall membership arrives.
-- **Preserve raw unknown source aliases:** `nhd-ctl` stores undiscovered source aliases verbatim in `global.nhd.routes.video`. Use `parseRouteValue(raw)` returning `{ num, alias }` so P9 displays raw aliases verbatim (not `"Unrouted"`) and pending clears (`expected: null`) confirm only when both `num` and `alias` are `null`.
+Run `just test-zones-ui-formal --self-test` when editing the function. Its short search cannot reach every route followed by confirmation. Keep direct cases for confirmed routes, separate Display and Zone power, pending feedback masking a silent change, and callbacks that were already queued when cancelled.

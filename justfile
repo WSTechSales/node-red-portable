@@ -443,7 +443,7 @@ test-nhd-generate:
 test-videowall-ui-formal *args:
     node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs "$@"
 
-# Run the nhd-zones-ui formal verifier (pass --self-test to prove mutations are caught)
+# Verify source-first P3 and P9 routing, holds and power (pass --self-test to check deliberate breaks)
 [group('test')]
 [positional-arguments]
 test-zones-ui-formal *args:
