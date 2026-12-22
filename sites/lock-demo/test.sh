@@ -621,6 +621,16 @@ else
   fail_f P1-BANNER-HOLD-P8 "Banner short release stays off P8" "lastPage=P2, no page" "state=$(summarize_panel "$st_short")"
 fi
 
+# 15b. Direct reboot press while LOCK2 is locked is blocked by the flow gate (no command sent)
+sim_snapshot "$WORK_DIR/nhd-rb-locked-b.json"
+"$NR" press 1 NHD_SVC_TGT1 3300 >/dev/null
+sleep 3.8
+if bad="$(assert_no_sim_cmd "$WORK_DIR/nhd-rb-locked-b.json" '^config set (device )?reboot')"; then
+  pass_f LOCK2-GATE-PRE "Direct 3 s hold on NHD_SVC_TGT1 while LOCK2 is locked sends no reboot"
+else
+  fail_f LOCK2-GATE-PRE "Direct reboot blocked while locked" "no reboot cmd" "got=${bad:-?}"
+fi
+
 # 16. P8 LOCK2 wrong PIN stays locked; right PIN 5678 unlocks to P7 Service
 press_lock2_digits 9 9 9 9
 if st_l2w="$(panel_wait 'b.get("LOCK2_PIN", {}).get("status") == 2 and "Wrong PIN" in str(b.get("LOCK2_PIN", {}).get("text1", "")) and p.get("lastPage") == "P8"' 4)"; then
@@ -672,10 +682,17 @@ else
   fail_f P7-SERVICE-REBOOT "Select Encoders category" "CAT3 status=2, TGT1=All encoders, TGT2=Media" "state=$(summarize_panel "$st_cat")"
 fi
 
-# 18. P7 Back hold (800 ms > 600 ms) relocks LOCK2 to P8
+# 18. P7 Back hold (800 ms > 600 ms) relocks LOCK2 to P8 and blocks subsequent direct reboot presses
 "$NR" press 1 NHD_SVC_BACK 800 >/dev/null
 if st_l2rel="$(panel_wait 'b.get("LOCK2_PIN", {}).get("status") == 1 and b.get("LOCK2_PIN", {}).get("page") == "P8" and p.get("lastPage") == "P8"' 5)"; then
-  pass_f P7-BACK-RELOCK "Hold P7 Back relocks LOCK2 to P8"
+  sim_snapshot "$WORK_DIR/nhd-rb-relocked-b.json"
+  "$NR" press 1 NHD_SVC_TGT2 3300 >/dev/null
+  sleep 3.8
+  if bad="$(assert_no_sim_cmd "$WORK_DIR/nhd-rb-relocked-b.json" '^config set (device )?reboot')"; then
+    pass_f P7-BACK-RELOCK "Hold P7 Back relocks LOCK2 to P8 and blocks subsequent direct reboot presses"
+  else
+    fail_f P7-BACK-RELOCK "Relock blocks direct reboot" "no reboot cmd" "got=${bad:-?}"
+  fi
 else
   fail_f P7-BACK-RELOCK "Hold P7 Back relocks LOCK2 to P8" "LOCK2_PIN status=1 page=P8, lastPage=P8" "state=$(summarize_panel "$st_l2rel")"
 fi
