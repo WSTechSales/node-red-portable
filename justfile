@@ -437,6 +437,12 @@ test-lock:
 test-nhd-generate:
     python3 -m unittest drivers/networkhd/nhd-ctl/test_generate.py
 
+# Run the nhd-zones-ui formal verifier (pass --self-test to prove mutations are caught)
+[group('test')]
+[positional-arguments]
+test-zones-ui-formal *args:
+    node .claude/skills/verify-nhd-zones-ui-formal/scripts/verify_nhd_zones_ui.mjs "$@"
+
 # Run a driver simulator test (e.g. `just driver-test nhd-ctl` checks discovery, routing, video walls, zones and onlineSince)
 [group('test')]
 driver-test model:

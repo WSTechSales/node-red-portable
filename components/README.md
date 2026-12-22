@@ -12,6 +12,7 @@ Reusable Node-RED subflows for WyreStorm AV control flows. Each component lives 
 - [Lock screen](lock-screen.json) (`lock-screen`, 2.3.0) checks a four-digit PIN (`0`–`9`, `LOCK<n>_K0`..`K9`) before it opens a protected page, tracks an unlocked session (`LOCK<n>_OPEN` skips the keypad until `LOCK<n>_RELOCK`, which always returns to `LOCK_PAGE`), and keeps each instance's entry and strike count separate.
 - [NHD Matrix UI](nhd-matrix-ui.json) (`nhd-matrix-ui`, 1.3.0): drives a paged 10-inch NetworkHD matrix page (`IN_SLOTS` inputs on the left with Up/Down arrows, `OUT_SLOTS` outputs on the right with Left/Right arrows) directly from `global.nhd`. Excludes only decoders currently covered by an active Logical Screen (`EXCLUDE_VW_OUTPUTS`, default `true`) plus optional `EXCLUDE_OUTPUTS`, so Split-mode and uncovered wall displays remain accessible on P3 Displays. Tap an input to select it, tap an output to route, hold an output for `CLEAR_HOLD_MS` (default `800`) to clear. Emits instant optimistic feedback (`EXPECT_TIMEOUT_MS`, default `8000`) and reconciles on state refresh.
 - [NHD Video Wall UI](nhd-videowall-ui.json) (`nhd-videowall-ui`, 2.0.2): drives the 3-step 10-inch NetworkHD Video Wall wizard across P4 Walls (`W1..6`), P5 Scenes (`SC1..6`), and P6 Wall Routing (`IN1..4` + `TG1..6` showing active scene Logical Screens via `vw change` alongside any uncovered individual wall displays via `matrix set` with tap-to-route and hold-to-clear). Emits instant optimistic feedback (`EXPECT_TIMEOUT_MS`, default `8000`).
+- [NHD Zones UI](nhd-zones-ui.json) (`nhd-zones-ui`, 1.0.0): target-first NetworkHD routing and power component for P3 Zones and P9 Zone displays (ADR 0025, replaces `nhd-matrix-ui`). Lists **All Displays** first followed by non-empty Console display groups (`global.nhd.groups`, excluding all video wall decoders and `EXCLUDE_OUTPUTS`). Tap a zone to select it or hold for `HOLD_MS` (default `800`) to open P9; P9 lists **Whole zone** then each display with **Display On** / **Display Off** (active target) and **Zone On** / **Zone Off** (entire zone). Tap a source to route, hold a lit source to clear only matching displays (holding an unlit source does nothing). Emits instant optimistic route, clear, and power feedback (`EXPECT_TIMEOUT_MS`, default `8000`).
 
 ## Lock screen
 
@@ -67,9 +68,44 @@ Wire outputs 1 (display) and 2 (page) to feedback for **`LOCK<n>_PIN`**. Provide
 
 The flow validator warns about feedback-only displays. The vendor validator requires an address and a local page flip on every page. Back and Lock flip locally to the same page the component sends. Keep their paths so Push still reaches the flow. On the home keypad, the PIN display targets its own page and the component ignores display presses. Keep unlock destinations behind the PIN: `tools/validate_flow.py --panel` fails (`lock-page-bypass`) when the panel source beside the manifest lets the first page reach a protected page without that keypad's PIN, and prints the route.
 
+## NHD Zones UI
+
+Target-first component for P3 Zones and P9 Zone displays (`components/nhd-zones-ui.json`, 1.0.0, [ADR 0025](../docs/adr/0025-zones-first-nhd-panel.md)). It replaces `nhd-matrix-ui` once `lock-demo` wires it in (Q41).
+
+### Scope
+
+**In**
+
+- P3 Zones (`ZONES_PAGE`): **All Displays** first, then non-empty Console display groups from `global.<PREFIX>.groups` in alphabetical order (decoders inside each group keep their sequence order). Tap a zone to select it; hold for `HOLD_MS` (default `800`) to open P9 (`DISPLAYS_PAGE`).
+- Unconditional exclusion of every video wall decoder (`videowalls.<wall>.outputs`, `videowalls.<wall>.lscreenOutputs.*`, `videowallOutputs`) and `EXCLUDE_OUTPUTS` from all zones and **All Displays**, regardless of active scene. Until the first `vw get` establishes wall membership (`global.<PREFIX>.videowallOutputs` is an object, or every wall in `videowalls` has `outputs`/`lscreenOutputs`), zones and **All Displays** show `Loading...` and routing, clearing, zone holds, and power are suppressed.
+- P9 Zone displays (`DISPLAYS_PAGE`): **Whole zone** first, then each non-wall display in the selected zone. **Display On** / **Display Off** target the active P9 selection; **Zone On** / **Zone Off** always target the entire zone. `_BACK` resets the internal target to **Whole zone** on P3 without emitting `page`.
+- Shared Sources grid (`_SRC1..k`): tap to route the active target (`stream: "all"`, number for one display, array for multiple). Lit source tiles show `hold: clear` (and `on <c> of <t> · hold: clear` for multi-display targets). Holding a lit source for `HOLD_MS` clears only the displays in the active target that show it; holding an unlit source does nothing.
+- Optimistic pending routes, clears, and display power (`EXPECT_TIMEOUT_MS`, default `8000`) with refresh reconciliation and timeout reversion, plus offline suppression (`Offline`, status `1`).
+- Single node-context state object `"state"` (ADR 0021) with complete feedback payloads and arrow `text1: ""`.
+
+**Out**
+
+- Video wall routing and scene recall (`nhd-videowall-ui`).
+- Endpoint and controller reboot (Service component, P7).
+- Multiview layout control.
+- Wiring into `sites/lock-demo`, panel layout generation, and deleting `nhd-matrix-ui` (Q41).
+
+**Non-goals**
+
+- Touch App zones defined outside NetworkHD Console (ADR 0025).
+- Per-zone audio-only or USB breakaway routing.
+- Polling or issuing commands directly (the component emits link messages for `nhd-ctl`).
+
+**Exit criteria**
+
+- One spec per behaviour in `components/test/nhd-zones-ui_spec.js`.
+- The formal verifier (`.claude/skills/verify-nhd-zones-ui-formal`) passes in `tests/check.sh` and catches all deliberate mutations under `--self-test`.
+- `tools/validate_flow.py components/nhd-zones-ui.json` exits `0`.
+- Proven on hardware once wired into `lock-demo` (Q41).
+
 ## Component rules
 
-- `function` nodes are allowed only inside component subflows. Each `function` node inside a component must be named for what it does, have a non-empty Description (`info`), and stay small and single-purpose. A stateful UI component may use one `function` node instead when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour in `components/test/`. Current examples: `nhd-matrix-ui` and `nhd-videowall-ui`. Bare `function` nodes on a tab remain flagged by the validator and fail if `info` is empty.
+- `function` nodes are allowed only inside component subflows. Each `function` node inside a component must be named for what it does, have a non-empty Description (`info`), and stay small and single-purpose. A stateful UI component may use one `function` node instead when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour in `components/test/`. Current examples: `nhd-matrix-ui`, `nhd-videowall-ui`, and `nhd-zones-ui`. Bare `function` nodes on a tab remain flagged by the validator and fail if `info` is empty.
 - Six helpers are duplicated between `nhd-matrix-ui` and `nhd-videowall-ui`: `readPosInt`, `readMs`, `displayLabel`, `sortedNumericKeys`, `parseRouteInput`, and `clearAllHolds`. (`clearAllHolds` differs only in signature: `nhd-matrix-ui` passes `state`, `nhd-videowall-ui` closes over it.) Sharing them waits for a third NHD UI component. See [ADR 0021](../docs/adr/0021-single-function-node-for-stateful-ui-components.md).
 - Components keep internal state in their own node-scoped `context`, never in `flow` or `global` context.
 - A component may time its own presses when the timing is part of its contract (Lock screen Delete tap and hold). **Hold-press** is for presses wired on room tabs.
