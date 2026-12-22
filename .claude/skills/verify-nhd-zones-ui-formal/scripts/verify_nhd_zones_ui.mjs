@@ -39,8 +39,20 @@ function clone(v) {
   return v === undefined ? undefined : structuredClone(v);
 }
 
+function isPlainObject(v) {
+  return Boolean(v && typeof v === "object" && !Array.isArray(v));
+}
+
 function asObject(v) {
-  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  return isPlainObject(v) ? v : {};
+}
+
+function wallMembershipKnown(nhd) {
+  if (isPlainObject(nhd.videowallOutputs)) return true;
+  const walls = Object.values(asObject(nhd.videowalls));
+  return walls.length > 0 && walls.every((w) =>
+    isPlainObject(w) && (isPlainObject(w.outputs) || isPlainObject(w.lscreenOutputs)),
+  );
 }
 
 function sortedNumericKeys(obj) {
@@ -95,23 +107,26 @@ function expectedViewFor(nhd, state, cfg) {
   const displayPower = asObject(nhd.displayPower);
   const groups = asObject(nhd.groups);
   const online = nhd.online;
+  const wallsKnown = wallMembershipKnown(nhd);
   const excluded = excludedSet(nhd, cfg.EXCLUDE_OUTPUTS);
   const inKeys = sortedNumericKeys(inputs);
-  const allOutKeys = sortedNumericKeys(outputs).filter((n) => !excluded.has(n));
+  const allOutKeys = wallsKnown ? sortedNumericKeys(outputs).filter((n) => !excluded.has(n)) : [];
 
   const zones = [{ key: ALL_ZONE_KEY, label: "All Displays", outNums: allOutKeys }];
-  for (const name of Object.keys(groups).sort()) {
-    const list = Array.isArray(groups[name]) ? groups[name] : [];
-    const seen = new Set();
-    const outNums = [];
-    for (const item of list) {
-      const num = parseOutputNum(item);
-      if (num === null || excluded.has(num) || outputs[String(num)] === undefined || seen.has(num)) continue;
-      seen.add(num);
-      outNums.push(num);
-    }
-    if (outNums.length > 0) {
-      zones.push({ key: GROUP_KEY_PREFIX + name, label: name, outNums });
+  if (wallsKnown) {
+    for (const name of Object.keys(groups).sort()) {
+      const list = Array.isArray(groups[name]) ? groups[name] : [];
+      const seen = new Set();
+      const outNums = [];
+      for (const item of list) {
+        const num = parseOutputNum(item);
+        if (num === null || excluded.has(num) || outputs[String(num)] === undefined || seen.has(num)) continue;
+        seen.add(num);
+        outNums.push(num);
+      }
+      if (outNums.length > 0) {
+        zones.push({ key: GROUP_KEY_PREFIX + name, label: name, outNums });
+      }
     }
   }
   const activeZone = zones.find((z) => z.key === state.selectedZone) || zones[0];
@@ -122,7 +137,7 @@ function expectedViewFor(nhd, state, cfg) {
   const targetOutputs = (state.page === "displays" && state.selectedDisplay !== null)
     ? [state.selectedDisplay]
     : activeZone.outNums;
-  return { inputs, outputs, videoRoutes, displayPower, online, excluded, inKeys, zones, activeZone, dispItems, targetOutputs };
+  return { inputs, outputs, videoRoutes, displayPower, online, wallsKnown, excluded, inKeys, zones, activeZone, dispItems, targetOutputs };
 }
 
 function effRoute(videoRoutes, state, online, outNum) {
@@ -955,6 +970,47 @@ function runSuiteBoundariesAndEdges(fnNode) {
     checks += 2;
   }
 
+  // 10. Unknown wall membership (before first vw get) suppresses zones, routing, clearing, and power
+  {
+    const preVw = {
+      online: true,
+      endpoints: { inputs: { "1": "IN1-A" }, outputs: { "1": "OUT1", "2": "OUT2" } },
+      groups: { Lobby: ["out1", "out2"] },
+      routes: { video: { out1: "in1", out2: "in1" } },
+      displayPower: { out1: "on", out2: "on" },
+    };
+    const h = createHarness(fnNode, { HOLD_MS: 800 }, preVw);
+    checkOutputs(h.sendRefresh(), h, null, "b10-pre-vw");
+    h.sendPanel("SRC1", "Push");
+    assert.equal(h.sendPanel("SRC1", "Release").route.length, 0, "b10: routed before vw get");
+    h.sendPanel("SRC1", "Push");
+    assert.equal(h.tick(800).clear.length, 0, "b10: cleared before vw get");
+    h.sendPanel("Z1", "Push");
+    assert.equal(h.tick(800).feedback.length, 0, "b10: opened P9 before vw get");
+    assert.equal(h.sendPanel("DISP_ON", "Push").dispOn.length, 0, "b10: powered before vw get");
+    assert.equal(h.sendPanel("ZONE_OFF", "Push").dispOff.length, 0, "b10: zone powered before vw get");
+    assert.equal(h.activeTimers().length, 0, "b10: started hold/pending timer before vw get");
+    // Partial wall entry (scene get arrived, outputs missing on WallB) still waits
+    h.setNhd({
+      ...preVw,
+      videowalls: {
+        WallA: { outputs: { "2": true } },
+        WallB: { scenes: ["S1"] },
+      },
+    });
+    checkOutputs(h.sendRefresh(), h, null, "b10-partial-walls");
+    h.sendPanel("SRC1", "Push");
+    assert.equal(h.sendPanel("SRC1", "Release").route.length, 0, "b10: routed with partial wall membership");
+    // Once vw get completes with videowallOutputs, only OUT1 is routed
+    h.setNhd({ ...preVw, videowallOutputs: { "2": true } });
+    checkOutputs(h.sendRefresh("nhd.videowallOutputs"), h, null, "b10-post-vw");
+    h.sendPanel("SRC1", "Push");
+    const routed = h.sendPanel("SRC1", "Release");
+    assert.equal(routed.route.length, 1);
+    assert.equal(routed.route[0].output, 1, "b10: routed excluded wall decoder after vw get");
+    checks += 3;
+  }
+
   return checks;
 }
 
@@ -994,15 +1050,14 @@ if (selfTest) {
     ["delete state.pendingPower[key];\n        emitFeedback(null, null);", "emitFeedback(null, null);"],
 
     // I2: source & zone hold exclusivity
-    ["if (!entry.litAtPush || liveView.online === false) return;", "if (liveView.online === false) return;"],
-    ["if (!entry.fired && view.inKeys.includes(entry.inNum) && view.targetOutputs.length > 0)", "if (view.inKeys.includes(entry.inNum) && view.targetOutputs.length > 0)"],
-    ["entry.fired = true;\n            if (!entry.litAtPush || liveView.online === false) return;", "if (!entry.litAtPush || liveView.online === false) return;"],
+    ["if (!entry.litAtPush || !liveView.wallsKnown || liveView.online === false) return;", "if (!liveView.wallsKnown || liveView.online === false) return;"],
+    ["entry.fired = true;\n            if (!entry.litAtPush || !liveView.wallsKnown || liveView.online === false) return;", "if (!entry.litAtPush || !liveView.wallsKnown || liveView.online === false) return;"],
     ["reconcileHolds(view);", ""],
     ["if (state.srcHolds[srcSlot] !== entry) return;\n            entry.timer = null;\n            const liveView = computeView();\n            if (state.srcHolds[srcSlot] !== entry) return;", "entry.timer = null; const liveView = computeView();"],
     ["if (state.zoneHolds[zoneSlot] !== entry) return;\n            entry.timer = null;\n            const liveView = computeView();\n            if (state.zoneHolds[zoneSlot] !== entry) return;", "entry.timer = null; const liveView = computeView();"],
     // Note: zone/disp/src/back clearHoldMap() calls before emitFeedback() are backed by reconcileHolds(view) in computeView().
-    ["if (!entry || entry.zonePage !== state.zonePage) return false;\n    const zone = view.zones[state.zonePage * zoneSlots + (Number(slot) - 1)];\n    return Boolean(zone && zone.key === entry.zoneKey);", "return true;"],
-    ["if (!entry || entry.srcPage !== state.srcPage || entry.zoneKey !== view.activeZone.key || entry.page !== state.page || entry.selectedDisplay !== state.selectedDisplay) {", "if (!entry) {"],
+    ["if (!entry || !view.wallsKnown || entry.zonePage !== state.zonePage) return false;\n    const zone = view.zones[state.zonePage * zoneSlots + (Number(slot) - 1)];\n    return Boolean(zone && zone.key === entry.zoneKey);", "return true;"],
+    ["if (!entry || !view.wallsKnown || entry.srcPage !== state.srcPage || entry.zoneKey !== view.activeZone.key || entry.page !== state.page || entry.selectedDisplay !== state.selectedDisplay) {", "if (!entry) {"],
 
     // I3: feedback completeness & lit copy
     ["text2 = total > 1 ? (\"on \" + matching + \" of \" + total + \" · hold: clear\") : \"hold: clear\";", "text2 = \"IN\" + inNum;"],
@@ -1018,7 +1073,13 @@ if (selfTest) {
     // I5: finalize hygiene
     ["if (entry && entry.timer) clearTimeout(entry.timer);\n        }\n        state[group] = {};", "}\n        state[group] = {};", "finalize"],
 
-    // I6: wall & manual exclusion
+    // I6: wall & manual exclusion and known wall membership gate
+    ["if (isPlainObject(nhd.videowallOutputs)) return true;", "return true;"],
+    ["const allOutKeys = wallsKnown ? sortedNumericKeys(outputs).filter(n => !excluded.has(n)) : [];", "const allOutKeys = sortedNumericKeys(outputs).filter(n => !excluded.has(n));"],
+    ["if (wallsKnown) {\n        const groupNames = Object.keys(groups).sort();", "if (true) {\n        const groupNames = Object.keys(groups).sort();"],
+    ["return walls.length > 0 && walls.every(w =>", "return walls.length > 0 && walls.some(w =>"],
+    // Note: handler-level !view.wallsKnown checks are backed by empty allOutKeys/zones when !wallsKnown.
+    ["if (!entry.fired && view.wallsKnown && view.inKeys.includes(entry.inNum) && view.targetOutputs.length > 0)", "if (view.wallsKnown && view.inKeys.includes(entry.inNum) && view.targetOutputs.length > 0)"],
     ["for (const n of sortedNumericKeys(wall.outputs)) excluded.add(n);", ""],
     ["for (const n of sortedNumericKeys(lscreenOutputs[key])) excluded.add(n);", ""],
     ["for (const n of sortedNumericKeys(nhd.videowallOutputs)) excluded.add(n);", ""],

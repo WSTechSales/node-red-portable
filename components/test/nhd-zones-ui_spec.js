@@ -199,6 +199,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "4": "IN3OUT4-BluRay-Lounge" },
       },
       groups: {},
+      videowallOutputs: {},
       routes: { video: { out4: "in3" } },
       displayPower: { out4: "on" },
     };
@@ -225,6 +226,7 @@ describe("nhd-zones-ui component subflow", function () {
       online: true,
       endpoints: { inputs, outputs },
       groups: { A: ["out1"], B: ["out2"], C: ["out3"], D: ["out4"] },
+      videowallOutputs: {},
       routes: { video: {} },
     };
     const { received, mark, waitForEmit } = await loadZones({ ZONE_SLOTS: 2, DISP_SLOTS: 2, SRC_SLOTS: 2 }, state);
@@ -280,6 +282,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A", "2": "OUT2-B", "3": "OUT3-C" },
       },
       groups: { Lobby: ["out2", "out1"] },
+      videowallOutputs: {},
       routes: { video: { out1: "in1" } },
     };
     const { received, config, mark, waitForEmit } = await loadZones({ HOLD_MS: 80, DISPLAYS_PAGE: "P9" }, state);
@@ -324,6 +327,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A", "2": "OUT2-B", "3": "OUT3-C" },
       },
       groups: { Lobby: ["out1", "out2"], Patio: ["out3"] },
+      videowallOutputs: {},
       routes: { video: { out1: "null", out2: "null", out3: "null" } },
     };
     const { received, mark, waitForEmit } = await loadZones({ HOLD_MS: 80 }, state);
@@ -366,6 +370,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A", "2": "OUT2-B", "3": "OUT3-C" },
       },
       groups: { Lobby: ["out1", "out2", "out3"] },
+      videowallOutputs: {},
       routes: { video: { out1: "in1", out2: "in2", out3: "in1" } },
     };
     const { received, config, mark, waitForEmit } = await loadZones({ HOLD_MS: 80 }, state);
@@ -400,6 +405,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A" },
       },
       groups: {},
+      videowallOutputs: {},
       routes: { video: { out1: "in1" } },
     };
     const { received, config, mark, waitForEmit } = await loadZones({ HOLD_MS: 70 }, state);
@@ -423,6 +429,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A", "2": "OUT2-B" },
       },
       groups: { Lobby: ["out1"], Patio: ["out2"] },
+      videowallOutputs: {},
       routes: { video: { out1: "in1", out2: "null" } },
     };
     const { received, globalCtx, config, mark, waitForEmit } = await loadZones({ HOLD_MS: 120 }, state);
@@ -462,6 +469,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A", "2": "OUT2-B" },
       },
       groups: { Lobby: ["out1", "out2"] },
+      videowallOutputs: {},
       routes: { video: { out1: "in1", out2: "in2" } },
       displayPower: { out1: "on", out2: "standby" },
     };
@@ -521,6 +529,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A" },
       },
       groups: {},
+      videowallOutputs: {},
       routes: { video: { out1: "null" } },
       displayPower: { out1: "standby" },
     };
@@ -565,6 +574,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A", "2": "OUT2-B" },
       },
       groups: { Lobby: ["out1", "out2"] },
+      videowallOutputs: {},
       routes: { video: { out1: "in1" } },
       displayPower: { out1: "on" },
     };
@@ -592,6 +602,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A", "2": "OUT2-B" },
       },
       groups: { Lobby: ["out1", "out2"] },
+      videowallOutputs: {},
       routes: { video: {} },
     };
     const { received, globalCtx, mark, waitForEmit } = await loadZones({ HOLD_MS: 60 }, state);
@@ -626,6 +637,7 @@ describe("nhd-zones-ui component subflow", function () {
         outputs: { "1": "OUT1-A" },
       },
       groups: {},
+      videowallOutputs: {},
       routes: { video: { out1: "in1" } },
     };
     const { received, config, mark, waitForEmit } = await loadZones({ HOLD_MS: 80, EXPECT_TIMEOUT_MS: 120 }, state);
@@ -649,5 +661,61 @@ describe("nhd-zones-ui component subflow", function () {
     await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
     assert.deepEqual(received.clear, []);
     assert.deepEqual(received.pages, []);
+  });
+
+  it("suppresses zones, routing, clearing, and power until wall membership arrives from vw get", async () => {
+    const beforeVwGet = {
+      online: true,
+      endpoints: {
+        inputs: { "1": "IN1-Media" },
+        outputs: { "1": "OUT1-Lobby", "2": "OUT2-Wall" },
+      },
+      groups: { Lobby: ["out1", "out2"] },
+      routes: { video: { out1: "in1", out2: "in1" } },
+      displayPower: { out1: "on", out2: "on" },
+    };
+    const { received, globalCtx, config, mark, waitForEmit } = await loadZones({ HOLD_MS: 60 }, beforeVwGet);
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "pre-vw-get loading feedback");
+
+    assert.deepEqual(received.byPath.NHD_Z_Z1, { status: 2, text1: "All Displays", text2: "Loading...", value: "" });
+    assert.equal(received.byPath.NHD_Z_Z2.status, 3);
+    assert.equal(received.byPath.NHD_Z_D2.status, 3);
+    assert.equal(received.byPath.NHD_Z_SRC1.status, 1);
+    assert.equal(received.byPath.NHD_Z_SRC1.text2, "IN1");
+    assert.equal(received.byPath.NHD_Z_DISP_ON.text2, "Loading...");
+    assert.equal(received.status.at(-1).fill, "yellow");
+
+    // Tap/hold source, hold zone, and press power -> nothing emitted before vw get
+    sendPanel("NHD_Z_SRC1", "Push");
+    await wait(10);
+    sendPanel("NHD_Z_SRC1", "Release");
+    sendPanel("NHD_Z_SRC1", "Push");
+    sendPanel("NHD_Z_Z1", "Push");
+    sendPanel("NHD_Z_DISP_ON", "Push");
+    sendPanel("NHD_Z_ZONE_OFF", "Push");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.route, []);
+    assert.deepEqual(received.clear, []);
+    assert.deepEqual(received.dispOn, []);
+    assert.deepEqual(received.dispOff, []);
+    assert.deepEqual(received.pages, []);
+
+    // Once vw get completes with OUT2 on a wall, only OUT1 is visible and routed
+    globalCtx.set("nhd", { ...beforeVwGet, videowallOutputs: { "2": true } });
+    before = mark();
+    sendRefresh("nhd.videowallOutputs");
+    await waitForEmit(before, "post-vw-get zones feedback");
+    assert.deepEqual(received.byPath.NHD_Z_Z1, { status: 2, text1: "All Displays", text2: "1 display", value: "" });
+    assert.deepEqual(received.byPath.NHD_Z_Z2, { status: 1, text1: "Lobby", text2: "1 display", value: "" });
+    assert.equal(received.status.at(-1).fill, "green");
+
+    before = mark();
+    sendPanel("NHD_Z_SRC1", "Push");
+    await wait(10);
+    sendPanel("NHD_Z_SRC1", "Release");
+    await waitForEmit(before, "route OUT1 only after vw get", { route: 1 });
+    assert.deepEqual(received.route, [{ input: 1, output: 1, stream: "all" }]);
   });
 });
