@@ -536,7 +536,7 @@ function multiWallWorld(mainActive = { type: "scene", name: "Split" }, scenes = 
       },
       Main: {
         scenes,
-        active: mainActive,
+        active: mainActive === null ? undefined : mainActive,
         lscreens: { Combined_Full: "in1", Hybrid_Top: "in2" },
         outputs: { "1": true, "2": true, "3": true, "4": true },
         lscreenOutputs: { Combined_Full: { "1": true, "2": true, "3": true, "4": true }, Hybrid_Top: { "1": true, "2": true } },
@@ -777,7 +777,7 @@ function runSuiteSceneInterleavings(fnNode, maxDepth = 4) {
       { type: "panel", suffix: "SC_NEXT", event: "Push" },
       { type: "refresh", mainActive: { type: "scene", name: "Combined" } },
       { type: "refresh", mainActive: { type: "scene", name: "Split" } },
-      { type: "refresh", mainActive: undefined },
+      { type: "refresh", mainActive: null },
     ];
     for (const t of h.activeTimers()) acts.push({ type: "timer", id: t.id });
     for (const act of acts) {
@@ -1023,6 +1023,17 @@ function runSuiteBoundariesAndEdges(fnNode) {
     assert.equal(h3.tick(800).clear.length, 0, "b5: hold cleared after display switched to another input");
     assert.equal(h3.sendPanel("SRC1", "Release").route.length, 0, "b5: release after suppressed hold routed");
 
+    // Optimistic pending IN1 held while device reports IN2 -> hold must check device route, not pending
+    const h3p = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 2 }, splitWorld({ out1: "null" }));
+    h3p.sendRefresh();
+    h3p.sendPanel("SRC1", "Push");
+    h3p.sendPanel("SRC1", "Release"); // sets pendingRoutes["1"] = { expected: 1 }
+    h3p.sendPanel("SRC1", "Push"); // optimistically lit IN1
+    h3p.setNhd(splitWorld({ out1: "in2" }));
+    h3p.sendRefresh();
+    assert.equal(h3p.tick(800).clear.length, 0, "b5: hold cleared IN2 using optimistic pending IN1");
+    assert.equal(h3p.sendPanel("SRC1", "Release").route.length, 0, "b5: release after suppressed pending hold routed");
+
     // Stale pendingScene / pendingLscreen / pendingRoute callbacks
     const h4 = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4, SRC_SLOTS: 2 }, multiWallWorld());
     h4.sendRefresh();
@@ -1141,10 +1152,10 @@ if (selfTest) {
     // I2: source hold exclusivity (unlit, lscreen, route changed, stale cancel)
     ["if (!entry.litAtPush || liveView.online === false || !liveView.activeTarget || liveView.activeTarget.mode !== \"display\") return;",
      "if (liveView.online === false || !liveView.activeTarget || liveView.activeTarget.mode !== \"display\") return;"],
-    ["if (!entry.litAtPush || liveView.online === false || !liveView.activeTarget || liveView.activeTarget.mode !== \"display\") return;\n            if (effectiveRoute(liveView.videoRoutes, liveView.online, liveView.activeTarget.outNum) !== entry.inNum) return;",
+    ["if (!entry.litAtPush || liveView.online === false || !liveView.activeTarget || liveView.activeTarget.mode !== \"display\") return;\n            if (parseRouteValue(liveView.videoRoutes[\"out\" + liveView.activeTarget.outNum]).num !== entry.inNum) return;",
      "if (!entry.litAtPush || liveView.online === false || !liveView.activeTarget) return;"],
-    ["if (effectiveRoute(liveView.videoRoutes, liveView.online, liveView.activeTarget.outNum) !== entry.inNum) return;",
-     ""],
+    ["if (parseRouteValue(liveView.videoRoutes[\"out\" + liveView.activeTarget.outNum]).num !== entry.inNum) return;",
+     "if (effectiveRouteInfo(liveView.videoRoutes, liveView.online, liveView.activeTarget.outNum).num !== entry.inNum) return;"],
     ["if (!entry.fired && view.currentWall && view.p6Scene && view.activeTarget && view.inKeys.includes(entry.inNum))",
      "if (view.currentWall && view.p6Scene && view.activeTarget && view.inKeys.includes(entry.inNum))"],
     ["reconcileHolds(view);", ""],

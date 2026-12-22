@@ -340,7 +340,7 @@ describe("nhd-videowall-ui 3.0.0 component subflow", function () {
   });
 
   it("P6 Split scene routes selected display on source tap, clears on lit source hold, ignores unlit source hold", async () => {
-    const { received, config, mark, waitForEmit } = await loadVideowall(
+    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
       { HOLD_MS: 60 },
       wallState({ type: "scene", name: "Split" })
     );
@@ -379,6 +379,14 @@ describe("nhd-videowall-ui 3.0.0 component subflow", function () {
     assert.deepEqual(received.route, [{ input: 3, output: 4, stream: "all" }]);
     assert.deepEqual(received.byPath.NHD_VW_TG4, { status: 2, text1: "BR", text2: "BluRay", value: "" });
     assert.deepEqual(received.byPath.NHD_VW_SRC3, { status: 2, text1: "BluRay", text2: "hold: clear", value: "" });
+
+    // Confirm IN3 on the device before holding to clear
+    const brRouted = wallState({ type: "scene", name: "Split" });
+    brRouted.routes.video.out4 = "in3";
+    globalCtx.set("nhd", brRouted);
+    before = mark();
+    sendRefresh("nhd.routes");
+    await waitForEmit(before, "confirm IN3 on BR");
 
     // Hold lit IN3 -> clears output 4; Release after hold does not re-route
     before = mark();
@@ -445,16 +453,25 @@ describe("nhd-videowall-ui 3.0.0 component subflow", function () {
     assert.deepEqual(received.byPath.NHD_VW_TG1, { status: 2, text1: "TL", text2: "MysteryTX", value: "" });
     assert.equal(received.byPath.NHD_VW_SRC1.status, 1, "unknown alias lights no source");
 
-    // Route IN1, then clear it, then confirm with MysteryTX still present -> still pending Unrouted
+    // Route IN1, confirm it on the device, clear it, then verify MysteryTX does not confirm the clear
     before = mark();
     await tap("NHD_VW_SRC1");
     await waitForEmit(before, "route IN1 over raw alias", { route: 1 });
+    const routed = wallState({ type: "scene", name: "Split" });
+    routed.routes.video.out1 = "in1";
+    globalCtx.set("nhd", routed);
+    before = mark();
+    sendRefresh("nhd.routes");
+    await waitForEmit(before, "confirm IN1 on TL");
     before = mark();
     sendPanel("NHD_VW_SRC1", "Push");
     await waitForEmit(before, "clear IN1 on TL", { clear: 1 });
     sendPanel("NHD_VW_SRC1", "Release");
     assert.equal(received.byPath.NHD_VW_TG1.text2, "Unrouted");
 
+    const unknownAgain = wallState({ type: "scene", name: "Split" });
+    unknownAgain.routes.video.out1 = "MysteryTX";
+    globalCtx.set("nhd", unknownAgain);
     before = mark();
     sendRefresh("nhd.routes");
     await waitForEmit(before, "refresh with raw alias does not confirm clear");
@@ -755,6 +772,32 @@ describe("nhd-videowall-ui 3.0.0 component subflow", function () {
     sendPanel("NHD_VW_SRC1", "Release");
     await wait(40);
     assert.deepEqual(received.lscreen, [], "Release after silent scene change must not route");
+
+    // Route changes to IN2 while holding an optimistic pending IN1 -> must not clear IN2
+    const pendingState = wallState({ type: "scene", name: "Split" });
+    pendingState.routes.video.out1 = "null";
+    globalCtx.set("nhd", pendingState);
+    before = mark();
+    sendRefresh("nhd.videowalls");
+    await waitForEmit(before, "reset Split with out1 null");
+    before = mark();
+    await tap("NHD_VW_SRC1");
+    await waitForEmit(before, "optimistic pending IN1 on out1", { route: 1 });
+    before = mark();
+    sendPanel("NHD_VW_SRC1", "Push");
+    sendRefresh("sync");
+    await waitForEmit(before, "hold optimistic IN1 barrier");
+    const switchedState = wallState({ type: "scene", name: "Split" });
+    switchedState.routes.video.out1 = "in2";
+    globalCtx.set("nhd", switchedState);
+    before = mark();
+    sendRefresh("nhd.routes");
+    await waitForEmit(before, "device switched out1 to in2");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, [], "hold expiry must check latest device route, not pending IN1");
+    sendPanel("NHD_VW_SRC1", "Release");
+    await wait(40);
+    assert.equal(received.route.length, 1, "Release after suppressed hold must not re-route");
   });
 
   it("shows empty grids when there are no walls and supports single-wall videowallOutputs fallback", async () => {
