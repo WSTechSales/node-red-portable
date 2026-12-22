@@ -251,6 +251,12 @@ synctl-watch site out *args:
 panel-load site="e4-boston":
     {{nr}} panels {{quote("sites/" + site)}}
 
+# Regenerate the source-first lock-demo layout, manifest and local panel file (requires vendor and env.json)
+[group('panel')]
+panel-layout-lock:
+    python3 tools/nhd_panel_layout.py --base sites/lock-demo/panels/lock-demo.panel.json --out sites/lock-demo/panels/lock-demo.panel.json
+    {{nr}} panel build lock-demo
+
 # Build a site's panel sources into .wtp (needs sites/<site>/env.json and `just vendor`) and regenerate manifests
 [group('panel')]
 panel-build site:
@@ -427,10 +433,10 @@ test-generated-tabs:
 test-e4:
     bash sites/e4-boston/test.sh
 
-# lock-demo end-to-end simulator test (P1-P9 home banner/CEC acks, LOCK1/LOCK2, zones, video wall, service reboot, relock)
+# Test lock-demo P1–P9 in isolation, including source-first routes, holds and every routing exit
 [group('test')]
-test-lock:
-    bash sites/lock-demo/test.sh
+test-lock *args:
+    bash sites/lock-demo/test.sh {{args}}
 
 # Check NHD driver JSONata length, generator reproducibility and flow validation
 [group('test')]
