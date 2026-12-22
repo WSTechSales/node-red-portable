@@ -1189,6 +1189,19 @@ class SynctlTests(unittest.TestCase):
         self.assertFalse(out_file.exists())
         self.assertEqual(self.fake.flows, original)
 
+    def test_watch_without_toggle_flags_a_deploy_during_recording(self) -> None:
+        self._set_live_debug_flow("true")
+
+        def deploy_elsewhere() -> None:
+            self.fake.rev += 1
+
+        self.fake.on_ws_subscribe = deploy_elsewhere
+        out_file = self.tmp / "drift.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.3")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("changed during recording", out)
+        self.assertEqual(self.writes(), [])
+
     def test_debug_line_escapes_every_line_break(self) -> None:
         line = synctl._format_debug_line({"name": "NHD raw replies", "msg": "a\r\nb\nc\rd"})
         self.assertTrue(line.endswith("NHD raw replies: a\\r\\nb\\nc\\rd\n"), line)

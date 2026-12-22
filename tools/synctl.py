@@ -1136,6 +1136,7 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
     filter_desc = "all debug nodes" if args.all else f"'{target_node}'"
     count = 0
     recording = False
+    drift_error: Optional[str] = None
     stream_error: Optional[SynctlError] = None
     restore_error: Optional[str] = None
 
@@ -1247,6 +1248,14 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
                     )
             elif pushed and backup is not None:
                 restore_error = _restore_live_flows(api, site, project, expected_rev, live, backup)
+            elif not need_toggle and recording:
+                try:
+                    now_rev, _ = read_flows(api)
+                    if active_project(api) != project or now_rev != rev:
+                        drift_error = ("the active project or the live flows changed during recording, "
+                                       "so the log may mix other flows; record the bench pass again")
+                except SynctlError as exc:
+                    drift_error = f"could not confirm the live flows were unchanged after recording ({exc})"
         finally:
             if on_main:
                 signal.signal(signal.SIGINT, prev_sigint)
@@ -1259,6 +1268,9 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
         return EXIT_UNVERIFIED
     if stream_error:
         raise stream_error
+    if drift_error:
+        print(f"synctl: {drift_error}", file=sys.stderr)
+        return EXIT_UNVERIFIED
     if not recording:
         print("cancelled before recording started; no log written")
         return 130
