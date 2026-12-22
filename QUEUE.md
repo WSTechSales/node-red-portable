@@ -29,13 +29,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_9d89322703f9 (antigravity gemini-helium high, feature role)
   - branch: Messaiga/feat/q40-service-home
   - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
-- **Q47** [feature] lock-demo zones and video walls first: P3, P9 and P4-P6 wired to nhd-zones-ui and nhd-videowall-ui 3.0.0 (2026-12-22)
-  - Split from Q41 (Ryan 2026-12-22) so Ryan can bench-test zones and walls before Service/Home exist. ADR 0025 pages P3 Zones, P9 Zone displays, P4 Walls, P5 Scenes, P6 Wall Routing. tools/nhd_panel_layout.py builds those pages and keeps today's P1/P2 (Home, Control keypad) working; lock-demo panel source and manifest regenerate; the Room tab replaces nhd-matrix-ui with nhd-zones-ui 1.0.0 and updates nhd-videowall-ui to 3.0.0, wired per both component READMEs. Remove nhd-matrix-ui from the site. No P7/P8 or Home banner (Q40/Q41). Simulator-proved; add a needs-ryan item for a recorded synctl watch bench pass per new page.
-  - Dispatch after Q34 lands: Q34 regenerates sites/lock-demo/flows/lock-demo.json.
-  - dispatch: ctx_4702930f398c (antigravity gemini-helium high, feature role)
-  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
-  - branch: Messaiga/feat/q47-lockdemo-zones-walls
-  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
 
 ## claimed
 
@@ -278,3 +271,11 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
   - branch: Messaiga/feat/q34-nhd-reboot
   - shipped 7a147d6; reviewed by skipped (--no-review, Ryan)
+- **Q47** [feature] lock-demo zones and video walls first: P3, P9 and P4-P6 wired to nhd-zones-ui and nhd-videowall-ui 3.0.0 (2026-12-22)
+  - Split from Q41 (Ryan 2026-12-22) so Ryan can bench-test zones and walls before Service/Home exist. ADR 0025 pages P3 Zones, P9 Zone displays, P4 Walls, P5 Scenes, P6 Wall Routing. tools/nhd_panel_layout.py builds those pages and keeps today's P1/P2 (Home, Control keypad) working; lock-demo panel source and manifest regenerate; the Room tab replaces nhd-matrix-ui with nhd-zones-ui 1.0.0 and updates nhd-videowall-ui to 3.0.0, wired per both component READMEs. Remove nhd-matrix-ui from the site. No P7/P8 or Home banner (Q40/Q41). Simulator-proved; add a needs-ryan item for a recorded synctl watch bench pass per new page.
+  - Dispatch after Q34 lands: Q34 regenerates sites/lock-demo/flows/lock-demo.json.
+  - dispatch: ctx_4702930f398c (antigravity gemini-helium high, feature role)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+  - branch: Messaiga/feat/q47-lockdemo-zones-walls
+  - shipped 17a4def; reviewed by skipped (--no-review, Ryan)
