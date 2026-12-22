@@ -117,8 +117,12 @@ Momentary push/release timer for touch panel `ui command` buttons (`components/h
 - Emits `Tap` (Output 1) when released before `HOLD_MS` (default `600`).
 - Emits `Hold` (Output 2) at `HOLD_MS`, then repeats every `REPEAT_MS` (default `0`, disabled) while held.
 - Repeat-only mode (`HOLD_MS = 0`): emits `Hold` immediately on Push, repeats every `REPEAT_MS` while held, never emits `Tap`, and emits `Released after hold` on Release.
-- Emits `Released after hold` (Output 3) on release after hold or when the `MAX_MS` (default `10000`, `0` disables) safety stop fires with a release-shaped message carrying the push's `path` and `topic`.
+- Emits `Released after hold` (Output 3) on release after hold or when the `MAX_MS` (default `10000`, `0` disables) safety stop fires while `held` (if `MAX_MS` expires before `HOLD_MS`, it emits `Tap` on Output 1 instead), using a release-shaped message carrying the push's `path` and `topic`.
 - Ignores stray `Release` events while `idle`, resets status to `idle` when a new `Push` arrives while `held` (missed release), and updates node status (`idle` / `held`).
+
+**Out**
+
+- None.
 
 **Non-goals**
 
@@ -147,6 +151,10 @@ Optimistic feedback controller for static touch panel pages (`components/expect-
 - Output 2 (`Timed out`) emits `{ key, expected, actual }` on timeout (`timeoutMs` or `DEFAULT_TIMEOUT_MS = 8000`, with `actual: undefined` when no prior `state` was received), followed by Output 1 emitting `{ key, value: actual, pending: false }`.
 - Updates node status with `<n> pending`.
 
+**Out**
+
+- None.
+
 **Non-goals**
 
 - Wrapping dynamic paged UI components whose slots do not map 1:1 to static keys (`nhd-matrix-ui`, `nhd-videowall-ui`, `nhd-zones-ui`; [ADR 0005](../docs/adr/0005-expect-confirm-for-optimistic-feedback.md)).
@@ -174,6 +182,10 @@ Device online-state machine (`components/watchdog.json`, 1.1.0).
 - Output 1 (`Offline`) emits `{ payload: false }` once on `TIMEOUT_MS` silence or on `socket lost` while `waiting` or `online`; repeated `socket lost` messages and timeouts while already `offline` do nothing.
 - Output 2 (`Back online`) emits `msg` with `msg.payload = true` on the first reply after deploy or after going offline (from either timeout or socket loss), restoring the silence timer.
 - Updates node status: `waiting`, `online`, `offline – no reply <TIMEOUT_MS/1000> s`, or `offline – socket lost`.
+
+**Out**
+
+- None.
 
 **Non-goals**
 
