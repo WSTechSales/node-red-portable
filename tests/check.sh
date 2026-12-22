@@ -24,6 +24,7 @@ CHECKS=(
   "expect-confirm-formal|components/expect-confirm.json .claude/skills/verify-expect-confirm-formal/|node .claude/skills/verify-expect-confirm-formal/scripts/verify_expect_confirm.mjs"
   "lock-screen-formal|components/lock-screen.json .claude/skills/verify-lock-screen-formal/|node .claude/skills/verify-lock-screen-formal/scripts/verify_lock_screen.mjs"
   "videowall-ui-formal|components/nhd-videowall-ui.json .claude/skills/verify-nhd-videowall-ui-formal/|node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs"
+  "zones-ui-formal|components/nhd-zones-ui.json .claude/skills/verify-nhd-zones-ui-formal/|node .claude/skills/verify-nhd-zones-ui-formal/scripts/verify_nhd_zones_ui.mjs"
 )
 ALWAYS_ALL_PREFIXES="tests/check.sh .githooks/"
 
