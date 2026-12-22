@@ -1183,8 +1183,8 @@ if (selfTest) {
     ["reconcileHolds(view);", ""],
     ["if (entry.wall !== view.currentWall || entry.scene !== view.p6Scene || entry.targetKey !== view.activeTarget.selKey || entry.srcPage !== state.srcPage) {",
      "if (false) {"],
-    ["if (entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        if (!entry.fired && view.currentWall",
-     "if (!entry.fired && view.currentWall"],
+    ["if (entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        if (state.selectedTarget !== (state.shown",
+     "if (state.selectedTarget !== (state.shown"],
     ["entry.fired = true;\n            if (!entry.litAtPush", "if (!entry.litAtPush"],
 
     // I3: feedback completeness, active scene on P4, hold to recall on P5, hold: clear only on lit display

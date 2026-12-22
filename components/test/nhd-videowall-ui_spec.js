@@ -367,6 +367,29 @@ describe("nhd-videowall-ui 3.0.0 component subflow", function () {
     assert.deepEqual(received.lscreen, [], "must not send a Logical Screen the user did not see selected");
   });
 
+  it("P6 holding a source shown unlit clears nothing, even if the device switched to it without a refresh", async () => {
+    const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
+      { HOLD_MS: 60 },
+      wallState({ type: "scene", name: "Split" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall Split target list", { pages: 1 });
+    assert.equal(received.byPath.NHD_VW_SRC2.status, 1, "IN2 shown unlit on TL");
+
+    const switched = wallState({ type: "scene", name: "Split" });
+    switched.routes.video.out1 = "in2";
+    globalCtx.set("nhd", switched);
+    sendPanel("NHD_VW_SRC2", "Push");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    sendPanel("NHD_VW_SRC2", "Release");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.clear, [], "a hold on a source the panel showed unlit must not clear");
+  });
+
   it("P6 tapping another source while the lit source is held routes it and cancels the hold", async () => {
     const { received, config, mark, waitForEmit } = await loadVideowall(
       { HOLD_MS: 200 },
