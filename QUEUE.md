@@ -31,11 +31,41 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-## queued
-
 - **Q56** [feature] lock-demo: source-first layout and wiring for P3, P9 and P6 (ADR 0026) (2026-12-22)
   - After nhd-zones-ui 2.0.0 and nhd-videowall-ui 4.0.0 land. tools/nhd_panel_layout.py moves inputs to the left on P3, P9, P6 (<= 18 buttons per page), regenerate panel source and manifest, rewire Room tab per both READMEs, extend sites/lock-demo/test.sh. Then Ryan bench pass.
   - From the Q55 review: every P6 exit (Home, mode tabs, any local page flip) must also send _SCENES or _BACK_TG to nhd-videowall-ui 4.0.0, or the selected input and holds survive leaving P6 (components/README.md 'Migrating from 3.x to 4.0.0'). Check the same for nhd-zones-ui 2.0.0 exits on P3/P9.
+  - branch: Messaiga/feat/q56-lockdemo-source-first
+  - dispatch: ctx_8b85d5211622 (codex gpt-6.3-astra high, feature role)
+  - retry: {
+  - "ok": false,
+  - "error": {
+  - "code": "invalid_argument",
+  - "message": "--task and --spec are mutually exclusive Orchestration mutation request ID: 2dbc43fe-f043-420f-9782-2f7d20890dce.",
+  - "data": {
+  - "orchestrationRequestId": "2dbc43fe-f043-420f-9782-2f7d20890dce",
+  - "originalCommand": [
+  - "/home/ryan/.config/orca/linux-orca-cli-shim/orca",
+  - "orchestration",
+  - "worker-start",
+  - "--task",
+  - "task_e3bc3540009c",
+  - "--retry-of",
+  - "ctx_8b85d5211622",
+  - "--spec-file",
+  - "/tmp/Q56-retry-spec.md",
+  - "--agent",
+  - "antigravity",
+  - "--model",
+  - "gemini-helium",
+  - "--effort",
+  - "high",
+  - "--json"
+  - ]
+  - }
+  - }
+  - retry dispatch: ctx_2b8fd4952e9e
+
+## queued
 
 ## approved
 
