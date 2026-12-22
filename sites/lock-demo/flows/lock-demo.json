@@ -372,7 +372,9 @@
             "drv_nhd_sl_ser_hdr_sw",
             "drv_nhd_sl_ser_hdr_maybe_flush",
             "drv_nhd_sl_ser_hdr_prev_flush",
-            "drv_nhd_sl_ser_hdr_pass"
+            "drv_nhd_sl_ser_hdr_pass",
+            "drv_nhd_sl_ser_zero_sw",
+            "drv_nhd_sl_ser_done_sw"
         ],
         "x": 40,
         "y": 4146,
@@ -569,6 +571,13 @@
         "g": "drv_nhd_001",
         "name": "Clean line (strip > prompt)",
         "rules": [
+            {
+                "t": "set",
+                "p": "rawLine",
+                "pt": "msg",
+                "to": "payload",
+                "tot": "msg"
+            },
             {
                 "t": "set",
                 "p": "payload",
@@ -955,7 +964,7 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_004",
         "name": "Turn each NHD-CTL-PROv2 reply line into state in global.nhd",
-        "info": "`Route by keyword` stops at the first match. Rule 1 normally drops blank lines, except during multi-line `scene get`, `wscene2 get` and `vw get` replies where the blank line commits the staged buffer to `global.nhd`. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: commits staged `scene get`, `wscene2 get` or `vw get` replies to `global.nhd`; otherwise dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `\u2019`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.\n\n**In-place upgrade cleanup:** `Drop legacy parser keys on deploy` fires once 0.1 s after deploy (before discovery at 0.5 s and the first poll at 3 s) and deletes `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` from `global.nhd`. It is safe and idempotent on fresh installs.\n\nnotify irinfo/serialinfo/cecinfo emit events on -> NHD Received (not stored in global.nhd). serialinfo buffers lines while global.nhd_parser.serialOpen is true and flushes on the next notify or after 250 ms quiet.",
+        "info": "`Route by keyword` stops at the first match. Rule 1 normally drops blank lines, except during multi-line `scene get`, `wscene2 get` and `vw get` replies where the blank line commits the staged buffer to `global.nhd`. Ack-only replies have their own unwired rule. Anything that reaches **NHD unparsed / errors** is a device error or a missing rule.\n\nEvery store resolves the aliases in the reply to endpoint numbers (`global.nhd.ids`, written by **NHD Discovery**) and feeds `Known endpoint?` then `Only real changes` (per topic), so `-> NHD State Changed` only fires when a value really changes. A reply that names an alias which is not a discovered endpoint is dropped by `Known endpoint?`.\n\n**Rules, in order**\n\n1. Blank line: commits staged `scene get`, `wscene2 get` or `vw get` replies to `global.nhd`; otherwise dropped.\n2. `unknown command`: the CTL's only error reply, shown in errors.\n3. `Welcome to NetworkHD`: Telnet banner on connect (not in the API; inferred), ack only.\n4. `matrix ... information:`: header line before query results, ack only.\n5. `matrix ... set` mirror: re-query via `NHD Poll Now` instead of parsing.\n6. `notify video|endpoint`: a route or an endpoint changed elsewhere; re-query via `NHD Poll Now`.\n7. `config set device cec onetouchplay|standby`: stored as `nhd.displayPower.out<n>` (`\"on\"` | `\"standby\"`, since NHD has no CEC power query).\n8. Other `config set device cec ...` (such as `notify`): ack only.\n9. `video_source_switch=` mirror: stored as `nhd.inputPort.in<n>` (no query exists).\n10. `devicelist is ...`: online endpoints, stored as an array of `in<n>` / `out<n>` / `usb<n>`.\n11. `<hostname>'s alias is <alias|null>` (apostrophe `'` or `\u2019`): one line of `config get name`, sent to **NHD Discovery** (`-> NHD Alias Line`).\n12. Route line `<TX> <RX>` (two words, e.g. `IN1-PRESENT OUT1-MAIN`): result line of `matrix video get` / `matrix usb get`, stored as `nhd.routes.out<n>` / `nhd.routes.usb<n>` with the value `in<n>` (or `\"null\"`). Keep this rule last: it has no keyword.\n\nValues are lowercased before the lookup because the CTL may echo aliases in a different case than they were typed.\n\n**In-place upgrade cleanup:** `Drop legacy parser keys on deploy` fires once 0.1 s after deploy (before discovery at 0.5 s and the first poll at 3 s) and deletes `_vwSection`, `_vwCurWall`, `_vwCurLscreen`, `_matrixSection` and `discovered` from `global.nhd`. It is safe and idempotent on fresh installs.\n\nnotify irinfo/serialinfo/cecinfo emit events on -> NHD Received (not stored in global.nhd). serialinfo buffers raw lines (stripping at most one leading > Telnet prompt, preserving whitespace) while global.nhd_parser.serialOpen is true and flushes when infolen is reached, on the next notify/poll header, or after 250 ms quiet.",
         "x": 290,
         "y": 4186,
         "wires": []
@@ -10804,6 +10813,20 @@
                 "pt": "global",
                 "to": "false",
                 "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "0",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "-1",
+                "tot": "num"
             }
         ],
         "action": "",
@@ -11657,30 +11680,51 @@
             },
             {
                 "t": "set",
+                "p": "badCr",
+                "pt": "msg",
+                "to": "$exists(cr) and $not($type(cr) = \"boolean\" or $lowercase($trim($string(cr))) in [\"on\", \"off\"]) ? [\"invalid serial cr\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "sCr",
                 "pt": "msg",
-                "to": "$exists(cr) ? (cr = true or $lowercase($string(cr)) = \"on\" ? \"on\" : \"off\") : \"off\"",
+                "to": "$exists(cr) ? (cr = true or $lowercase($trim($string(cr))) = \"on\" ? \"on\" : \"off\") : \"off\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badLf",
+                "pt": "msg",
+                "to": "$exists(lf) and $not($type(lf) = \"boolean\" or $lowercase($trim($string(lf))) in [\"on\", \"off\"]) ? [\"invalid serial lf\"] : []",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "sLf",
                 "pt": "msg",
-                "to": "$exists(lf) ? (lf = true or $lowercase($string(lf)) = \"on\" ? \"on\" : \"off\") : \"off\"",
+                "to": "$exists(lf) ? (lf = true or $lowercase($trim($string(lf))) = \"on\" ? \"on\" : \"off\") : \"off\"",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badHex",
+                "pt": "msg",
+                "to": "$exists(hex) and $not($type(hex) = \"boolean\" or $lowercase($trim($string(hex))) in [\"on\", \"off\"]) ? [\"invalid serial hex\"] : []",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "sHex",
                 "pt": "msg",
-                "to": "$exists(hex) ? (hex = true or $lowercase($string(hex)) = \"on\" ? \"on\" : \"off\") : \"off\"",
+                "to": "$exists(hex) ? (hex = true or $lowercase($trim($string(hex))) = \"on\" ? \"on\" : \"off\") : \"off\"",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "fieldProblems",
                 "pt": "msg",
-                "to": "$append(badEmpty, $append(badQuote, $append(badNl, badSpec)))",
+                "to": "$append(badEmpty, $append(badQuote, $append(badNl, $append(badSpec, $append(badCr, $append(badLf, badHex))))))",
                 "tot": "jsonata"
             },
             {
@@ -11857,14 +11901,14 @@
                 "t": "set",
                 "p": "hasEn",
                 "pt": "msg",
-                "to": "$type(enabled) = \"boolean\" or $lowercase($string(enabled)) in [\"on\", \"off\"]",
+                "to": "$type(enabled) = \"boolean\" or $lowercase($trim($string(enabled))) in [\"on\", \"off\"]",
                 "tot": "jsonata"
             },
             {
                 "t": "set",
                 "p": "lEn",
                 "pt": "msg",
-                "to": "enabled = true or $lowercase($string(enabled)) = \"on\"",
+                "to": "enabled = true or $lowercase($trim($string(enabled))) = \"on\"",
                 "tot": "jsonata"
             },
             {
@@ -12277,7 +12321,7 @@
         "rules": [
             {
                 "t": "regex",
-                "v": "^notify (irinfo|cecinfo|video|endpoint)\\s",
+                "v": "^(notify (irinfo|cecinfo|video|endpoint)\\s|matrix\\s+(video\\s+|audio\\s+|usb\\s+)?information:|devicelist is\\b|Video wall information:|scene list:|wscene2 list:|device json string:|config set device |\\S+['\u2019]s alias is\\s)",
                 "vt": "str",
                 "case": true
             },
@@ -12321,6 +12365,20 @@
                 "pt": "global",
                 "to": "true",
                 "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "0",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "-1",
+                "tot": "num"
             }
         ],
         "action": "",
@@ -12405,6 +12463,20 @@
                 "pt": "global",
                 "to": "false",
                 "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "0",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "-1",
+                "tot": "num"
             },
             {
                 "t": "delete",
@@ -12772,8 +12844,58 @@
         "type": "change",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_004",
-        "name": "Pass serialinfo body line",
-        "rules": [],
+        "name": "Keep raw serial line & count infolen",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "$replace($string($exists(rawLine) ? rawLine : payload), /^>/, \"\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "lineLen",
+                "pt": "msg",
+                "to": "$length(payload)",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "prevGot",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd_parser.serialGot\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "newGot",
+                "pt": "msg",
+                "to": "prevGot = 0 ? lineLen : prevGot + 1 + lineLen",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "newGot",
+                "tot": "msg"
+            },
+            {
+                "t": "set",
+                "p": "targetLen",
+                "pt": "msg",
+                "to": "$globalContext(\"nhd_parser.serialLen\")",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "serialDone",
+                "pt": "msg",
+                "to": "targetLen >= 0 and newGot >= targetLen",
+                "tot": "jsonata"
+            }
+        ],
         "action": "",
         "property": "",
         "from": "",
@@ -12785,7 +12907,8 @@
         "wires": [
             [
                 "drv_nhd_sl_ser_join",
-                "drv_nhd_sl_ser_timer"
+                "drv_nhd_sl_ser_timer",
+                "drv_nhd_sl_ser_done_sw"
             ]
         ]
     },
@@ -12922,8 +13045,23 @@
         "type": "change",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_004",
-        "name": "Seed serialinfo header",
-        "rules": [],
+        "name": "Parse serialinfo infolen & seed",
+        "rules": [
+            {
+                "t": "set",
+                "p": "targetLen",
+                "pt": "msg",
+                "to": "$number($replace($split($trim(payload), /\\s+/)[4], \":\", \"\"))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "targetLen",
+                "tot": "msg"
+            }
+        ],
         "action": "",
         "property": "",
         "from": "",
@@ -12935,7 +13073,60 @@
         "wires": [
             [
                 "drv_nhd_sl_ser_join",
-                "drv_nhd_sl_ser_timer"
+                "drv_nhd_sl_ser_timer",
+                "drv_nhd_sl_ser_zero_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_zero_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "serialinfo infolen = 0?",
+        "property": "targetLen",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "0",
+                "vt": "num"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 960,
+        "y": 6726,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_flush",
+                "drv_nhd_sl_ser_cancel"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_done_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "serialinfo infolen reached?",
+        "property": "serialDone",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 960,
+        "y": 6626,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_flush",
+                "drv_nhd_sl_ser_cancel"
             ]
         ]
     },

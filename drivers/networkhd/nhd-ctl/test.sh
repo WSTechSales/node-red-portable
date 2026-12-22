@@ -242,6 +242,9 @@ grp_inject("test_sl_lst_cec_off", "NHD Listen", endpoint="out2", kind="cec", ena
 grp_inject("test_sl_bad_ir_quote", "NHD Send IR", endpoint="in1", data='0000 "bad"')
 grp_inject("test_sl_bad_ser_quote", "NHD Send Serial", endpoint="out1", data='vol "bad"')
 grp_inject("test_sl_bad_ser_spec", "NHD Send Serial", endpoint="out1", data="OK", baud=1234)
+grp_inject("test_sl_bad_ser_cr", "NHD Send Serial", endpoint="out1", data="OK", cr=1)
+grp_inject("test_sl_bad_ser_lf", "NHD Send Serial", endpoint="out1", data="OK", lf="yes")
+grp_inject("test_sl_bad_ser_hex", "NHD Send Serial", endpoint="out1", data="4c 6f", hex="true")
 grp_inject("test_sl_bad_cec_quote", "NHD Send CEC", output=1, data='FF"36')
 grp_inject("test_sl_bad_cec_space", "NHD Send CEC", output=1, data="FF 36")
 grp_inject("test_sl_bad_cec_tx", "NHD Send CEC", output="in1", data="FF36")
@@ -1239,6 +1242,9 @@ PY
 printf 'PASS nhd-ctl Q32 devicejsonstring inline/empty/truncated/invalid/stray handled cleanly\n'
 
 # Q33. IR, serial and CEC send/listen commands, quoting, group expansion, TRX dedup, rejections, and -> NHD Received events
+# Disable periodic 30s polling so the no-poll assertion below cannot race with a scheduled poll
+deploy_flow "" "" "" "" "" 1
+wait_nhd 'g.get("online") is True' 12
 # Restore Lobby/Lounge groups for Q33 command tests
 "$NR" sim send nhd-ctl \
   'device json string:[' \
@@ -1323,6 +1329,9 @@ for tid in \
   test_sl_bad_ir_quote \
   test_sl_bad_ser_quote \
   test_sl_bad_ser_spec \
+  test_sl_bad_ser_cr \
+  test_sl_bad_ser_lf \
+  test_sl_bad_ser_hex \
   test_sl_bad_cec_quote \
   test_sl_bad_cec_space \
   test_sl_bad_cec_tx \
@@ -1338,6 +1347,9 @@ wait_nhd 'all(p in g.get("problems", []) for p in [
   "IR data contains double quote",
   "serial data contains double quote",
   "invalid serial settings 1234-8n1",
+  "invalid serial cr",
+  "invalid serial lf",
+  "invalid serial hex",
   "CEC data contains double quote",
   "invalid CEC data",
   "invalid endpoint in1",
@@ -1381,26 +1393,37 @@ wait_ctx nhd_received 'len(g) >= 6' 6
 "$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN hex 11:' '4c 6f 0D 0A' >/dev/null
 wait_ctx nhd_received 'len(g) >= 7' 6
 
-# serialinfo multi-line hex (arbitrary body lines including control-looking text)
-"$NR" sim send nhd-ctl 'notify serialinfo OUT2-COLLAB hex 23:' '4c 6f 72 65 6d' '69 70 73 75 6d' >/dev/null
+# serialinfo multi-line hex (exact infolen: 14 + 1 + 14 = 29)
+"$NR" sim send nhd-ctl 'notify serialinfo OUT2-COLLAB hex 29:' '4c 6f 72 65 6d' '69 70 73 75 6d' >/dev/null
 wait_ctx nhd_received 'len(g) >= 8' 6
 
-# serialinfo multi-line ascii (API 12.2 example)
+# serialinfo multi-line ascii (API 12.2 example: 63 + 1 + 58 = 122)
 "$NR" sim send nhd-ctl \
   'notify serialinfo OUT1-MAIN ascii 122:' \
   'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do' \
   'eiusmod tempor incididunt ut labore et dolore magna aliqua' >/dev/null
 wait_ctx nhd_received 'len(g) >= 9' 6
 
-# serialinfo containing lines that look like NHD replies (must NOT hit unparsed)
-"$NR" sim send nhd-ctl 'notify serialinfo IN1-PRESENT ascii 40:' 'unknown command' '{brace}' 'Row 1: x' >/dev/null
+# serialinfo containing lines that look like NHD replies (exact infolen: 15 + 1 + 7 + 1 + 8 = 32; must NOT hit unparsed)
+"$NR" sim send nhd-ctl 'notify serialinfo IN1-PRESENT ascii 32:' 'unknown command' '{brace}' 'Row 1: x' >/dev/null
 wait_ctx nhd_received 'len(g) >= 10' 6
 
-# serialinfo zero-length flushed by quiet timer, then serialinfo interrupted immediately by notify cecinfo
+# serialinfo zero-length flushed immediately, then serialinfo interrupted immediately by notify cecinfo
 "$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN ascii 0:' >/dev/null
 wait_ctx nhd_received 'len(g) >= 11' 6
-"$NR" sim send nhd-ctl 'notify serialinfo OUT2-COLLAB ascii 6:' 'PWR=ON' 'notify cecinfo OUT1-MAIN "0F84"' >/dev/null
+"$NR" sim send nhd-ctl 'notify serialinfo OUT2-COLLAB ascii 12:' 'PWR=ON' 'notify cecinfo OUT1-MAIN "0F84"' >/dev/null
 wait_ctx nhd_received 'len(g) >= 13' 6
+
+# serialinfo preserving leading '>' and surrounding whitespace (exact infolen = 9)
+"$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN ascii 9:' '>  READY ' >/dev/null
+wait_ctx nhd_received 'len(g) >= 14' 6
+
+# serialinfo completed by infolen followed quickly (50ms, well under the 250ms quiet timer) by a normal poll reply
+"$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN ascii 7:' 'VOL=042' >/dev/null
+sleep 0.05
+"$NR" sim send nhd-ctl 'matrix video information:' 'IN1-PRESENT OUT1-MAIN' '' >/dev/null
+wait_ctx nhd_received 'len(g) >= 15' 6
+wait_nhd 'g.get("routes", {}).get("video", {}).get("out1") == "in1"' 6
 
 python3 - "http://127.0.0.1:${NR_PORT}/context/global/nhd_received?store=default" "http://127.0.0.1:${NR_PORT}/context/global/nhd?store=default" "http://127.0.0.1:${NR_PORT}/context/global/nhd_unparsed?store=default" <<'PY'
 import json, sys, urllib.request
@@ -1427,6 +1450,8 @@ expected = [
     {"t": "nhd.received.serial.out1", "p": {"endpoint": "out1", "kind": "serial", "format": "ascii", "data": ""}},
     {"t": "nhd.received.serial.out2", "p": {"endpoint": "out2", "kind": "serial", "format": "ascii", "data": "PWR=ON"}},
     {"t": "nhd.received.cec.out1", "p": {"endpoint": "out1", "kind": "cec", "format": "hex", "data": "0F84"}},
+    {"t": "nhd.received.serial.out1", "p": {"endpoint": "out1", "kind": "serial", "format": "ascii", "data": ">  READY "}},
+    {"t": "nhd.received.serial.out1", "p": {"endpoint": "out1", "kind": "serial", "format": "ascii", "data": "VOL=042"}},
 ]
 if recv != expected:
     print("FAIL nhd-ctl Q33: received mismatch", file=sys.stderr)
