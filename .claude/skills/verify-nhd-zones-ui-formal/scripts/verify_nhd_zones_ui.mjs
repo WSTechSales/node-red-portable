@@ -129,15 +129,12 @@ function expectedViewFor(nhd, state, cfg) {
       }
     }
   }
-  const activeZone = zones.find((z) => z.key === state.selectedZone) || zones[0];
+  const activeZone = zones.find((z) => z.key === state.selectedZone) || { outNums: [] };
   const dispItems = [{ kind: "whole", outNum: null, label: "Whole zone" }];
   for (const num of activeZone.outNums) {
     dispItems.push({ kind: "display", outNum: num });
   }
-  const targetOutputs = (state.page === "displays" && state.selectedDisplay !== null)
-    ? [state.selectedDisplay]
-    : activeZone.outNums;
-  return { inputs, outputs, videoRoutes, displayPower, online, wallsKnown, excluded, inKeys, zones, activeZone, dispItems, targetOutputs };
+  return { inputs, outputs, videoRoutes, displayPower, online, wallsKnown, excluded, inKeys, zones, activeZone, dispItems };
 }
 
 function effRoute(videoRoutes, state, online, outNum) {
@@ -288,42 +285,6 @@ function createHarness(fnNode, cfgOverrides = {}, initialNhd = {}) {
       runFin();
       return drainOutput();
     },
-    timerDescriptor(t) {
-      const s = store.get("state");
-      if (!s) return "orphan";
-      for (const [k, v] of Object.entries(s.zoneHolds || {})) {
-        if (v && v.timer === t.id) return `zHold:${k}:${v.zoneKey}`;
-      }
-      for (const [k, v] of Object.entries(s.srcHolds || {})) {
-        if (v && v.timer === t.id) return `sHold:${k}:in${v.inNum}`;
-      }
-      for (const [k, v] of Object.entries(s.pendingRoutes || {})) {
-        if (v && v.timer === t.id) return `pRt:${k}=${v.expected}`;
-      }
-      for (const [k, v] of Object.entries(s.pendingPower || {})) {
-        if (v && v.timer === t.id) return `pPwr:${k}=${v.expected}`;
-      }
-      return "orphan";
-    },
-    stateKey() {
-      const s = store.get("state") || {};
-      const zH = {};
-      for (const [k, v] of Object.entries(s.zoneHolds || {}).sort()) {
-        zH[k] = { z: v.zoneKey, f: v.fired, t: Boolean(v.timer) };
-      }
-      const sH = {};
-      for (const [k, v] of Object.entries(s.srcHolds || {}).sort()) {
-        sH[k] = { i: v.inNum, l: v.litAtPush, f: v.fired, t: Boolean(v.timer) };
-      }
-      const pRt = {};
-      for (const [k, v] of Object.entries(s.pendingRoutes || {}).sort()) pRt[k] = v.expected;
-      const pPwr = {};
-      for (const [k, v] of Object.entries(s.pendingPower || {}).sort()) pPwr[k] = v.expected;
-      return JSON.stringify({
-        s: [s.page, s.selectedZone, s.selectedDisplay, s.zonePage, s.dispPage, s.srcPage, zH, sH, pRt, pPwr],
-        n: nhd,
-      });
-    },
   };
 }
 
@@ -382,85 +343,53 @@ function checkFeedback(fbArr, h, expectedNav, label) {
     assert.equal(np.status, page < pages - 1 ? 1 : 2, `${label}: ${next} status wrong`);
   }
 
-  // I3 + I4 + I6: Zone cards
-  for (let slot = 1; slot <= cfg.ZONE_SLOTS; slot++) {
-    const p = byPath.get(pfx + "Z" + slot);
-    assert.ok(p, `${label}: missing Z${slot}`);
-    assert.ok([1, 2, 3].includes(p.status), `${label}: Z${slot} invalid status ${p.status}`);
-    const z = v.zones[s.zonePage * cfg.ZONE_SLOTS + (slot - 1)];
-    if (!z) {
-      assert.equal(p.status, 3, `${label}: empty Z${slot} must be status 3`);
-      assert.equal(p.text1, "", `${label}: empty Z${slot} text1 must be blank`);
-      assert.equal(p.text2, "", `${label}: empty Z${slot} text2 must be blank`);
-    } else {
-      assert.equal(p.text1, z.label, `${label}: Z${slot} label mismatch`);
-      if (s.zonePage === 0 && slot === 1) assert.equal(p.text1, "All Displays", `${label}: All Displays must be first`);
-      for (const outNum of z.outNums) {
-        assert.ok(!v.excluded.has(outNum), `${label}: I6 violated — excluded decoder ${outNum} in zone ${z.label}`);
-      }
-      assert.equal(p.status, v.online !== false && z.key === v.activeZone.key ? 2 : 1, `${label}: Z${slot} status`);
+  const start = s.srcPage * cfg.SRC_SLOTS;
+  const visible = v.inKeys.slice(start, start + cfg.SRC_SLOTS);
+  const ready = v.online !== false && v.wallsKnown;
+  const selected = ready && visible.includes(s.source?.num) ? s.source.num : null;
+  function card(name, text1, text2, lit) {
+    const p = byPath.get(pfx + name);
+    assert.ok(p, label + ": missing " + name);
+    if (text1 === undefined) {
+      assert.deepEqual({ ...p }, { status: 3, text1: "", text2: "", value: "" }, label + ": empty " + name);
+      return;
     }
+    assert.equal(p.text1, text1, label + ": name " + name);
+    assert.equal(p.text2, v.online === false ? "Offline" : text2, label + ": detail " + name);
+    assert.equal(p.status, lit ? 2 : 1, label + ": highlight " + name);
   }
-
-  // I3 + I4 + I6: Display cards
-  for (let slot = 1; slot <= cfg.DISP_SLOTS; slot++) {
-    const p = byPath.get(pfx + "D" + slot);
-    assert.ok(p, `${label}: missing D${slot}`);
-    assert.ok([1, 2, 3].includes(p.status), `${label}: D${slot} invalid status ${p.status}`);
-    const d = v.dispItems[s.dispPage * cfg.DISP_SLOTS + (slot - 1)];
-    if (!d) {
-      assert.equal(p.status, 3, `${label}: empty D${slot} must be status 3`);
-      assert.equal(p.text1, "", `${label}: empty D${slot} text1 must be blank`);
-    } else if (d.kind === "whole") {
-      assert.equal(p.text1, "Whole zone", `${label}: Whole zone must be first`);
-      assert.equal(p.status, v.online !== false && s.selectedDisplay === null ? 2 : 1, `${label}: Whole zone status`);
-    } else {
-      assert.ok(!v.excluded.has(d.outNum), `${label}: I6 violated — excluded decoder ${d.outNum} in displays list`);
-      assert.equal(p.status, v.online !== false && s.selectedDisplay === d.outNum ? 2 : 1, `${label}: D${slot} status`);
-    }
+  function output(name, text, nums, single) {
+    const ids = nums.map(n => effRoute(v.videoRoutes, s, v.online, n));
+    const matches = ids.filter(id => id !== null && id === selected).length;
+    const count = selected === null ? ids.filter(Boolean).length : matches;
+    const source = new Set(ids).size > 1 ? "Mixed" : ids[0] ? v.inputs[ids[0]].replace(/^IN[0-9]+-/, "") : "Unrouted";
+    const detail = single ? source : source + " · on " + count + " of " + nums.length;
+    card(name, text, !v.wallsKnown ? "Loading..." : nums.length ? detail : "Unavailable", matches > 0);
   }
-
-  // I3: Source cards with lit counts and hold: clear
-  const total = v.targetOutputs.length;
-  for (let slot = 1; slot <= cfg.SRC_SLOTS; slot++) {
-    const p = byPath.get(pfx + "SRC" + slot);
-    assert.ok(p, `${label}: missing SRC${slot}`);
-    assert.ok([1, 2, 3].includes(p.status), `${label}: SRC${slot} invalid status ${p.status}`);
-    const inNum = v.inKeys[s.srcPage * cfg.SRC_SLOTS + (slot - 1)];
-    if (inNum === undefined) {
-      assert.equal(p.status, 3, `${label}: empty SRC${slot} must be status 3`);
-      assert.equal(p.text1, "", `${label}: empty SRC${slot} text1 must be blank`);
-    } else {
-      let matching = 0;
-      for (const outNum of v.targetOutputs) {
-        if (effRoute(v.videoRoutes, s, v.online, outNum) === inNum) matching++;
-      }
-      const lit = v.online !== false && matching > 0;
-      assert.equal(p.status, lit ? 2 : 1, `${label}: SRC${slot} lit status`);
-      if (v.online === false) {
-        assert.equal(p.text2, "Offline", `${label}: offline SRC${slot} must say Offline`);
-      } else if (lit) {
-        assert.ok(p.text2.includes("hold: clear"), `${label}: lit SRC${slot} must say hold: clear, got ${p.text2}`);
-        if (total > 1) {
-          assert.ok(p.text2.includes(`on ${matching} of ${total}`), `${label}: lit SRC${slot} missing count, got ${p.text2}`);
-        }
-      } else {
-        assert.equal(p.text2, `IN${inNum}`, `${label}: unlit SRC${slot} text2 mismatch`);
-      }
-    }
+  for (let i = 0; i < cfg.SRC_SLOTS; i++) {
+    const n = visible[i];
+    card("SRC" + (i + 1), v.inputs[n]?.replace(/^IN[0-9]+-/, ""), "IN" + n, n === selected);
   }
-
-  // Power buttons
+  for (let i = 0; i < cfg.ZONE_SLOTS; i++) {
+    const z = v.zones[s.zonePage * cfg.ZONE_SLOTS + i];
+    output("Z" + (i + 1), z?.label, z?.outNums || [], false);
+  }
+  for (let i = 0; i < cfg.DISP_SLOTS; i++) {
+    const d = v.dispItems[s.dispPage * cfg.DISP_SLOTS + i];
+    const n = d?.outNum;
+    output("D" + (i + 1), n ? v.outputs[n].replace(/^OUT[0-9]+-/, "") : d?.label, n ? [n] : v.activeZone.outNums, !!n);
+  }
   for (const name of ["DISP_ON", "DISP_OFF", "ZONE_ON", "ZONE_OFF"]) {
     const p = byPath.get(pfx + name);
-    assert.ok(p, `${label}: missing ${name}`);
-    assert.ok(p.status === 1 || p.status === 2, `${label}: ${name} invalid status ${p.status}`);
-    if (v.online === false) {
-      assert.equal(p.status, 1, `${label}: offline ${name} must be status 1`);
-      assert.equal(p.text2, "Offline", `${label}: offline ${name} must say Offline`);
-    }
+    const want = name.endsWith("_ON") ? "on" : "standby";
+    const nums = name.startsWith("DISP") && s.powerDisplay !== null
+      ? v.dispItems.slice(s.dispPage * cfg.DISP_SLOTS, (s.dispPage + 1) * cfg.DISP_SLOTS)
+          .filter(d => d.outNum === s.powerDisplay).map(d => d.outNum)
+      : v.activeZone.outNums;
+    const lit = ready && nums.length && nums.every(n => (s.pendingPower[n]?.expected ?? v.displayPower["out" + n]) === want);
+    assert.equal(p.status, lit ? 2 : 1, label + ": power " + name);
+    if (!ready) assert.equal(p.text2, v.online === false ? "Offline" : "Loading...");
   }
-
   assert.equal(byPath.size, 10 + cfg.ZONE_SLOTS + cfg.DISP_SLOTS + cfg.SRC_SLOTS, `${label}: wrong feedback count`);
 }
 
@@ -469,31 +398,18 @@ function checkStateInvariants(h, label) {
   assert.deepEqual(h.getStoreKeys(), ["state"], `${label}: I8 violated — context keys ${JSON.stringify(h.getStoreKeys())}`);
   assert.equal(h.getGlobalWrites(), 0, `${label}: I8 violated — global write`);
 
-  // I5: 1:1 active timer correspondence
   const s = h.getState();
-  const expectedIds = new Set();
-  for (const group of ["zoneHolds", "srcHolds"]) {
-    for (const [slot, entry] of Object.entries(s[group] || {})) {
-      if (!entry.fired) {
-        assert.ok(entry.timer, `${label}: I5 violated — unfired ${group}[${slot}] missing timer`);
-        expectedIds.add(entry.timer);
-      } else {
-        assert.equal(entry.timer, null, `${label}: I5 violated — fired ${group}[${slot}] still has timer`);
-      }
-    }
-  }
-  for (const group of ["pendingRoutes", "pendingPower"]) {
-    for (const [k, entry] of Object.entries(s[group] || {})) {
-      assert.ok(entry && entry.timer, `${label}: I5 violated — ${group}[${k}] missing timer`);
-      expectedIds.add(entry.timer);
-    }
-  }
   const active = h.activeTimers();
-  const activeIds = new Set(active.map((t) => t.id));
-  assert.equal(activeIds.size, expectedIds.size, `${label}: I5 violated — active timers ${activeIds.size} != ${expectedIds.size}`);
-  for (const id of expectedIds) assert.ok(activeIds.has(id), `${label}: I5 violated — state points to dead timer ${id}`);
-  for (const t of active) assert.notEqual(h.timerDescriptor(t), "orphan", `${label}: I5 violated — orphan timer ${t.id}`);
-
+  const ids = [];
+  for (const group of ["holds", "pendingRoutes", "pendingPower"]) {
+    for (const entry of Object.values(s[group])) {
+      const t = active.find(t => t.id === entry.timer);
+      assert.ok(t, label + ": missing live timer " + group);
+      assert.equal(t.delay, group === "holds" ? h.cfg.HOLD_MS : h.cfg.EXPECT_TIMEOUT_MS);
+      ids.push(t.id);
+    }
+  }
+  assert.deepEqual(ids.sort(), active.map(t => t.id).sort(), label + ": orphan or duplicate timer");
   // I4: page bounds
   const v = expectedViewFor(h.getNhd(), s, h.cfg);
   assert.ok(s.zonePage >= 0 && s.zonePage < Math.max(1, Math.ceil(v.zones.length / h.cfg.ZONE_SLOTS)), `${label}: zonePage OOB`);
@@ -531,12 +447,11 @@ function checkIdleAfterFinalize(h, label) {
   h.finalize();
   assert.equal(h.activeTimers().length, 0, `${label}: I5 violated — finalize left active timer(s)`);
   const s = h.getState();
-  for (const group of ["zoneHolds", "srcHolds", "pendingRoutes", "pendingPower"]) {
+  for (const group of ["holds", "pendingRoutes", "pendingPower"]) {
     assert.equal(Object.keys(s[group] || {}).length, 0, `${label}: I5 violated — finalize left ${group}`);
   }
 }
 
-// ---------- Suite 1: Source hold / tap / clear / unlit / timeout / paging ----------
 function zonesWorld(routes = { out1: "in1", out2: "null" }, power = { out1: "on", out2: "standby" }, online = true) {
   return {
     online,
@@ -558,268 +473,213 @@ function zonesWorld(routes = { out1: "in1", out2: "null" }, power = { out1: "on"
   };
 }
 
-function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
-  let transitions = 0;
-  let statesVisited = 0;
-  const visited = new Set();
-
-  function replay(trace) {
-    const h = createHarness(fnNode, { ZONE_SLOTS: 2, DISP_SLOTS: 2, SRC_SLOTS: 2 }, zonesWorld());
-    h.sendRefresh();
-    const tracker = { src: {} };
-    for (let i = 0; i < trace.length; i++) {
-      const act = trace[i];
-      const label = `src-trace[${i}] ${JSON.stringify(act)}`;
-      const pRtBefore = clone(h.getState().pendingRoutes);
-      const prevTimers = new Map(h.activeTimers().map((t) => [t.id, h.timerDescriptor(t)]));
-      let out;
-      if (act.type === "panel") {
-        if ((act.suffix === "SRC1" || act.suffix === "SRC2") && act.event === "Push") {
-          const slot = Number(act.suffix.slice(3));
-          const v = expectedViewFor(h.getNhd(), h.getState(), h.cfg);
-          const inNum = v.inKeys[h.getState().srcPage * h.cfg.SRC_SLOTS + (slot - 1)];
-          const lit = v.online !== false && v.targetOutputs.some((n) => effRoute(v.videoRoutes, h.getState(), v.online, n) === inNum);
-          tracker.src[slot] = { lit, cleared: false };
-        }
-        out = h.sendPanel(act.suffix, act.event);
-        if ((act.suffix === "SRC1" || act.suffix === "SRC2") && act.event === "Release") {
-          const slot = Number(act.suffix.slice(3));
-          const rec = tracker.src[slot];
-          delete tracker.src[slot];
-          if (rec && rec.cleared) {
-            assert.equal(out.route.length, 0, `${label}: I2 violated — Release after source hold emitted route`);
-          }
-          if (out.route.length > 0) {
-            assert.equal(out.clear.length, 0, `${label}: I2 violated — single Release emitted both route and clear`);
-          }
-        }
-        checkOutputs(out, h, null, label);
-      } else if (act.type === "refresh") {
-        h.setNhd(zonesWorld(act.routes));
-        out = h.sendRefresh("nhd.routes");
-        for (const [k, entry] of Object.entries(pRtBefore || {})) {
-          if (parseRouteInput(act.routes["out" + k]) === entry.expected) {
-            assert.equal(h.getState().pendingRoutes[k], undefined, `${label}: I1 violated — matching route did not clear pending`);
-          } else {
-            assert.ok(h.getState().pendingRoutes[k], `${label}: I1 violated — differing route cleared pending`);
-          }
-        }
-        checkOutputs(out, h, null, label);
-      } else if (act.type === "timer") {
-        const desc = prevTimers.get(act.id);
-        out = h.fireTimer(act.id);
-        if (desc?.startsWith("sHold:")) {
-          const slot = Number(desc.split(":")[1]);
-          const rec = tracker.src[slot];
-          if (rec) rec.cleared = true;
-          assert.equal(out.route.length, 0, `${label}: I2 violated — source hold emitted route`);
-          if (rec && !rec.lit) {
-            assert.equal(out.clear.length, 0, `${label}: I2 violated — hold on unlit source emitted clear`);
-          }
-        } else if (desc?.startsWith("pRt:")) {
-          const k = desc.slice(4).split("=")[0];
-          assert.equal(h.getState().pendingRoutes[k], undefined, `${label}: I1 violated — pendingRoute timeout did not clear`);
-        }
-        checkOutputs(out, h, null, label);
-      }
-      checkStateInvariants(h, label);
-    }
-    return h;
-  }
-
-  function dfs(trace, depth) {
-    const h = replay(trace);
-    const skey = `${depth}:${h.stateKey()}`;
-    if (visited.has(skey)) return;
-    visited.add(skey);
-    statesVisited++;
-    if (depth >= maxDepth) {
-      checkIdleAfterFinalize(h, "src-finalize");
-      return;
-    }
-    const acts = [
-      { type: "panel", suffix: "SRC1", event: "Push" },
-      { type: "panel", suffix: "SRC1", event: "Release" },
-      { type: "panel", suffix: "SRC2", event: "Push" },
-      { type: "panel", suffix: "SRC2", event: "Release" },
-      { type: "panel", suffix: "SRC_NEXT", event: "Push" },
-      { type: "refresh", routes: { out1: "in2", out2: "in2" } },
-      { type: "refresh", routes: { out1: "null", out2: "null" } },
-    ];
-    for (const t of h.activeTimers()) acts.push({ type: "timer", id: t.id });
-    for (const act of acts) {
-      transitions++;
-      dfs([...trace, act], depth + 1);
-    }
-  }
-
-  dfs([], 0);
-  return { transitions, statesVisited };
+function openDisplays(h, key = "Z2") {
+  h.sendPanel(key);
+  const out = h.tick(800);
+  assert.equal(out.feedback.length, 1);
+  assert.equal(out.feedback[0].find(f => f.path === h.cfg.PATH_PREFIX + "_" + key).payload.page, h.cfg.DISPLAYS_PAGE);
+  assert.equal(h.getState().source, null);
+  assert.equal(h.sendPanel(key, "Release").route.length, 0);
 }
 
-// ---------- Suite 2: Zone hold / tap / P9 / Display vs Zone power / Back ----------
-function runSuiteZoneAndPowerInterleavings(fnNode, maxDepth = 4) {
-  let transitions = 0;
-  let statesVisited = 0;
-  const visited = new Set();
-
-  function replay(trace) {
-    const h = createHarness(fnNode, { ZONE_SLOTS: 3, DISP_SLOTS: 3, SRC_SLOTS: 2 }, zonesWorld());
-    h.sendRefresh();
-    for (let i = 0; i < trace.length; i++) {
-      const act = trace[i];
-      const label = `zone-trace[${i}] ${JSON.stringify(act)}`;
-      const pPwrBefore = clone(h.getState().pendingPower);
-      const prevTimers = new Map(h.activeTimers().map((t) => [t.id, h.timerDescriptor(t)]));
-      let out;
-      let expectedNav = null;
-      if (act.type === "panel") {
-        const sBefore = clone({ page: h.getState().page, selectedDisplay: h.getState().selectedDisplay });
-        out = h.sendPanel(act.suffix, act.event);
-        if (act.suffix === "BACK" && act.event === "Push") {
-          assert.equal(h.getState().page, "zones", `${label}: I7 violated — BACK did not reset page`);
-          assert.equal(h.getState().selectedDisplay, null, `${label}: I7 violated — BACK did not reset selectedDisplay`);
-          assert.equal(Object.keys(h.getState().srcHolds).length, 0, `${label}: I2 violated — BACK left srcHolds`);
-        }
-        if (act.suffix === "ZONE_OFF" && act.event === "Push") {
-          const v = expectedViewFor(h.getNhd(), h.getState(), h.cfg);
-          const nums = normalizeOutNums(out.dispOff[0]?.output);
-          assert.deepEqual(nums, v.activeZone.outNums, `${label}: I7 violated — ZONE_OFF did not target whole zone`);
-        }
-        if (act.suffix === "DISP_ON" && act.event === "Push") {
-          const v = expectedViewFor(h.getNhd(), h.getState(), h.cfg);
-          const expected = (sBefore.page === "displays" && sBefore.selectedDisplay !== null)
-            ? [sBefore.selectedDisplay]
-            : v.activeZone.outNums;
-          assert.deepEqual(normalizeOutNums(out.dispOn[0]?.output), expected, `${label}: I7 violated — DISP_ON target mismatch`);
-        }
-        checkOutputs(out, h, expectedNav, label);
-      } else if (act.type === "refresh") {
-        h.setNhd(zonesWorld({ out1: "in1", out2: "null" }, act.power, act.online));
-        out = h.sendRefresh("nhd.displayPower");
-        for (const [k, entry] of Object.entries(pPwrBefore || {})) {
-          if (act.power["out" + k] === entry.expected) {
-            assert.equal(h.getState().pendingPower[k], undefined, `${label}: I1 violated — matching power did not clear pending`);
-          } else {
-            assert.ok(h.getState().pendingPower[k], `${label}: I1 violated — differing power cleared pending`);
-          }
-        }
-        checkOutputs(out, h, null, label);
-      } else if (act.type === "timer") {
-        const desc = prevTimers.get(act.id);
-        out = h.fireTimer(act.id);
-        if (desc?.startsWith("zHold:")) {
-          const slot = desc.split(":")[1];
-          expectedNav = { path: `NHD_Z_Z${slot}`, page: "P9" };
-          assert.equal(h.getState().page, "displays", `${label}: I2 violated — zone hold did not enter displays page`);
-          assert.equal(h.getState().selectedDisplay, null, `${label}: I2 violated — zone hold did not select Whole zone`);
-        } else if (desc?.startsWith("pPwr:")) {
-          const k = desc.slice(5).split("=")[0];
-          assert.equal(h.getState().pendingPower[k], undefined, `${label}: I1 violated — pendingPower timeout did not clear`);
-        }
-        checkOutputs(out, h, expectedNav, label);
-      }
-      checkStateInvariants(h, label);
-    }
-    return h;
-  }
-
-  function dfs(trace, depth) {
-    const h = replay(trace);
-    const skey = `${depth}:${h.stateKey()}`;
-    if (visited.has(skey)) return;
-    visited.add(skey);
-    statesVisited++;
-    if (depth >= maxDepth) {
-      checkIdleAfterFinalize(h, "zone-finalize");
-      return;
-    }
-    const acts = [
-      { type: "panel", suffix: "Z2", event: "Push" },
-      { type: "panel", suffix: "Z2", event: "Release" },
-      { type: "panel", suffix: "D3", event: "Push" },
-      { type: "panel", suffix: "DISP_ON", event: "Push" },
-      { type: "panel", suffix: "ZONE_OFF", event: "Push" },
-      { type: "panel", suffix: "BACK", event: "Push" },
-      { type: "refresh", power: { out1: "on", out2: "on" }, online: true },
-      { type: "refresh", power: { out1: "standby", out2: "standby" }, online: false },
-    ];
-    for (const t of h.activeTimers()) acts.push({ type: "timer", id: t.id });
-    for (const act of acts) {
-      transitions++;
-      dfs([...trace, act], depth + 1);
-    }
-  }
-
-  dfs([], 0);
-  return { transitions, statesVisited };
+function tap(h, key) {
+  h.sendPanel(key);
+  return h.sendPanel(key, "Release");
 }
 
-// ---------- Suite 3: Exact timing boundaries & edge worlds ----------
+function interleavings(fnNode, displays, depth) {
+  const visited = new Set();
+  let transitions = 0;
+  const targets = displays ? { D1: [1, 2], D2: [1], D3: [2] } : { Z2: [1, 2], Z3: [2] };
+  const events = ["SRC1", "SRC2", "SRC_NEXT", "refresh", "BACK",
+    ...Object.keys(targets).flatMap(k => [k, "-" + k])];
+  if (displays) events.push("DISP_ON", "ZONE_OFF");
+
+  function step(h, event, label) {
+    const before = clone(h.getState());
+    const selected = before.srcPage === 0 ? before.source?.num ?? null : before.source?.num === 3 ? 3 : null;
+    const expected = { route: [], clear: [], dispOn: [], dispOff: [] };
+    let nav = null;
+    let source = before.source?.num ?? null;
+    let focus = before.powerDisplay;
+    let page = before.page;
+    const active = page === (displays ? "displays" : "zones");
+    let out;
+    if (event === "refresh") {
+      const world = zonesWorld({ out1: "in2", out2: "in1" }, { out1: "standby", out2: "on" });
+      h.setNhd(world);
+      out = h.sendRefresh();
+      for (const [group, actual] of [["pendingRoutes", world.routes.video], ["pendingPower", world.displayPower]]) {
+        for (const [n, { expected }] of Object.entries(before[group])) {
+          const value = actual["out" + n];
+          const matches = (group === "pendingRoutes" ? parseRouteInput(value) : value) === expected;
+          assert.equal(h.getState()[group][n]?.expected, matches ? undefined : expected, label);
+        }
+      }
+    } else if (typeof event === "number") {
+      out = h.fireTimer(event);
+      for (const group of ["pendingRoutes", "pendingPower"]) {
+        for (const [n, entry] of Object.entries(before[group])) {
+          if (entry.timer === event) assert.equal(h.getState()[group][n], undefined, label);
+        }
+      }
+      for (const [key, entry] of Object.entries(before.holds)) {
+        if (entry.timer !== event) continue;
+        assert.ok(active && targets[key], label);
+        if (displays) {
+          expected.clear.push(targets[key]);
+          focus = key === "D1" ? null : targets[key][0];
+        } else {
+          nav = { path: "NHD_Z_" + key, page: "P9" };
+          page = "displays";
+          source = null;
+          assert.equal(h.getState().selectedZone, key === "Z2" ? "group:Lobby" : "group:Patio");
+        }
+      }
+    } else if (event.startsWith("-")) {
+      const key = event.slice(1);
+      out = h.sendPanel(key, "Release");
+      if (before.holds[key] && selected !== null) {
+        assert.ok(active, label);
+        expected.route.push(targets[key]);
+        assert.equal(out.route[0]?.input, selected, label);
+        if (displays) focus = key === "D1" ? null : targets[key][0];
+      }
+    } else {
+      out = h.sendPanel(event);
+      if (event === "BACK") {
+        page = "zones";
+        source = focus = null;
+      }
+      if (event === "SRC1") source = before.srcPage ? 3 : 1;
+      if (event === "SRC2" && !before.srcPage) source = 2;
+      if (active && targets[event]) assert.ok(h.getState().holds[event], label);
+      if (page === "displays" && event === "DISP_ON") expected.dispOn.push(focus ? [focus] : [1, 2]);
+      if (page === "displays" && event === "ZONE_OFF") expected.dispOff.push([1, 2]);
+    }
+    const after = h.getState();
+    assert.equal(after.source?.num ?? null, source, label);
+    assert.equal(after.page, page, label);
+    assert.equal(after.powerDisplay, focus, label);
+    if (before.page !== page || event === "BACK" || before.srcPage !== after.srcPage || source !== (before.source?.num ?? null)) {
+      assert.deepEqual(Object.keys(after.holds), [], label);
+    }
+    for (const [port, outputs] of Object.entries(expected)) {
+      assert.deepEqual(out[port].map(msg => normalizeOutNums(msg.output)), outputs, label + ": " + port);
+      for (const n of outputs.flat()) {
+        const route = port === "route" || port === "clear";
+        const value = route ? (port === "route" ? selected : null) : (port === "dispOn" ? "on" : "standby");
+        assert.equal((route ? after.pendingRoutes : after.pendingPower)[n]?.expected, value, label);
+      }
+    }
+    if (nav || Object.values(expected).some(a => a.length)) assert.equal(out.feedback.length, 1, label);
+    checkOutputs(out, h, nav, label);
+    checkStateInvariants(h, label);
+  }
+
+  function visit(trace) {
+    const h = createHarness(fnNode, { SRC_SLOTS: 2 }, zonesWorld());
+    h.sendRefresh();
+    if (displays) openDisplays(h);
+    h.sendPanel("SRC1");
+    for (const event of trace) step(h, event, (displays ? "P9 " : "P3 ") + trace.join(" "));
+    const key = JSON.stringify([trace.length, h.getState(), h.getNhd()], (k, v) => k === "timer" ? true : v);
+    if (visited.has(key)) return;
+    visited.add(key);
+    if (trace.length < depth) {
+      for (const event of [...events, ...h.activeTimers().map(t => t.id)]) {
+        transitions++;
+        visit([...trace, event]);
+      }
+    }
+    checkIdleAfterFinalize(h, "finalize");
+  }
+  visit([]);
+  return { transitions, statesVisited: visited.size };
+}
+
 function runSuiteBoundariesAndEdges(fnNode) {
   let checks = 0;
-
-  // 1. Exact HOLD_MS (799 ms tap vs 800 ms hold) & EXPECT_TIMEOUT_MS (7999 vs 8000)
   {
-    const h = createHarness(fnNode, { HOLD_MS: 800, EXPECT_TIMEOUT_MS: 8000 }, zonesWorld({ out1: "in1", out2: "null" }));
-    checkOutputs(h.sendRefresh(), h, null, "b1-init");
-    h.sendPanel("SRC1", "Push");
-    assert.equal(h.tick(799).clear.length, 0, "b1: source hold fired at 799 ms");
-    const rel = h.sendPanel("SRC1", "Release");
-    assert.equal(rel.route.length, 1, "b1: release at 799 ms must route");
-    assert.equal(rel.clear.length, 0, "b1: release at 799 ms must not clear");
-    assert.equal(h.tick(100).clear.length, 0, "b1: cancelled source hold fired");
-    h.tick(7899);
-    assert.ok(h.getState().pendingRoutes["1"], "b1: pendingRoute expired early");
-    const exp = h.tick(1);
-    assert.equal(h.getState().pendingRoutes["1"], undefined, "b1: pendingRoute did not expire at 8000 ms");
-    assert.equal(h.getState().pendingRoutes["2"], undefined, "b1: pendingRoute[2] did not expire at 8000 ms");
-    assert.equal(h.activeTimers().length, 0, "b1: timer leaked after timeout");
-    assert.equal(exp.feedback.length, 2, "b1: expected feedback for both expired pending routes");
-    checkOutputs({ ...exp, feedback: [exp.feedback.at(-1)] }, h, null, "b1-timeout");
-
-    // Zone hold 799 vs 800
-    h.sendPanel("Z2", "Push");
-    assert.equal(h.tick(799).feedback.length, 0, "b1: zone hold fired at 799 ms");
-    const zrel = h.sendPanel("Z2", "Release");
-    checkOutputs(zrel, h, null, "b1-zone-tap");
-    h.sendPanel("Z2", "Push");
-    const zheld = h.tick(800);
-    checkOutputs(zheld, h, { path: "NHD_Z_Z2", page: "P9" }, "b1-zone-hold");
-    assert.equal(h.sendPanel("Z2", "Release").feedback.length, 0, "b1: release after zone hold emitted");
-    checkStateInvariants(h, "b1-end");
-    checkIdleAfterFinalize(h, "b1-finalize");
-    checks += 6;
+    const h = createHarness(fnNode, {}, zonesWorld());
+    h.sendPanel("SRC1");
+    assert.equal(h.getState().source, null);
+    assert.equal(tap(h, "Z1").route.length, 0);
+    h.sendPanel("SRC2");
+    h.sendPanel("Z2");
+    h.sendPanel("Z3");
+    const opened = h.tick(800);
+    assert.equal(opened.feedback.length, 1);
+    checkOutputs(opened, h, { path: "NHD_Z_Z2", page: "P9" }, "two held zones");
+    assert.equal(h.sendPanel("Z3", "Release").route.length, 0);
+    checkIdleAfterFinalize(h, "two held zones");
+    checks += 3;
   }
-
-  // 2. Unlit source pushed -> becomes lit externally while held -> hold still does NOTHING (litAtPush)
-  {
-    const h = createHarness(fnNode, { HOLD_MS: 800 }, zonesWorld({ out1: "null", out2: "null" }));
+  const create = (cfg = {}) => {
+    const h = createHarness(fnNode, cfg, zonesWorld());
     h.sendRefresh();
-    h.sendPanel("SRC1", "Push");
-    h.setNhd(zonesWorld({ out1: "in1", out2: "null" }));
-    h.sendRefresh("nhd.routes");
-    const held = h.tick(800);
-    assert.equal(held.clear.length, 0, "b2: unlit-at-push source emitted clear after external route");
-    const rel = h.sendPanel("SRC1", "Release");
-    assert.equal(rel.route.length, 0, "b2: release after unlit hold emitted route");
-    checkStateInvariants(h, "b2-end");
-    checks += 2;
+    return h;
+  };
+  for (const key of ["Z2", "D1", "D2"]) {
+    const h = create();
+    if (key.startsWith("D")) openDisplays(h);
+    assert.equal(tap(h, key).route.length, 0);
+    h.sendPanel("SRC2");
+    assert.equal(h.tick(800).clear.length, 0);
+    assert.equal(h.sendPanel("SRC2", "Release").route.length, 0);
+    h.sendPanel(key);
+    assert.equal(h.tick(799).feedback.length, 0);
+    const tapOut = h.sendPanel(key, "Release");
+    assert.equal(tapOut.route.length, 1);
+    assert.equal(tapOut.route[0].input, 2);
+    assert.equal(h.tick(7999).feedback.length, 0);
+    const timeout = h.tick(1);
+    assert.equal(timeout.feedback.length, key === "D2" ? 1 : 2);
+    assert.equal(h.activeTimers().length, 0);
+    checkFeedback(timeout.feedback.at(-1), h, null, "timeout");
+    h.sendPanel(key);
+    assert.equal(h.tick(799).feedback.length, 0);
+    const held = h.tick(1);
+    const zone = key === "Z2";
+    checkOutputs(held, h, zone ? { path: "NHD_Z_Z2", page: "P9" } : null, key);
+    assert.equal(held.feedback.length, 1);
+    assert.equal(held.clear.length, zone ? 0 : 1);
+    assert.equal(h.sendPanel(key, "Release").route.length, 0);
+    checkIdleAfterFinalize(h, key);
+    checks += 3;
   }
 
-  // 3. Lit source pushed -> unrouted externally before HOLD_MS -> hold does not clear
   {
-    const h = createHarness(fnNode, { HOLD_MS: 800 }, zonesWorld({ out1: "in1", out2: "null" }));
+    const h = create();
+    openDisplays(h);
+    h.sendPanel("SRC2");
+    tap(h, "D2");
+    assert.deepEqual(normalizeOutNums(h.sendPanel("ZONE_OFF").dispOff[0]?.output), [1, 2]);
+    assert.equal(h.sendPanel("DISP_ON").dispOn[0]?.output, 1);
+    h.sendPanel("D2");
+    h.getNhd().routes.video.out1 = "in3";
+    assert.equal(h.tick(800).clear.length, 0, "pending route masked silent switch");
     h.sendRefresh();
-    h.sendPanel("SRC1", "Push");
-    h.setNhd(zonesWorld({ out1: "null", out2: "null" }));
-    h.sendRefresh("nhd.routes");
-    assert.equal(h.tick(800).clear.length, 0, "b3: cleared source that is no longer lit");
-    assert.equal(h.sendPanel("SRC1", "Release").route.length, 0, "b3: routed on release after hold");
-    checks += 2;
+    assert.equal(h.getState().pendingRoutes[1]?.expected, 2);
+    h.setNhd(zonesWorld({ out1: "in2" }));
+    h.sendRefresh();
+    assert.equal(h.activeTimers().length, 0, "confirmed route or power still pending");
+    checks += 5;
   }
 
-  // 4. Wall decoder exclusion (outputs, lscreenOutputs, videowallOutputs, EXCLUDE_OUTPUTS) and __all__ collision
+  {
+    const h = create();
+    openDisplays(h);
+    h.sendPanel("SRC2");
+    tap(h, "D2");
+    h.sendPanel("D2");
+    h.getNhd().routes.video.out1 = "in2";
+    h.sendRefresh();
+    assert.equal(h.tick(800).clear[0]?.output, 1, "normal confirmation interrupted hold");
+    checks++;
+  }
+
+  // Wall decoder exclusion (outputs, lscreenOutputs, videowallOutputs, EXCLUDE_OUTPUTS) and __all__ collision
   {
     const world = {
       online: true,
@@ -850,41 +710,38 @@ function runSuiteBoundariesAndEdges(fnNode) {
     checks += 2;
   }
 
-  // 5. Superseded timers & stale queued callbacks (defensive guards)
   {
-    const h = createHarness(fnNode, { HOLD_MS: 800, EXPECT_TIMEOUT_MS: 8000 }, zonesWorld({ out1: "in1", out2: "null" }));
-    h.sendRefresh();
-    h.sendPanel("SRC1", "Push");
-    h.sendPanel("SRC1", "Release"); // pendingRoute out1=1
-    const oldRt = h.getState().pendingRoutes["1"].timer;
-    h.sendPanel("SRC2", "Push");
-    h.sendPanel("SRC2", "Release"); // supersede out1=2
-    assert.notEqual(h.getState().pendingRoutes["1"].timer, oldRt);
-    assert.equal(h.fireTimerUnchecked(oldRt).feedback.length, 0, "b5: stale pendingRoute fired");
-    assert.equal(h.getState().pendingRoutes["1"]?.expected, 2);
-
-    h.sendPanel("DISP_ON", "Push");
-    const oldPwr = h.getState().pendingPower["1"].timer;
-    h.sendPanel("DISP_OFF", "Push");
-    assert.equal(h.fireTimerUnchecked(oldPwr).feedback.length, 0, "b5: stale pendingPower fired");
-    assert.equal(h.getState().pendingPower["1"]?.expected, "standby");
-
-    h.sendPanel("SRC2", "Push");
-    const oldSrcH = h.getState().srcHolds["2"].timer;
-    h.sendPanel("SRC2", "Release");
-    h.sendPanel("SRC2", "Push");
-    assert.equal(h.fireTimerUnchecked(oldSrcH).clear.length, 0, "b5: stale srcHold cleared");
-
-    h.sendPanel("Z2", "Push");
-    const oldZH = h.getState().zoneHolds["2"].timer;
-    h.sendPanel("Z2", "Release");
-    h.sendPanel("Z2", "Push");
-    assert.equal(h.fireTimerUnchecked(oldZH).feedback.length, 0, "b5: stale zoneHold fired");
-    checkIdleAfterFinalize(h, "b5-finalize");
+    const h = create();
+    openDisplays(h);
+    h.sendPanel("SRC1");
+    tap(h, "D2");
+    h.sendPanel("DISP_ON");
+    const old = h.activeTimers();
+    h.sendPanel("SRC2");
+    tap(h, "D2");
+    h.sendPanel("DISP_OFF");
+    for (const t of old) assert.equal(h.fireTimerUnchecked(t.id).feedback.length, 0);
+    checkStateInvariants(h, "superseded");
+    assert.equal(h.tick(7999).feedback.length, 0);
+    const out = h.tick(1);
+    assert.equal(out.feedback.length, 2);
+    checkFeedback(out.feedback.at(-1), h, null, "power timeout");
+    checkStateInvariants(h, "after timeouts");
+    assert.equal(h.activeTimers().length, 0);
     checks += 4;
   }
-
-  // 6. Zone/display removal, page shrink clamping, empty system, foreign prefix, out-of-range slots
+  for (const key of ["Z1", "D2"]) {
+    const h = create();
+    if (key === "D2") openDisplays(h);
+    h.sendPanel(key);
+    const old = h.activeTimers()[0];
+    h.sendPanel(key);
+    assert.equal(h.fireTimerUnchecked(old.id).feedback.length, 0);
+    checkStateInvariants(h, "duplicate push");
+    checkIdleAfterFinalize(h, "hold cancel");
+    checks++;
+  }
+  // Zone/display removal, page shrink clamping, empty system, foreign prefix, out-of-range slots
   {
     const h = createHarness(fnNode, { ZONE_SLOTS: 2, DISP_SLOTS: 2, SRC_SLOTS: 2 }, zonesWorld());
     h.sendRefresh();
@@ -907,7 +764,7 @@ function runSuiteBoundariesAndEdges(fnNode) {
     checks += 4;
   }
 
-  // 7. Zone hold cancels on zone page change or zone removal before HOLD_MS
+  // Zone hold cancels on zone page change or zone removal before HOLD_MS
   {
     const h = createHarness(fnNode, { ZONE_SLOTS: 2, HOLD_MS: 800 }, zonesWorld());
     h.sendRefresh();
@@ -918,7 +775,7 @@ function runSuiteBoundariesAndEdges(fnNode) {
     h.sendPanel("Z2", "Push");
     h.setNhd({ ...zonesWorld(), groups: {} });
     h.sendRefresh("nhd.groups");
-    assert.equal(Object.keys(h.getState().zoneHolds).length, 0, "b7: refresh after zone removal left zoneHold active");
+    assert.equal(Object.keys(h.getState().holds).length, 0, "b7: refresh after zone removal left zoneHold active");
     assert.equal(h.tick(800).feedback.length, 0, "b7: zone hold fired after zone removal");
     assert.equal(h.activeTimers().length, 0);
     // Reordered zone at Z2 (Alpha inserted before Lobby) must cancel zoneHold for Lobby
@@ -927,50 +784,86 @@ function runSuiteBoundariesAndEdges(fnNode) {
     h.sendPanel("Z2", "Push");
     h.setNhd({ ...zonesWorld(), groups: { Alpha: ["out1"], Lobby: ["out1", "out2"] } });
     h.sendRefresh("nhd.groups");
-    assert.equal(Object.keys(h.getState().zoneHolds).length, 0, "b7: zone reorder at held slot left zoneHold active");
+    assert.equal(Object.keys(h.getState().holds).length, 0, "b7: zone reorder at held slot left zoneHold active");
     assert.equal(h.tick(800).feedback.length, 0, "b7: reordered zone hold still opened Lobby");
     checks += 2;
   }
 
-  // 8. Zone switch via tap cancels pending srcHolds
   {
-    const h = createHarness(fnNode, { HOLD_MS: 800 }, zonesWorld({ out1: "in1", out2: "in1" }));
+    const h = create();
+    h.sendPanel("SRC1");
+    h.getNhd().endpoints.inputs[1] = "IN1-New";
     h.sendRefresh();
-    h.sendPanel("SRC1", "Push");
-    h.sendPanel("Z2", "Push");
-    h.sendPanel("Z2", "Release");
-    assert.equal(h.tick(800).clear.length, 0, "b8: srcHold fired after zone tap");
-    assert.equal(h.activeTimers().length, 0);
-    checks += 1;
+    assert.equal(tap(h, "Z1").route.length, 0, "selection followed a replaced alias");
+    checkOutputs(h.sendRefresh(), h, null, "new input");
+    checks++;
   }
-
-  // 9. Silent zone/group change without refresh before zone hold or source hold expires
+  for (const [key, change] of [
+    ["SRC1", w => { delete w.endpoints.inputs[1]; }],
+    ["SRC1", w => { w.endpoints.inputs[1] = "IN1-Replaced"; }],
+    ["Z2", w => { w.groups.Alpha = ["out1"]; }],
+    ["Z2", w => { w.groups.Lobby = ["out1"]; }],
+    ["Z2", w => { w.endpoints.outputs[2] = "OUT2-New"; }],
+    ["D1", w => { delete w.groups.Lobby; }],
+    ["D1", w => { w.videowallOutputs = { 2: true }; }],
+    ["D2", w => { w.groups.Lobby.reverse(); }],
+    ["D2", w => { w.routes.video.out1 = "in2"; }],
+    ["D2", w => { w.online = false; }],
+    ["ZONE_OFF", w => { w.groups.Lobby = ["out1"]; }],
+    ["DISP_ON", w => { delete w.groups.Lobby; }],
+  ]) {
+    for (const phase of ["push", "release", "hold", "refresh"]) {
+      const output = /^[ZD][0-9]/.test(key);
+      if (phase !== "push" && !output) continue;
+      const h = create();
+      if (!key.startsWith("SRC") && !/^Z[0-9]/.test(key)) openDisplays(h);
+      h.sendPanel("SRC2");
+      if (phase !== "push") h.sendPanel(key);
+      change(h.getNhd());
+      const out = phase === "push" ? h.sendPanel(key) : phase === "refresh" ? h.sendRefresh() : null;
+      if (out) {
+        assert.equal(out.dispOn.length + out.dispOff.length + out.route.length + out.clear.length, 0);
+        assert.equal(out.feedback.length, 1, key + " must redraw");
+      }
+      if (phase === "release") assert.equal(h.sendPanel(key, "Release").route.length, 0);
+      const expiry = h.tick(800);
+      assert.equal(expiry.clear.length, 0, key + " stale clear " + phase);
+      assert.ok(!expiry.feedback.flat().some(f => f.payload.page));
+      assert.equal(h.sendPanel(key, "Release").route.length, 0);
+      assert.equal(h.activeTimers().length, 0);
+      assert.notEqual(h.getState().source?.num, 1);
+      checks++;
+    }
+  }
   {
-    const h = createHarness(fnNode, { HOLD_MS: 800 }, zonesWorld({ out1: "in1", out2: "in1" }));
-    h.sendRefresh();
-    h.sendPanel("Z2", "Push");
-    h.setNhd({ ...zonesWorld(), groups: {} });
-    assert.equal(h.tick(800).feedback.length, 0, "b9: zone hold opened deleted zone without refresh");
-
-    const h2 = createHarness(fnNode, { HOLD_MS: 800 }, zonesWorld({ out1: "in1", out2: "null" }));
-    h2.sendRefresh();
-    h2.sendPanel("SRC1", "Push");
-    h2.setNhd(zonesWorld({ out1: "null", out2: "null" }));
-    assert.equal(h2.tick(800).clear.length, 0, "b9: source hold cleared after silent unroute");
-
-    // Silent zone fallback (Lobby removed while holding SRC1 -> falls back to All Displays) must cancel srcHold
-    const h3 = createHarness(fnNode, { HOLD_MS: 800 }, zonesWorld({ out1: "in1", out2: "in1" }));
-    h3.sendRefresh();
-    h3.sendPanel("Z2", "Push");
-    h3.sendPanel("Z2", "Release");
-    h3.sendPanel("SRC1", "Push");
-    h3.setNhd({ ...zonesWorld({ out1: "in1", out2: "in1" }), groups: {} });
-    assert.equal(h3.tick(800).clear.length, 0, "b9: source hold cleared All Displays after Lobby disappeared");
-    assert.equal(h3.activeTimers().length, 0);
-    checks += 2;
+    const h = create({ DISP_SLOTS: 2, SRC_SLOTS: 2 });
+    openDisplays(h);
+    h.sendPanel("SRC1");
+    h.sendPanel("D2");
+    h.sendPanel("D_NEXT");
+    assert.equal(h.tick(800).clear.length, 0);
+    h.sendPanel("SRC_NEXT");
+    assert.equal(tap(h, "D1").route.length, 0);
+    h.sendPanel("SRC_PREV");
+    assert.equal(tap(h, "D1").route[0]?.output, 2);
+    h.sendPanel("D_PREV");
+    assert.equal(h.sendPanel("DISP_OFF").dispOff.length, 0);
+    checks += 3;
   }
-
-  // 10. Unknown wall membership (before first vw get) suppresses zones, routing, clearing, and power
+  {
+    const h = create();
+    openDisplays(h);
+    h.sendPanel("SRC1");
+    h.sendPanel("D1");
+    tap(h, "D2");
+    assert.equal(h.tick(800).clear.length, 0, "whole-zone hold survived overlapping route");
+    h.sendPanel("D2");
+    h.sendPanel("BACK");
+    assert.equal(h.tick(800).clear.length, 0);
+    assert.equal(tap(h, "Z2").route.length, 0);
+    checks += 3;
+  }
+  // Unknown wall membership (before first vw get) suppresses zones, routing, clearing, and power
   {
     const preVw = {
       online: true,
@@ -1005,13 +898,13 @@ function runSuiteBoundariesAndEdges(fnNode) {
     h.setNhd({ ...preVw, videowallOutputs: { "2": true } });
     checkOutputs(h.sendRefresh("nhd.videowallOutputs"), h, null, "b10-post-vw");
     h.sendPanel("SRC1", "Push");
-    const routed = h.sendPanel("SRC1", "Release");
+    const routed = tap(h, "Z1");
     assert.equal(routed.route.length, 1);
     assert.equal(routed.route[0].output, 1, "b10: routed excluded wall decoder after vw get");
     checks += 3;
   }
 
-  // 11. Unknown raw source alias displays verbatim on P9 and does not confirm pending clear
+  // Unknown raw source alias displays verbatim on P9 and does not confirm pending clear
   {
     const rawWorld = {
       online: true,
@@ -1025,9 +918,8 @@ function runSuiteBoundariesAndEdges(fnNode) {
     const d2 = init.feedback[0].find((f) => f.path === "NHD_Z_D2");
     assert.equal(d2.payload.text2, "GuestLaptop", "b11: P9 hid raw unknown alias as Unrouted");
 
-    h.sendPanel("SRC1", "Push");
-    h.sendPanel("SRC1", "Release");
-    h.sendPanel("SRC1", "Push");
+    openDisplays(h);
+    h.sendPanel("D2");
     const clr = h.tick(800);
     assert.equal(clr.clear.length, 1, "b11: hold did not emit clear");
     assert.ok(h.getState().pendingRoutes["1"] && h.getState().pendingRoutes["1"].expected === null);
@@ -1048,26 +940,14 @@ function runSuiteBoundariesAndEdges(fnNode) {
 }
 
 function verify(fnNode, quick = false) {
-  const s1 = runSuiteSourceInterleavings(fnNode, quick ? 3 : 4);
-  const s2 = runSuiteZoneAndPowerInterleavings(fnNode, quick ? 3 : 4);
-  const s3 = runSuiteBoundariesAndEdges(fnNode);
-  return {
-    transitions: s1.transitions + s2.transitions + s3,
-    states: s1.statesVisited + s2.statesVisited,
-    suites: { src: s1, zone: s2, boundaries: s3 },
-  };
+
+  const boundaries = runSuiteBoundariesAndEdges(fnNode);
+  const p3 = interleavings(fnNode, false, quick ? 2 : 4);
+  const p9 = interleavings(fnNode, true, quick ? 2 : 4);
+  return { p3, p9, boundaries };
 }
 
-const t0 = Date.now();
-const res = verify(source, false);
-const elapsedMs = Date.now() - t0;
-console.log(
-  `PASS: Checked ${res.transitions} transitions across ${res.states} states ` +
-  `(src: ${res.suites.src.transitions}/${res.suites.src.statesVisited}, ` +
-  `zone: ${res.suites.zone.transitions}/${res.suites.zone.statesVisited}, ` +
-  `boundaries: ${res.suites.boundaries}) on ${path.relative(repoRoot, componentPath)} in ${elapsedMs} ms`,
-);
-
+console.log("PASS: nhd-zones-ui", verify(source));
 if (selfTest) {
   const breaks = [
     // I1: pending lifecycle
@@ -1085,23 +965,28 @@ if (selfTest) {
     ["delete state.pendingRoutes[key];\n        emitFeedback(null, null);", "emitFeedback(null, null);"],
     ["delete state.pendingPower[key];\n        emitFeedback(null, null);", "emitFeedback(null, null);"],
 
-    // I2: source & zone hold exclusivity
-    ["if (!entry.litAtPush || !liveView.wallsKnown || liveView.online === false) return;", "if (!liveView.wallsKnown || liveView.online === false) return;"],
-    ["entry.fired = true;\n            if (!entry.litAtPush || !liveView.wallsKnown || liveView.online === false) return;", "if (!entry.litAtPush || !liveView.wallsKnown || liveView.online === false) return;"],
-    ["reconcileHolds(view);", ""],
-    ["if (state.srcHolds[srcSlot] !== entry) return;\n            entry.timer = null;\n            const liveView = computeView();\n            if (state.srcHolds[srcSlot] !== entry) return;", "entry.timer = null; const liveView = computeView();"],
-    ["if (state.zoneHolds[zoneSlot] !== entry) return;\n            entry.timer = null;\n            const liveView = computeView();\n            if (state.zoneHolds[zoneSlot] !== entry) return;", "entry.timer = null; const liveView = computeView();"],
-    // Note: zone/disp/src/back clearHoldMap() calls before emitFeedback() are backed by reconcileHolds(view) in computeView().
-    ["if (!entry || !view.wallsKnown || entry.zonePage !== state.zonePage) return false;\n    const zone = view.zones[state.zonePage * zoneSlots + (Number(slot) - 1)];\n    return Boolean(zone && zone.key === entry.zoneKey);", "return true;"],
-    ["if (!entry || !view.wallsKnown || entry.srcPage !== state.srcPage || entry.zoneKey !== view.activeZone.key || entry.page !== state.page || entry.selectedDisplay !== state.selectedDisplay) {", "if (!entry) {"],
-
-    // I3: feedback completeness & lit copy
-    ["text2 = total > 1 ? (\"on \" + matching + \" of \" + total + \" · hold: clear\") : \"hold: clear\";", "text2 = \"IN\" + inNum;"],
-    ["text2 = total > 1 ? (\"on \" + matching + \" of \" + total + \" · hold: clear\") : \"hold: clear\";", "text2 = \"hold: clear\";"],
+    // I2 and I9: output gestures and the last draw
+    ["if (state.holds[key] !== entry) return;", "if (!state.holds[key]) return;"],
+    ["if (!held && view.selected === null) return;", ""],
+    ["if (held && state.page === \"zones\")", "if (false)"],
+    ["input: view.selected", "input: 99"],
+    ["state.source = action.source;", "state.source = null;"],
+    ["state.source = null;\n    state.page = page;", "state.page = page;"],
+    ["if (action?.id !== state.shown[key]) {", "if (false) {"],
+    ["action?.id !== entry.id || ", ""],
+    ["const id = [zone, members];", "const id = [zone];"],
+    ['if (state.source && inputs[state.source.num] !== state.source.alias) state.source = null;', ''],
+    ["unexpected ? actual : null", "null"],
+    ["raw !== pending.previous &&", ""],
+    ["sources.includes(state.source.num)", "true"],
+    ["if (view.actions[key]?.id !== state.holds[key].id) cancelHold(key);", ""],
+    ["if (view.actions[other].nums.some(n => action.nums.includes(n))) cancelHold(other);", ""],
+    // I3: feedback
+    ["matches > 0", "matches > 1"],
+    ["count + \" of \" + routes.length", "count"],
+    ["view.selected === num ? 2 : 1", "1"],
     ["const empty = () => ({ status: 3, text1: \"\", text2: \"\", value: \"\" });", "const empty = () => ({ status: 0, text1: \"\", text2: \"\", value: \"\" });"],
     ["{ status: page > 0 ? 1 : 2, text1: \"\", text2, value: \"\" }", "{ status: page > 0 ? 1 : 2, text1: \"PREV\", text2, value: \"\" }"],
-    ["status: isLit ? 2 : 1,", "status: matching > 0 ? 2 : 1,"],
-
     // I4: grounded paging & output shape
     ["return Math.max(0, Math.min(page, pages - 1));", "return Math.max(0, Math.min(page, pages));"],
     ["function outArg(nums) {\n    return nums.length === 1 ? nums[0] : nums.slice();\n}", "function outArg(nums) {\n    return nums.slice();\n}"],
@@ -1114,16 +999,15 @@ if (selfTest) {
     ["const allOutKeys = wallsKnown ? sortedNumericKeys(outputs).filter(n => !excluded.has(n)) : [];", "const allOutKeys = sortedNumericKeys(outputs).filter(n => !excluded.has(n));"],
     ["if (wallsKnown) {\n        const groupNames = Object.keys(groups).sort();", "if (true) {\n        const groupNames = Object.keys(groups).sort();"],
     ["return walls.length > 0 && walls.every(w =>", "return walls.length > 0 && walls.some(w =>"],
-    // Note: handler-level !view.wallsKnown checks are backed by empty allOutKeys/zones when !wallsKnown.
-    ["if (!entry.fired && view.wallsKnown && view.inKeys.includes(entry.inNum) && view.targetOutputs.length > 0)", "if (view.wallsKnown && view.inKeys.includes(entry.inNum) && view.targetOutputs.length > 0)"],
     ["for (const n of sortedNumericKeys(wall.outputs)) excluded.add(n);", ""],
     ["for (const n of sortedNumericKeys(lscreenOutputs[key])) excluded.add(n);", ""],
     ["for (const n of sortedNumericKeys(nhd.videowallOutputs)) excluded.add(n);", ""],
     ["const excluded = new Set(manualExcluded);", "const excluded = new Set();"],
 
-    // I7: Display vs Zone power & Back reset
-    ["const nums = isZoneScope ? view.activeZone.outNums : view.targetOutputs;", "const nums = view.targetOutputs;"],
-    ["state.page = \"zones\";\n    state.selectedDisplay = null;", "state.page = \"zones\";"],
+    // I7 and I8: power scope and context
+    ["state.powerDisplay = action.display ?? null;", "state.powerDisplay = null;"],
+    ['addOutput("ZONE", activeZone.key, activeZone.outNums', 'addOutput("ZONE", activeZone.key, view.powerOutputs'],
+    ['context.set("state",', 'context.set("extra", 1); context.set("state",', "initialize"],
   ];
 
   const t1 = Date.now();

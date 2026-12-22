@@ -12,7 +12,7 @@ Reusable Node-RED subflows for WyreStorm AV control flows. Each component lives 
 - [Lock screen](lock-screen.json) (`lock-screen`, 2.3.0) checks a four-digit PIN (`0`–`9`, `LOCK<n>_K0`..`K9`) before it opens a protected page, tracks an unlocked session (`LOCK<n>_OPEN` skips the keypad until `LOCK<n>_RELOCK`, which always returns to `LOCK_PAGE`), and keeps each instance's entry and strike count separate.
 - [NHD Matrix UI](nhd-matrix-ui.json) (`nhd-matrix-ui`, 1.3.0): drives a paged 10-inch NetworkHD matrix page (`IN_SLOTS` inputs on the left with Up/Down arrows, `OUT_SLOTS` outputs on the right with Left/Right arrows) directly from `global.nhd`. Excludes only decoders currently covered by an active Logical Screen (`EXCLUDE_VW_OUTPUTS`, default `true`) plus optional `EXCLUDE_OUTPUTS`, so Split-mode and uncovered wall displays remain accessible on P3 Displays. Tap an input to select it, tap an output to route, hold an output for `CLEAR_HOLD_MS` (default `800`) to clear. Emits instant optimistic feedback (`EXPECT_TIMEOUT_MS`, default `8000`) and reconciles on state refresh.
 - [NHD Video Wall UI](nhd-videowall-ui.json) (`nhd-videowall-ui`, 4.0.0) shows walls on P4 and scenes on P5. On P6, pick an input and tap one or more outputs. Hold a wall display to clear it. See [P6 wiring](#migrating-from-3x-to-400).
-- [NHD Zones UI](nhd-zones-ui.json) (`nhd-zones-ui`, 1.0.0): target-first NetworkHD routing and power component for P3 Zones and P9 Zone displays (ADR 0025, replaces `nhd-matrix-ui`). Lists **All Displays** first followed by non-empty Console display groups (`global.nhd.groups`, excluding all video wall decoders and `EXCLUDE_OUTPUTS`). Tap a zone to select it or hold for `HOLD_MS` (default `800`) to open P9; P9 lists **Whole zone** then each display with **Display On** / **Display Off** (active target) and **Zone On** / **Zone Off** (entire zone). Tap a source to route, hold a lit source to clear only matching displays (holding an unlit source does nothing). Emits instant optimistic route, clear, and power feedback (`EXPECT_TIMEOUT_MS`, default `8000`).
+- [NHD Zones UI](#nhd-zones-ui) (`nhd-zones-ui`, 2.0.0) routes one selected input to successive zones or displays on P3 and P9. Hold a zone to open its displays. Hold a display or **Whole zone** to clear it.
 - [NHD Service UI](nhd-service-ui.json) (`nhd-service-ui`, 1.0.0): NetworkHD P7 Service reboot page component (ADR 0025). Lists the 5 categories (**Controller**, **All endpoints**, **Encoders**, **Decoders**, **Zones**), puts an **All …** tile first on every multi-target category, requires a 3 s hold (`HOLD_MS`, default `3000`, never a tap) to emit `{ endpoint }` to `nhd-ctl`'s `NHD Reboot` link in (2.5.0), and displays `Rebooting m:ss` from `global.<PREFIX>.rebooting` until cleared (keeping **Controller** visible while offline).
 - [NHD Home UI](nhd-home-ui.json) (`nhd-home-ui`, 1.0.0): NetworkHD P1 Home status banner and **Displays On** / **Displays Off** component (ADR 0025). Shows `NHD Online` with uptime from `global.<PREFIX>.onlineSince` (accepting 1970 SYN-CTL epochs) or `NHD Offline`; holding the banner for 2 s (`BANNER_HOLD_MS`, default `2000`) emits `page: P8` (`SERVICE_KEYPAD_PAGE`). **Displays On** / **Displays Off** send `{ output }` for every discovered decoder to `NHD: Display on output` / `NHD: Display standby output` (API 8.1) and check `global.<PREFIX>.displayPowerAt["out<n>"]` at 15 s (`ACK_TIMEOUT_MS`, default `15000`) to report decoders the NHD did not echo.
 
@@ -72,38 +72,61 @@ The flow validator warns about feedback-only displays. The vendor validator requ
 
 ## NHD Zones UI
 
-Target-first component for P3 Zones and P9 Zone displays (`components/nhd-zones-ui.json`, 1.0.0, [ADR 0025](../docs/adr/0025-zones-first-nhd-panel.md)). It replaces `nhd-matrix-ui` once `lock-demo` wires it in (Q41).
+[nhd-zones-ui 2.0.0](nhd-zones-ui.json) drives P3 Zones and P9 Zone displays. [ADR 0026](../docs/adr/0026-source-first-routing.md) defines source-first routing. [ADR 0025](../docs/adr/0025-zones-first-nhd-panel.md) defines zones and wall exclusion.
 
 ### Scope
 
 **In**
 
-- P3 Zones (`ZONES_PAGE`): **All Displays** first, then non-empty Console display groups from `global.<PREFIX>.groups` in alphabetical order (decoders inside each group keep their sequence order). Tap a zone to select it; hold for `HOLD_MS` (default `800`) to open P9 (`DISPLAYS_PAGE`).
-- Unconditional exclusion of every video wall decoder (`videowalls.<wall>.outputs`, `videowalls.<wall>.lscreenOutputs.*`, `videowallOutputs`) and `EXCLUDE_OUTPUTS` from all zones and **All Displays**, regardless of active scene. Until the first `vw get` establishes wall membership (`global.<PREFIX>.videowallOutputs` is an object, or every wall in `videowalls` has `outputs`/`lscreenOutputs`), zones and **All Displays** show `Loading...` and routing, clearing, zone holds, and power are suppressed.
-- P9 Zone displays (`DISPLAYS_PAGE`): **Whole zone** first, then each non-wall display in the selected zone. **Display On** / **Display Off** target the active P9 selection; **Zone On** / **Zone Off** always target the entire zone. `_BACK` resets the internal target to **Whole zone** on P3 without emitting `page`.
-- Shared Sources grid (`_SRC1..k`): tap to route the active target (`stream: "all"`, number for one display, array for multiple). Lit source tiles show `hold: clear` (and `on <c> of <t> · hold: clear` for multi-display targets). Holding a lit source for `HOLD_MS` clears only the displays in the active target that show it; holding an unlit source does nothing.
-- Optimistic pending routes, clears, and display power (`EXPECT_TIMEOUT_MS`, default `8000`) with refresh reconciliation and timeout reversion, plus offline suppression (`Offline`, status `1`).
-- Single node-context state object `"state"` (ADR 0021) with complete feedback payloads and arrow `text1: ""`.
+- Select an input on the left. Tap any number of outputs on the right, once per route. Tapping a lit output routes again. A tap without a selected input does nothing.
+- Selection lasts until another input is selected or the user leaves the page. Paging through outputs keeps the input active. Paging the input out of sight suspends routing until it is visible again. Removing or replacing the input invalidates its selection.
+- P3 lists **All Displays** first, then non-empty Console groups from `global.<PREFIX>.groups` in alphabetical order. Hold a zone for `HOLD_MS` (default 800 ms) to open P9. P9 starts with **Whole zone**, then each display in group order. Hold a display to clear it or **Whole zone** to clear all its displays, with or without an input selected.
+- P9 **Display On** and **Display Off** control the last output routed or cleared there, initially **Whole zone**. Power feedback names the target. A single display paged out of sight is unavailable for power. **Zone On** and **Zone Off** always control the entire open zone. If that zone disappears, use Back to choose another.
+- The selected input and every output showing it light up. Displays name their source. Zones and **Whole zone** show the common source, `Mixed`, or `Unrouted`, plus `on n of m`. The count covers matching displays with a visible selection and all routed displays otherwise. A partial match lights the zone.
+- The component compares live actions with the controls last drawn in `state.shown`. It discards stale gestures. Routes, clears and power show immediately until confirmed by refresh or reverted after `EXPECT_TIMEOUT_MS` (default 8000 ms). Offline controls show `Offline` and ignore commands.
+- Every zone excludes `EXCLUDE_OUTPUTS` and all decoders in `videowallOutputs`, wall `outputs` and `lscreenOutputs`, regardless of scene. Until `vw get` establishes membership, the component shows `Loading...` and blocks commands.
 
 **Out**
 
-- Video wall routing and scene recall (`nhd-videowall-ui`).
-- Endpoint and controller reboot (Service component, P7).
-- Multiview layout control.
-- Wiring into `sites/lock-demo`, panel layout generation, and deleting `nhd-matrix-ui` (Q41).
+- Video wall routing and scene recall, reboots, and Multiview layouts.
+- Site wiring and panel layout generation (Q56).
 
 **Non-goals**
 
-- Touch App zones defined outside NetworkHD Console (ADR 0025).
-- Per-zone audio-only or USB breakaway routing.
-- Polling or issuing commands directly (the component emits link messages for `nhd-ctl`).
+- Touch App zones defined outside NetworkHD Console.
+- Audio-only and USB breakaway routing.
+- Polling and direct device connections.
 
 **Exit criteria**
 
-- One spec per behaviour in `components/test/nhd-zones-ui_spec.js`.
-- The formal verifier (`.claude/skills/verify-nhd-zones-ui-formal`) passes in `tests/check.sh` and catches all deliberate mutations under `--self-test`.
-- `tools/validate_flow.py components/nhd-zones-ui.json` exits `0`.
-- Proven on hardware once wired into `lock-demo` (Q41).
+- Each behaviour has a [Node-RED spec](test/nhd-zones-ui_spec.js). The [formal verifier](../.claude/skills/verify-nhd-zones-ui-formal/SKILL.md) passes in `tests/check.sh` and catches every deliberate break under `--self-test`.
+- `python3 tools/validate_flow.py components/nhd-zones-ui.json` exits 0.
+- A recorded P3 and P9 bench pass after Q56. Built, not proven on hardware.
+
+### Wiring
+
+Use one instance for both pages. Wire a deploy refresh and `NHD State Changed` to the input. Match `PREFIX` to the driver global (default `nhd`). Prefix the suffixes below with `PATH_PREFIX` (default `NHD_Z`). Share input paths and status IDs between P3 and P9.
+
+| Page | Control | Events |
+| --- | --- | --- |
+| Both, left | `_SRC1..k` | Push only |
+| P3, right | `_Z1..n` | Both outputs of `push_release` |
+| P9, right | `_D1..m` | Both outputs of `push_release`, including Whole zone |
+| Both | `_SRC_PREV/NEXT`, `_Z_PREV/NEXT` on P3, `_D_PREV/NEXT` on P9 | Push only |
+| P9 | `_DISP_ON`, `_DISP_OFF`, `_ZONE_ON`, `_ZONE_OFF` | Push only |
+| P9 Back and all other exits | `_BACK` | Push alongside the local flip. For exits with other paths, use a change node to set `msg.path` to `NHD_Z_BACK`. |
+
+Set `SRC_SLOTS`, `ZONE_SLOTS` and `DISP_SLOTS` to the visible counts (defaults 6, 4 and 4). The only navigation feedback is `page: DISPLAYS_PAGE` on a held P3 zone. Page IDs default to P3 and P9.
+
+| Port | Destination | Message |
+| --- | --- | --- |
+| 1 | `NHD: Route input → output` | `{input, output, stream: "all"}` |
+| 2 | `NHD: Clear output` | `{output, stream: "all"}` |
+| 3 | `NHD: Display on output` | `{output}` |
+| 4 | `NHD: Display standby output` | `{output}` |
+| 5 | Switch on `msg.path` to matching `ui feedback` nodes | `{path, payload: {status, text1, text2, value, page?}}` |
+
+The driver receives one decoder number or an array of filtered numbers. Cards use status 1 for idle, 2 for lit and 3 for empty. Power uses 2 when all targeted displays match. Arrows use 1 for enabled and 2 for disabled, with blank `text1` and the page count in `text2`.
 
 ## Hold-press
 
