@@ -73,6 +73,7 @@ class FakeNodeRed:
         self.deploy_count: int = 0
         self.on_ws_subscribe: Any = None
         self.on_first_deploy: Any = None
+        self.after_first_deploy: Any = None
 
     def handle(self, method: str, path: str, body: Any, headers: Dict[str, str]) -> Tuple[int, Any]:
         self.calls.append((method, path, body, headers))
@@ -113,6 +114,8 @@ class FakeNodeRed:
             self.flows = flows
             self.projects[self.active] = flows
             self.rev += 1
+            if self.after_first_deploy and self.deploy_count == 1:
+                self.after_first_deploy()
             return 200, {"rev": str(self.rev)}
         path = urllib.parse.unquote(path)
         if self.projects_on and path == "/projects" and method == "POST":
@@ -1138,6 +1141,35 @@ class SynctlTests(unittest.TestCase):
         self.assertIn("restored previous flows and verified", out)
         self.assertNotIn("watching ", out)
         self.assertEqual(self.fake.flows, original)
+
+    def test_watch_does_not_overwrite_concurrent_deploy_before_verify(self) -> None:
+        self._set_live_debug_flow("false")
+        concurrent = [{"id": "new_tab", "type": "tab", "label": "Concurrent before verify"}]
+
+        def race_after_toggle() -> None:
+            self.fake.flows = list(concurrent)
+            self.fake.rev += 1
+
+        self.fake.after_first_deploy = race_after_toggle
+        out_file = self.tmp / "race-verify.log"
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("refusing to overwrite them", out)
+        self.assertIn("synctl rollback", out)
+        self.assertEqual(self.fake.deploy_count, 1)
+        self.assertEqual(self.fake.flows, concurrent)
+
+    def test_watch_handles_output_oserror_with_restore_failure(self) -> None:
+        self._set_live_debug_flow("false")
+        self.fake.restore_bump_rev = True
+        # Point --out at an existing directory so open(..., "w") raises IsADirectoryError (OSError).
+        out_dir = self.tmp / "is-a-dir"
+        out_dir.mkdir()
+        code, out = self.run_cli("watch", str(self.site), "--out", str(out_dir), "--duration", "0.2")
+        self.assertEqual(code, synctl.EXIT_UNVERIFIED, out)
+        self.assertIn("could not restore previous flows", out)
+        self.assertIn("synctl rollback", out)
+        self.assertIn("cannot write", out)
 
     def test_comms_ws_target_scheme_and_path(self) -> None:
         self.assertEqual(synctl._CommsClient("https://10.0.0.5:1880")._ws_target(), ("wss", "10.0.0.5", 1880, "/comms"))

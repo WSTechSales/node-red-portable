@@ -1139,17 +1139,31 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
             if on_main:
                 # Defer Ctrl-C until the initial toggle finishes so pushed/expected_rev stay accurate.
                 signal.signal(signal.SIGINT, lambda _sig, _frame: stop_event.set())
+            toggle_uncertain = True
             try:
                 push_flows(api, patched, rev)
             except SynctlError as exc:
                 if exc.code == EXIT_REFUSED:
-                    raise
-                toggle_uncertain = True
+                    toggle_uncertain = False
                 raise
+            after_rev, after = read_flows(api)
+            if (
+                active_project(api) != project
+                or len(after) != len(patched)
+                or _canonical(after) != _canonical(patched)
+            ):
+                toggle_uncertain = False
+                cmd = f"synctl rollback {site.name} --backup {shlex.quote(str(backup))}"
+                if not site.agent_deploy:
+                    cmd += " --yes"
+                raise SynctlError(
+                    "live flows after DEBUG_RAW toggle do not match what was sent; refusing to overwrite them. "
+                    f"Backup saved at {backup}; restore if needed with: {cmd}",
+                    EXIT_UNVERIFIED,
+                )
+            toggle_uncertain = False
             pushed = True
-            expected_rev, after = read_flows(api)
-            if len(after) != len(patched) or _canonical(after) != _canonical(patched):
-                raise SynctlError("DEBUG_RAW toggle did not land as sent", EXIT_UNVERIFIED)
+            expected_rev = after_rev
             print("enabled DEBUG_RAW on live flows")
             if on_main and not stop_event.is_set():
                 signal.signal(signal.SIGINT, prev_sigint)
@@ -1193,6 +1207,8 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
                         count += 1
     except KeyboardInterrupt:
         stop_event.set()
+    except OSError as exc:
+        stream_error = SynctlError(f"cannot write {out_path}: {exc}")
     except SynctlError as exc:
         stream_error = exc
     finally:
