@@ -32,7 +32,7 @@ Derived from `components/README.md`, the `nhd-videowall-ui` subflow `info` (v3.0
 - **Tool:** Bounded exhaustive interleaving checker in Node.js ([scripts/verify_nhd_videowall_ui.mjs](scripts/verify_nhd_videowall_ui.mjs)) executing the real `initialize`, `func`, and `finalize` extracted from `components/nhd-videowall-ui.json` against a deterministic virtual clock and timer table.
 - **Bounds:**
   - **Source hold / tap / clear / timeout / paging (Suite 1):** depth ≤ 4 over 1 wall (`Split`, 3 decoders, `TARGET_SLOTS=2`, `SRC_SLOTS=2`, 2 inputs) with `SRC1` Push/Release, `SRC2` Push, `TG2`, `TG_NEXT`, `SCENES`, route refreshes (`in1`/`in2`/`null`), and any active timer firing; `finalize()` checked at depth 0, every 250 transitions, and max depth.
-  - **Wall / scene tap vs hold / timeout (Suite 2):** depth ≤ 4 starting on `Main` (`WALL_SLOTS=2`, `SCENE_SLOTS=2`, 2 walls, 3 scenes on `Main`) with `W1`, `SC1` Push/Release, `SC_NEXT`, refreshes (`Combined`/`Split`/`undefined`), and any active timer firing.
+  - **Wall / scene tap vs hold / timeout (Suite 2):** depth ≤ 4 starting on `Main` (`WALL_SLOTS=2`, `SCENE_SLOTS=2`, 2 walls, 3 scenes on `Main`) with `W1`, `SC1` Push/Release, `SC2` Push/Release, `SC_NEXT`, refreshes (`Combined`/`Split`/`undefined`), and any active timer firing.
   - **Hybrid mixed Logical Screen / display / offline (Suite 3):** depth ≤ 4 (`TARGET_SLOTS=2`, `SRC_SLOTS=1`, 1 Logical Screen covering `{1,2}` + uncovered decoders `{3,4}`) with `TG1`/`TG2`, `SRC_NEXT`, `SRC1` Push/Release, online/offline refreshes, and any active timer firing.
   - **Boundaries & edges (Suite 4):** exact `HOLD_MS` (799 ms vs 800 ms) on both P6 lit sources and P5 scenes, `EXPECT_TIMEOUT_MS` (7999 ms vs 8000 ms), unlit and Logical Screen source holds doing nothing, raw unknown source alias keeping pending clear active, silent scene reorder/removal cancelling `sceneHolds`, route changes before `HOLD_MS` suppressing clear, same-decoder scene change cancelling `srcHolds`, defensive stale callback guards, removed `viewedScene` cleanup, wall tap resetting `viewedScene`, shrink clamping, foreign prefix / out-of-range refresh, and single-wall `videowallOutputs` fallback.
 - **Out of scope:** Real Node-RED runtime timer jitter, concurrent multi-instance flows, and real touch panel rendering. Run `cd components && npm test` for Node-RED integration behavior and verify panel behavior on hardware separately.
@@ -52,7 +52,7 @@ From the repository root:
 # Default check (also run by tests/check.sh):
 node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs
 
-# Prove every invariant has teeth (33 deliberate mutations of the real code):
+# Prove every invariant has teeth (34 deliberate mutations of the real code):
 node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs --self-test
 ```
 

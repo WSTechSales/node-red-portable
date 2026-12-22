@@ -693,6 +693,21 @@ describe("nhd-videowall-ui 3.0.0 component subflow", function () {
     await waitForEmit(before, "switch to LobbyWall cancels scene hold", { pages: 1 });
     await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
     assert.deepEqual(received.scene, [], "wall switch must cancel scene hold");
+
+    // Tapping SC2 while SC1 is held cancels SC1's scene hold so SC1 does not recall behind P6
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "return to MainWall", { pages: 1 });
+    before = mark();
+    sendPanel("NHD_VW_SC1", "Push");
+    sendRefresh("sync");
+    await waitForEmit(before, "overlapping SC1 hold barrier");
+    before = mark();
+    await tap("NHD_VW_SC2");
+    await waitForEmit(before, "tap SC2 cancels SC1 hold and opens P6", { pages: 1 });
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.scene, [], "tapping SC2 must cancel overlapping SC1 hold");
+    sendPanel("NHD_VW_SC1", "Release");
   });
 
   it("cancels active source hold on external or silent scene change so no stale clear or route fires", async () => {

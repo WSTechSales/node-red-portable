@@ -722,6 +722,10 @@ function runSuiteSceneInterleavings(fnNode, maxDepth = 4) {
         }
         if ((act.suffix === "SC1" || act.suffix === "SC2") && act.event === "Release") {
           assert.equal(out.scene.length, 0, `${label}: I6 scene tap sent scene active`);
+          if (expectedNav) {
+            assert.equal(Object.keys(h.getState().sceneHolds).length, 0, `${label}: I6 scene tap left another sceneHold active`);
+            assert.equal(Object.keys(h.getState().srcHolds).length, 0, `${label}: I6 scene tap left srcHolds active`);
+          }
         }
         checkOutputs(out, h, expectedNav, label);
       } else if (act.type === "refresh") {
@@ -768,6 +772,8 @@ function runSuiteSceneInterleavings(fnNode, maxDepth = 4) {
       { type: "panel", suffix: "W1", event: "Push" },
       { type: "panel", suffix: "SC1", event: "Push" },
       { type: "panel", suffix: "SC1", event: "Release" },
+      { type: "panel", suffix: "SC2", event: "Push" },
+      { type: "panel", suffix: "SC2", event: "Release" },
       { type: "panel", suffix: "SC_NEXT", event: "Push" },
       { type: "refresh", mainActive: { type: "scene", name: "Combined" } },
       { type: "refresh", mainActive: { type: "scene", name: "Split" } },
@@ -928,7 +934,22 @@ function runSuiteBoundariesAndEdges(fnNode) {
     const relAfter = h.sendPanel("SC1", "Release");
     assert.equal(relAfter.feedback.length, 0, "b2: release after scene hold emitted feedback/page");
     checkIdleAfterFinalize(h, "b2-fin");
-    checks += 5;
+    // Overlapping SC1 hold + SC2 tap cancels SC1 hold so it cannot recall Combined behind P6
+    {
+      const ho = createHarness(fnNode, { WALL_SLOTS: 2, SCENE_SLOTS: 2, TARGET_SLOTS: 4, HOLD_MS: 800 }, multiWallWorld());
+      ho.sendRefresh();
+      ho.sendPanel("W2", "Push"); // Main (Split active)
+      ho.sendPanel("SC1", "Push"); // hold Combined
+      ho.sendPanel("SC2", "Push"); // start tap on Split
+      const tapSc2 = ho.sendPanel("SC2", "Release");
+      checkOutputs(tapSc2, ho, { path: "NHD_VW_SC2", page: "P6" }, "b2-overlap-tap");
+      assert.equal(Object.keys(ho.getState().sceneHolds).length, 0, "b2: overlapping SC2 tap left SC1 hold active");
+      assert.equal(ho.tick(800).scene.length, 0, "b2: stale SC1 hold recalled Combined after SC2 tap");
+      ho.sendPanel("SC1", "Release");
+      checkIdleAfterFinalize(ho, "b2-overlap-fin");
+    }
+
+    checks += 6;
   }
 
   // 3. Unlit source hold and Logical Screen source hold do nothing (no clear, no route)
@@ -1171,6 +1192,9 @@ if (selfTest) {
     // I6: wall tap resets viewedScene
     ["state.selectedWall = wall;\n    state.viewedScene = null;",
      "state.selectedWall = wall;"],
+    // I6: scene tap cancels other sceneHolds
+    ["state.selectedTarget = null;\n            clearAllHolds();\n            emitFeedback(null, { path: pathPrefix + \"_SC\" + sceneSlot, page: routePage });",
+     "state.selectedTarget = null;\n            clearHoldMap(\"srcHolds\");\n            emitFeedback(null, { path: pathPrefix + \"_SC\" + sceneSlot, page: routePage });"],
   ];
 
   const t1 = Date.now();
