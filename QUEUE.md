@@ -21,9 +21,10 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 - **Q32** [feature] nhd-ctl 2.3.0: Zones (Console display groups) and online-since (2026-12-22)
   - ADR 0024/0025, driver README Scope. Discover each decoder's Console display group from config get devicejsonstring (API 13.2, Appendix A), publish global.nhd.groups {<name>: [out<n>...] in sequence order}, accept group:<name> wherever the driver takes a decoder list (route, breakaway, sinkpower, cec, later reboot) and send one command covering the group. Also publish global.nhd.onlineSince (ms epoch, set when the Watchdog sees the NHD come online, cleared offline) for the P1 status banner. Simulator profile gets groups. Regenerate lock-demo's tab (ADR 0023). Bench: Ryan creates a Console display group.
-  - branch: feat/q32-nhd-zones
   - Ryan 2026-12-22 grill Q19: dispatch.
   - dispatch: ctx_2c861447b8b2 (antigravity gemini-helium high, feature role)
+  - branch: Messaiga/feat/q32-nhd-zones
+  - branch is Messaiga/feat/q32-nhd-zones (Orca adds the prefix)
 
 ## queued
 
