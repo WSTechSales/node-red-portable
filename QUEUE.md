@@ -22,14 +22,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-- **Q34** [feature] nhd-ctl 2.5.0: reboot controller, endpoints and zones (2026-12-22)
-  - Driver README Scope. Link in NHD Reboot: controller (config set reboot) or a list of encoders, decoders or group:<name> (config set device reboot, API 5.1). Publish per-endpoint rebooting state cleared when the endpoint is seen online again, for the Service page countdown. After 2.4.0.
-  - dispatch: ctx_6bb1fe77e191 (antigravity gemini-helium high, feature role)
-  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
-  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
-  - branch: Messaiga/feat/q34-nhd-reboot
-  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
-
 ## claimed
 
 ## queued
@@ -265,3 +257,11 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
   - branch: Messaiga/feat/q33-nhd-send-listen
   - shipped cb132a9; reviewed by skipped (--no-review, Ryan)
+- **Q34** [feature] nhd-ctl 2.5.0: reboot controller, endpoints and zones (2026-12-22)
+  - Driver README Scope. Link in NHD Reboot: controller (config set reboot) or a list of encoders, decoders or group:<name> (config set device reboot, API 5.1). Publish per-endpoint rebooting state cleared when the endpoint is seen online again, for the Service page countdown. After 2.4.0.
+  - dispatch: ctx_6bb1fe77e191 (antigravity gemini-helium high, feature role)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+  - branch: Messaiga/feat/q34-nhd-reboot
+  - shipped 7a147d6; reviewed by skipped (--no-review, Ryan)
