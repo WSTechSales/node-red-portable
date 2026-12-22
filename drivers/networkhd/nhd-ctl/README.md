@@ -3,7 +3,7 @@
 Back to [Control drivers](../../README.md) and [README](../../../README.md). See also [Setup wizard](../../../palette/node-red-setup-wizard/README.md).
 
 - **Category:** `networkhd`
-- **Flow:** `nhd-ctl.json` (`Driver version: 2.5.0`, node-ID prefix `drv_nhd_`)
+- **Flow:** `nhd-ctl.json` (`Driver version: 2.5.1`, node-ID prefix `drv_nhd_`)
 - **Transport:** TCP `:23` (raw Telnet, no login)
 - **API document:** `api/NetworkHD_API_v6.7.pdf`
 - **Simulator profile:** `nhd-ctl`
@@ -18,7 +18,7 @@ This driver covers what a SYN-CTL panel or a **Room tab** needs to run an NHD sy
 - Discovery, online state, endpoint online state and problems.
 - Video, audio and USB routing, video and audio breakaway, video source port.
 - Standard and wall-in-wall video walls.
-- CEC on and standby, sink power, RX analog volume and mute.
+- CEC on and standby (`2.5.1`: publishes `displayPowerAt` per output on every CEC power echo), sink power, RX analog volume and mute.
 - **Zones** (2.3.0): Console display groups from `config get devicejsonstring`, published as `global.nhd.groups`. A decoder list also accepts `group:<name>`, sent as one command for every decoder in the group. The driver also publishes when it last saw the NHD come online (`global.nhd.onlineSince`).
 - Send IR, serial and CEC to an endpoint: `infrared`, `serial` and `cec` (API 8.2). Listen for received IR, serial and CEC on an endpoint (`matrix infrared2 set`, `serial2`, `config set device cec notify`, API 6.5, 6.6, 12.1) and pass `notify irinfo`, `serialinfo` and `cecinfo` out as events on `-> NHD Received` (API 12.2). The codes belong to the site or to the controlled device's driver, never to this driver.
 - Reboot (2.5.0): the controller (`config set reboot`), and any list of encoders, decoders or a zone (`config set device reboot`, API 5.1).
@@ -99,7 +99,7 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
   - `NHD: Window layer` (`msg.window`, `msg.layer` = `"up"` | `"down"` | `"top"` | `"bottom"`)
 - **Link in `NHD Poll Now`:** triggers a 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`). Each request restarts the 2 s timer, so a burst of `matrix set` and `notify` lines runs one poll.
 - **Link in `NHD Discover`:** triggers a 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`, `config get devicejsonstring`).
-- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.onlineSince`, `nhd.endpointsOnline`, `nhd.rebooting`, `nhd.groups`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active`, `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>`, `nhd.videowall.<wall>.window.<window>`.
+- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.onlineSince`, `nhd.endpointsOnline`, `nhd.rebooting`, `nhd.groups`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.displayPowerAt.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active`, `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>`, `nhd.videowall.<wall>.window.<window>`.
 
 ## Commands Sent
 
@@ -158,7 +158,8 @@ global.nhd = {
     audio: { "out<n>": "in<m>" | "null" | "<alias>" }, // matrix audio get
     usb:   { "usb<n>": "in<m>" | "null" | "<alias>" }  // matrix usb get
   },
-  displayPower: { "out<n>": "on" | "standby" },        // CEC onetouchplay / standby acks
+  displayPower:   { "out<n>": "on" | "standby" },      // CEC onetouchplay / standby acks
+  displayPowerAt: { "out<n>": 1766414111000 },         // ms epoch on every CEC power echo
   sinkPower:    { "out<n>": "on" | "off" },            // sinkpower acks
   audioMute:    { "out<n>": true | false },            // analog volume mute / unmute acks
   inputPort:    { "in<n>": "hdmi" | "usb-c" },         // video_source_switch acks
@@ -191,6 +192,7 @@ global.nhd = {
 | `routes.video` | `nhd-matrix-ui`, `nhd-videowall-ui` | Values are `"in<n>"`, `"null"`, or the raw alias if unknown. |
 | `routes.audio`, `routes.usb` | Room tabs | Same value format as `routes.video`. |
 | `displayPower`, `sinkPower`, `audioMute`, `inputPort` | Room tabs | Updated from controller command acks; no separate GET exists for CEC/inputPort. |
+| `displayPowerAt` | `nhd-home-ui` | Ms epoch (`$millis()`) written on every `config set device cec onetouchplay\|standby` echo for that output (API 8.1), even when `displayPower` does not change. Also emitted as `nhd.displayPowerAt.out<n>` on `-> NHD State Changed`. |
 | `videowallOutputs` | `nhd-matrix-ui`, `nhd-videowall-ui` | Fallback flat map of decoder numbers (`"1": true`) belonging to any video wall, committed at the blank-line end of `vw get`. |
 | `videowalls.<wall>.scenes` | `nhd-videowall-ui` | Staged during `scene get` and committed on the blank-line end. |
 | `videowalls.<wall>.wscenes` | Room tabs | Staged during `wscene2 get` and committed on the blank-line end. |

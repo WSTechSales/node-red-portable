@@ -300,7 +300,7 @@ NetworkHD P1 Home status banner and **Displays On** / **Displays Off** component
 
 **Driver dependency (pending follow-up)**
 
-- `global.<PREFIX>.displayPowerAt["out<n>"]` does not exist yet in `nhd-ctl` 2.5.0. A follow-up updates `nhd-ctl` to record `$millis()` each time it parses a `config set device cec onetouchplay|standby` echo for that output, regardless of whether `displayPower` changed. Until that lands, `nhd-home-ui` specs test against fixtures that set `displayPowerAt`, and real hardware will report every decoder as `No ack` after 15 s.
+- Requires `nhd-ctl` 2.5.1 or later, which sets `global.<PREFIX>.displayPowerAt["out<n>"]` to `$millis()` each time it parses a `config set device cec onetouchplay|standby` echo for that output, even when `displayPower` does not change. With an older driver every decoder reports `No ack` after 15 s.
 
 **Out**
 
@@ -319,7 +319,7 @@ NetworkHD P1 Home status banner and **Displays On** / **Displays Off** component
 - One spec per behaviour in `components/test/nhd-home-ui_spec.js`.
 - The formal verifier (`.claude/skills/verify-nhd-home-ui-formal`) passes in `tests/check.sh` and catches all deliberate mutations under `--self-test`.
 - `tools/validate_flow.py components/nhd-home-ui.json` exits `0`.
-- `nhd-ctl` follow-up publishes `global.<PREFIX>.displayPowerAt["out<n>"]`, and proven on hardware once wired into `lock-demo` (Q41).
+- Proven on hardware once wired into `lock-demo` (Q41) with `nhd-ctl` 2.5.1.
 
 ## Component rules
 
