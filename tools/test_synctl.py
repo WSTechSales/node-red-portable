@@ -1150,6 +1150,17 @@ class SynctlTests(unittest.TestCase):
         self.assertEqual(self.writes(), [])
         self.assertFalse((self.tmp / "race.log").exists())
 
+    def test_truncated_http_reply_is_a_synctl_error(self) -> None:
+        import http.client
+
+        class CutOff:
+            def open(self, *_args: Any, **_kwargs: Any) -> Any:
+                raise http.client.IncompleteRead(b"", 10)
+
+        with self.assertRaises(synctl.SynctlError) as caught:
+            synctl._request(CutOff(), "http://ctl", "GET", "/flows")  # type: ignore[arg-type]
+        self.assertIn("cannot reach http://ctl", str(caught.exception))
+
     def test_watch_refuses_existing_out_file_before_any_write(self) -> None:
         self._set_live_debug_flow("false")
         out_file = self.tmp / "kept.log"

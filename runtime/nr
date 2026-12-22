@@ -1343,7 +1343,8 @@ cmd_synctl() {
     "$REPO_ROOT/tests/check.sh" | tail -n 1
     [[ "${PIPESTATUS[0]}" -eq 0 ]] || { echo "Error: tests/check.sh failed; not deploying." >&2; exit 1; }
   fi
-  python3 "$REPO_ROOT/tools/synctl.py" ${args[@]+"${args[@]}"}
+  # exec so a signal sent to this wrapper reaches synctl (watch restores the flows on SIGTERM).
+  exec python3 "$REPO_ROOT/tools/synctl.py" ${args[@]+"${args[@]}"}
 }
 
 cmd_vendor() {

@@ -35,6 +35,7 @@ import copy
 import dataclasses
 import datetime as dt
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -187,11 +188,12 @@ def _request(
     req_headers.update(headers or {})
     req = urllib.request.Request(base + path, data=data, method=method, headers=req_headers)
     try:
-        with opener.open(req, timeout=timeout) as resp:
-            status, raw = resp.status, resp.read()
-    except urllib.error.HTTPError as exc:
-        status, raw = exc.code, exc.read()
-    except (urllib.error.URLError, OSError) as exc:
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                status, raw = resp.status, resp.read()
+        except urllib.error.HTTPError as exc:
+            status, raw = exc.code, exc.read()
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
         reason = getattr(exc, "reason", exc)
         raise SynctlError(f"cannot reach {base}: {reason}") from exc
     try:
