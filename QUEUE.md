@@ -24,13 +24,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-- **Q50** [feature] nhd-ctl 2.5.1: publish displayPowerAt per output on every CEC power echo (2026-12-22)
-  - Q40 dependency (2026-12-22): nhd-home-ui Displays On/Off counts a decoder as acknowledged when global.nhd.displayPowerAt["out<n>"] >= the time it sent. Set it to $millis() each time the parser sees a config set device cec onetouchplay|standby echo for that output (API 8.1), even when displayPower does not change (rbe suppresses repeat events today). Additive contract, README state table, driver test for a repeat on->on echo. Dispatch after Q47 lands (regenerates lock-demo.json); before Q41.
-  - Also fix the dangling link: link in drv_nhd_064 'NHD: Video source switch input' lists links ['drv_nhd_074'], a node that does not exist (seen by Q47, 2026-12-22). Fix in the driver and regenerate (ADR 0023).
-  - dispatch: ctx_c95cc030c905 (antigravity gemini-helium high, feature role)
-  - branch: Messaiga/feat/q50-display-power-at
-  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
-
 ## claimed
 
 ## queued
@@ -283,3 +276,10 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
   - branch: Messaiga/feat/q40-service-home
   - shipped e1376a6; reviewed by skipped (--no-review, Ryan)
+- **Q50** [feature] nhd-ctl 2.5.1: publish displayPowerAt per output on every CEC power echo (2026-12-22)
+  - Q40 dependency (2026-12-22): nhd-home-ui Displays On/Off counts a decoder as acknowledged when global.nhd.displayPowerAt["out<n>"] >= the time it sent. Set it to $millis() each time the parser sees a config set device cec onetouchplay|standby echo for that output (API 8.1), even when displayPower does not change (rbe suppresses repeat events today). Additive contract, README state table, driver test for a repeat on->on echo. Dispatch after Q47 lands (regenerates lock-demo.json); before Q41.
+  - Also fix the dangling link: link in drv_nhd_064 'NHD: Video source switch input' lists links ['drv_nhd_074'], a node that does not exist (seen by Q47, 2026-12-22). Fix in the driver and regenerate (ADR 0023).
+  - dispatch: ctx_c95cc030c905 (antigravity gemini-helium high, feature role)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+  - branch: Messaiga/feat/q50-display-power-at
+  - shipped da6ba23; reviewed by skipped (--no-review, Ryan)
