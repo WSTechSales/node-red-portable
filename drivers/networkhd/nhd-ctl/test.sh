@@ -615,16 +615,32 @@ wait_nhd 'g.get("audioMute",{}).get("out1") is False'
 assert_sent 'config set device audio volume up analog OUT1-MAIN'
 printf 'PASS nhd-ctl analog volume up + mute/unmute\n'
 
-# 8. Display power (CEC onetouchplay / standby)
+# 8. Display power (CEC onetouchplay / standby) and per-output displayPowerAt ack timestamp
 fire_inject "Display on OUT1"
-wait_nhd 'g.get("displayPower",{}).get("out1") == "on"'
+wait_nhd 'g.get("displayPower",{}).get("out1") == "on" and isinstance(g.get("displayPowerAt",{}).get("out1"), int)'
 wait_log "any(e['t'] == 'nhd.displayPower.out1' and e['p'] == 'on' for e in g)"
+DPA_T1="$(python3 -c 'import json,sys,urllib.request; d=json.loads(urllib.request.urlopen(sys.argv[1],timeout=3).read()); print(json.loads(d["msg"])["displayPowerAt"]["out1"])' "http://127.0.0.1:${NR_PORT}/context/global/nhd?store=default")"
+DP_COUNT_1="$(python3 -c 'import json,sys,urllib.request; d=json.loads(urllib.request.urlopen(sys.argv[1],timeout=3).read()); log=json.loads(d["msg"]); print(sum(1 for e in log if e["t"]=="nhd.displayPower.out1"))' "http://127.0.0.1:${NR_PORT}/context/global/nhd_testlog?store=default")"
+wait_log "any(e['t'] == 'nhd.displayPowerAt.out1' and e['p'] == ${DPA_T1} for e in g)"
 assert_sent 'config set device cec onetouchplay OUT1-MAIN'
+# Repeat on -> on echo must advance displayPowerAt and emit nhd.displayPowerAt.out1 even though rbe suppresses nhd.displayPower.out1
+sleep 0.05
+fire_inject "Display on OUT1"
+wait_nhd "g.get('displayPower',{}).get('out1') == 'on' and isinstance(g.get('displayPowerAt',{}).get('out1'), int) and g['displayPowerAt']['out1'] > ${DPA_T1}"
+DPA_T2="$(python3 -c 'import json,sys,urllib.request; d=json.loads(urllib.request.urlopen(sys.argv[1],timeout=3).read()); print(json.loads(d["msg"])["displayPowerAt"]["out1"])' "http://127.0.0.1:${NR_PORT}/context/global/nhd?store=default")"
+wait_log "any(e['t'] == 'nhd.displayPowerAt.out1' and e['p'] == ${DPA_T2} for e in g)"
+DP_COUNT_2="$(python3 -c 'import json,sys,urllib.request; d=json.loads(urllib.request.urlopen(sys.argv[1],timeout=3).read()); log=json.loads(d["msg"]); print(sum(1 for e in log if e["t"]=="nhd.displayPower.out1"))' "http://127.0.0.1:${NR_PORT}/context/global/nhd_testlog?store=default")"
+if [ "$DP_COUNT_2" != "$DP_COUNT_1" ]; then
+  printf 'FAIL nhd-ctl displayPowerAt: expected rbe to suppress duplicate nhd.displayPower.out1 (%s -> %s)\n' "$DP_COUNT_1" "$DP_COUNT_2" >&2
+  exit 1
+fi
 fire_inject "Display standby OUT1"
-wait_nhd 'g.get("displayPower",{}).get("out1") == "standby"'
+wait_nhd "g.get('displayPower',{}).get('out1') == 'standby' and isinstance(g.get('displayPowerAt',{}).get('out1'), int) and g['displayPowerAt']['out1'] > ${DPA_T2}"
+DPA_T3="$(python3 -c 'import json,sys,urllib.request; d=json.loads(urllib.request.urlopen(sys.argv[1],timeout=3).read()); print(json.loads(d["msg"])["displayPowerAt"]["out1"])' "http://127.0.0.1:${NR_PORT}/context/global/nhd?store=default")"
 wait_log "any(e['t'] == 'nhd.displayPower.out1' and e['p'] == 'standby' for e in g)"
+wait_log "any(e['t'] == 'nhd.displayPowerAt.out1' and e['p'] == ${DPA_T3} for e in g)"
 assert_sent 'config set device cec standby OUT1-MAIN'
-printf 'PASS nhd-ctl displayPower (CEC on/standby)\n'
+printf 'PASS nhd-ctl displayPower + displayPowerAt (CEC on/repeat-on/standby)\n'
 
 # 9. Input port (video_source_switch hdmi / usb-c)
 fire_inject "IN1 use USB-C"
