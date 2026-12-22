@@ -29,12 +29,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-## claimed
-
 - **Q56** [feature] lock-demo: source-first layout and wiring for P3, P9 and P6 (ADR 0026) (2026-12-22)
   - After nhd-zones-ui 2.0.0 and nhd-videowall-ui 4.0.0 land. tools/nhd_panel_layout.py moves inputs to the left on P3, P9, P6 (<= 18 buttons per page), regenerate panel source and manifest, rewire Room tab per both READMEs, extend sites/lock-demo/test.sh. Then Ryan bench pass.
   - From the Q55 review: every P6 exit (Home, mode tabs, any local page flip) must also send _SCENES or _BACK_TG to nhd-videowall-ui 4.0.0, or the selected input and holds survive leaving P6 (components/README.md 'Migrating from 3.x to 4.0.0'). Check the same for nhd-zones-ui 2.0.0 exits on P3/P9.
-  - branch: Messaiga/feat/q56-lockdemo-source-first
   - dispatch: ctx_8b85d5211622 (codex gpt-6.3-astra high, feature role)
   - retry: {
   - "ok": false,
@@ -64,6 +61,11 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - }
   - }
   - retry dispatch: ctx_2b8fd4952e9e
+  - branch: Messaiga/feat/q56-lockdemo-source-first
+  - ship: no other-family reviewer available (gpt-6.3-astra via codex: exit 1, no verdict (ttps://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 6:24 PM.
+ERROR: You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 6:24 PM.))
+
+## claimed
 
 ## queued
 
