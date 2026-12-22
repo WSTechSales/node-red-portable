@@ -4,9 +4,11 @@
 Produces a Synergy Touch Panel `.panel.json` (with blanked device credentials) preserving the base
 panel's metadata (background, device UUID/tpID/presetCommandsTab, theme, network, etc.).
 
-Pages: P1 Home, P2 Lock, P3 Zones, P9 Zone displays, and (unless --no-videowall) P4 Video Walls,
-P5 Scenes and P6 Wall Routing. P3..P6 share one 92 px top bar: Back | Zones | Video Wall | Multiview
-(P6 replaces Multiview with Scenes; P9 is a drill-down from P3 with Back | Zone On | Zone Off).
+Pages: P1 Home (status banner + Displays On/Off), P2 Lock (LOCK1), P3 Zones, P9 Zone displays,
+(unless --no-videowall) P4 Video Walls, P5 Scenes and P6 Wall Routing, P7 Service, and P8 Service
+keypad (LOCK2). P3..P6 share one 92 px top bar:
+Back | Zones | Video Wall | Multiview (P6 replaces Multiview with Scenes; P9 is a drill-down
+from P3 with Back | Zone On | Zone Off; P7 has Back | Service | Home).
 Every page stays within Synergy's 18-button limit (`MAX_BUTTONS_PER_PAGE`).
 Every status of every button must pass `check_button_text_fit`, also with the longest runtime
 labels the flow components push (`runtime_text_samples`); `build_nhd_panel` raises otherwise.
@@ -192,7 +194,7 @@ PAD_H = 20           # total horizontal padding inside a button
 # Longest realistic labels the flow components push at runtime (feedback replaces text1/text2).
 RUNTIME_LABEL = "Conference PC 12"
 RUNTIME_PAGE = "10/12"
-BACK_PATHS = ("NHD_BACK", "NHD_VW_BACK_W", "NHD_VW_BACK_SC", "NHD_VW_BACK_TG")
+BACK_PATHS = ("NHD_BACK", "NHD_VW_BACK_W", "NHD_VW_BACK_SC", "NHD_VW_BACK_TG", "NHD_SVC_BACK")
 _PAGER_RE = re.compile(r"_(UP|DN|PREV|NEXT)$")
 _SLOT_RE = re.compile(r"^NHD_(Z_Z|Z_D|Z_SRC|VW_W|VW_SC|VW_SRC|VW_TG)\d+$")
 _PWR_RE = re.compile(r"^NHD_Z_(DISP|ZONE)_(ON|OFF)$")
@@ -235,7 +237,36 @@ def runtime_text_samples(path: str) -> List[Tuple[str, str]]:
         return [("Back", "Hold: Lock"), ("Back", "Hold to lock")]
     if path == "NHD_Z_BACK":
         return [("Back", "Zones")]
-    if path == "LOCK1_PIN":
+    if path == "NHD_HOME_STATUS":
+        return [
+            ("NHD Online", "Up 99d 23:59"),
+            ("NHD Online", "Online"),
+            ("NHD Offline", "Waiting..."),
+            ("NHD Offline", "Offline"),
+        ]
+    if path in ("NHD_HOME_DISP_ON", "NHD_HOME_DISP_OFF"):
+        return [
+            ("Displays On", "No ack: OUT1, OUT2, OUT3, OUT4, OUT5"),
+            ("Displays Off", "All acked"),
+            ("Displays On", "Waiting..."),
+            ("Displays Off", "No decoders"),
+            ("Displays On", "Offline"),
+        ]
+    if re.match(r"^NHD_SVC_CAT\d+$", path):
+        return [
+            ("All endpoints", "Rebooting 12:34"),
+            ("Encoders", "12 encoders"),
+            ("Controller", "Offline"),
+            ("Zones", "12 zones"),
+        ]
+    if re.match(r"^NHD_SVC_TGT\d+$", path):
+        return [
+            (RUNTIME_LABEL, "hold 3 s to reboot"),
+            (RUNTIME_LABEL, "Rebooting 12:34"),
+            ("All endpoints", "hold 3 s to reboot"),
+            (RUNTIME_LABEL, "Offline"),
+        ]
+    if path in ("LOCK1_PIN", "LOCK2_PIN"):
         return [("Wrong PIN", ""), ("•" * 8, "")]
     return []
 
@@ -335,18 +366,20 @@ def _pager_statuses(
 def _slot_statuses(
     label: str,
     *,
-    icon_name: str,
-    icon_size: int,
+    icon_name: Optional[str],
+    icon_size: int = 20,
     text1_size: int,
     text2_size: int,
 ) -> List[Dict[str, Any]]:
     """Status 1 standby, 2 selected/active (teal + mint), 3 empty (hidden, disabled)."""
+    icon_1 = _icon(icon_name, WS_TEXT_PRIMARY, icon_size) if icon_name else None
+    icon_2 = _icon(icon_name, WS_MINT, icon_size) if icon_name else None
     return [
         _status(
             1,
             bg=WS_SURFACE_DARK,
             opacity=90,
-            icon=_icon(icon_name, WS_TEXT_PRIMARY, icon_size),
+            icon=icon_1,
             text1=label,
             text1_size=text1_size,
             text1_color=WS_TEXT_PRIMARY,
@@ -358,7 +391,7 @@ def _slot_statuses(
             2,
             bg=WS_TEAL_DEEP,
             opacity=95,
-            icon=_icon(icon_name, WS_MINT, icon_size),
+            icon=icon_2,
             text1=label,
             text1_size=text1_size,
             text1_color=WS_MINT,
@@ -383,14 +416,14 @@ def _slot_statuses(
 
 
 # ---------------------------------------------------------------------------
-# P1 Home and P2 Lock
+# P1 Home and P2 / P8 Lock keypads
 # ---------------------------------------------------------------------------
 
 
 def _build_home_page(title: str, subtitle: str) -> Dict[str, Any]:
     elements = [
         _element(
-            [SAFE_LEFT, 48, SAFE_RIGHT, 320],
+            [SAFE_LEFT, SAFE_TOP, SAFE_RIGHT, 174],
             page_path="P1",
             path="P1_TITLE",
             name="Title",
@@ -401,20 +434,52 @@ def _build_home_page(title: str, subtitle: str) -> Dict[str, Any]:
                     bg=WS_SURFACE_DARK,
                     opacity=80,
                     text1=title,
-                    text1_size=52,
+                    text1_size=46,
                     text1_color=WS_TEXT_PRIMARY,
                     text2=subtitle,
-                    text2_size=24,
+                    text2_size=22,
                     text2_color=WS_TEXT_SECONDARY,
                     disable=True,
                 )
             ],
         ),
         _element(
-            [416, 400, 920, 580],
+            [SAFE_LEFT, 194, SAFE_RIGHT, 344],
+            page_path="P1",
+            path="NHD_HOME_STATUS",
+            name="NHD Status",
+            dynamic_text=True,
+            show_pressed=True,
+            statuses=[
+                _status(
+                    1,
+                    bg=WS_ERROR_BG,
+                    opacity=95,
+                    text1="NHD Offline",
+                    text1_size=36,
+                    text1_color=WS_ERROR_FG,
+                    text2="Waiting...",
+                    text2_size=20,
+                    text2_color=WS_ERROR_FG,
+                ),
+                _status(
+                    2,
+                    bg=WS_TEAL_DEEP,
+                    opacity=95,
+                    text1="NHD Online",
+                    text1_size=36,
+                    text1_color=WS_MINT,
+                    text2="Up 0:00",
+                    text2_size=20,
+                    text2_color=WS_TEXT_PRIMARY,
+                ),
+            ],
+        ),
+        _element(
+            [SAFE_LEFT, 372, SAFE_RIGHT, 540],
             page_path="P1",
             path="LOCK1_OPEN",
-            name="Routing",
+            name="Control",
             page_flip_to="P2",
             statuses=[
                 _status(
@@ -422,7 +487,7 @@ def _build_home_page(title: str, subtitle: str) -> Dict[str, Any]:
                     bg=WS_MINT,
                     opacity=100,
                     icon=_icon("btn-lock", WS_SURFACE_DARK, 36),
-                    text1="Routing",
+                    text1="Control",
                     text1_size=40,
                     text1_color=WS_SURFACE_DARK,
                     text2="Tap to open",
@@ -431,15 +496,31 @@ def _build_home_page(title: str, subtitle: str) -> Dict[str, Any]:
                 )
             ],
         ),
+        _element(
+            [SAFE_LEFT, 568, 658, SAFE_BOTTOM],
+            page_path="P1",
+            path="NHD_HOME_DISP_ON",
+            name="Displays On",
+            dynamic_text=True,
+            statuses=_power_statuses("Displays On", text1_size=28, text2_size=16),
+        ),
+        _element(
+            [678, 568, SAFE_RIGHT, SAFE_BOTTOM],
+            page_path="P1",
+            path="NHD_HOME_DISP_OFF",
+            name="Displays Off",
+            dynamic_text=True,
+            statuses=_power_statuses("Displays Off", text1_size=28, text2_size=16),
+        ),
     ]
     return _page("P1", "Home", elements)
 
 
-def _digit_key(rect: Sequence[int], digit: str) -> Dict[str, Any]:
+def _digit_key(rect: Sequence[int], digit: str, *, page_path: str = "P2", lock_prefix: str = "LOCK1") -> Dict[str, Any]:
     return _element(
         rect,
-        page_path="P2",
-        path=f"LOCK1_K{digit}",
+        page_path=page_path,
+        path=f"{lock_prefix}_K{digit}",
         name=digit,
         statuses=[
             _status(
@@ -454,14 +535,21 @@ def _digit_key(rect: Sequence[int], digit: str) -> Dict[str, Any]:
     )
 
 
-def _build_lock_page() -> Dict[str, Any]:
+def _build_lock_page(
+    *,
+    page_path: str = "P2",
+    lock_prefix: str = "LOCK1",
+    page_name: str = "Lock",
+    return_page: str = "P1",
+    prompt: str = "Enter PIN",
+) -> Dict[str, Any]:
     pin_statuses = [
         _status(
             status_id,
             bg=bg,
             opacity=opacity,
             icon=_icon("btn-lock", icon_color, 28),
-            text1="Enter PIN",
+            text1=prompt,
             text1_size=40,
             text1_color=text_color,
             text2="",
@@ -477,8 +565,8 @@ def _build_lock_page() -> Dict[str, Any]:
     elements: List[Dict[str, Any]] = [
         _element(
             [SAFE_LEFT, SAFE_TOP, SAFE_RIGHT, 140],
-            page_path="P2",
-            path="LOCK1_PIN",
+            page_path=page_path,
+            path=f"{lock_prefix}_PIN",
             name="PIN Display",
             dynamic_text=True,
             show_pressed=False,
@@ -496,15 +584,15 @@ def _build_lock_page() -> Dict[str, Any]:
         return [col_x[col], row_y[row], col_x[col] + col_w, row_y[row] + row_h]
 
     for n in range(9):
-        elements.append(_digit_key(key_rect(n // 3, n % 3), str(n + 1)))
+        elements.append(_digit_key(key_rect(n // 3, n % 3), str(n + 1), page_path=page_path, lock_prefix=lock_prefix))
 
     elements.append(
         _element(
             key_rect(3, 0),
-            page_path="P2",
-            path="LOCK1_BACK",
+            page_path=page_path,
+            path=f"{lock_prefix}_BACK",
             name="Back",
-            page_flip_to="P1",
+            page_flip_to=return_page,
             statuses=[
                 _status(
                     1,
@@ -518,12 +606,12 @@ def _build_lock_page() -> Dict[str, Any]:
             ],
         )
     )
-    elements.append(_digit_key(key_rect(3, 1), "0"))
+    elements.append(_digit_key(key_rect(3, 1), "0", page_path=page_path, lock_prefix=lock_prefix))
     elements.append(
         _element(
             key_rect(3, 2),
-            page_path="P2",
-            path="LOCK1_DEL",
+            page_path=page_path,
+            path=f"{lock_prefix}_DEL",
             name="Delete",
             statuses=[
                 _status(
@@ -541,7 +629,7 @@ def _build_lock_page() -> Dict[str, Any]:
             ],
         )
     )
-    return _page("P2", "Lock", elements)
+    return _page(page_path, page_name, elements)
 
 
 # ---------------------------------------------------------------------------
@@ -714,15 +802,16 @@ def _list_column(
     prev_suffix: str,
     next_suffix: str,
     label: str,
-    icon_name: str,
+    icon_name: Optional[str],
     slot_count: int = 4,
     pager_h: int = INPUT_PAGER_H,
     slot_h: int = INPUT_SLOT_H,
+    pager_icon_size: int = 18,
     text1_size: int = 20,
     text2_size: int = 14,
 ) -> List[Dict[str, Any]]:
     x0, x1 = INPUTS_X
-    pager = dict(icon_size=18, text2_size=13)
+    pager = dict(icon_size=pager_icon_size, text2_size=13)
     top = CONTENT_TOP
     elements = [
         _element(
@@ -1009,6 +1098,94 @@ def _build_wall_routing_page() -> Dict[str, Any]:
     return _page("P6", "Wall Routing", elements)
 
 
+def _build_service_page() -> Dict[str, Any]:
+    # Top bar: Back (tap P1 / hold 600 ms relock P8, handled by flow) | Service header | Home (local flip to P1).
+    # Total buttons: 3 (top bar) + 7 (5 categories + 2 pagers) + 8 (6 targets + 2 pagers) = 18.
+    top_bar = [
+        _element(
+            [BACK_X[0], TOP_BAR_TOP, BACK_X[1], TOP_BAR_BOTTOM],
+            page_path="P7",
+            path="NHD_SVC_BACK",
+            name="Back",
+            statuses=[
+                _status(
+                    1,
+                    bg=WS_SURFACE_ACTION,
+                    opacity=98,
+                    icon=_icon("btn-left-arrow", WS_TEXT_WHITE, 16),
+                    text1="Back",
+                    text1_size=18,
+                    text1_color=WS_TEXT_WHITE,
+                    text2="Hold: Lock",
+                    text2_size=12,
+                    text2_color=WS_TEXT_SUBTLE,
+                )
+            ],
+        ),
+        _element(
+            [TAB_DISP_X[0], TOP_BAR_TOP, TAB_VW_X[1], TOP_BAR_BOTTOM],
+            page_path="P7",
+            path="P7_TITLE",
+            name="Service",
+            show_pressed=False,
+            statuses=[
+                _status(
+                    1,
+                    bg=WS_SURFACE_DARK,
+                    opacity=80,
+                    text1="Service",
+                    text1_size=26,
+                    text1_color=WS_TEXT_PRIMARY,
+                    text2="Hold 3 s to reboot",
+                    text2_size=14,
+                    text2_color=WS_TEXT_SECONDARY,
+                    disable=True,
+                )
+            ],
+        ),
+        _mode_tab(
+            TAB_MV_X,
+            page_path="P7",
+            path="P7_HOME",
+            label="Home",
+            icon_name="btn-left-arrow",
+            style=_TAB_INACTIVE,
+            page_flip_to="P1",
+        ),
+    ]
+    elements = (
+        top_bar
+        + _list_column(
+            "P7",
+            "NHD_SVC_CAT",
+            prev_suffix="PREV",
+            next_suffix="NEXT",
+            label="Category",
+            icon_name=None,
+            slot_count=5,
+            pager_h=60,
+            slot_h=86,
+            pager_icon_size=16,
+            text1_size=22,
+            text2_size=14,
+        )
+        + _paged_grid(
+            "P7",
+            prev_path="NHD_SVC_TGT_PREV",
+            slot_prefix="NHD_SVC_TGT",
+            next_path="NHD_SVC_TGT_NEXT",
+            label="Target",
+            icon_name="btn-all-display",
+            prev_x=TARGETS_PREV_X,
+            cols=TARGETS_COLS,
+            rows=TARGETS_ROWS,
+            next_x=TARGETS_NEXT_X,
+            slot_sizes=dict(icon_size=28, text1_size=24, text2_size=16),
+        )
+    )
+    return _page("P7", "Service", elements)
+
+
 def check_page_button_limits(panel: Dict[str, Any]) -> List[str]:
     """Return errors for any page exceeding Synergy's MAX_BUTTONS_PER_PAGE cap."""
     errors: List[str] = []
@@ -1046,6 +1223,16 @@ def build_nhd_panel(
     ]
     if include_videowall:
         pages += [_build_walls_page(), _build_scenes_page(), _build_wall_routing_page()]
+    pages += [
+        _build_service_page(),
+        _build_lock_page(
+            page_path="P8",
+            lock_prefix="LOCK2",
+            page_name="Service Lock",
+            return_page="P1",
+            prompt="Service PIN",
+        ),
+    ]
 
     panel["pages"] = pages
     limit_errors = check_page_button_limits(panel)

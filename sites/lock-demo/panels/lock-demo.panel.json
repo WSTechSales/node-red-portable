@@ -33666,15 +33666,15 @@
           {
             "position": [
               92.000000001,
-              48.000000001,
+              24.000000001,
               1244.000000001,
-              320.000000001
+              174.000000001
             ],
             "outRect": [
               92.000000001,
-              48.000000001,
+              24.000000001,
               1244.000000001,
-              320.000000001
+              174.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -33703,7 +33703,7 @@
                   },
                   "backgroundFillOpacity": 80,
                   "text1": "Lock demo",
-                  "text1FontSize": 52,
+                  "text1FontSize": 46,
                   "text1Color": {
                     "name": "WsTextPrimary",
                     "value": 4293125091,
@@ -33712,7 +33712,7 @@
                   },
                   "text1Alignment": "center",
                   "text2": "Enter the PIN to reach Routing",
-                  "text2FontSize": 24,
+                  "text2FontSize": 22,
                   "text2Color": {
                     "name": "WsTextSecondary",
                     "value": 4291350746,
@@ -33726,16 +33726,107 @@
           },
           {
             "position": [
-              416.000000001,
-              400.000000001,
-              920.000000001,
-              580.000000001
+              92.000000001,
+              194.000000001,
+              1244.000000001,
+              344.000000001
             ],
             "outRect": [
-              416.000000001,
-              400.000000001,
-              920.000000001,
-              580.000000001
+              92.000000001,
+              194.000000001,
+              1244.000000001,
+              344.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_HOME_STATUS",
+              "pagePath": "P1",
+              "name": "NHD Status",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsErrorBg",
+                    "value": 4282062362,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "NHD Offline",
+                  "text1FontSize": 36,
+                  "text1Color": {
+                    "name": "WsErrorFg",
+                    "value": 4294929259,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Waiting...",
+                  "text2FontSize": 20,
+                  "text2Color": {
+                    "name": "WsErrorFg",
+                    "value": 4294929259,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "NHD Online",
+                  "text1FontSize": 36,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Up 0:00",
+                  "text2FontSize": 20,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              372.000000001,
+              1244.000000001,
+              540.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              372.000000001,
+              1244.000000001,
+              540.000000001
             ],
             "shape": "entire",
             "outShape": "normal",
@@ -33744,7 +33835,7 @@
               "type": "setAndGet",
               "path": "LOCK1_OPEN",
               "pagePath": "P1",
-              "name": "Routing",
+              "name": "Control",
               "surname": "",
               "longPressInterval": 0,
               "allowingDynamicText": false,
@@ -33770,7 +33861,7 @@
                     "flag": 0
                   },
                   "backgroundFillOpacity": 100,
-                  "text1": "Routing",
+                  "text1": "Control",
                   "text1FontSize": 40,
                   "text1Color": {
                     "name": "WsSurfaceDark",
@@ -33784,6 +33875,188 @@
                   "text2Color": {
                     "name": "WsSurfaceDark",
                     "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              568.000000001,
+              658.000000001,
+              732.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              568.000000001,
+              658.000000001,
+              732.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_HOME_DISP_ON",
+              "pagePath": "P1",
+              "name": "Displays On",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Displays On",
+                  "text1FontSize": 28,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Displays On",
+                  "text1FontSize": 28,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              678.000000001,
+              568.000000001,
+              1244.000000001,
+              732.000000001
+            ],
+            "outRect": [
+              678.000000001,
+              568.000000001,
+              1244.000000001,
+              732.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_HOME_DISP_OFF",
+              "pagePath": "P1",
+              "name": "Displays Off",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Displays Off",
+                  "text1FontSize": 28,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Displays Off",
+                  "text1FontSize": 28,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
                     "opacity": 100,
                     "flag": 0
                   },
@@ -43478,6 +43751,2925 @@
                   "text2Color": {
                     "name": "WsTextDisabled",
                     "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          }
+        ],
+        "type": "custom",
+        "gridColumnCount": 32,
+        "gridRowCount": 32,
+        "displayGrid": true,
+        "snapToGrid": false,
+        "canvasWidth": 1280.000000001,
+        "canvasHeight": 800.000000001
+      },
+      "background": null
+    },
+    {
+      "tab": {
+        "name": "Service",
+        "componentID": "P7"
+      },
+      "layout": {
+        "elements": [
+          {
+            "position": [
+              92.000000001,
+              24.000000001,
+              302.000000001,
+              116.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              24.000000001,
+              302.000000001,
+              116.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_BACK",
+              "pagePath": "P7",
+              "name": "Back",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-left-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
+                    "color": 4294967295,
+                    "width": 16.000000001,
+                    "height": 16.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceAction",
+                    "value": 4281744971,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 98,
+                  "text1": "Back",
+                  "text1FontSize": 18,
+                  "text1Color": {
+                    "name": "WsTextWhite",
+                    "value": 4294967295,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Hold: Lock",
+                  "text2FontSize": 12,
+                  "text2Color": {
+                    "name": "WsTextSubtle",
+                    "value": 4291876834,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              318.000000001,
+              24.000000001,
+              930.000000001,
+              116.000000001
+            ],
+            "outRect": [
+              318.000000001,
+              24.000000001,
+              930.000000001,
+              116.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "P7_TITLE",
+              "pagePath": "P7",
+              "name": "Service",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": false,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 80,
+                  "text1": "Service",
+                  "text1FontSize": 26,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Hold 3 s to reboot",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              946.000000001,
+              24.000000001,
+              1244.000000001,
+              116.000000001
+            ],
+            "outRect": [
+              946.000000001,
+              24.000000001,
+              1244.000000001,
+              116.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "P7_HOME",
+              "pagePath": "P7",
+              "name": "Home",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-left-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
+                    "color": 4291350746,
+                    "width": 22.000000001,
+                    "height": 22.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Home",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 12,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              132.000000001,
+              416.000000001,
+              192.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              132.000000001,
+              416.000000001,
+              192.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_CAT_PREV",
+              "pagePath": "P7",
+              "name": "Categorys Prev",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-up-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
+                    "color": 4291350746,
+                    "width": 16.000000001,
+                    "height": 16.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 88,
+                  "text1": "",
+                  "text1FontSize": 13,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "1/1",
+                  "text2FontSize": 13,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": true,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-up-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<polygon fill=\"#FFF\" points=\"8.1,242.2 82.1,314.6 199.1,194.9 199.1,490 306.1,490 306.1,210.5 407.9,314.6 481.9,242.2 245,0\n\t\t\"/>\n</g>\n</svg>",
+                    "color": 4288587958,
+                    "width": 16.000000001,
+                    "height": 16.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 45,
+                  "text1": "",
+                  "text1FontSize": 13,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "1/1",
+                  "text2FontSize": 13,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              200.000000001,
+              416.000000001,
+              286.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              200.000000001,
+              416.000000001,
+              286.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_CAT1",
+              "pagePath": "P7",
+              "name": "Category 1",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Category 1",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Category 1",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              294.000000001,
+              416.000000001,
+              380.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              294.000000001,
+              416.000000001,
+              380.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_CAT2",
+              "pagePath": "P7",
+              "name": "Category 2",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Category 2",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Category 2",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              388.000000001,
+              416.000000001,
+              474.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              388.000000001,
+              416.000000001,
+              474.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_CAT3",
+              "pagePath": "P7",
+              "name": "Category 3",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Category 3",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Category 3",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              482.000000001,
+              416.000000001,
+              568.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              482.000000001,
+              416.000000001,
+              568.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_CAT4",
+              "pagePath": "P7",
+              "name": "Category 4",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Category 4",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Category 4",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              576.000000001,
+              416.000000001,
+              662.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              576.000000001,
+              416.000000001,
+              662.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_CAT5",
+              "pagePath": "P7",
+              "name": "Category 5",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Category 5",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Category 5",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 22,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              670.000000001,
+              416.000000001,
+              730.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              670.000000001,
+              416.000000001,
+              730.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_CAT_NEXT",
+              "pagePath": "P7",
+              "name": "Categorys Next",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-down-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
+                    "color": 4291350746,
+                    "width": 16.000000001,
+                    "height": 16.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 88,
+                  "text1": "",
+                  "text1FontSize": 13,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "1/1",
+                  "text2FontSize": 13,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": true,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-down-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n<g>\n\t<polygon fill=\"#FFF\" points=\"481.9,247.8 408,175.4 290.9,295.1 290.9,0 183.9,0 183.9,279.5 82.1,175.4 8.1,247.8 245,490 \t\"/>\n</g>\n</svg>",
+                    "color": 4288587958,
+                    "width": 16.000000001,
+                    "height": 16.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 45,
+                  "text1": "",
+                  "text1FontSize": 13,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "1/1",
+                  "text2FontSize": 13,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              436.000000001,
+              132.000000001,
+              508.000000001,
+              732.000000001
+            ],
+            "outRect": [
+              436.000000001,
+              132.000000001,
+              508.000000001,
+              732.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_TGT_PREV",
+              "pagePath": "P7",
+              "name": "Targets Prev",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-left-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
+                    "color": 4291350746,
+                    "width": 26.000000001,
+                    "height": 26.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 88,
+                  "text1": "",
+                  "text1FontSize": 14,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "1/1",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": true,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-left-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
+                    "color": 4288587958,
+                    "width": 26.000000001,
+                    "height": 26.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 45,
+                  "text1": "",
+                  "text1FontSize": 14,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "1/1",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              520.000000001,
+              132.000000001,
+              834.000000001,
+              324.000000001
+            ],
+            "outRect": [
+              520.000000001,
+              132.000000001,
+              834.000000001,
+              324.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_TGT1",
+              "pagePath": "P7",
+              "name": "Target 1",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4293125091,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Target 1",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4281204696,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Target 1",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              846.000000001,
+              132.000000001,
+              1160.000000001,
+              324.000000001
+            ],
+            "outRect": [
+              846.000000001,
+              132.000000001,
+              1160.000000001,
+              324.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_TGT2",
+              "pagePath": "P7",
+              "name": "Target 2",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4293125091,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Target 2",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4281204696,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Target 2",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              520.000000001,
+              336.000000001,
+              834.000000001,
+              528.000000001
+            ],
+            "outRect": [
+              520.000000001,
+              336.000000001,
+              834.000000001,
+              528.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_TGT3",
+              "pagePath": "P7",
+              "name": "Target 3",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4293125091,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Target 3",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4281204696,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Target 3",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              846.000000001,
+              336.000000001,
+              1160.000000001,
+              528.000000001
+            ],
+            "outRect": [
+              846.000000001,
+              336.000000001,
+              1160.000000001,
+              528.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_TGT4",
+              "pagePath": "P7",
+              "name": "Target 4",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4293125091,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Target 4",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4281204696,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Target 4",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              520.000000001,
+              540.000000001,
+              834.000000001,
+              732.000000001
+            ],
+            "outRect": [
+              520.000000001,
+              540.000000001,
+              834.000000001,
+              732.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_TGT5",
+              "pagePath": "P7",
+              "name": "Target 5",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4293125091,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Target 5",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4281204696,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Target 5",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              846.000000001,
+              540.000000001,
+              1160.000000001,
+              732.000000001
+            ],
+            "outRect": [
+              846.000000001,
+              540.000000001,
+              1160.000000001,
+              732.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_TGT6",
+              "pagePath": "P7",
+              "name": "Target 6",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4293125091,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Target 6",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-all-display",
+                    "xml": "<svg width=\"40px\" height=\"40px\" viewBox=\"0 0 40 40\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g id=\"页面-1\" stroke=\"none\" stroke-width=\"1\" fill=\"none\" fill-rule=\"evenodd\">\n        <g id=\"Touch-windows-UI-Cuts\" transform=\"translate(-207.000000, -375.000000)\" fill=\"#F2F2F2\">\n            <g id=\"Icon-alldisplay\" transform=\"translate(207.000000, 375.000000)\">\n                <path d=\"M35,4 C36.6568542,4 38,5.36948194 38,7.05882353 L38,26.9411765 C38,28.6305181 36.6568542,30 35,30 L5,30 C3.34314575,30 2,28.6305181 2,26.9411765 L2,7.05882353 C2,5.36948194 3.34314575,4 5,4 L35,4 Z M34.4230769,7 L5.57692308,7 C5.29812549,7 5.06551695,7.1987142 5.01172103,7.46287833 L5,7.57971014 L5,26.4202899 C5,26.7004343 5.19775884,26.9341665 5.46065295,26.9882224 L5.57692308,27 L34.4230769,27 C34.7018745,27 34.9344831,26.8012858 34.988279,26.5371217 L35,26.4202899 L35,7.57971014 C35,7.29956571 34.8022412,7.06583346 34.539347,7.01177765 L34.4230769,7 Z\" id=\"矩形\" fill-rule=\"nonzero\"></path>\n                <path d=\"M27.7506562,33 C28.4406497,33 29,33.6715729 29,34.5 C29,35.264702 28.5233938,35.895753 27.9073712,35.9883129 L27.7506562,36 L13.2493438,36 C12.5593503,36 12,35.3284271 12,34.5 C12,33.735298 12.4766062,33.104247 13.0926288,33.0116871 L13.2493438,33 L27.7506562,33 Z\" id=\"直线-6备份\"></path>\n                <path d=\"M25.7175144,11.4393398 C26.3033009,10.8535534 27.2530483,10.8535534 27.8388348,11.4393398 C28.4246212,12.0251263 28.4246212,12.9748737 27.8388348,13.5606602 L27.8388348,13.5606602 L20.0606602,21.3388348 C20.0207202,21.3787747 19.9790882,21.4159916 19.935995,21.4504852 C19.8964971,21.5035631 19.8519163,21.5546854 19.8033009,21.6033009 C19.2175144,22.1890873 18.267767,22.1890873 17.6819805,21.6033009 L13.4393398,17.3606602 C12.8535534,16.7748737 12.8535534,15.8251263 13.4393398,15.2393398 C14.0251263,14.6535534 14.9748737,14.6535534 15.5606602,15.2393398 L18.739,18.417 Z\" id=\"形状结合\"></path>\n            </g>\n        </g>\n    </g>\n</svg>",
+                    "color": 4281204696,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsTealDeep",
+                    "value": 4278924592,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Target 6",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsMint",
+                    "value": 4281204696,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 3,
+                  "disableComponent": true,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 12,
+                  "text1": "",
+                  "text1FontSize": 24,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              1172.000000001,
+              132.000000001,
+              1244.000000001,
+              732.000000001
+            ],
+            "outRect": [
+              1172.000000001,
+              132.000000001,
+              1244.000000001,
+              732.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "NHD_SVC_TGT_NEXT",
+              "pagePath": "P7",
+              "name": "Targets Next",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-right-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<g>\n\t\t<polygon fill=\"#FFF\" points=\"247.8,8.1 175.4,82.1 295.1,199.1 0,199.1 0,306.1 279.5,306.1 175.4,407.9 247.8,481.9 490,245\n\t\t\t\"/>\n\t</g>\n</g>\n</svg>",
+                    "color": 4291350746,
+                    "width": 26.000000001,
+                    "height": 26.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 88,
+                  "text1": "",
+                  "text1FontSize": 14,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "1/1",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": true,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-right-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\n<g>\n\t<g>\n\t\t<polygon fill=\"#FFF\" points=\"247.8,8.1 175.4,82.1 295.1,199.1 0,199.1 0,306.1 279.5,306.1 175.4,407.9 247.8,481.9 490,245\n\t\t\t\"/>\n\t</g>\n</g>\n</svg>",
+                    "color": 4288587958,
+                    "width": 26.000000001,
+                    "height": 26.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 45,
+                  "text1": "",
+                  "text1FontSize": 14,
+                  "text1Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "1/1",
+                  "text2FontSize": 14,
+                  "text2Color": {
+                    "name": "WsTextDisabled",
+                    "value": 4288587958,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          }
+        ],
+        "type": "custom",
+        "gridColumnCount": 32,
+        "gridRowCount": 32,
+        "displayGrid": true,
+        "snapToGrid": false,
+        "canvasWidth": 1280.000000001,
+        "canvasHeight": 800.000000001
+      },
+      "background": null
+    },
+    {
+      "tab": {
+        "name": "Service Lock",
+        "componentID": "P8"
+      },
+      "layout": {
+        "elements": [
+          {
+            "position": [
+              92.000000001,
+              24.000000001,
+              1244.000000001,
+              140.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              24.000000001,
+              1244.000000001,
+              140.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_PIN",
+              "pagePath": "P8",
+              "name": "PIN Display",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": true,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": false,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": true,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-lock",
+                    "xml": "<svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g fill=\"#F2F2F2\">\n        <path d=\"M7 10V7a5 5 0 0 1 10 0v3h-2V7a3 3 0 0 0-6 0v3H7z\"/>\n        <path d=\"M6 10h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm0 2v8h12v-8H6z\"/>\n        <path d=\"M12 14a1.5 1.5 0 0 1 1 2.618V18h-2v-1.382A1.5 1.5 0 0 1 12 14z\"/>\n    </g>\n</svg>",
+                    "color": 4281204696,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "Service PIN",
+                  "text1FontSize": 40,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 20,
+                  "text2Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                },
+                {
+                  "id": 2,
+                  "disableComponent": true,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-lock",
+                    "xml": "<svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g fill=\"#F2F2F2\">\n        <path d=\"M7 10V7a5 5 0 0 1 10 0v3h-2V7a3 3 0 0 0-6 0v3H7z\"/>\n        <path d=\"M6 10h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm0 2v8h12v-8H6z\"/>\n        <path d=\"M12 14a1.5 1.5 0 0 1 1 2.618V18h-2v-1.382A1.5 1.5 0 0 1 12 14z\"/>\n    </g>\n</svg>",
+                    "color": 4294929259,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsErrorBg",
+                    "value": 4282062362,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 95,
+                  "text1": "Service PIN",
+                  "text1FontSize": 40,
+                  "text1Color": {
+                    "name": "WsErrorFg",
+                    "value": 4294929259,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 20,
+                  "text2Color": {
+                    "name": "WsErrorFg",
+                    "value": 4294929259,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              158.000000001,
+              464.000000001,
+              288.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              158.000000001,
+              464.000000001,
+              288.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K1",
+              "pagePath": "P8",
+              "name": "1",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "1",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              482.000000001,
+              158.000000001,
+              854.000000001,
+              288.000000001
+            ],
+            "outRect": [
+              482.000000001,
+              158.000000001,
+              854.000000001,
+              288.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K2",
+              "pagePath": "P8",
+              "name": "2",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "2",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              872.000000001,
+              158.000000001,
+              1244.000000001,
+              288.000000001
+            ],
+            "outRect": [
+              872.000000001,
+              158.000000001,
+              1244.000000001,
+              288.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K3",
+              "pagePath": "P8",
+              "name": "3",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "3",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              306.000000001,
+              464.000000001,
+              436.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              306.000000001,
+              464.000000001,
+              436.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K4",
+              "pagePath": "P8",
+              "name": "4",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "4",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              482.000000001,
+              306.000000001,
+              854.000000001,
+              436.000000001
+            ],
+            "outRect": [
+              482.000000001,
+              306.000000001,
+              854.000000001,
+              436.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K5",
+              "pagePath": "P8",
+              "name": "5",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "5",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              872.000000001,
+              306.000000001,
+              1244.000000001,
+              436.000000001
+            ],
+            "outRect": [
+              872.000000001,
+              306.000000001,
+              1244.000000001,
+              436.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K6",
+              "pagePath": "P8",
+              "name": "6",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "6",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              454.000000001,
+              464.000000001,
+              584.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              454.000000001,
+              464.000000001,
+              584.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K7",
+              "pagePath": "P8",
+              "name": "7",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "7",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              482.000000001,
+              454.000000001,
+              854.000000001,
+              584.000000001
+            ],
+            "outRect": [
+              482.000000001,
+              454.000000001,
+              854.000000001,
+              584.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K8",
+              "pagePath": "P8",
+              "name": "8",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "8",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              872.000000001,
+              454.000000001,
+              1244.000000001,
+              584.000000001
+            ],
+            "outRect": [
+              872.000000001,
+              454.000000001,
+              1244.000000001,
+              584.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K9",
+              "pagePath": "P8",
+              "name": "9",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "9",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              92.000000001,
+              602.000000001,
+              464.000000001,
+              732.000000001
+            ],
+            "outRect": [
+              92.000000001,
+              602.000000001,
+              464.000000001,
+              732.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_BACK",
+              "pagePath": "P8",
+              "name": "Back",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": true,
+              "pageFlipToId": "P1",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-left-arrow",
+                    "xml": "<svg version=\"1.1\" id=\"Capa_1\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" x=\"0px\" y=\"0px\"\n\t viewBox=\"0 0 490 490\" style=\"enable-background:new 0 0 490 490;\" xml:space=\"preserve\">\n\t<g>\n\t<polygon fill=\"#FFF\" points=\"242.2,481.9 314.6,408 194.9,290.9 490,290.9 490,183.9 210.5,183.9 314.6,82.1 242.2,8.1 0,245 \t\"/>\n</g>\n</svg>",
+                    "color": 4291350746,
+                    "width": 28.000000001,
+                    "height": 28.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 88,
+                  "text1": "Back",
+                  "text1FontSize": 34,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              482.000000001,
+              602.000000001,
+              854.000000001,
+              732.000000001
+            ],
+            "outRect": [
+              482.000000001,
+              602.000000001,
+              854.000000001,
+              732.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_K0",
+              "pagePath": "P8",
+              "name": "0",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": null,
+                  "backgroundFill": {
+                    "name": "WsSurfaceDark",
+                    "value": 4279638044,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 90,
+                  "text1": "0",
+                  "text1FontSize": 68,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "",
+                  "text2FontSize": 18,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text2Alignment": "center"
+                }
+              ]
+            }
+          },
+          {
+            "position": [
+              872.000000001,
+              602.000000001,
+              1244.000000001,
+              732.000000001
+            ],
+            "outRect": [
+              872.000000001,
+              602.000000001,
+              1244.000000001,
+              732.000000001
+            ],
+            "shape": "entire",
+            "outShape": "normal",
+            "button": {
+              "device": null,
+              "type": "setAndGet",
+              "path": "LOCK2_DEL",
+              "pagePath": "P8",
+              "name": "Delete",
+              "surname": "",
+              "longPressInterval": 0,
+              "allowingDynamicText": false,
+              "pageFlipEnabled": false,
+              "pageFlipToId": "",
+              "showPressedState": true,
+              "statuses": [
+                {
+                  "id": 1,
+                  "disableComponent": false,
+                  "icon": {
+                    "type": "svg",
+                    "name": "btn-backspace",
+                    "xml": "<svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\">\n    <g fill=\"#F2F2F2\">\n        <path d=\"M8.12 5H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8.12a2 2 0 0 1-1.56-.75L2 12l4.56-6.25A2 2 0 0 1 8.12 5zm0 2L4.47 12l3.65 5H20V7H8.12z\"/>\n        <path d=\"M11.79 9.29a1 1 0 0 1 1.42 0L14.5 10.59l1.29-1.3a1 1 0 1 1 1.42 1.42L15.91 12l1.3 1.29a1 1 0 0 1-1.42 1.42L14.5 13.41l-1.29 1.3a1 1 0 0 1-1.42-1.42L13.09 12l-1.3-1.29a1 1 0 0 1 0-1.42z\"/>\n    </g>\n</svg>",
+                    "color": 4293125091,
+                    "width": 24.000000001,
+                    "height": 24.000000001
+                  },
+                  "backgroundFill": {
+                    "name": "WsSurfaceElevated",
+                    "value": 4280296234,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "backgroundFillOpacity": 88,
+                  "text1": "Delete",
+                  "text1FontSize": 30,
+                  "text1Color": {
+                    "name": "WsTextPrimary",
+                    "value": 4293125091,
+                    "opacity": 100,
+                    "flag": 0
+                  },
+                  "text1Alignment": "center",
+                  "text2": "Hold to clear",
+                  "text2FontSize": 16,
+                  "text2Color": {
+                    "name": "WsTextSecondary",
+                    "value": 4291350746,
                     "opacity": 100,
                     "flag": 0
                   },

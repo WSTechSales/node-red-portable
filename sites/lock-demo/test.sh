@@ -248,6 +248,9 @@ keys = (
     "NHD_Z_DISP_ON", "NHD_Z_ZONE_OFF",
     "NHD_VW_W1", "NHD_VW_W2", "NHD_VW_SC1", "NHD_VW_SC2",
     "NHD_VW_TG1", "NHD_VW_SRC1", "NHD_VW_SRC2",
+    "NHD_HOME_STATUS", "NHD_HOME_DISP_ON", "NHD_HOME_DISP_OFF",
+    "LOCK2_PIN", "NHD_SVC_CAT1", "NHD_SVC_CAT2", "NHD_SVC_CAT3",
+    "NHD_SVC_CAT4", "NHD_SVC_CAT5", "NHD_SVC_TGT1", "NHD_SVC_TGT2",
 )
 summary = {k: b[k] for k in keys if k in b}
 print(json.dumps({"lastPage": p.get("lastPage"), "buttons": summary}))
@@ -258,6 +261,14 @@ press_digits() {
   local d
   for d in "$@"; do
     "$NR" press 1 "LOCK1_K${d}" 100 >/dev/null
+    sleep 0.25
+  done
+}
+
+press_lock2_digits() {
+  local d
+  for d in "$@"; do
+    "$NR" press 1 "LOCK2_K${d}" 100 >/dev/null
     sleep 0.25
   done
 }
@@ -335,6 +346,7 @@ seed_nhd() {
   "$NR" sim set "$SIM_NAME" usb '{}' >/dev/null
   "$NR" sim set "$SIM_NAME" sinkpower '{"OUT1-TL":"off","OUT2-TR":"off","OUT3-BL":"off","OUT4-BR":"off","OUT5":"off"}' >/dev/null
   "$NR" sim set "$SIM_NAME" cec '{"OUT1-TL":"standby","OUT2-TR":"standby","OUT3-BL":"standby","OUT4-BR":"standby","OUT5":"standby"}' >/dev/null
+  "$NR" sim set "$SIM_NAME" devicelist '"IN1-Media IN2-BYOD OUT1-TL OUT2-TR OUT3-BL OUT4-BR OUT5"' >/dev/null
 }
 
 if [ "$NR_CONTAINER" = "node-red-portable" ]; then
@@ -564,6 +576,162 @@ if st_out="$(panel_wait 'b.get("LOCK1_PIN", {}).get("status") == 1 and b.get("LO
   fi
 else
   fail_f HOLD-BACK-RELOCK "Hold Back relocks to P2" "LOCK1_PIN status=1 page=P2" "state=$(summarize_panel "$st_out")"
+fi
+
+# 13. P1 Home status banner shows NHD Online with ticking uptime
+if st_home="$(panel_wait 'b.get("NHD_HOME_STATUS", {}).get("status") == 2 and b.get("NHD_HOME_STATUS", {}).get("text1") == "NHD Online" and str(b.get("NHD_HOME_STATUS", {}).get("text2", "")).startswith("Up ")' 6)"; then
+  pass_f P1-HOME-BANNER "P1 Home status banner shows NHD Online and uptime"
+else
+  fail_f P1-HOME-BANNER "P1 Home status banner online" "status=2 NHD Online Up ..." "state=$(summarize_panel "$st_home")"
+fi
+
+# 14. P1 Displays On acked (first press and repeat press while already on -> nhd-ctl 2.5.1 displayPowerAt)
+got_cmd="" st_ack=""
+sim_snapshot "$WORK_DIR/nhd-dispon1-b.json"
+"$NR" press 1 NHD_HOME_DISP_ON 100 >/dev/null
+if got_cmd="$(wait_sim_cmds "$WORK_DIR/nhd-dispon1-b.json" 8 '["config set device cec onetouchplay OUT1-TL OUT2-TR OUT3-BL OUT4-BR OUT5"]')" && \
+   st_w="$(panel_wait 'b.get("NHD_HOME_DISP_ON", {}).get("text2") == "Waiting..."' 4)" && \
+   st_ack="$(panel_wait 'b.get("NHD_HOME_DISP_ON", {}).get("status") == 2 and b.get("NHD_HOME_DISP_ON", {}).get("text2") == "All acked"' 18)"; then
+  # Repeat Displays On while already on (must still ack via displayPowerAt, not rbe-suppressed displayPower).
+  sim_snapshot "$WORK_DIR/nhd-dispon2-b.json"
+  "$NR" press 1 NHD_HOME_DISP_ON 100 >/dev/null
+  if got_cmd2="$(wait_sim_cmds "$WORK_DIR/nhd-dispon2-b.json" 8 '["config set device cec onetouchplay OUT1-TL OUT2-TR OUT3-BL OUT4-BR OUT5"]')" && \
+     st_w2="$(panel_wait 'b.get("NHD_HOME_DISP_ON", {}).get("text2") == "Waiting..."' 4)" && \
+     st_ack2="$(panel_wait 'b.get("NHD_HOME_DISP_ON", {}).get("status") == 2 and b.get("NHD_HOME_DISP_ON", {}).get("text2") == "All acked"' 18)"; then
+    pass_f P1-DISP-ON-ACK "P1 Displays On and repeat Displays On show Waiting... then All acked"
+  else
+    fail_f P1-DISP-ON-ACK "Repeat Displays On acked" "Waiting... -> status=2 All acked" "cmds=${got_cmd2:-?} state=$(summarize_panel "${st_ack2:-${st_w2:-}}")"
+  fi
+else
+  fail_f P1-DISP-ON-ACK "Displays On acked" "cec onetouchplay OUT1..OUT5, Waiting... -> status=2 All acked" "cmds=${got_cmd:-?} state=$(summarize_panel "${st_ack:-${st_w:-}}")"
+fi
+
+# 15. P1 banner < 2 s release does nothing; >= 2 s hold opens P8 Service keypad
+"$NR" press 1 NHD_HOME_STATUS 500 >/dev/null
+# Wait past the 2 s banner timer so a broken Release handler would have flipped to P8.
+sleep 2.4
+if st_short="$(panel_wait 'p.get("lastPage") == "P2" and b.get("NHD_HOME_STATUS", {}).get("page") in (None, "")' 2)"; then
+  "$NR" press 1 NHD_HOME_STATUS 2300 >/dev/null
+  # Check lastPage (persistent) rather than NHD_HOME_STATUS.page, which the 1 s uptime tick replaces.
+  if st_p8="$(panel_wait 'p.get("lastPage") == "P8"' 5)"; then
+    pass_f P1-BANNER-HOLD-P8 "Banner short release stays off P8; 2 s hold opens P8 Service keypad"
+  else
+    fail_f P1-BANNER-HOLD-P8 "Banner 2 s hold opens P8" "lastPage=P8" "state=$(summarize_panel "$st_p8")"
+  fi
+else
+  fail_f P1-BANNER-HOLD-P8 "Banner short release stays off P8" "lastPage=P2, no page" "state=$(summarize_panel "$st_short")"
+fi
+
+# 16. P8 LOCK2 wrong PIN stays locked; right PIN 5678 unlocks to P7 Service
+press_lock2_digits 9 9 9 9
+if st_l2w="$(panel_wait 'b.get("LOCK2_PIN", {}).get("status") == 2 and "Wrong PIN" in str(b.get("LOCK2_PIN", {}).get("text1", "")) and p.get("lastPage") == "P8"' 4)"; then
+  press_lock2_digits 5 6 7 8
+  if st_l2ok="$(panel_wait 'b.get("LOCK2_PIN", {}).get("status") == 1 and b.get("LOCK2_PIN", {}).get("page") == "P7" and p.get("lastPage") == "P7" and b.get("NHD_SVC_CAT1", {}).get("text1") == "Controller" and b.get("NHD_SVC_CAT3", {}).get("text1") == "Encoders" and b.get("NHD_SVC_CAT5", {}).get("text1") == "Zones"' 5)"; then
+    pass_f LOCK2-PIN-P7 "LOCK2 rejects 9999 and unlocks 5678 to P7 Service"
+  else
+    fail_f LOCK2-PIN-P7 "LOCK2 unlocks 5678 to P7 Service" "page=P7, Controller/Encoders/Zones" "state=$(summarize_panel "$st_l2ok")"
+  fi
+else
+  fail_f LOCK2-PIN-P7 "LOCK2 rejects wrong PIN 9999" "LOCK2_PIN status=2 Wrong PIN, lastPage=P8" "state=$(summarize_panel "$st_l2w")"
+fi
+
+# 17. P7 Service: 2.9 s release sends nothing; 3 s hold reboots IN1-Media, shows Rebooting m:ss, then clears
+"$NR" press 1 NHD_SVC_CAT3 100 >/dev/null
+if st_cat="$(panel_wait 'b.get("NHD_SVC_CAT3", {}).get("status") == 2 and b.get("NHD_SVC_TGT1", {}).get("text1") == "All encoders" and b.get("NHD_SVC_TGT2", {}).get("text1") == "Media"' 4)"; then
+  sim_snapshot "$WORK_DIR/nhd-rb-short-b.json"
+  "$NR" press 1 NHD_SVC_TGT2 2900 >/dev/null
+  # /panel-standin/press returns immediately after Push and sends Release holdMs later.
+  sleep 3.3
+  if bad="$(assert_no_sim_cmd "$WORK_DIR/nhd-rb-short-b.json" '^config set (device )?reboot')"; then
+    sim_snapshot "$WORK_DIR/nhd-rb-hold-b.json"
+    "$NR" press 1 NHD_SVC_TGT2 3300 >/dev/null
+    if got_cmd="$(wait_sim_cmds "$WORK_DIR/nhd-rb-hold-b.json" 10 '["config set device reboot IN1-Media"]')" && \
+       got_nhd="$(nhd_wait 'g.get("rebooting",{}).get("in1") is True' 8)" && \
+       st_rb="$(panel_wait 'b.get("NHD_SVC_TGT2", {}).get("status") == 2 and str(b.get("NHD_SVC_TGT2", {}).get("text2", "")).startswith("Rebooting ")' 5)"; then
+      # Simulate IN1-Media dropping off devicelist, wait until the driver observes it offline, then return it online.
+      "$NR" sim set "$SIM_NAME" devicelist '"IN2-BYOD OUT1-TL OUT2-TR OUT3-BL OUT4-BR OUT5"' >/dev/null
+      "$NR" sim send "$SIM_NAME" 'notify endpoint lost' >/dev/null
+      if ! off_obs="$(nhd_wait '"in1" not in g.get("endpointsOnline", [])' 12)"; then
+        fail_f P7-SERVICE-REBOOT "Observe IN1-Media offline in devicelist" "in1 absent from endpointsOnline" "nhd=${off_obs:-?}"
+      else
+        "$NR" sim set "$SIM_NAME" devicelist '"IN1-Media IN2-BYOD OUT1-TL OUT2-TR OUT3-BL OUT4-BR OUT5"' >/dev/null
+        "$NR" sim send "$SIM_NAME" 'notify endpoint found' >/dev/null
+        if got_clr="$(nhd_wait 'not g.get("rebooting",{}).get("in1")' 12)" && \
+           st_clr="$(panel_wait 'b.get("NHD_SVC_TGT2", {}).get("status") == 1 and "hold 3 s" in str(b.get("NHD_SVC_TGT2", {}).get("text2", ""))' 6)"; then
+          pass_f P7-SERVICE-REBOOT "2.9 s release sends nothing; 3 s hold reboots IN1-Media, shows Rebooting m:ss, then clears"
+        else
+          fail_f P7-SERVICE-REBOOT "Reboot clears when IN1-Media returns" "rebooting.in1 cleared, TGT2 status=1 hold 3 s" "nhd=${got_clr:-?} state=$(summarize_panel "${st_clr:-}")"
+        fi
+      fi
+    else
+      fail_f P7-SERVICE-REBOOT "3 s hold reboots IN1-Media" "config set device reboot IN1-Media, rebooting.in1=True, Rebooting m:ss" "cmds=${got_cmd:-?} nhd=${got_nhd:-?} state=$(summarize_panel "${st_rb:-}")"
+    fi
+  else
+    fail_f P7-SERVICE-REBOOT "2.9 s release sends no reboot" "no reboot cmd" "got=${bad:-?}"
+  fi
+else
+  fail_f P7-SERVICE-REBOOT "Select Encoders category" "CAT3 status=2, TGT1=All encoders, TGT2=Media" "state=$(summarize_panel "$st_cat")"
+fi
+
+# 18. P7 Back hold (800 ms > 600 ms) relocks LOCK2 and returns to P8
+"$NR" press 1 NHD_SVC_BACK 800 >/dev/null
+if st_l2rel="$(panel_wait 'b.get("LOCK2_PIN", {}).get("status") == 1 and b.get("LOCK2_PIN", {}).get("page") == "P8" and p.get("lastPage") == "P8"' 5)"; then
+  pass_f P7-BACK-RELOCK "Hold P7 Back relocks LOCK2 to P8"
+else
+  fail_f P7-BACK-RELOCK "Hold P7 Back relocks LOCK2 to P8" "LOCK2_PIN status=1 page=P8, lastPage=P8" "state=$(summarize_panel "$st_l2rel")"
+fi
+
+# 19. P1 Displays Off No ack case (TCP proxy drops only cec standby while NHD stays online)
+PROXY_HOST="127.0.0.15"
+"$ENGINE" exec -d "$NR_CONTAINER" node -e '
+const net = require("net");
+const server = net.createServer((client) => {
+  const upstream = net.connect(23, "127.0.0.14");
+  let buf = "";
+  client.on("data", (chunk) => {
+    buf += chunk.toString("utf8");
+    const lines = buf.split("\r\n");
+    buf = lines.pop();
+    for (const line of lines) {
+      if (line.startsWith("config set device cec standby ")) continue;
+      upstream.write(line + "\r\n");
+    }
+  });
+  upstream.pipe(client);
+  client.on("error", () => upstream.destroy());
+  upstream.on("error", () => client.destroy());
+  client.on("close", () => upstream.destroy());
+  upstream.on("close", () => client.destroy());
+});
+server.listen(23, "127.0.0.15");
+' >/dev/null
+sleep 0.5
+TMP_FLOW_NOACK="$WORK_DIR/lock-demo-noack.json"
+python3 - "$FLOW_SRC" "$TMP_FLOW_NOACK" "$PROXY_HOST" <<'PY'
+import json, sys
+src, dst, host = sys.argv[1:4]
+with open(src) as f:
+    flow = json.load(f)
+for node in flow:
+    for env in node.get("env") or []:
+        if env.get("name") == "NHD_IP":
+            env["value"] = host
+with open(dst, "w") as f:
+    json.dump(flow, f)
+PY
+"$NR" deploy "$TMP_FLOW_NOACK" >/dev/null
+"$NR" reset >/dev/null
+if nhd_wait 'g.get("online") is True and g.get("endpoints",{}).get("outputs") == {"1":"OUT1-TL","2":"OUT2-TR","3":"OUT3-BL","4":"OUT4-BR","5":"OUT5"}' 12 >/dev/null && \
+   panel_wait 'b.get("NHD_HOME_STATUS", {}).get("status") == 2' 8 >/dev/null; then
+  "$NR" press 1 NHD_HOME_DISP_OFF 100 >/dev/null
+  if st_offw="$(panel_wait 'b.get("NHD_HOME_DISP_OFF", {}).get("text2") == "Waiting..."' 4)" && \
+     st_noack="$(panel_wait 'b.get("NHD_HOME_DISP_OFF", {}).get("status") == 1 and b.get("NHD_HOME_DISP_OFF", {}).get("text2") == "No ack: OUT1, OUT2, OUT3, OUT4, OUT5"' 18)"; then
+    pass_f P1-DISP-OFF-NOACK "P1 Displays Off shows Waiting... then No ack: OUT1..OUT5 after 15 s when echo is dropped"
+  else
+    fail_f P1-DISP-OFF-NOACK "P1 Displays Off No ack after 15 s" "Waiting... -> status=1 No ack: OUT1, OUT2, OUT3, OUT4, OUT5" "state=$(summarize_panel "${st_noack:-${st_offw:-}}")"
+  fi
+else
+  fail_f P1-DISP-OFF-NOACK "Proxy deploy online" "NHD online with 5 outputs" "did not come online"
 fi
 
 printf '\nSummary: %d PASS, %d FAIL, %d SKIP\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT"

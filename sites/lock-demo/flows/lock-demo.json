@@ -691,6 +691,388 @@
         ]
     },
     {
+        "id": "avcomp_nhd_home_ui",
+        "type": "subflow",
+        "name": "nhd-home-ui",
+        "info": "Drives the NetworkHD P1 Home status banner and Displays On / Displays Off buttons from `global.<PREFIX>` (ADR 0025).\n\n**Status banner (`_STATUS`, `Push` + `Release`)**\n- Shows `NHD Online` (status `2`, `Up m:ss` / `h:mm:ss` / `d h:mm` from `global.<PREFIX>.onlineSince`, accepting 1970 SYN-CTL epochs) or `NHD Offline` (status `1`, `Offline` / `Waiting...`).\n- Holding the banner for `BANNER_HOLD_MS` (default `2000`) emits `page: SERVICE_KEYPAD_PAGE` (default `P8`) on the `_STATUS` feedback item, both online and offline. Releasing early cancels the hold and emits nothing.\n- A tick timer (`TICK_MS`, default `1000`) runs only while `online === true` and `onlineSince` is a valid non-negative number.\n\n**Displays On / Displays Off (`_DISP_ON`, `_DISP_OFF`, `Push`)**\n- Targets every discovered decoder in `global.<PREFIX>.endpoints.outputs` (sorted ascending, including video wall decoders).\n- Emits `{ output }` to Output 1 (`Display on` -> `NHD: Display on output`, API 8.1 `config set device cec onetouchplay`) or Output 2 (`Display off` -> `NHD: Display standby output`, API 8.1 `config set device cec standby`). No raw CEC hex is sent.\n- Records `sentAt = Date.now()` at send time. At `ACK_TIMEOUT_MS` (default `15000`), reads `global.<PREFIX>.displayPowerAt[\"out<n>\"]` and marks a decoder acknowledged only when that value is a finite number `>= sentAt`. Never infers acks from `global.<PREFIX>.displayPower`.\n- **Driver dependency:** `global.<PREFIX>.displayPowerAt` is pending the `nhd-ctl` follow-up that records `$millis()` on every `config set device cec onetouchplay|standby` echo regardless of `rbe` (`Only real changes`).\n- Every `_DISP_ON` / `_DISP_OFF` Push checks the last drawn snapshot (`state.shown`). A silent change redraws instead of sending stale targets.\n\n**Interface**\n- **Input:** `ui command` events for `<PATH_PREFIX>_*`, and state refresh triggers (any other message, e.g. `NHD State Changed`).\n- **Output 1 (Display on):** `{ output }` (number or array of numbers).\n- **Output 2 (Display off):** `{ output }` (number or array of numbers).\n- **Output 3 (Feedback):** array of `{ path, payload }`.\n- **Status:** online/offline and uptime.\n\n**Properties**\n- `BANNER_HOLD_MS` (2000): hold duration on `_STATUS` to request `SERVICE_KEYPAD_PAGE` (ms).\n- `ACK_TIMEOUT_MS` (15000): deadline for checking `displayPowerAt` echoes (ms).\n- `TICK_MS` (1000): uptime tick interval while online (ms).\n- `PREFIX` (`nhd`), `PATH_PREFIX` (`NHD_HOME`), `SERVICE_KEYPAD_PAGE` (`P8`).\n\n**Changelog**\n- `1.0.0`: Initial release for ADR 0025 P1 Home.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nhu_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 40,
+                "wires": [
+                    {
+                        "id": "avcomp_nhu_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nhu_fn",
+                        "port": 1
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 160,
+                "wires": [
+                    {
+                        "id": "avcomp_nhu_fn",
+                        "port": 2
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "BANNER_HOLD_MS",
+                "type": "num",
+                "value": "2000",
+                "ui": {
+                    "label": {
+                        "en-US": "Banner hold to open Service keypad (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "ACK_TIMEOUT_MS",
+                "type": "num",
+                "value": "15000",
+                "ui": {
+                    "label": {
+                        "en-US": "CEC echo ack timeout (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "TICK_MS",
+                "type": "num",
+                "value": "1000",
+                "ui": {
+                    "label": {
+                        "en-US": "Uptime tick interval (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PREFIX",
+                "type": "str",
+                "value": "nhd",
+                "ui": {
+                    "label": {
+                        "en-US": "Global state prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PATH_PREFIX",
+                "type": "str",
+                "value": "NHD_HOME",
+                "ui": {
+                    "label": {
+                        "en-US": "Button path prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "SERVICE_KEYPAD_PAGE",
+                "type": "str",
+                "value": "P8",
+                "ui": {
+                    "label": {
+                        "en-US": "Service keypad page ID"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-nhd-home-ui",
+            "type": "nhd-home-ui",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "NetworkHD P1 Home status banner (2 s hold to Service keypad) and Displays On/Off with 15 s echo ack check."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Panel / State"
+        ],
+        "outputLabels": [
+            "Display on",
+            "Display off",
+            "Feedback"
+        ],
+        "icon": "font-awesome/fa-home",
+        "status": {
+            "x": 460,
+            "y": 220,
+            "wires": [
+                {
+                    "id": "avcomp_nhu_fn",
+                    "port": 3
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_nhu_fn",
+        "type": "function",
+        "z": "avcomp_nhd_home_ui",
+        "name": "Home banner and display power UI",
+        "info": "Tracks banner hold timer, uptime tick timer, active Displays On/Off echo acknowledgement check, and last drawn snapshot in one node-context state object for P1 Home.",
+        "func": "function readPosMs(name, fallback) {\n    const raw = env.get(name);\n    if (raw === undefined || raw === null || raw === \"\") return fallback;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : fallback;\n}\n\nfunction sortedNumericKeys(obj) {\n    if (!obj || typeof obj !== \"object\") return [];\n    const list = Array.isArray(obj) ? obj : Object.keys(obj);\n    return list\n        .map(Number)\n        .filter(n => Number.isSafeInteger(n) && n > 0)\n        .sort((a, b) => a - b);\n}\n\nfunction isPlainObject(value) {\n    return Boolean(value && typeof value === \"object\" && !Array.isArray(value));\n}\n\nfunction asObject(value) {\n    return isPlainObject(value) ? value : {};\n}\n\nfunction isValidEpoch(value) {\n    return typeof value === \"number\" && Number.isFinite(value) && value >= 0;\n}\n\nfunction outArg(nums) {\n    return nums.length === 1 ? nums[0] : nums.slice();\n}\n\nfunction formatDuration(elapsedMs) {\n    const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));\n    if (totalSec >= 86400) {\n        const days = Math.floor(totalSec / 86400);\n        const rem = totalSec % 86400;\n        const hrs = Math.floor(rem / 3600);\n        const mins = Math.floor((rem % 3600) / 60);\n        return days + \"d \" + hrs + \":\" + (mins < 10 ? \"0\" + mins : String(mins));\n    }\n    if (totalSec >= 3600) {\n        const hrs = Math.floor(totalSec / 3600);\n        const rem = totalSec % 3600;\n        const mins = Math.floor(rem / 60);\n        const secs = rem % 60;\n        return hrs + \":\" + (mins < 10 ? \"0\" + mins : String(mins)) + \":\" + (secs < 10 ? \"0\" + secs : String(secs));\n    }\n    const mins = Math.floor(totalSec / 60);\n    const secs = totalSec % 60;\n    return mins + \":\" + (secs < 10 ? \"0\" + secs : String(secs));\n}\n\nfunction isAckedSince(powerAt, outNum, sentAt) {\n    const t = powerAt[\"out\" + outNum];\n    return typeof t === \"number\" && Number.isFinite(t) && t >= sentAt;\n}\n\nconst state = context.get(\"state\") || {};\nif (state.bannerHold === undefined) state.bannerHold = null;\nif (state.cecCheck === undefined) state.cecCheck = null;\nif (state.tickTimer === undefined) state.tickTimer = null;\nif (state.shown === undefined) state.shown = null;\ncontext.set(\"state\", state);\n\nconst bannerHoldMs = readPosMs(\"BANNER_HOLD_MS\", 2000);\nconst ackTimeoutMs = readPosMs(\"ACK_TIMEOUT_MS\", 15000);\nconst tickMs = readPosMs(\"TICK_MS\", 1000);\nconst prefix = String(env.get(\"PREFIX\") || \"nhd\");\nconst pathPrefix = String(env.get(\"PATH_PREFIX\") || \"NHD_HOME\");\nconst serviceKeypadPage = String(env.get(\"SERVICE_KEYPAD_PAGE\") || \"P8\");\n\nfunction cancelBannerHold() {\n    const entry = state.bannerHold;\n    if (!entry) return;\n    if (entry.timer) {\n        clearTimeout(entry.timer);\n        entry.timer = null;\n    }\n    state.bannerHold = null;\n}\n\nfunction cancelCecTimer() {\n    if (state.cecCheck && state.cecCheck.timer) {\n        clearTimeout(state.cecCheck.timer);\n        state.cecCheck.timer = null;\n    }\n}\n\nfunction stopTickTimer() {\n    if (state.tickTimer && state.tickTimer.timer) {\n        clearTimeout(state.tickTimer.timer);\n    }\n    state.tickTimer = null;\n}\n\nfunction ensureTickTimer() {\n    if (state.tickTimer) return;\n    const entry = { timer: null };\n    state.tickTimer = entry;\n    entry.timer = setTimeout(() => {\n        if (state.tickTimer !== entry) return;\n        state.tickTimer = null;\n        emitFeedback(null, null);\n    }, tickMs);\n}\n\nfunction computeView(now) {\n    const nhd = global.get(prefix) || {};\n    const online = nhd.online;\n    const onlineSince = isValidEpoch(nhd.onlineSince) ? nhd.onlineSince : null;\n    const outputs = asObject(nhd.endpoints && nhd.endpoints.outputs);\n    const outNums = sortedNumericKeys(outputs);\n    const powerAt = asObject(nhd.displayPowerAt);\n\n    if (online === true && onlineSince !== null) {\n        ensureTickTimer();\n    } else {\n        stopTickTimer();\n    }\n\n    return { online, onlineSince, outNums, powerAt, now };\n}\n\nfunction powerButtonFeedback(text1, dir, view) {\n    if (view.online !== true) {\n        return { status: 1, text1, text2: view.online === false ? \"Offline\" : \"Waiting...\", value: \"\" };\n    }\n    if (view.outNums.length === 0) {\n        return { status: 1, text1, text2: \"No decoders\", value: \"\" };\n    }\n    const check = state.cecCheck;\n    if (check && check.dir === dir) {\n        if (check.phase === \"pending\") {\n            return { status: 1, text1, text2: \"Waiting...\", value: \"\" };\n        }\n        if (check.unacked.length === 0) {\n            return { status: 2, text1, text2: \"All acked\", value: \"\" };\n        }\n        return { status: 1, text1, text2: \"No ack: \" + check.unacked.map(n => \"OUT\" + n).join(\", \"), value: \"\" };\n    }\n    return { status: 1, text1, text2: \"\", value: \"\" };\n}\n\nfunction emitFeedback(out, nav) {\n    const view = computeView(Date.now());\n    state.shown = {\n        online: view.online,\n        outKey: view.outNums.join(\",\")\n    };\n\n    const bannerPayload = view.online === true\n        ? {\n            status: 2,\n            text1: \"NHD Online\",\n            text2: view.onlineSince !== null ? (\"Up \" + formatDuration(view.now - view.onlineSince)) : \"Online\",\n            value: \"\"\n        }\n        : {\n            status: 1,\n            text1: \"NHD Offline\",\n            text2: view.online === false ? \"Offline\" : \"Waiting...\",\n            value: \"\"\n        };\n    const statusPath = pathPrefix + \"_STATUS\";\n    if (nav && nav.path === statusPath) bannerPayload.page = nav.page;\n\n    const fb = [\n        { path: statusPath, payload: bannerPayload },\n        { path: pathPrefix + \"_DISP_ON\", payload: powerButtonFeedback(\"Displays On\", \"on\", view) },\n        { path: pathPrefix + \"_DISP_OFF\", payload: powerButtonFeedback(\"Displays Off\", \"off\", view) }\n    ];\n\n    const o = out || {};\n    const statusObj = {\n        fill: view.online === true ? (state.cecCheck && state.cecCheck.phase === \"pending\" ? \"yellow\" : \"green\") : \"red\",\n        shape: \"dot\",\n        text: view.online === true\n            ? (view.onlineSince !== null ? \"Online \" + formatDuration(view.now - view.onlineSince) : \"Online\")\n            : (view.online === false ? \"Offline\" : \"Waiting for NHD\")\n    };\n    node.status(statusObj);\n    node.send([o.dispOn || null, o.dispOff || null, fb, { payload: statusObj }]);\n}\n\nconst pfx = pathPrefix + \"_\";\nconst suffix = typeof msg.path === \"string\" && msg.path.startsWith(pfx) ? msg.path.slice(pfx.length) : null;\nconst event = msg.websocket && msg.websocket.originalData ? msg.websocket.originalData.event : undefined;\n\nif (suffix === \"STATUS\") {\n    if (event === \"Push\") {\n        cancelBannerHold();\n        const entry = { timer: null, fired: false };\n        state.bannerHold = entry;\n        entry.timer = setTimeout(() => {\n            if (state.bannerHold !== entry) return;\n            entry.timer = null;\n            entry.fired = true;\n            emitFeedback(null, { path: pathPrefix + \"_STATUS\", page: serviceKeypadPage });\n        }, bannerHoldMs);\n        return null;\n    }\n    if (event === \"Release\") {\n        cancelBannerHold();\n        return null;\n    }\n    return null;\n}\n\nif (suffix === \"DISP_ON\" || suffix === \"DISP_OFF\") {\n    if (event !== \"Push\") return null;\n    const view = computeView(Date.now());\n    const liveOutKey = view.outNums.join(\",\");\n    if (!state.shown || state.shown.online !== view.online || state.shown.outKey !== liveOutKey) {\n        emitFeedback(null, null);\n        return null;\n    }\n    if (view.online !== true || view.outNums.length === 0) return null;\n\n    const dir = suffix === \"DISP_ON\" ? \"on\" : \"off\";\n    cancelCecTimer();\n    const entry = {\n        dir,\n        sentAt: Date.now(),\n        outNums: view.outNums.slice(),\n        phase: \"pending\",\n        unacked: [],\n        timer: null\n    };\n    state.cecCheck = entry;\n    entry.timer = setTimeout(() => {\n        if (state.cecCheck !== entry) return;\n        const nhd = global.get(prefix) || {};\n        const powerAt = asObject(nhd.displayPowerAt);\n        entry.timer = null;\n        entry.phase = \"done\";\n        entry.unacked = entry.outNums.filter(n => !isAckedSince(powerAt, n, entry.sentAt));\n        emitFeedback(null, null);\n    }, ackTimeoutMs);\n\n    const payload = { output: outArg(entry.outNums) };\n    const out = dir === \"on\" ? { dispOn: payload } : { dispOff: payload };\n    emitFeedback(out, null);\n    return null;\n}\n\nemitFeedback(null, null);\nreturn null;",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", { bannerHold: null, cecCheck: null, tickTimer: null, shown: null });",
+        "finalize": "const state = context.get(\"state\");\nif (state) {\n    if (state.bannerHold && state.bannerHold.timer) clearTimeout(state.bannerHold.timer);\n    state.bannerHold = null;\n    if (state.cecCheck && state.cecCheck.timer) clearTimeout(state.cecCheck.timer);\n    state.cecCheck = null;\n    if (state.tickTimer && state.tickTimer.timer) clearTimeout(state.tickTimer.timer);\n    state.tickTimer = null;\n}",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "avcomp_nhd_service_ui",
+        "type": "subflow",
+        "name": "nhd-service-ui",
+        "info": "Drives the NetworkHD P7 Service reboot page from `global.<PREFIX>` (ADR 0025).\n\n**Categories (`_CAT1..5`, paged with `_CAT_PREV`/`_CAT_NEXT`)**\n1. **Controller**: reboot target `controller`.\n2. **All endpoints**: `All endpoints` tile first (when endpoints exist), then each encoder (`in<n>`) and decoder (`out<n>`).\n3. **Encoders**: `All encoders` tile first, then each encoder (`in<n>`).\n4. **Decoders**: `All decoders` tile first, then each decoder (`out<n>`).\n5. **Zones**: `All zones` tile first (when non-empty Console display groups exist in `global.<PREFIX>.groups`), then each non-empty group (`group:<name>`, alphabetical).\n\n**Safety and rebooting feedback**\n- Every reboot requires a `HOLD_MS` (default `3000`) hold on `_TGT1..k` (`Push` + `Release`). Releasing before `HOLD_MS` cancels the timer and emits nothing.\n- Every `CAT<s>` and `TGT<s>` Push verifies the last drawn slot snapshot (`state.shown`). A silent state change redraws instead of acting on stale content.\n- Rebooting state is derived solely from `global.<PREFIX>.rebooting` (never set optimistically). Active targets display `Rebooting m:ss` (status `2`) counted locally via a 1 s tick timer that runs only while at least one key is rebooting. `Controller` continues showing `Rebooting m:ss` even while `global.<PREFIX>.online` is `false`.\n- Lock screen gating (`LOCK2`) is wired by the site (Q41), not by this component.\n\n**Interface**\n- **Input:** `ui command` events for `<PATH_PREFIX>_*`, and state refresh triggers (any other message, e.g. `NHD State Changed`).\n- **Output 1 (Reboot):** `{ endpoint }` matching `nhd-ctl`'s `NHD Reboot` link in (`\"controller\"`, `\"in<n>\"`, `\"out<n>\"`, `\"group:<name>\"`, or non-empty array of endpoint IDs).\n- **Output 2 (Feedback):** array of `{ path, payload }`.\n- **Status:** active category, rebooting count, and offline flag.\n\n**Properties**\n- `CAT_SLOTS` (5), `TGT_SLOTS` (6): visible slots per page.\n- `HOLD_MS` (3000): hold duration to emit reboot (ms; values <= 0 fall back to `3000`).\n- `TICK_MS` (1000): elapsed timer update interval while rebooting (ms).\n- `PREFIX` (`nhd`), `PATH_PREFIX` (`NHD_SVC`).\n\n**Changelog**\n- `1.0.0`: Initial release for ADR 0025 P7 Service.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nsu_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 60,
+                "wires": [
+                    {
+                        "id": "avcomp_nsu_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 120,
+                "wires": [
+                    {
+                        "id": "avcomp_nsu_fn",
+                        "port": 1
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "CAT_SLOTS",
+                "type": "num",
+                "value": "5",
+                "ui": {
+                    "label": {
+                        "en-US": "Category slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "TGT_SLOTS",
+                "type": "num",
+                "value": "6",
+                "ui": {
+                    "label": {
+                        "en-US": "Target slots per page"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "HOLD_MS",
+                "type": "num",
+                "value": "3000",
+                "ui": {
+                    "label": {
+                        "en-US": "Hold duration to reboot (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "TICK_MS",
+                "type": "num",
+                "value": "1000",
+                "ui": {
+                    "label": {
+                        "en-US": "Reboot timer tick interval (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PREFIX",
+                "type": "str",
+                "value": "nhd",
+                "ui": {
+                    "label": {
+                        "en-US": "Global state prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PATH_PREFIX",
+                "type": "str",
+                "value": "NHD_SVC",
+                "ui": {
+                    "label": {
+                        "en-US": "Button path prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-nhd-service-ui",
+            "type": "nhd-service-ui",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "NetworkHD P7 Service reboot UI with 3 s hold safety and Rebooting m:ss timers."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Panel / State"
+        ],
+        "outputLabels": [
+            "Reboot",
+            "Feedback"
+        ],
+        "icon": "font-awesome/fa-refresh",
+        "status": {
+            "x": 460,
+            "y": 180,
+            "wires": [
+                {
+                    "id": "avcomp_nsu_fn",
+                    "port": 2
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_nsu_fn",
+        "type": "function",
+        "z": "avcomp_nhd_service_ui",
+        "name": "Service reboot UI",
+        "info": "Tracks active category, paging, 3 s target hold timers, local reboot start timestamps from global.<PREFIX>.rebooting, and the last drawn slot snapshot in one node-context state object for P7 Service.",
+        "func": "function readPosInt(name, fallback) {\n    const n = Number(env.get(name));\n    return Number.isSafeInteger(n) && n > 0 ? n : fallback;\n}\n\nfunction readPosMs(name, fallback) {\n    const raw = env.get(name);\n    if (raw === undefined || raw === null || raw === \"\") return fallback;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : fallback;\n}\n\nfunction displayLabel(alias, role) {\n    if (!alias || typeof alias !== \"string\") return \"\";\n    const trx = /^IN\\d+OUT\\d+(?:-(.*))?$/i.exec(alias);\n    if (trx) {\n        const rest = trx[1];\n        if (!rest) return alias;\n        const idx = rest.indexOf(\"-\");\n        if (idx === -1) return rest || alias;\n        const inName = rest.slice(0, idx);\n        const outName = rest.slice(idx + 1);\n        if (role === \"in\") return inName || alias;\n        if (role === \"out\") return outName || alias;\n        return rest;\n    }\n    const single = /^(?:IN|OUT)\\d+-(.+)$/i.exec(alias);\n    return single ? single[1] : alias;\n}\n\nfunction sortedNumericKeys(obj) {\n    if (!obj || typeof obj !== \"object\") return [];\n    const list = Array.isArray(obj) ? obj : Object.keys(obj);\n    return list\n        .map(Number)\n        .filter(n => Number.isSafeInteger(n) && n > 0)\n        .sort((a, b) => a - b);\n}\n\nfunction parseOutputNum(raw) {\n    if (typeof raw === \"string\") {\n        const m = /^out([1-9]\\d*)$/i.exec(raw);\n        return m ? Number(m[1]) : null;\n    }\n    if (typeof raw === \"number\" && Number.isSafeInteger(raw) && raw > 0) return raw;\n    return null;\n}\n\nfunction isPlainObject(value) {\n    return Boolean(value && typeof value === \"object\" && !Array.isArray(value));\n}\n\nfunction asObject(value) {\n    return isPlainObject(value) ? value : {};\n}\n\nfunction pageCount(length, slots) {\n    return Math.max(1, Math.ceil(length / slots));\n}\n\nfunction clampPage(page, pages) {\n    return Math.max(0, Math.min(page, pages - 1));\n}\n\nfunction outArg(ids) {\n    return ids.length === 1 ? ids[0] : ids.slice();\n}\n\nfunction formatMSS(elapsedMs) {\n    const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));\n    const mins = Math.floor(totalSec / 60);\n    const secs = totalSec % 60;\n    return mins + \":\" + (secs < 10 ? \"0\" + secs : String(secs));\n}\n\nfunction targetShownKey(target) {\n    return target.id + \"[\" + target.ids.join(\",\") + \"]\";\n}\n\nfunction endpointPayload(target) {\n    return Array.isArray(target.endpoint) ? outArg(target.endpoint) : target.endpoint;\n}\n\nfunction isTargetRebooting(target, rebooting) {\n    return target.ids.length > 0 && target.ids.some(id => rebooting[id] === true);\n}\n\nfunction targetRebootStart(target, rebooting, rebootSince) {\n    let earliest = null;\n    for (const id of target.ids) {\n        if (rebooting[id] === true && typeof rebootSince[id] === \"number\") {\n            if (earliest === null || rebootSince[id] < earliest) earliest = rebootSince[id];\n        }\n    }\n    return earliest;\n}\n\nconst CAT_KEYS = [\"controller\", \"all\", \"encoders\", \"decoders\", \"zones\"];\n\nconst state = context.get(\"state\") || {};\nconst defaults = {\n    category: \"controller\",\n    catPage: 0,\n    tgtPage: 0\n};\nfor (const key of Object.keys(defaults)) {\n    if (state[key] === undefined) state[key] = defaults[key];\n}\nif (!state.tgtHolds) state.tgtHolds = {};\nif (!state.rebootSince) state.rebootSince = {};\nif (state.tickTimer === undefined) state.tickTimer = null;\nif (state.shown === undefined) state.shown = null;\ncontext.set(\"state\", state);\n\nconst catSlots = readPosInt(\"CAT_SLOTS\", 5);\nconst tgtSlots = readPosInt(\"TGT_SLOTS\", 6);\nconst holdMs = readPosMs(\"HOLD_MS\", 3000);\nconst tickMs = readPosMs(\"TICK_MS\", 1000);\nconst prefix = String(env.get(\"PREFIX\") || \"nhd\");\nconst pathPrefix = String(env.get(\"PATH_PREFIX\") || \"NHD_SVC\");\n\nfunction cancelHold(slot) {\n    const entry = state.tgtHolds[slot];\n    if (!entry) return;\n    if (entry.timer) {\n        clearTimeout(entry.timer);\n        entry.timer = null;\n    }\n    delete state.tgtHolds[slot];\n}\n\nfunction clearAllHolds() {\n    for (const slot of Object.keys(state.tgtHolds)) {\n        const entry = state.tgtHolds[slot];\n        if (entry && entry.timer) clearTimeout(entry.timer);\n    }\n    state.tgtHolds = {};\n}\n\nfunction stopTickTimer() {\n    if (state.tickTimer && state.tickTimer.timer) {\n        clearTimeout(state.tickTimer.timer);\n    }\n    state.tickTimer = null;\n}\n\nfunction ensureTickTimer() {\n    if (state.tickTimer) return;\n    const entry = { timer: null };\n    state.tickTimer = entry;\n    entry.timer = setTimeout(() => {\n        if (state.tickTimer !== entry) return;\n        state.tickTimer = null;\n        emitFeedback(null);\n    }, tickMs);\n}\n\nfunction syncRebootTimers(rebooting, now) {\n    const activeIds = Object.keys(rebooting).filter(id => rebooting[id] === true);\n    const activeSet = new Set(activeIds);\n    for (const id of Object.keys(state.rebootSince)) {\n        if (!activeSet.has(id)) delete state.rebootSince[id];\n    }\n    for (const id of activeIds) {\n        if (typeof state.rebootSince[id] !== \"number\") state.rebootSince[id] = now;\n    }\n    if (activeIds.length > 0) {\n        ensureTickTimer();\n    } else {\n        stopTickTimer();\n    }\n}\n\nfunction buildCategories(nhd) {\n    const inputs = asObject(nhd.endpoints && nhd.endpoints.inputs);\n    const outputs = asObject(nhd.endpoints && nhd.endpoints.outputs);\n    const groups = asObject(nhd.groups);\n\n    const inNums = sortedNumericKeys(inputs);\n    const outNums = sortedNumericKeys(outputs);\n    const inIds = inNums.map(n => \"in\" + n);\n    const outIds = outNums.map(n => \"out\" + n);\n    const allEpIds = inIds.concat(outIds);\n\n    const encTargets = inNums.map(n => ({\n        id: \"ep:in\" + n,\n        label: displayLabel(inputs[String(n)], \"in\") || (\"IN\" + n),\n        endpoint: \"in\" + n,\n        ids: [\"in\" + n],\n        kind: \"encoder\"\n    }));\n    const decTargets = outNums.map(n => ({\n        id: \"ep:out\" + n,\n        label: displayLabel(outputs[String(n)], \"out\") || (\"OUT\" + n),\n        endpoint: \"out\" + n,\n        ids: [\"out\" + n],\n        kind: \"decoder\"\n    }));\n\n    const ctlTargets = [{\n        id: \"controller\",\n        label: \"Controller\",\n        endpoint: \"controller\",\n        ids: [\"controller\"],\n        kind: \"controller\"\n    }];\n\n    const allTargets = allEpIds.length > 0\n        ? [{ id: \"all:endpoints\", label: \"All endpoints\", endpoint: allEpIds, ids: allEpIds, kind: \"all\" }]\n            .concat(encTargets, decTargets)\n        : [];\n\n    const encoderList = inIds.length > 0\n        ? [{ id: \"all:encoders\", label: \"All encoders\", endpoint: inIds, ids: inIds, kind: \"all\" }].concat(encTargets)\n        : [];\n\n    const decoderList = outIds.length > 0\n        ? [{ id: \"all:decoders\", label: \"All decoders\", endpoint: outIds, ids: outIds, kind: \"all\" }].concat(decTargets)\n        : [];\n\n    const zoneTargets = [];\n    const zoneIdSet = new Set();\n    for (const name of Object.keys(groups).sort()) {\n        const list = Array.isArray(groups[name]) ? groups[name] : [];\n        const seen = new Set();\n        const grpIds = [];\n        for (const item of list) {\n            const num = parseOutputNum(item);\n            if (num === null || outputs[String(num)] === undefined || seen.has(num)) continue;\n            seen.add(num);\n            const id = \"out\" + num;\n            grpIds.push(id);\n            zoneIdSet.add(id);\n        }\n        if (grpIds.length > 0) {\n            zoneTargets.push({\n                id: \"group:\" + name,\n                label: name,\n                endpoint: \"group:\" + name,\n                ids: grpIds,\n                kind: \"zone\"\n            });\n        }\n    }\n    const uniqueZoneIds = Array.from(zoneIdSet).sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));\n    const zoneList = zoneTargets.length > 0\n        ? [{ id: \"all:zones\", label: \"All zones\", endpoint: uniqueZoneIds, ids: uniqueZoneIds, kind: \"all\" }].concat(zoneTargets)\n        : [];\n\n    const countText = (n, singular, plural) => n + \" \" + (n === 1 ? singular : plural);\n    return [\n        { key: \"controller\", label: \"Controller\", countText: \"1 device\", ids: [\"controller\"], targets: ctlTargets },\n        { key: \"all\", label: \"All endpoints\", countText: countText(allEpIds.length, \"device\", \"devices\"), ids: allEpIds, targets: allTargets },\n        { key: \"encoders\", label: \"Encoders\", countText: countText(inIds.length, \"encoder\", \"encoders\"), ids: inIds, targets: encoderList },\n        { key: \"decoders\", label: \"Decoders\", countText: countText(outIds.length, \"decoder\", \"decoders\"), ids: outIds, targets: decoderList },\n        { key: \"zones\", label: \"Zones\", countText: countText(zoneTargets.length, \"zone\", \"zones\"), ids: uniqueZoneIds, targets: zoneList }\n    ];\n}\n\nfunction holdMatchesView(slot, entry, view) {\n    if (!entry || entry.category !== state.category || entry.tgtPage !== state.tgtPage) return false;\n    if (view.online !== true) return false; // unknown online state (before the first Watchdog) never reboots\n    const target = view.targets[state.tgtPage * tgtSlots + (Number(slot) - 1)];\n    if (!target || target.ids.length === 0) return false;\n    if (targetShownKey(target) !== entry.targetKey) return false;\n    if (isTargetRebooting(target, view.rebooting)) return false;\n    return true;\n}\n\nfunction reconcileHolds(view) {\n    for (const slot of Object.keys(state.tgtHolds)) {\n        const entry = state.tgtHolds[slot];\n        if (!entry || !entry.timer) continue;\n        if (!holdMatchesView(slot, entry, view)) cancelHold(slot);\n    }\n}\n\nfunction computeView(now) {\n    const nhd = global.get(prefix) || {};\n    const online = nhd.online;\n    const rebooting = asObject(nhd.rebooting);\n    syncRebootTimers(rebooting, now);\n\n    const categories = buildCategories(nhd);\n    if (!CAT_KEYS.includes(state.category)) {\n        state.category = \"controller\";\n        state.tgtPage = 0;\n    }\n    const activeCat = categories.find(c => c.key === state.category) || categories[0];\n    const targets = activeCat.targets;\n\n    const catPages = pageCount(categories.length, catSlots);\n    const tgtPages = pageCount(targets.length, tgtSlots);\n    state.catPage = clampPage(state.catPage, catPages);\n    state.tgtPage = clampPage(state.tgtPage, tgtPages);\n\n    const view = { online, rebooting, categories, activeCat, targets, catPages, tgtPages, now };\n    reconcileHolds(view);\n    return view;\n}\n\nfunction slotIdentities(view) {\n    const ids = {};\n    for (let s = 1; s <= catSlots; s++) {\n        const cat = view.categories[state.catPage * catSlots + (s - 1)];\n        ids[\"CAT\" + s] = cat ? cat.key : null;\n    }\n    for (let s = 1; s <= tgtSlots; s++) {\n        const target = view.targets[state.tgtPage * tgtSlots + (s - 1)];\n        ids[\"TGT\" + s] = target ? targetShownKey(target) : null;\n    }\n    return ids;\n}\n\nfunction categoryStatusText(cat, view) {\n    const hasCtlReboot = cat.key === \"controller\" && view.rebooting.controller === true;\n    const isReb = cat.ids.length > 0 && cat.ids.some(id => view.rebooting[id] === true);\n    if (view.online === false) {\n        if (hasCtlReboot) {\n            const since = state.rebootSince.controller;\n            return { text2: \"Rebooting \" + formatMSS(view.now - (typeof since === \"number\" ? since : view.now)), rebooting: true };\n        }\n        return { text2: \"Offline\", rebooting: false };\n    }\n    if (isReb) {\n        const since = targetRebootStart(cat, view.rebooting, state.rebootSince);\n        return { text2: \"Rebooting \" + formatMSS(view.now - (since !== null ? since : view.now)), rebooting: true };\n    }\n    return { text2: cat.countText, rebooting: false };\n}\n\nfunction emitFeedback(out) {\n    const view = computeView(Date.now());\n    const { online, rebooting, categories, activeCat, targets, catPages, tgtPages, now } = view;\n    state.shown = {\n        category: state.category,\n        catPage: state.catPage,\n        tgtPage: state.tgtPage,\n        ids: slotIdentities(view)\n    };\n\n    const fb = [];\n    const empty = () => ({ status: 3, text1: \"\", text2: \"\", value: \"\" });\n    const arrows = (prevSuffix, nextSuffix, page, pages) => {\n        const text2 = (page + 1) + \"/\" + pages;\n        fb.push({ path: pathPrefix + \"_\" + prevSuffix, payload: { status: page > 0 ? 1 : 2, text1: \"\", text2, value: \"\" } });\n        fb.push({ path: pathPrefix + \"_\" + nextSuffix, payload: { status: page < pages - 1 ? 1 : 2, text1: \"\", text2, value: \"\" } });\n    };\n\n    arrows(\"CAT_PREV\", \"CAT_NEXT\", state.catPage, catPages);\n    for (let s = 1; s <= catSlots; s++) {\n        const cat = categories[state.catPage * catSlots + (s - 1)];\n        if (!cat) {\n            fb.push({ path: pathPrefix + \"_CAT\" + s, payload: empty() });\n            continue;\n        }\n        const info = categoryStatusText(cat, view);\n        const selected = cat.key === state.category && (online !== false || info.rebooting);\n        fb.push({\n            path: pathPrefix + \"_CAT\" + s,\n            payload: {\n                status: selected ? 2 : 1,\n                text1: cat.label,\n                text2: info.text2,\n                value: \"\"\n            }\n        });\n    }\n\n    arrows(\"TGT_PREV\", \"TGT_NEXT\", state.tgtPage, tgtPages);\n    for (let s = 1; s <= tgtSlots; s++) {\n        const target = targets[state.tgtPage * tgtSlots + (s - 1)];\n        if (!target) {\n            fb.push({ path: pathPrefix + \"_TGT\" + s, payload: empty() });\n            continue;\n        }\n        const isReb = isTargetRebooting(target, rebooting);\n        const holdSec = holdMs % 1000 === 0 ? String(holdMs / 1000) : (holdMs / 1000).toFixed(1);\n        let text2 = \"hold \" + holdSec + \" s to reboot\";\n        let status = 1;\n        if (online === false) {\n            if (target.kind === \"controller\" && rebooting.controller === true) {\n                const since = state.rebootSince.controller;\n                text2 = \"Rebooting \" + formatMSS(now - (typeof since === \"number\" ? since : now));\n                status = 2;\n            } else {\n                text2 = \"Offline\";\n                status = 1;\n            }\n        } else if (isReb) {\n            const since = targetRebootStart(target, rebooting, state.rebootSince);\n            text2 = \"Rebooting \" + formatMSS(now - (since !== null ? since : now));\n            status = 2;\n        }\n        fb.push({\n            path: pathPrefix + \"_TGT\" + s,\n            payload: { status, text1: target.label, text2, value: \"\" }\n        });\n    }\n\n    const activeCount = Object.keys(state.rebootSince).length;\n    const statusObj = {\n        fill: online === false ? \"red\" : (activeCount > 0 ? \"yellow\" : \"green\"),\n        shape: \"dot\",\n        text: activeCat.label + (activeCount > 0 ? \" | \" + activeCount + \" rebooting\" : \"\") + (online === false ? \" | offline\" : \"\")\n    };\n    node.status(statusObj);\n    node.send([out || null, fb, { payload: statusObj }]);\n}\n\nfunction slotOf(re, max) {\n    const m = suffix ? re.exec(suffix) : null;\n    const n = m ? Number(m[1]) : 0;\n    return n > 0 && n <= max ? n : 0;\n}\n\nconst pfx = pathPrefix + \"_\";\nconst suffix = typeof msg.path === \"string\" && msg.path.startsWith(pfx) ? msg.path.slice(pfx.length) : null;\nconst event = msg.websocket && msg.websocket.originalData ? msg.websocket.originalData.event : undefined;\n\nconst catSlot = slotOf(/^CAT([1-9]\\d*)$/, catSlots);\nconst tgtSlot = slotOf(/^TGT([1-9]\\d*)$/, tgtSlots);\nconst isNav = [\"CAT_PREV\", \"CAT_NEXT\", \"TGT_PREV\", \"TGT_NEXT\"].includes(suffix);\nconst isBack = suffix === \"BACK\";\n\nif (!catSlot && !tgtSlot && !isNav && !isBack) {\n    emitFeedback(null);\n    return null;\n}\n\nif (tgtSlot) {\n    if (event === \"Push\") {\n        const view = computeView(Date.now());\n        const liveIds = slotIdentities(view);\n        const shownIds = (state.shown && state.shown.ids) || {};\n        if (!state.shown || liveIds[\"TGT\" + tgtSlot] !== shownIds[\"TGT\" + tgtSlot]) {\n            emitFeedback(null);\n            return null;\n        }\n        if (view.online !== true) return null;\n        const target = view.targets[state.tgtPage * tgtSlots + (tgtSlot - 1)];\n        if (!target || target.ids.length === 0 || isTargetRebooting(target, view.rebooting)) return null;\n        cancelHold(tgtSlot);\n        const entry = {\n            timer: null,\n            fired: false,\n            targetKey: targetShownKey(target),\n            category: state.category,\n            tgtPage: state.tgtPage\n        };\n        state.tgtHolds[tgtSlot] = entry;\n        entry.timer = setTimeout(() => {\n            if (state.tgtHolds[tgtSlot] !== entry) return;\n            entry.timer = null;\n            const liveView = computeView(Date.now());\n            if (state.tgtHolds[tgtSlot] !== entry) return;\n            entry.fired = true;\n            if (liveView.online !== true || state.category !== entry.category || state.tgtPage !== entry.tgtPage) return;\n            const liveShown = (state.shown && state.shown.ids) || {};\n            if (liveShown[\"TGT\" + tgtSlot] !== entry.targetKey) return;\n            const liveTarget = liveView.targets[state.tgtPage * tgtSlots + (tgtSlot - 1)];\n            if (!liveTarget || targetShownKey(liveTarget) !== entry.targetKey || liveTarget.ids.length === 0) return;\n            if (isTargetRebooting(liveTarget, liveView.rebooting)) return;\n            emitFeedback({ endpoint: endpointPayload(liveTarget) });\n        }, holdMs);\n        return null;\n    }\n    if (event === \"Release\") {\n        const entry = state.tgtHolds[tgtSlot];\n        delete state.tgtHolds[tgtSlot];\n        if (entry && entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        return null;\n    }\n    return null;\n}\n\nif (event !== \"Push\") return null;\n\nconst view = computeView(Date.now());\n\nif (isBack) {\n    clearAllHolds();\n    emitFeedback(null);\n    return null;\n}\n\nif (isNav) {\n    if (suffix === \"CAT_PREV\" && state.catPage > 0) {\n        clearAllHolds();\n        state.catPage--;\n    } else if (suffix === \"CAT_NEXT\" && state.catPage < view.catPages - 1) {\n        clearAllHolds();\n        state.catPage++;\n    } else if (suffix === \"TGT_PREV\" && state.tgtPage > 0) {\n        clearAllHolds();\n        state.tgtPage--;\n    } else if (suffix === \"TGT_NEXT\" && state.tgtPage < view.tgtPages - 1) {\n        clearAllHolds();\n        state.tgtPage++;\n    }\n    emitFeedback(null);\n    return null;\n}\n\nif (catSlot) {\n    const liveIds = slotIdentities(view);\n    const shownIds = (state.shown && state.shown.ids) || {};\n    if (!state.shown || liveIds[\"CAT\" + catSlot] !== shownIds[\"CAT\" + catSlot]) {\n        emitFeedback(null);\n        return null;\n    }\n    const cat = view.categories[state.catPage * catSlots + (catSlot - 1)];\n    if (!cat) return null;\n    clearAllHolds();\n    if (cat.key !== state.category) {\n        state.category = cat.key;\n        state.tgtPage = 0;\n    }\n    emitFeedback(null);\n    return null;\n}\n\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", { category: \"controller\", catPage: 0, tgtPage: 0, tgtHolds: {}, rebootSince: {}, tickTimer: null, shown: null });",
+        "finalize": "const state = context.get(\"state\");\nif (state) {\n    if (state.tgtHolds) {\n        for (const k of Object.keys(state.tgtHolds)) {\n            const entry = state.tgtHolds[k];\n            if (entry && entry.timer) clearTimeout(entry.timer);\n        }\n        state.tgtHolds = {};\n    }\n    if (state.tickTimer && state.tickTimer.timer) clearTimeout(state.tickTimer.timer);\n    state.tickTimer = null;\n    state.rebootSince = {};\n}",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            []
+        ]
+    },
+    {
         "id": "drv_nhd_tab",
         "type": "tab",
         "label": "NHD-CTL-PROv2 Control",
@@ -1929,7 +2311,9 @@
         "links": [
             "drv_nhd_053",
             "nhdui_vw_li_state",
-            "nhdz_li_state"
+            "nhdz_li_state",
+            "nhdsh_home_li_state",
+            "nhdsh_svc_li_state"
         ],
         "x": 1410,
         "y": 4626,
@@ -2473,7 +2857,8 @@
         "g": "drv_nhd_002",
         "name": "NHD: Display on output",
         "links": [
-            "nhdz_lo_disp_on"
+            "nhdz_lo_disp_on",
+            "nhdsh_home_lo_disp_on"
         ],
         "x": 120,
         "y": 1980,
@@ -2490,7 +2875,8 @@
         "g": "drv_nhd_002",
         "name": "NHD: Display standby output",
         "links": [
-            "nhdz_lo_disp_off"
+            "nhdz_lo_disp_off",
+            "nhdsh_home_lo_disp_off"
         ],
         "x": 120,
         "y": 2030,
@@ -6814,7 +7200,9 @@
         "links": [
             "drv_nhd_053",
             "nhdui_vw_li_state",
-            "nhdz_li_state"
+            "nhdz_li_state",
+            "nhdsh_home_li_state",
+            "nhdsh_svc_li_state"
         ],
         "x": 1410,
         "y": 5356,
@@ -14071,7 +14459,9 @@
         "z": "drv_nhd_tab",
         "g": "drv_nhd_rb_grp",
         "name": "NHD Reboot",
-        "links": [],
+        "links": [
+            "nhdsh_svc_lo_reboot"
+        ],
         "x": 1560,
         "y": 1730,
         "wires": [
@@ -15039,11 +15429,16 @@
         "type": "tab",
         "label": "Lock Demo Room",
         "disabled": false,
-        "info": "Lock Demo Room.\n\nControls a NetworkHD system (any size) behind a 4-digit PIN lock on a 6-page (75-button) 10-inch SYN-TP10-B touch panel:\n- P1 Home: title banner (P1_TITLE, decorative) and local flip to P2 Lock (LOCK1_OPEN).\n- P2 Lock: 0-9 keypad (LOCK1_K0..K9), Delete (tap/hold), Back, PIN display (LOCK1_PIN, display-only). Unlocks to P3 (lock-screen 2.3.0).\n- P3 Displays: paged 4-input x 6-output matrix UI (nhd-matrix-ui 1.3.0). Tap output to route selected input, hold 800 ms to clear.\n- P4 Walls: step 1 of the 3-step video wall wizard (nhd-videowall-ui 2.0.2); paged 2x3 wall grid (NHD_VW_W_PREV/1..6/NEXT) and Back (NHD_VW_BACK_W).\n- P5 Scenes: step 2 of the wizard; paged 2x3 scene grid (NHD_VW_SC_PREV/1..6/NEXT) and Back (NHD_VW_BACK_SC).\n- P6 Wall Routing: step 3 of the wizard; inputs (NHD_VW_IN_UP/1..4/DN), targets (NHD_VW_TG_PREV/1..6/NEXT for logical screens or uncovered wall displays), and Back (NHD_VW_BACK_TG).\n\nTab env vars: LOCK1_PIN (4 digits, 0-9).\nLinks to NHD-CTL-PROv2 Control: NHD: Route input -> output, NHD: Clear output, NHD: Scene active, NHD: Logical screen source; listens to NHD State Changed.",
+        "info": "Lock Demo Room.\n\nControls a NetworkHD system (2 inputs, 5 outputs) on a 9-page (119 unique paths, 127 placements) 10-inch SYN-TP10-B touch panel (ADR 0025):\n- P1 Home: title banner (P1_TITLE, decorative), status banner (NHD_HOME_STATUS, nhd-home-ui 1.0.0; hold 2 s to open P8, works offline), Control (LOCK1_OPEN, local flip to P2), and Displays On/Off (NHD_HOME_DISP_ON/OFF, CEC on/standby with 15 s displayPowerAt ack check).\n- P2 Lock (LOCK1): 0-9 keypad (LOCK1_K0..K9), Delete (tap/hold), Back, PIN display (LOCK1_PIN, display-only). Unlocks to P3 (lock-screen 2.3.0).\n- P3 Zones: target-first zone routing (nhd-zones-ui 1.0.0); tap zone to select, hold 800 ms to open P9; tap source to route, hold lit source to clear.\n- P9 Zone displays: drill-down from P3 (Whole zone + displays, shared NHD_Z_SRC*, Display On/Off, Zone On/Off, Back resets to Whole zone).\n- P4 Video Walls: wall cards showing active scene (nhd-videowall-ui 3.0.0); tap wall to open P6.\n- P5 Scenes: scene cards; tap to open P6 without recalling, hold 800 ms to recall in place.\n- P6 Wall Routing: target-first Logical Screens and uncovered wall displays on the left, sources on the right; Scenes tab opens P5.\n- P7 Service: reboot UI (nhd-service-ui 1.0.0); categories (Controller, All endpoints, Encoders, Decoders, Zones), 3 s hold reboot targets, Home (local flip to P1), Back (tap P1, hold 600 ms relock P8). Reachable only by unlocking LOCK2 on P8 (navigation lock, same model as LOCK1 for P3-P6).\n- P8 Service Lock (LOCK2): called-mode 0-9 keypad (LOCK2_K0..K9, LOCK2_DEL, LOCK2_BACK -> P1, LOCK2_PIN). Unlocks to P7 (lock-screen 2.3.0).\n\nTab env vars: LOCK1_PIN (default 1234), LOCK2_PIN (default 5678); both 4 digits, 0-9.\nLinks to NHD-CTL-PROv2 Control: NHD: Route input -> output, NHD: Clear output, NHD: Display on output, NHD: Display standby output, NHD: Scene active, NHD: Logical screen source, NHD Reboot; listens to NHD State Changed.",
         "env": [
             {
                 "name": "LOCK1_PIN",
                 "value": "1234",
+                "type": "str"
+            },
+            {
+                "name": "LOCK2_PIN",
+                "value": "5678",
                 "type": "str"
             }
         ]
@@ -19841,5 +20236,1667 @@
                 "nhdui_vw_sub"
             ]
         ]
+    },
+    {
+        "id": "nhdsh_home_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel: P1 Home",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "nhdsh_home_cmt",
+            "nhdsh_home_li_state",
+            "nhdsh_home_inj_refresh",
+            "nhdsh_home_cmd_STATUS",
+            "nhdsh_home_cmd_DISP_ON",
+            "nhdsh_home_cmd_DISP_OFF",
+            "nhdsh_home_sub",
+            "nhdsh_home_lo_disp_on",
+            "nhdsh_home_lo_disp_off",
+            "nhdsh_home_fb_sw",
+            "nhdsh_home_fb_STATUS",
+            "nhdsh_home_fb_DISP_ON",
+            "nhdsh_home_fb_DISP_OFF"
+        ],
+        "x": 40,
+        "y": 1260,
+        "w": 710,
+        "h": 360
+    },
+    {
+        "id": "nhdsh_home_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "P1 Home: status banner (hold 2 s -> P8) and Displays On/Off (15 s echo ack)",
+        "info": "Drives NHD_HOME_STATUS, NHD_HOME_DISP_ON, and NHD_HOME_DISP_OFF from global.nhd. Hold the banner 2 s (online or offline) to open P8 Service keypad (LOCK2). Displays On/Off use NHD: Display on/standby output (API 8.1) and check global.nhd.displayPowerAt after 15 s (nhd-ctl 2.5.1+).",
+        "x": 320,
+        "y": 1300,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_home_li_state",
+        "type": "link in",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "NHD State Changed (P1 Home)",
+        "links": [
+            "drv_nhd_043",
+            "drv_nhd_vw_p_state_out"
+        ],
+        "x": 160,
+        "y": 1350,
+        "wires": [
+            [
+                "nhdsh_home_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_home_inj_refresh",
+        "type": "inject",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "Refresh P1 Home UI",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 4,
+        "topic": "",
+        "payload": "refresh",
+        "payloadType": "str",
+        "x": 160,
+        "y": 1400,
+        "wires": [
+            [
+                "nhdsh_home_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_home_cmd_STATUS",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "NHD Status TP",
+        "tpId": "1",
+        "path": "NHD_HOME_STATUS",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 160,
+        "y": 1460,
+        "wires": [
+            [
+                "nhdsh_home_sub"
+            ],
+            [
+                "nhdsh_home_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_home_cmd_DISP_ON",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "Displays On TP",
+        "tpId": "1",
+        "path": "NHD_HOME_DISP_ON",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 160,
+        "y": 1520,
+        "wires": [
+            [
+                "nhdsh_home_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_home_cmd_DISP_OFF",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "Displays Off TP",
+        "tpId": "1",
+        "path": "NHD_HOME_DISP_OFF",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 160,
+        "y": 1580,
+        "wires": [
+            [
+                "nhdsh_home_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_home_sub",
+        "type": "subflow:avcomp_nhd_home_ui",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "P1 Home UI (1.0.0)",
+        "env": [
+            {
+                "name": "BANNER_HOLD_MS",
+                "value": "2000",
+                "type": "num"
+            },
+            {
+                "name": "ACK_TIMEOUT_MS",
+                "value": "15000",
+                "type": "num"
+            },
+            {
+                "name": "TICK_MS",
+                "value": "1000",
+                "type": "num"
+            },
+            {
+                "name": "PREFIX",
+                "value": "nhd",
+                "type": "str"
+            },
+            {
+                "name": "PATH_PREFIX",
+                "value": "NHD_HOME",
+                "type": "str"
+            },
+            {
+                "name": "SERVICE_KEYPAD_PAGE",
+                "value": "P8",
+                "type": "str"
+            }
+        ],
+        "x": 380,
+        "y": 1460,
+        "wires": [
+            [
+                "nhdsh_home_lo_disp_on"
+            ],
+            [
+                "nhdsh_home_lo_disp_off"
+            ],
+            [
+                "nhdsh_home_fb_sw"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_home_lo_disp_on",
+        "type": "link out",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "-> NHD: Display on output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_062"
+        ],
+        "x": 580,
+        "y": 1380,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_home_lo_disp_off",
+        "type": "link out",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "-> NHD: Display standby output",
+        "mode": "link",
+        "links": [
+            "drv_nhd_063"
+        ],
+        "x": 580,
+        "y": 1430,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_home_fb_sw",
+        "type": "switch",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "Route home feedback",
+        "property": "path",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "NHD_HOME_STATUS",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_HOME_DISP_ON",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_HOME_DISP_OFF",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 3,
+        "x": 540,
+        "y": 1520,
+        "wires": [
+            [
+                "nhdsh_home_fb_STATUS"
+            ],
+            [
+                "nhdsh_home_fb_DISP_ON"
+            ],
+            [
+                "nhdsh_home_fb_DISP_OFF"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_home_fb_STATUS",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "NHD Status TP status",
+        "tpId": "1",
+        "path": "NHD_HOME_STATUS",
+        "x": 640,
+        "y": 1470,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_home_fb_DISP_ON",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "Displays On TP status",
+        "tpId": "1",
+        "path": "NHD_HOME_DISP_ON",
+        "x": 640,
+        "y": 1520,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_home_fb_DISP_OFF",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_home_grp",
+        "name": "Displays Off TP status",
+        "tpId": "1",
+        "path": "NHD_HOME_DISP_OFF",
+        "x": 640,
+        "y": 1570,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_lock2_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel Buttons: P8 Service keypad (LOCK2)",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "nhdsh_lock2_cmt",
+            "nhdsh_lock2_cmd_K1",
+            "nhdsh_lock2_cmd_K2",
+            "nhdsh_lock2_cmd_K3",
+            "nhdsh_lock2_cmd_K4",
+            "nhdsh_lock2_cmd_K5",
+            "nhdsh_lock2_cmd_K6",
+            "nhdsh_lock2_cmd_K7",
+            "nhdsh_lock2_cmd_K8",
+            "nhdsh_lock2_cmd_K9",
+            "nhdsh_lock2_cmd_K0",
+            "nhdsh_lock2_cmd_DEL",
+            "nhdsh_lock2_cmd_BACK",
+            "nhdsh_lock2_li_relock",
+            "nhdsh_lock2_sub",
+            "nhdsh_lock2_fb_display",
+            "nhdsh_lock2_fb_page",
+            "nhdsh_lock2_event"
+        ],
+        "x": 40,
+        "y": 1660,
+        "w": 710,
+        "h": 780
+    },
+    {
+        "id": "nhdsh_lock2_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "P8 Service keypad (LOCK2): PIN from LOCK2_PIN unlocks P7 Service",
+        "info": "Called mode lock-screen 2.3.0 instance. Opened from P1 banner 2 s hold (P8). Back and 3 wrong PINs return to P1. Relock from P7 Back hold returns to P8.",
+        "x": 300,
+        "y": 1700,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K1",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 1 TP",
+        "tpId": "1",
+        "path": "LOCK2_K1",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 1760,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K2",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 2 TP",
+        "tpId": "1",
+        "path": "LOCK2_K2",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 1810,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K3",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 3 TP",
+        "tpId": "1",
+        "path": "LOCK2_K3",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 1860,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K4",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 4 TP",
+        "tpId": "1",
+        "path": "LOCK2_K4",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 1910,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K5",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 5 TP",
+        "tpId": "1",
+        "path": "LOCK2_K5",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 1960,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K6",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 6 TP",
+        "tpId": "1",
+        "path": "LOCK2_K6",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 2010,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K7",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 7 TP",
+        "tpId": "1",
+        "path": "LOCK2_K7",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 2060,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K8",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 8 TP",
+        "tpId": "1",
+        "path": "LOCK2_K8",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 2110,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K9",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 9 TP",
+        "tpId": "1",
+        "path": "LOCK2_K9",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 2160,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_K0",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 0 TP",
+        "tpId": "1",
+        "path": "LOCK2_K0",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 2210,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_DEL",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 Delete TP",
+        "tpId": "1",
+        "path": "LOCK2_DEL",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 180,
+        "y": 2260,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ],
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_cmd_BACK",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 Back TP",
+        "tpId": "1",
+        "path": "LOCK2_BACK",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 180,
+        "y": 2320,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_li_relock",
+        "type": "link in",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "Lock2: Relock",
+        "links": [
+            "nhdsh_svc_lo_relock"
+        ],
+        "x": 180,
+        "y": 2380,
+        "wires": [
+            [
+                "nhdsh_lock2_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_sub",
+        "type": "subflow:avcomp_lock_screen",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "Unlock Service page (LOCK2)",
+        "env": [
+            {
+                "name": "LOCK",
+                "value": "2",
+                "type": "str"
+            },
+            {
+                "name": "PIN",
+                "value": "${LOCK2_PIN}",
+                "type": "env"
+            },
+            {
+                "name": "UNLOCK_PAGE",
+                "value": "P7",
+                "type": "str"
+            },
+            {
+                "name": "RETURN_PAGE",
+                "value": "P1",
+                "type": "str"
+            },
+            {
+                "name": "LOCK_PAGE",
+                "value": "P8",
+                "type": "str"
+            }
+        ],
+        "x": 410,
+        "y": 2030,
+        "wires": [
+            [
+                "nhdsh_lock2_fb_display"
+            ],
+            [
+                "nhdsh_lock2_fb_page"
+            ],
+            [
+                "nhdsh_lock2_event"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_lock2_fb_display",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 PIN display",
+        "tpId": "1",
+        "path": "LOCK2_PIN",
+        "x": 620,
+        "y": 1970,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_lock2_fb_page",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 opens Service or Home",
+        "tpId": "1",
+        "path": "LOCK2_PIN",
+        "x": 620,
+        "y": 2030,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_lock2_event",
+        "type": "debug",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "LOCK2 event",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "topic",
+        "targetType": "msg",
+        "x": 620,
+        "y": 2090,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_ctrl_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel: P7 Service Controller",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "nhdsh_svc_ctrl_cmt",
+            "nhdsh_svc_li_state",
+            "nhdsh_svc_inj_refresh",
+            "nhdsh_svc_sub",
+            "nhdsh_svc_lo_reboot",
+            "nhdsh_svc_fb_sw"
+        ],
+        "x": 2580,
+        "y": 40,
+        "w": 900,
+        "h": 280
+    },
+    {
+        "id": "nhdsh_svc_ctrl_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_ctrl_grp",
+        "name": "P7 Service reboot controller (behind LOCK2/P8); 3 s hold sends NHD Reboot",
+        "info": "Drives categories and reboot targets from global.nhd. Requires 3 s hold on targets; never reboots on tap or offline.",
+        "x": 2860,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_li_state",
+        "type": "link in",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_ctrl_grp",
+        "name": "NHD State Changed (P7 Service)",
+        "links": [
+            "drv_nhd_043",
+            "drv_nhd_vw_p_state_out"
+        ],
+        "x": 2680,
+        "y": 150,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_inj_refresh",
+        "type": "inject",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_ctrl_grp",
+        "name": "Refresh P7 Service UI",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 4,
+        "topic": "",
+        "payload": "refresh",
+        "payloadType": "str",
+        "x": 2690,
+        "y": 210,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_sub",
+        "type": "subflow:avcomp_nhd_service_ui",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_ctrl_grp",
+        "name": "P7 Service UI (1.0.0)",
+        "env": [
+            {
+                "name": "CAT_SLOTS",
+                "value": "5",
+                "type": "num"
+            },
+            {
+                "name": "TGT_SLOTS",
+                "value": "6",
+                "type": "num"
+            },
+            {
+                "name": "HOLD_MS",
+                "value": "3000",
+                "type": "num"
+            },
+            {
+                "name": "TICK_MS",
+                "value": "1000",
+                "type": "num"
+            },
+            {
+                "name": "PREFIX",
+                "value": "nhd",
+                "type": "str"
+            },
+            {
+                "name": "PATH_PREFIX",
+                "value": "NHD_SVC",
+                "type": "str"
+            }
+        ],
+        "x": 2980,
+        "y": 180,
+        "wires": [
+            [
+                "nhdsh_svc_lo_reboot"
+            ],
+            [
+                "nhdsh_svc_fb_sw"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_lo_reboot",
+        "type": "link out",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_ctrl_grp",
+        "name": "-> NHD Reboot",
+        "mode": "link",
+        "links": [
+            "drv_nhd_rb_in"
+        ],
+        "x": 3350,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_fb_sw",
+        "type": "switch",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_ctrl_grp",
+        "name": "Route service feedback",
+        "property": "path",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "NHD_SVC_CAT_PREV",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_CAT1",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_CAT2",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_CAT3",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_CAT4",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_CAT5",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_CAT_NEXT",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_TGT_PREV",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_TGT1",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_TGT2",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_TGT3",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_TGT4",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_TGT5",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_TGT6",
+                "vt": "str"
+            },
+            {
+                "t": "eq",
+                "v": "NHD_SVC_TGT_NEXT",
+                "vt": "str"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 15,
+        "x": 3240,
+        "y": 230,
+        "wires": [
+            [
+                "nhdsh_svc_fb_NHD_SVC_CAT_PREV"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_CAT1"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_CAT2"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_CAT3"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_CAT4"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_CAT5"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_CAT_NEXT"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_TGT_PREV"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_TGT1"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_TGT2"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_TGT3"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_TGT4"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_TGT5"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_TGT6"
+            ],
+            [
+                "nhdsh_svc_fb_NHD_SVC_TGT_NEXT"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_grp",
+        "type": "group",
+        "z": "ldm_tab",
+        "name": "Touch Panel: P7 Service",
+        "style": {
+            "fill": "#e2e3e5",
+            "fill-opacity": "0.35",
+            "label": true,
+            "color": "#000000"
+        },
+        "nodes": [
+            "nhdsh_svc_cmt",
+            "nhdsh_svc_cmd_NHD_SVC_CAT_PREV",
+            "nhdsh_svc_fb_NHD_SVC_CAT_PREV",
+            "nhdsh_svc_cmd_NHD_SVC_CAT1",
+            "nhdsh_svc_fb_NHD_SVC_CAT1",
+            "nhdsh_svc_cmd_NHD_SVC_CAT2",
+            "nhdsh_svc_fb_NHD_SVC_CAT2",
+            "nhdsh_svc_cmd_NHD_SVC_CAT3",
+            "nhdsh_svc_fb_NHD_SVC_CAT3",
+            "nhdsh_svc_cmd_NHD_SVC_CAT4",
+            "nhdsh_svc_fb_NHD_SVC_CAT4",
+            "nhdsh_svc_cmd_NHD_SVC_CAT5",
+            "nhdsh_svc_fb_NHD_SVC_CAT5",
+            "nhdsh_svc_cmd_NHD_SVC_CAT_NEXT",
+            "nhdsh_svc_fb_NHD_SVC_CAT_NEXT",
+            "nhdsh_svc_cmd_NHD_SVC_TGT_PREV",
+            "nhdsh_svc_fb_NHD_SVC_TGT_PREV",
+            "nhdsh_svc_cmd_NHD_SVC_TGT1",
+            "nhdsh_svc_fb_NHD_SVC_TGT1",
+            "nhdsh_svc_cmd_NHD_SVC_TGT2",
+            "nhdsh_svc_fb_NHD_SVC_TGT2",
+            "nhdsh_svc_cmd_NHD_SVC_TGT3",
+            "nhdsh_svc_fb_NHD_SVC_TGT3",
+            "nhdsh_svc_cmd_NHD_SVC_TGT4",
+            "nhdsh_svc_fb_NHD_SVC_TGT4",
+            "nhdsh_svc_cmd_NHD_SVC_TGT5",
+            "nhdsh_svc_fb_NHD_SVC_TGT5",
+            "nhdsh_svc_cmd_NHD_SVC_TGT6",
+            "nhdsh_svc_fb_NHD_SVC_TGT6",
+            "nhdsh_svc_cmd_NHD_SVC_TGT_NEXT",
+            "nhdsh_svc_fb_NHD_SVC_TGT_NEXT",
+            "nhdsh_svc_cmd_BACK",
+            "nhdsh_svc_back_hp",
+            "nhdsh_svc_back_tap",
+            "nhdsh_svc_fb_BACK",
+            "nhdsh_svc_back_hold",
+            "nhdsh_svc_lo_relock"
+        ],
+        "x": 2580,
+        "y": 360,
+        "w": 860,
+        "h": 950
+    },
+    {
+        "id": "nhdsh_svc_cmt",
+        "type": "comment",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "P7 Service: categories, 3 s hold reboot targets, Back (tap P1 / hold 600 ms relock P8)",
+        "info": "Categories are push-only. Targets are push_release (3 s hold to reboot). Back Push also cancels active reboot holds.",
+        "x": 2890,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_CAT_PREV",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT_PREV TP",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT_PREV",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 2720,
+        "y": 450,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_CAT_PREV",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT_PREV TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT_PREV",
+        "x": 3260,
+        "y": 450,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_CAT1",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT1 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT1",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 2720,
+        "y": 500,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_CAT1",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT1 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT1",
+        "x": 3260,
+        "y": 500,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_CAT2",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT2 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT2",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 2720,
+        "y": 550,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_CAT2",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT2 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT2",
+        "x": 3260,
+        "y": 550,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_CAT3",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT3 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT3",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 2720,
+        "y": 600,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_CAT3",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT3 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT3",
+        "x": 3260,
+        "y": 600,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_CAT4",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT4 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT4",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 2720,
+        "y": 650,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_CAT4",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT4 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT4",
+        "x": 3260,
+        "y": 650,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_CAT5",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT5 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT5",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 2720,
+        "y": 700,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_CAT5",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT5 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT5",
+        "x": 3260,
+        "y": 700,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_CAT_NEXT",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT_NEXT TP",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT_NEXT",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 2720,
+        "y": 750,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_CAT_NEXT",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "CAT_NEXT TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_CAT_NEXT",
+        "x": 3260,
+        "y": 750,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_TGT_PREV",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT_PREV TP",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT_PREV",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 2720,
+        "y": 800,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_TGT_PREV",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT_PREV TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT_PREV",
+        "x": 3260,
+        "y": 800,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_TGT1",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT1 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT1",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 2720,
+        "y": 850,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ],
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_TGT1",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT1 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT1",
+        "x": 3260,
+        "y": 850,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_TGT2",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT2 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT2",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 2720,
+        "y": 900,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ],
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_TGT2",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT2 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT2",
+        "x": 3260,
+        "y": 900,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_TGT3",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT3 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT3",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 2720,
+        "y": 950,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ],
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_TGT3",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT3 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT3",
+        "x": 3260,
+        "y": 950,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_TGT4",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT4 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT4",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 2720,
+        "y": 1000,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ],
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_TGT4",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT4 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT4",
+        "x": 3260,
+        "y": 1000,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_TGT5",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT5 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT5",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 2720,
+        "y": 1050,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ],
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_TGT5",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT5 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT5",
+        "x": 3260,
+        "y": 1050,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_TGT6",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT6 TP",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT6",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 2720,
+        "y": 1100,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ],
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_TGT6",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT6 TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT6",
+        "x": 3260,
+        "y": 1100,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_NHD_SVC_TGT_NEXT",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT_NEXT TP",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT_NEXT",
+        "buttonType": "Button",
+        "eventType": "push",
+        "outputs": 1,
+        "x": 2720,
+        "y": 1150,
+        "wires": [
+            [
+                "nhdsh_svc_sub"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_NHD_SVC_TGT_NEXT",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "TGT_NEXT TP status",
+        "tpId": "1",
+        "path": "NHD_SVC_TGT_NEXT",
+        "x": 3260,
+        "y": 1150,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_cmd_BACK",
+        "type": "ui command",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "NHD_SVC_BACK TP",
+        "tpId": "1",
+        "path": "NHD_SVC_BACK",
+        "buttonType": "Button",
+        "eventType": "push_release",
+        "outputs": 2,
+        "x": 2720,
+        "y": 1230,
+        "wires": [
+            [
+                "nhdsh_svc_sub",
+                "nhdsh_svc_back_hp"
+            ],
+            [
+                "nhdsh_svc_back_hp"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_back_hp",
+        "type": "subflow:avcomp_hold_press",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "P7 Back: tap P1, hold 600 ms Lock2",
+        "env": [
+            {
+                "name": "HOLD_MS",
+                "value": "600",
+                "type": "num"
+            },
+            {
+                "name": "REPEAT_MS",
+                "value": "0",
+                "type": "num"
+            },
+            {
+                "name": "MAX_MS",
+                "value": "10000",
+                "type": "num"
+            }
+        ],
+        "x": 2950,
+        "y": 1230,
+        "wires": [
+            [
+                "nhdsh_svc_back_tap"
+            ],
+            [
+                "nhdsh_svc_back_hold"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "nhdsh_svc_back_tap",
+        "type": "change",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "Flip to P1",
+        "rules": [
+            {
+                "t": "set",
+                "p": "payload",
+                "pt": "msg",
+                "to": "{\"status\": 1, \"text1\": \"Back\", \"text2\": \"Hold: Lock\", \"value\": \"\", \"page\": \"P1\"}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 3170,
+        "y": 1200,
+        "wires": [
+            [
+                "nhdsh_svc_fb_BACK"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_fb_BACK",
+        "type": "ui feedback",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "NHD_SVC_BACK page flip",
+        "tpId": "1",
+        "path": "NHD_SVC_BACK",
+        "x": 3320,
+        "y": 1200,
+        "wires": []
+    },
+    {
+        "id": "nhdsh_svc_back_hold",
+        "type": "change",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "Send LOCK2_RELOCK",
+        "rules": [
+            {
+                "t": "set",
+                "p": "path",
+                "pt": "msg",
+                "to": "LOCK2_RELOCK",
+                "tot": "str"
+            },
+            {
+                "t": "set",
+                "p": "websocket",
+                "pt": "msg",
+                "to": "{\"originalData\":{\"path\":\"LOCK2_RELOCK\",\"event\":\"Push\",\"type\":\"Button\",\"value\":\"\"}}",
+                "tot": "json"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 3170,
+        "y": 1260,
+        "wires": [
+            [
+                "nhdsh_svc_lo_relock"
+            ]
+        ]
+    },
+    {
+        "id": "nhdsh_svc_lo_relock",
+        "type": "link out",
+        "z": "ldm_tab",
+        "g": "nhdsh_svc_grp",
+        "name": "-> Lock2: Relock",
+        "mode": "link",
+        "links": [
+            "nhdsh_lock2_li_relock"
+        ],
+        "x": 3330,
+        "y": 1260,
+        "wires": []
     }
 ]

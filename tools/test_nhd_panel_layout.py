@@ -56,11 +56,10 @@ class NhdPanelLayoutTest(unittest.TestCase):
         for include_videowall in (True, False):
             with self.subTest(include_videowall=include_videowall):
                 pages = self._pages(include_videowall)
-                expected_counts = {"P1": 2, "P2": 13, "P3": 18, "P9": 18}
+                expected_counts = {"P1": 5, "P2": 13, "P3": 18, "P9": 18, "P7": 18, "P8": 13}
                 if include_videowall:
                     expected_counts.update({"P4": 12, "P5": 12, "P6": 18})
                 self.assertEqual({cid: len(els) for cid, els in pages.items()}, expected_counts)
-                self.assertLessEqual(len(pages), 10)
 
                 for cid, elements in pages.items():
                     self.assertLessEqual(
@@ -143,6 +142,8 @@ class NhdPanelLayoutTest(unittest.TestCase):
             "NHD_VW_SC_PREV", "NHD_VW_SC_NEXT",
             "NHD_VW_TG_PREV", "NHD_VW_TG_NEXT",
             "NHD_VW_SRC_PREV", "NHD_VW_SRC_NEXT",
+            "NHD_SVC_CAT_PREV", "NHD_SVC_CAT_NEXT",
+            "NHD_SVC_TGT_PREV", "NHD_SVC_TGT_NEXT",
         }
         seen_arrows: Set[str] = set()
         for elements in pages.values():
@@ -201,11 +202,29 @@ class NhdPanelLayoutTest(unittest.TestCase):
         slot = [1, 2, 3]
         expected_statuses: Dict[str, List[int]] = {
             "P1_TITLE": [1],
+            "NHD_HOME_STATUS": [1, 2],
             "LOCK1_OPEN": [1],
+            "NHD_HOME_DISP_ON": [1, 2],
+            "NHD_HOME_DISP_OFF": [1, 2],
             "LOCK1_PIN": [1, 2],
             "LOCK1_BACK": [1],
             "LOCK1_DEL": [1],
             **{f"LOCK1_K{d}": [1] for d in range(10)},
+            # P7 Service
+            "NHD_SVC_BACK": [1],
+            "P7_TITLE": [1],
+            "P7_HOME": [1],
+            "NHD_SVC_CAT_PREV": pager,
+            "NHD_SVC_CAT_NEXT": pager,
+            **{f"NHD_SVC_CAT{i}": slot for i in range(1, 6)},
+            "NHD_SVC_TGT_PREV": pager,
+            "NHD_SVC_TGT_NEXT": pager,
+            **{f"NHD_SVC_TGT{i}": slot for i in range(1, 7)},
+            # P8 Service Lock (LOCK2)
+            "LOCK2_PIN": [1, 2],
+            "LOCK2_BACK": [1],
+            "LOCK2_DEL": [1],
+            **{f"LOCK2_K{d}": [1] for d in range(10)},
             # P3 Zones
             "NHD_BACK": [1],
             "P3_MODE_DISP": [1],
@@ -288,10 +307,14 @@ class NhdPanelLayoutTest(unittest.TestCase):
 
     def test_back_buttons_defer_to_flow_when_videowall_present(self) -> None:
         by_path = self._by_path()
-        for path in ("NHD_BACK", "NHD_VW_BACK_W", "NHD_VW_BACK_SC", "NHD_VW_BACK_TG"):
+        for path in ("NHD_BACK", "NHD_VW_BACK_W", "NHD_VW_BACK_SC", "NHD_VW_BACK_TG", "NHD_SVC_BACK"):
             btn = by_path[path]["button"]
             self.assertFalse(btn["pageFlipEnabled"], path)
             self.assertEqual(btn["pageFlipToId"], "", path)
+        # P7 Service uses a dedicated Home button for its local flip to P1.
+        p7_home = by_path["P7_HOME"]["button"]
+        self.assertTrue(p7_home["pageFlipEnabled"])
+        self.assertEqual(p7_home["pageFlipToId"], "P1")
 
     def test_no_lock_bypass_via_local_page_flip(self) -> None:
         for include_videowall in (True, False):
@@ -304,7 +327,7 @@ class NhdPanelLayoutTest(unittest.TestCase):
                         if el["button"].get("pageFlipEnabled") and el["button"].get("pageFlipToId")
                     }
 
-                # BFS from P1: neither P1 nor P2 may locally pageFlip to P3..P6.
+                # BFS from P1: neither P1 nor P2 may locally pageFlip to P3..P9.
                 visited: Set[str] = set()
                 stack = ["P1"]
                 while stack:
@@ -315,6 +338,12 @@ class NhdPanelLayoutTest(unittest.TestCase):
                     stack.extend(edges.get(cur, set()) - visited)
 
                 self.assertEqual(visited, {"P1", "P2"})
+                # P8 (Service keypad) flips locally only to P1, never to P7.
+                self.assertEqual(edges["P8"], {"P1"})
+                # P7 (Service) flips locally only to P1.
+                self.assertEqual(edges["P7"], {"P1"})
+                # The Service lock is navigation only (Ryan, 2026-12-22): no page flips locally to P7.
+                self.assertEqual([cid for cid, to in edges.items() if "P7" in to], [])
 
     def test_every_element_has_unique_non_empty_path(self) -> None:
         shared_allowed = {"NHD_Z_SRC_PREV", "NHD_Z_SRC_NEXT"} | {f"NHD_Z_SRC{i}" for i in range(1, 7)}
@@ -547,10 +576,13 @@ class NhdPanelLayoutTest(unittest.TestCase):
                 self.assertGreater(checked, 50)
                 self.assertEqual(nhd_panel_layout.check_panel_text_fit(panel), [])
 
-        # Runtime samples cover pagers, slots, cards, Back and the PIN display.
+        # Runtime samples cover pagers, slots, cards, Back, Home, Service and both PIN displays.
         for path in ("NHD_Z_Z_PREV", "NHD_Z_D_NEXT", "NHD_Z_SRC3", "NHD_Z_DISP_ON",
                      "NHD_Z_ZONE_OFF", "NHD_Z_BACK", "NHD_VW_W_NEXT", "NHD_VW_SC6",
-                     "NHD_VW_TG2", "NHD_VW_SRC4", "NHD_VW_BACK_SC", "LOCK1_PIN"):
+                     "NHD_VW_TG2", "NHD_VW_SRC4", "NHD_VW_BACK_SC", "LOCK1_PIN",
+                     "NHD_HOME_STATUS", "NHD_HOME_DISP_ON", "NHD_HOME_DISP_OFF",
+                     "NHD_SVC_CAT_PREV", "NHD_SVC_CAT1", "NHD_SVC_TGT1", "NHD_SVC_BACK",
+                     "LOCK2_PIN"):
             self.assertTrue(nhd_panel_layout.runtime_text_samples(path), path)
 
     def test_page_button_limit_enforced(self) -> None:
@@ -584,15 +616,15 @@ class NhdPanelLayoutTest(unittest.TestCase):
 
     def test_keypad_digits_size_and_font(self) -> None:
         panel = nhd_panel_layout.build_nhd_panel(self.base_panel)
-        p2 = next(p for p in panel["pages"] if p["tab"]["componentID"] == "P2")
-        by_path = {el["button"]["path"]: el for el in p2["layout"]["elements"]}
-
-        for digit in range(10):
-            el = by_path[f"LOCK1_K{digit}"]
-            left, top, right, bottom = el["position"]
-            self.assertGreaterEqual(right - left, 360.0)
-            self.assertGreaterEqual(bottom - top, 128.0)
-            self.assertGreaterEqual(el["button"]["statuses"][0]["text1FontSize"], 68)
+        for pid, prefix in (("P2", "LOCK1"), ("P8", "LOCK2")):
+            pg = next(p for p in panel["pages"] if p["tab"]["componentID"] == pid)
+            by_path = {el["button"]["path"]: el for el in pg["layout"]["elements"]}
+            for digit in range(10):
+                el = by_path[f"{prefix}_K{digit}"]
+                left, top, right, bottom = el["position"]
+                self.assertGreaterEqual(right - left, 360.0)
+                self.assertGreaterEqual(bottom - top, 128.0)
+                self.assertGreaterEqual(el["button"]["statuses"][0]["text1FontSize"], 68)
 
     @unittest.skipUnless(VALIDATE_WTP_PATH.is_file(), "vendor validate-wtp.py not unpacked")
     def test_validate_wtp_passes(self) -> None:
@@ -628,7 +660,7 @@ class NhdPanelLayoutTest(unittest.TestCase):
             ])
             self.assertEqual(rc, 0)
             generated = json.loads(out_path.read_text(encoding="utf-8"))
-            self.assertEqual(len(generated["pages"]), 4)
+            self.assertEqual(len(generated["pages"]), 6)
             self.assertEqual(
                 generated["pages"][0]["layout"]["elements"][0]["button"]["statuses"][0]["text1"],
                 "Demo Room",

@@ -1041,6 +1041,19 @@
       ]
     },
     {
+      "match": "^config set device cec (onetouchplay|standby) (\\S+) (\\S+) (\\S+) (\\S+) (\\S+)$",
+      "set": {
+        "cec.$2": "$1",
+        "cec.$3": "$1",
+        "cec.$4": "$1",
+        "cec.$5": "$1",
+        "cec.$6": "$1"
+      },
+      "reply": [
+        "config set device cec $1 $2 $3 $4 $5 $6"
+      ]
+    },
+    {
       "match": "^config set device cec (onetouchplay|standby) (\\S+) (\\S+) (\\S+) (\\S+)$",
       "set": {
         "cec.$2": "$1",
@@ -1383,7 +1396,7 @@
     "Banner 'Welcome to NetworkHD' is inferred per quirks.md and T6-sim.md, not in API v6.7.",
     "unknownReply 'unknown command' follows Section 3.5.",
     "Initial routes default to 'NULL' for DISPLAY1..DISPLAY4 per Section 13.3; rules match \\S+ aliases/hostnames per Section 3.7 and quirks.md, assuming callers use uppercase DISPLAY1..DISPLAY4 to update pre-seeded keys (set dot-paths are case-sensitive).",
-    "Variadic RX rules (matrix [video|audio|usb] set, config set device sinkpower|cec) are expanded for 1-4 RXs due to $1..$9 static captures in T6-sim.md; 5+ RXs fall through to 'unknown command'.",
+    "Variadic RX rules (matrix [video|audio|usb] set, config set device sinkpower) are expanded for 1-4 RXs and config set device cec (onetouchplay|standby) for 1-5 RXs (to cover 5-decoder lock-demo) due to $1..$9 static captures in T6-sim.md; larger lists fall through to 'unknown command'.",
     "matrix video|audio|usb set clears state.all.<RX> to 'NULL' per Section 13.3 Note 3 (discrete stream assignments report NULL in matrix get).",
     "matrix [|video|audio|usb] get supports full-table queries via replyEach and 1-4 optional RX filter arguments (header line + bare '<TX> <RX>' lines per Section 13.3 and quirks.md); 5+ RXs fall through to 'unknown command'.",
     "matrix set and matrix video set broadcast 'notify video found <RX> <TX>' (and 'notify video lost <RX>' on null) per Section 3.6 and Section 12.2 (<RX> <TX> order per Section 12.2, correcting T6-sim.md's snippet); Section 12.2 has no audio/USB route notifications.",
