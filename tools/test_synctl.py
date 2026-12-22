@@ -1176,10 +1176,12 @@ class SynctlTests(unittest.TestCase):
         self.fake.on_first_deploy = lambda: signal.raise_signal(signal.SIGINT)
         out_file = self.tmp / "sigint-toggle.log"
         code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "5.0")
-        self.assertEqual(code, 0, out)
+        self.assertEqual(code, 130, out)
         self.assertIn("enabled DEBUG_RAW on live flows", out)
         self.assertIn("restored previous flows and verified", out)
+        self.assertIn("cancelled before recording started; no log written", out)
         self.assertNotIn("watching ", out)
+        self.assertFalse(out_file.exists())
         self.assertEqual(self.fake.flows, original)
 
     def test_watch_does_not_overwrite_concurrent_deploy_before_verify(self) -> None:

@@ -1135,6 +1135,7 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
     target_node = str(args.node)
     filter_desc = "all debug nodes" if args.all else f"'{target_node}'"
     count = 0
+    recording = False
     stream_error: Optional[SynctlError] = None
     restore_error: Optional[str] = None
 
@@ -1185,6 +1186,7 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
 
             deadline = (time.monotonic() + args.duration) if args.duration is not None else None
             with out_path.open("x", encoding="utf-8") as fh:
+                recording = True
                 while not stop_event.is_set():
                     timeout = 0.5
                     if deadline is not None:
@@ -1256,6 +1258,9 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
         return EXIT_UNVERIFIED
     if stream_error:
         raise stream_error
+    if not recording:
+        print("cancelled before recording started; no log written")
+        return 130
     print(f"recorded {count} message(s) to {out_path}")
     return 0
 
