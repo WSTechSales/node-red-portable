@@ -20,12 +20,13 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-## claimed
-
 - **Q34** [feature] nhd-ctl 2.5.0: reboot controller, endpoints and zones (2026-12-22)
   - Driver README Scope. Link in NHD Reboot: controller (config set reboot) or a list of encoders, decoders or group:<name> (config set device reboot, API 5.1). Publish per-endpoint rebooting state cleared when the endpoint is seen online again, for the Service page countdown. After 2.4.0.
-  - branch: Messaiga/feat/q34-nhd-reboot
   - dispatch: ctx_6bb1fe77e191 (antigravity gemini-helium high, feature role)
+  - branch: Messaiga/feat/q34-nhd-reboot
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+
+## claimed
 
 ## queued
 
