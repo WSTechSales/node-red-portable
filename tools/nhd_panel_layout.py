@@ -31,7 +31,7 @@ CANVAS_WIDTH = 1280
 CANVAS_HEIGHT = 800
 FLOAT_EPSILON = 1e-9
 CREDENTIAL_FIELDS = ("ip", "username", "password")
-MAX_BUTTONS_PER_PAGE = 18  # Synergy touch10 maxTouchButtonCount
+MAX_BUTTONS_PER_PAGE = 18  # vendor-recommended maxTouchButtonCount; kept as a design rule (style guide quirks table)
 
 # Safe content frame for wyrestorm-dark.jpg (clears left vertical rail/emblem and bottom-right watermark).
 SAFE_LEFT = 92
