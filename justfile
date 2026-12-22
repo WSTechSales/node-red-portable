@@ -437,7 +437,7 @@ test-lock:
 test-nhd-generate:
     python3 -m unittest drivers/networkhd/nhd-ctl/test_generate.py
 
-# Run the nhd-videowall-ui formal verifier (pass --self-test to also prove every deliberate break is caught)
+# Verify source-first P6 routing and P4 and P5 gestures (pass --self-test to check deliberate breaks)
 [group('test')]
 [positional-arguments]
 test-videowall-ui-formal *args:
