@@ -103,6 +103,101 @@ Target-first component for P3 Zones and P9 Zone displays (`components/nhd-zones-
 - `tools/validate_flow.py components/nhd-zones-ui.json` exits `0`.
 - Proven on hardware once wired into `lock-demo` (Q41).
 
+## Hold-press
+
+Momentary push/release timer for touch panel `ui command` buttons (`components/hold-press.json`, 1.0.0).
+
+### Scope
+
+**Not yet marked finished** (ADR 0024): `MAX_MS` expiring before `HOLD_MS` (emitting `Tap` on Output 1) does not yet have a spec in `components/test/hold-press_spec.js`.
+
+**In**
+
+- Accepts `ui command` push/release events on one input (`msg.payload.event`, `msg.websocket.originalData.event`, or string `msg.payload`, case-insensitive `"Push"` / `"Release"`).
+- Emits `Tap` (Output 1) when released before `HOLD_MS` (default `600`).
+- Emits `Hold` (Output 2) at `HOLD_MS`, then repeats every `REPEAT_MS` (default `0`, disabled) while held.
+- Repeat-only mode (`HOLD_MS = 0`): emits `Hold` immediately on Push, repeats every `REPEAT_MS` while held, never emits `Tap`, and emits `Released after hold` on Release.
+- Emits `Released after hold` (Output 3) on release after hold (forwarding the incoming release message) or when the `MAX_MS` (default `10000`, `0` disables) safety stop fires while `held` (if `MAX_MS` expires before `HOLD_MS`, it emits `Tap` on Output 1 instead), synthesizing a release-shaped message carrying the push's `path` and `topic`.
+- Ignores stray `Release` events while `idle`, resets status to `idle` when a new `Push` arrives while `held` with `HOLD_MS > 0` (missed release; repeat-only mode stays `held`), and updates node status (`idle` / `held`).
+
+**Out**
+
+- None.
+
+**Non-goals**
+
+- Timing presses inside self-contained components that own their own press timing (for example Lock screen Delete tap and hold).
+- Sending device commands or building touch panel feedback messages.
+- Coordinating state across multiple buttons or instances (each instance keeps its own node-scoped context).
+
+**Exit criteria**
+
+- One spec per behaviour in `components/test/hold-press_spec.js`.
+- `tools/validate_flow.py components/examples/hold-press-example.json` exits `0`.
+
+## Expect-confirm
+
+Optimistic feedback controller for static touch panel pages (`components/expect-confirm.json`, 1.0.0, [ADR 0005](../docs/adr/0005-expect-confirm-for-optimistic-feedback.md)).
+
+### Scope
+
+**Finished** at 1.0.0 (ADR 0024). It takes only bug fixes from here.
+
+**In**
+
+- Tracks per-key pending expectations (`msg.topic === "expect"`, `{ key, value, timeoutMs? }`) against device-reported state (`msg.topic === "state"`, `{ key, value }`, including `"offline"`).
+- Output 1 (`Show`) emits `{ key, value, pending: true }` when an expectation is set, passes `{ key, value, pending: false }` through when no expectation is pending, and confirms early with `{ key, value, pending: false }` on a matching state (deep equality for objects regardless of key order).
+- Holds mismatched state values while pending, and replaces an older expectation and timer when a new `expect` arrives for the same key.
+- Output 2 (`Timed out`) emits `{ key, expected, actual }` on timeout (`timeoutMs` or `DEFAULT_TIMEOUT_MS = 8000`, with `actual: undefined` when no prior `state` was received), followed by Output 1 emitting `{ key, value: actual, pending: false }`.
+- Updates node status with `<n> pending`.
+
+**Out**
+
+- None.
+
+**Non-goals**
+
+- Wrapping dynamic paged UI components whose slots do not map 1:1 to static keys (`nhd-matrix-ui`, `nhd-videowall-ui`, `nhd-zones-ui`; [ADR 0005](../docs/adr/0005-expect-confirm-for-optimistic-feedback.md)).
+- Writing device state to `global.<prefix>` or `flow` context ([ADR 0004](../docs/adr/0004-state-only-from-replies.md)).
+- Sending device commands or re-polling directly (the tab wires Output 2 to `<PREFIX> Poll Now`).
+
+**Exit criteria**
+
+- One spec per behaviour in `components/test/expect-confirm_spec.js`.
+- The formal verifier (`.claude/skills/verify-expect-confirm-formal`) passes in `tests/check.sh`.
+- `tools/validate_flow.py components/examples/expect-confirm-example.json` exits `0`.
+
+## Watchdog
+
+Device online-state machine (`components/watchdog.json`, 1.1.0).
+
+### Scope
+
+**Not yet marked finished** (ADR 0024): invalid or non-positive `TIMEOUT_MS` fallback to `60000` does not yet have a spec in `components/test/watchdog_spec.js`.
+
+**In**
+
+- Owns a device's online state as a three-state machine (`waiting`, `online`, `offline`) fed by device replies and `msg.topic = "socket lost"`.
+- Resets the `TIMEOUT_MS` (default `60000`) silence timer on any reply (any message without `msg.topic = "socket lost"`); invalid or `<= 0` values fall back to `60000`.
+- Output 1 (`Offline`) emits `{ payload: false }` once on `TIMEOUT_MS` silence or on `socket lost` while `waiting` or `online`; repeated `socket lost` messages and timeouts while already `offline` do nothing.
+- Output 2 (`Back online`) emits `msg` with `msg.payload = true` on the first reply after deploy or after going offline (from either timeout or socket loss), restoring the silence timer.
+- Updates node status: `waiting`, `online`, `offline – no reply <TIMEOUT_MS/1000> s`, or `offline – socket lost`.
+
+**Out**
+
+- None.
+
+**Non-goals**
+
+- Writing `global.<prefix>.online` or emitting `<prefix>.online` state changes directly (the tab wires `Offline` / `Back online` through `Store <prefix>.online`).
+- Per-command Telnet retries or reconnecting sockets (`docs/style-guide.md`).
+- Polling the device to detect silence.
+
+**Exit criteria**
+
+- One spec per behaviour in `components/test/watchdog_spec.js`.
+- `tools/validate_flow.py components/examples/watchdog-example.json` exits `0`.
+
 ## Component rules
 
 - `function` nodes are allowed only inside component subflows. Each `function` node inside a component must be named for what it does, have a non-empty Description (`info`), and stay small and single-purpose. A stateful UI component may use one `function` node instead when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour in `components/test/`. Current examples: `nhd-matrix-ui`, `nhd-videowall-ui`, and `nhd-zones-ui`. Bare `function` nodes on a tab remain flagged by the validator and fail if `info` is empty.
