@@ -4,8 +4,9 @@
 Produces a Synergy Touch Panel `.panel.json` (with blanked device credentials) preserving the base
 panel's metadata (background, device UUID/tpID/presetCommandsTab, theme, network, etc.).
 
-Pages: P1 Home, P2 Lock, P3 Displays, and (unless --no-videowall) P4 Video Walls, P5 Scenes and
-P6 Wall Routing. P3..P6 share one 92 px top bar: Back | Displays | Video Wall | Multiview.
+Pages: P1 Home, P2 Lock, P3 Zones, P9 Zone displays, and (unless --no-videowall) P4 Video Walls,
+P5 Scenes and P6 Wall Routing. P3..P6 share one 92 px top bar: Back | Zones | Video Wall | Multiview
+(P6 replaces Multiview with Scenes; P9 has Back | Zone On | Zone Off | Video Wall).
 Every status of every button must pass `check_button_text_fit`, also with the longest runtime
 labels the flow components push (`runtime_text_samples`); `build_nhd_panel` raises otherwise.
 
@@ -191,21 +192,47 @@ RUNTIME_LABEL = "Conference PC 12"
 RUNTIME_PAGE = "10/12"
 BACK_PATHS = ("NHD_BACK", "NHD_VW_BACK_W", "NHD_VW_BACK_SC", "NHD_VW_BACK_TG")
 _PAGER_RE = re.compile(r"_(UP|DN|PREV|NEXT)$")
-_SLOT_RE = re.compile(r"^NHD_(IN|OUT|VW_W|VW_SC|VW_IN|VW_TG)\d+$")
+_SLOT_RE = re.compile(r"^NHD_(Z_Z|Z_D|Z_SRC|VW_W|VW_SC|VW_SRC|VW_TG)\d+$")
+_PWR_RE = re.compile(r"^NHD_Z_(DISP|ZONE)_(ON|OFF)$")
 
 
 def runtime_text_samples(path: str) -> List[Tuple[str, str]]:
     """Worst-case (text1, text2) pairs the flow can push to the button at `path`."""
     if _PAGER_RE.search(path):
         return [("", "1/1"), ("", RUNTIME_PAGE)]
+    if re.match(r"^NHD_Z_(Z|D)\d+$", path):
+        return [
+            ("All Displays", "12 displays"),
+            ("Conference Rm 12", "Offline"),
+            ("Whole zone", "Conference Rm 12"),
+            (RUNTIME_LABEL, RUNTIME_LABEL),
+            (RUNTIME_LABEL, "Unrouted"),
+        ]
+    if re.match(r"^NHD_(Z|VW)_SRC\d+$", path):
+        return [
+            (RUNTIME_LABEL, "on 10 of 12 · hold: clear"),
+            (RUNTIME_LABEL, "hold: clear"),
+            (RUNTIME_LABEL, "Offline"),
+            (RUNTIME_LABEL, "IN12"),
+        ]
+    if _PWR_RE.match(path):
+        return [
+            ("Display Off", "off 10 of 12"),
+            ("Zone Off", "off 10 of 12"),
+            ("Zone On", "Offline"),
+        ]
     if _SLOT_RE.match(path):
         return [
             (RUNTIME_LABEL, RUNTIME_LABEL),
+            (RUNTIME_LABEL, "hold to recall"),
+            (RUNTIME_LABEL, "No active scene"),
             (RUNTIME_LABEL, "Unrouted"),
             ("Combined", "Multiview"),
         ]
     if path in BACK_PATHS:
         return [("Back", "Hold: Lock"), ("Back", "Hold to lock")]
+    if path == "NHD_Z_BACK":
+        return [("Back", "Zones")]
     if path == "LOCK1_PIN":
         return [("Wrong PIN", ""), ("•" * 8, "")]
     return []
@@ -602,8 +629,8 @@ def _mode_tab(
 
 
 def _top_bar(page_path: str, include_videowall: bool = True) -> List[Dict[str, Any]]:
-    on_displays = page_path == "P3"
-    if on_displays:
+    on_zones = page_path == "P3"
+    if on_zones:
         disp = dict(style=_TAB_ACTIVE)
         vw = dict(style=_TAB_INACTIVE, page_flip_to="P4") if include_videowall else dict(style=_TAB_PLACEHOLDER)
     else:
@@ -611,14 +638,33 @@ def _top_bar(page_path: str, include_videowall: bool = True) -> List[Dict[str, A
         # P4 is the wall picker itself; from P5/P6 the active tab returns to it.
         vw = dict(style=_TAB_ACTIVE, page_flip_to="" if page_path == "P4" else "P4")
     back_flip = "" if include_videowall else "P1"
+    right_tab = (
+        _mode_tab(
+            TAB_MV_X,
+            page_path=page_path,
+            path="NHD_VW_SCENES",
+            label="Scenes",
+            icon_name="btn-multiview",
+            style=_TAB_INACTIVE,
+            page_flip_to="P5",
+        )
+        if page_path == "P6"
+        else _mode_tab(
+            TAB_MV_X,
+            page_path=page_path,
+            path=f"{page_path}_MODE_MV",
+            label="Multiview",
+            icon_name="btn-full-screen",
+            style=_TAB_PLACEHOLDER,
+        )
+    )
     return [
         _back_button(page_path, back_flip),
         _mode_tab(TAB_DISP_X, page_path=page_path, path=f"{page_path}_MODE_DISP",
-                  label="Displays", icon_name="btn-all-display", **disp),
+                  label="Zones", icon_name="btn-all-display", **disp),
         _mode_tab(TAB_VW_X, page_path=page_path, path=f"{page_path}_MODE_VW",
                   label="Video Wall", icon_name="btn-multiview", **vw),
-        _mode_tab(TAB_MV_X, page_path=page_path, path=f"{page_path}_MODE_MV",
-                  label="Multiview", icon_name="btn-full-screen", style=_TAB_PLACEHOLDER),
+        right_tab,
     ]
 
 
@@ -626,17 +672,25 @@ def _top_bar(page_path: str, include_videowall: bool = True) -> List[Dict[str, A
 # Content blocks
 # ---------------------------------------------------------------------------
 
-# Inputs column (P3, P6): x=92..416, y=132..732. 64 px pagers, four 108 px slots, 8 px gaps.
+# Left target list (P3 zones, P9 displays, P6 wall targets): x=92..416, y=132..732.
+# 64 px pagers, four 108 px slots, 8 px gaps.
 INPUTS_X = (92, 416)
 INPUT_PAGER_H = 64
 INPUT_SLOT_H = 108
 INPUT_GAP = 8
 
-# Targets grid (P3 outputs, P6 targets): x=436..1244. 72 px pagers, 2x3 grid of 314x192, 12 px gaps.
+# Sources grid (P3, P6): x=436..1244. 72 px pagers, 2x3 grid of 314x192, 12 px gaps.
 TARGETS_PREV_X = (436, 508)
 TARGETS_COLS = ((520, 834), (846, 1160))
 TARGETS_ROWS = ((132, 324), (336, 528), (540, 732))
 TARGETS_NEXT_X = (1172, 1244)
+
+# P9 compact sources grid (leaves room for Display On / Off row at y=642..732).
+P9_SRC_ROWS = ((132, 290), (302, 460), (472, 630))
+P9_SRC_BOTTOM = 630
+P9_PWR_TOP = 642
+P9_DISP_ON_X = (436, 834)
+P9_DISP_OFF_X = (846, 1244)
 
 # Card grid (P4 walls, P5 scenes): 82 px pagers, 3x2 grid of 308x292 cards, 16 px gaps.
 CARDS_PREV_X = (92, 174)
@@ -645,7 +699,17 @@ CARDS_ROWS = ((132, 424), (440, 732))
 CARDS_NEXT_X = (1162, 1244)
 
 
-def _inputs_column(page_path: str, prefix: str) -> List[Dict[str, Any]]:
+def _list_column(
+    page_path: str,
+    prefix: str,
+    *,
+    prev_suffix: str,
+    next_suffix: str,
+    label: str,
+    icon_name: str,
+    text1_size: int = 20,
+    text2_size: int = 14,
+) -> List[Dict[str, Any]]:
     x0, x1 = INPUTS_X
     pager = dict(icon_size=18, text2_size=13)
     top = CONTENT_TOP
@@ -653,8 +717,8 @@ def _inputs_column(page_path: str, prefix: str) -> List[Dict[str, Any]]:
         _element(
             [x0, top, x1, top + INPUT_PAGER_H],
             page_path=page_path,
-            path=f"{prefix}_UP",
-            name="Inputs Up",
+            path=f"{prefix}_{prev_suffix}",
+            name=f"{label}s Prev",
             dynamic_text=True,
             statuses=_pager_statuses("btn-up-arrow", "1/1", **pager),
         )
@@ -666,10 +730,14 @@ def _inputs_column(page_path: str, prefix: str) -> List[Dict[str, Any]]:
                 [x0, top, x1, top + INPUT_SLOT_H],
                 page_path=page_path,
                 path=f"{prefix}{idx}",
-                name=f"Input {idx}",
+                name=f"{label} {idx}",
                 dynamic_text=True,
                 statuses=_slot_statuses(
-                    f"Input {idx}", icon_name="btn-hdmi", icon_size=20, text1_size=22, text2_size=14
+                    f"{label} {idx}",
+                    icon_name=icon_name,
+                    icon_size=20,
+                    text1_size=text1_size,
+                    text2_size=text2_size,
                 ),
             )
         )
@@ -678,13 +746,41 @@ def _inputs_column(page_path: str, prefix: str) -> List[Dict[str, Any]]:
         _element(
             [x0, top, x1, top + INPUT_PAGER_H],
             page_path=page_path,
-            path=f"{prefix}_DN",
-            name="Inputs Down",
+            path=f"{prefix}_{next_suffix}",
+            name=f"{label}s Next",
             dynamic_text=True,
-            statuses=_pager_statuses("btn-down-arrow", "", **pager),
+            statuses=_pager_statuses("btn-down-arrow", "1/1", **pager),
         )
     )
     return elements
+
+
+def _power_statuses(label: str, *, text1_size: int = 22, text2_size: int = 14) -> List[Dict[str, Any]]:
+    """Status 1 standby / mixed, status 2 all matching (teal + mint)."""
+    return [
+        _status(
+            1,
+            bg=WS_SURFACE_ELEVATED,
+            opacity=90,
+            text1=label,
+            text1_size=text1_size,
+            text1_color=WS_TEXT_PRIMARY,
+            text2="",
+            text2_size=text2_size,
+            text2_color=WS_TEXT_SECONDARY,
+        ),
+        _status(
+            2,
+            bg=WS_TEAL_DEEP,
+            opacity=95,
+            text1=label,
+            text1_size=text1_size,
+            text1_color=WS_MINT,
+            text2="",
+            text2_size=text2_size,
+            text2_color=WS_TEXT_PRIMARY,
+        ),
+    ]
 
 
 def _paged_grid(
@@ -700,11 +796,12 @@ def _paged_grid(
     rows: Sequence[Tuple[int, int]],
     next_x: Tuple[int, int],
     slot_sizes: Dict[str, int],
+    bottom: int = SAFE_BOTTOM,
 ) -> List[Dict[str, Any]]:
     pager = dict(icon_size=26, text2_size=14)
     elements = [
         _element(
-            [prev_x[0], CONTENT_TOP, prev_x[1], SAFE_BOTTOM],
+            [prev_x[0], CONTENT_TOP, prev_x[1], bottom],
             page_path=page_path,
             path=prev_path,
             name=f"{label}s Prev",
@@ -728,7 +825,7 @@ def _paged_grid(
             num += 1
     elements.append(
         _element(
-            [next_x[0], CONTENT_TOP, next_x[1], SAFE_BOTTOM],
+            [next_x[0], CONTENT_TOP, next_x[1], bottom],
             page_path=page_path,
             path=next_path,
             name=f"{label}s Next",
@@ -739,19 +836,26 @@ def _paged_grid(
     return elements
 
 
-def _targets_grid(page_path: str, prefix: str, label: str, icon_name: str) -> List[Dict[str, Any]]:
+def _sources_grid(
+    page_path: str,
+    prefix: str,
+    *,
+    rows: Sequence[Tuple[int, int]] = TARGETS_ROWS,
+    bottom: int = SAFE_BOTTOM,
+) -> List[Dict[str, Any]]:
     return _paged_grid(
         page_path,
         prev_path=f"{prefix}_PREV",
         slot_prefix=prefix,
         next_path=f"{prefix}_NEXT",
-        label=label,
-        icon_name=icon_name,
+        label="Source",
+        icon_name="btn-hdmi",
         prev_x=TARGETS_PREV_X,
         cols=TARGETS_COLS,
-        rows=TARGETS_ROWS,
+        rows=rows,
         next_x=TARGETS_NEXT_X,
-        slot_sizes=dict(icon_size=28, text1_size=24, text2_size=18),
+        slot_sizes=dict(icon_size=28, text1_size=24, text2_size=16),
+        bottom=bottom,
     )
 
 
@@ -772,17 +876,111 @@ def _cards_grid(page_path: str, prefix: str, label: str) -> List[Dict[str, Any]]
 
 
 # ---------------------------------------------------------------------------
-# P3..P6
+# P3, P9, P4..P6
 # ---------------------------------------------------------------------------
 
 
-def _build_displays_page(include_videowall: bool) -> Dict[str, Any]:
+def _build_zones_page(include_videowall: bool) -> Dict[str, Any]:
     elements = (
         _top_bar("P3", include_videowall)
-        + _inputs_column("P3", "NHD_IN")
-        + _targets_grid("P3", "NHD_OUT", "Output", "btn-all-display")
+        + _list_column(
+            "P3",
+            "NHD_Z_Z",
+            prev_suffix="PREV",
+            next_suffix="NEXT",
+            label="Zone",
+            icon_name="btn-all-display",
+        )
+        + _sources_grid("P3", "NHD_Z_SRC")
     )
-    return _page("P3", "Displays", elements)
+    return _page("P3", "Zones", elements)
+
+
+def _build_zone_displays_page(include_videowall: bool) -> Dict[str, Any]:
+    vw_style = (
+        dict(style=_TAB_INACTIVE, page_flip_to="P4")
+        if include_videowall
+        else dict(style=_TAB_PLACEHOLDER)
+    )
+    top_bar = [
+        _element(
+            [BACK_X[0], TOP_BAR_TOP, BACK_X[1], TOP_BAR_BOTTOM],
+            page_path="P9",
+            path="NHD_Z_BACK",
+            name="Back",
+            page_flip_to="P3",
+            statuses=[
+                _status(
+                    1,
+                    bg=WS_SURFACE_ACTION,
+                    opacity=98,
+                    icon=_icon("btn-left-arrow", WS_TEXT_WHITE, 16),
+                    text1="Back",
+                    text1_size=18,
+                    text1_color=WS_TEXT_WHITE,
+                    text2="Zones",
+                    text2_size=12,
+                    text2_color=WS_TEXT_SUBTLE,
+                )
+            ],
+        ),
+        _element(
+            [TAB_DISP_X[0], TOP_BAR_TOP, TAB_DISP_X[1], TOP_BAR_BOTTOM],
+            page_path="P9",
+            path="NHD_Z_ZONE_ON",
+            name="Zone On",
+            dynamic_text=True,
+            statuses=_power_statuses("Zone On"),
+        ),
+        _element(
+            [TAB_VW_X[0], TOP_BAR_TOP, TAB_VW_X[1], TOP_BAR_BOTTOM],
+            page_path="P9",
+            path="NHD_Z_ZONE_OFF",
+            name="Zone Off",
+            dynamic_text=True,
+            statuses=_power_statuses("Zone Off"),
+        ),
+        _mode_tab(
+            TAB_MV_X,
+            page_path="P9",
+            path="P9_MODE_VW",
+            label="Video Wall",
+            icon_name="btn-multiview",
+            **vw_style,
+        ),
+    ]
+    power_row = [
+        _element(
+            [P9_DISP_ON_X[0], P9_PWR_TOP, P9_DISP_ON_X[1], SAFE_BOTTOM],
+            page_path="P9",
+            path="NHD_Z_DISP_ON",
+            name="Display On",
+            dynamic_text=True,
+            statuses=_power_statuses("Display On"),
+        ),
+        _element(
+            [P9_DISP_OFF_X[0], P9_PWR_TOP, P9_DISP_OFF_X[1], SAFE_BOTTOM],
+            page_path="P9",
+            path="NHD_Z_DISP_OFF",
+            name="Display Off",
+            dynamic_text=True,
+            statuses=_power_statuses("Display Off"),
+        ),
+    ]
+    elements = (
+        top_bar
+        + _list_column(
+            "P9",
+            "NHD_Z_D",
+            prev_suffix="PREV",
+            next_suffix="NEXT",
+            label="Display",
+            icon_name="btn-all-display",
+        )
+        + _sources_grid("P9", "NHD_Z_SRC", rows=P9_SRC_ROWS, bottom=P9_SRC_BOTTOM)
+        + power_row
+    )
+    return _page("P9", "Zone displays", elements)
 
 
 def _build_walls_page() -> Dict[str, Any]:
@@ -796,8 +994,15 @@ def _build_scenes_page() -> Dict[str, Any]:
 def _build_wall_routing_page() -> Dict[str, Any]:
     elements = (
         _top_bar("P6")
-        + _inputs_column("P6", "NHD_VW_IN")
-        + _targets_grid("P6", "NHD_VW_TG", "Target", "btn-full-screen")
+        + _list_column(
+            "P6",
+            "NHD_VW_TG",
+            prev_suffix="PREV",
+            next_suffix="NEXT",
+            label="Target",
+            icon_name="btn-full-screen",
+        )
+        + _sources_grid("P6", "NHD_VW_SRC")
     )
     return _page("P6", "Wall Routing", elements)
 
@@ -822,7 +1027,8 @@ def build_nhd_panel(
     pages = [
         _build_home_page(title, subtitle),
         _build_lock_page(),
-        _build_displays_page(include_videowall),
+        _build_zones_page(include_videowall),
+        _build_zone_displays_page(include_videowall),
     ]
     if include_videowall:
         pages += [_build_walls_page(), _build_scenes_page(), _build_wall_routing_page()]
