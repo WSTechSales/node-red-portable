@@ -586,7 +586,17 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
         const vBefore = expectedViewFor(h.getNhd(), h.getState());
         const prevTargetPage = h.getState().targetPage;
         const holdBefore = act.suffix === "SRC1" ? clone(h.getState().srcHolds["1"]) : null;
+        const shownBefore = clone(h.getState().shown || {});
         out = h.sendPanel(act.suffix, act.event);
+        // I9: a press acts only on what the panel showed: the shown target, and the input the pressed slot showed
+        const srcM = /^SRC(\d+)$/.exec(act.suffix);
+        for (const r of out.route) {
+          assert.equal(shownBefore.target, "out:" + r.output, `${label}: I9 routed a display the panel did not show selected`);
+          if (srcM) assert.equal((shownBefore.ids || {})[act.suffix], r.input, `${label}: I9 routed an input the slot did not show`);
+        }
+        for (const r of out.lscreen) {
+          assert.ok(String(shownBefore.target).startsWith("ls:"), `${label}: I9 sent a Logical Screen the panel did not show selected`);
+        }
         const srcPushed = /^SRC(\d+)$/.exec(act.suffix);
         if (srcPushed && act.event === "Push") tracker.pushAt[srcPushed[1]] = ++tracker.seq;
         if (act.suffix === "SRC1" && act.event === "Push") {
@@ -619,6 +629,9 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
         }
         checkOutputs(out, h, null, label);
         for (const r of out.route) tracker.routeAt[r.output] = ++tracker.seq;
+      } else if (act.type === "silent") {
+        h.setNhd(splitWorld(act.routes)); // device state changes with no refresh message yet
+        out = { route: [], clear: [], lscreen: [], scene: [], feedback: [] };
       } else if (act.type === "refresh") {
         h.setNhd(splitWorld(act.routes));
         out = h.sendRefresh("nhd.routes");
@@ -639,6 +652,8 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
             assert.equal(out.clear.length, 0, `${label}: I2 unlit source hold emitted clear`);
             assert.equal(out.route.length, 0, `${label}: I2 unlit source hold emitted route`);
           } else if (out.clear.length > 0) {
+            // I9: a hold clears only a source the panel showed lit
+            assert.equal(holdAtStart.litAtPush, true, `${label}: I9 hold cleared a source not shown lit`);
             // I2: a hold never clears a route sent after that hold's own press (another finger's tap wins)
             assert.ok((tracker.pushAt[slot] || 0) > (tracker.routeAt[out.clear[0].output] || 0),
               `${label}: I2 hold cleared a route sent after its press`);
@@ -678,6 +693,7 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
       { type: "refresh", routes: { out1: "in1", out2: "null" } },
       { type: "refresh", routes: { out1: "in2", out2: "null" } },
       { type: "refresh", routes: { out1: "null", out2: "null" } },
+      { type: "silent", routes: { out1: "in2", out2: "null" } },
     ];
     for (const t of h.activeTimers()) acts.push({ type: "timer", id: t.id });
     for (const act of acts) {
