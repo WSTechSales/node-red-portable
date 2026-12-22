@@ -3,7 +3,7 @@
 Back to [Control drivers](../../README.md) and [README](../../../README.md). See also [Setup wizard](../../../palette/node-red-setup-wizard/README.md).
 
 - **Category:** `networkhd`
-- **Flow:** `nhd-ctl.json` (`Driver version: 2.2.0`, node-ID prefix `drv_nhd_`)
+- **Flow:** `nhd-ctl.json` (`Driver version: 2.3.0`, node-ID prefix `drv_nhd_`)
 - **Transport:** TCP `:23` (raw Telnet, no login)
 - **API document:** `api/NetworkHD_API_v6.7.pdf`
 - **Simulator profile:** `nhd-ctl`
@@ -19,7 +19,7 @@ This driver covers what a SYN-CTL panel or a **Room tab** needs to run an NHD sy
 - Video, audio and USB routing, video and audio breakaway, video source port.
 - Standard and wall-in-wall video walls.
 - CEC on and standby, sink power, RX analog volume and mute.
-- **Zones** (2.3.0): Console display groups from `config get devicejsonstring`, published as `global.nhd.groups`. A decoder list also accepts `group:<name>`, sent as one command for every decoder in the group. The driver also publishes when it last saw the NHD come online.
+- **Zones** (2.3.0): Console display groups from `config get devicejsonstring`, published as `global.nhd.groups`. A decoder list also accepts `group:<name>`, sent as one command for every decoder in the group. The driver also publishes when it last saw the NHD come online (`global.nhd.onlineSince`).
 - Send IR, serial and CEC to an endpoint (2.4.0): `infrared`, `serial` and `cec` (API 8.1, 8.2). Listen for received IR, serial and CEC on an endpoint (`matrix infrared2 set`, `serial2`, `config set device cec notify`) and pass `notify irinfo`, `serialinfo` and `cecinfo` out as events on one link out (API 6.5, 6.6, 12.2). The codes belong to the site or to the controlled device's driver, never to this driver.
 - Reboot (2.5.0): the controller (`config set reboot`), and any list of encoders, decoders or a zone (`config set device reboot`, API 5.1).
 - Multiview (2.6.0): every API section 11 command and the 13.5 queries, with published Multiview state per decoder.
@@ -71,12 +71,12 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
 
 - **Link in `NHD Telnet`:** `msg.payload` = NetworkHD command string without CR/LF.
 - **Numbered command link ins:**
-  - `NHD: Route input → output` (`msg.input`, `msg.output` number or array, optional `msg.stream` = `"all"` | `"video"` | `"audio"`)
-  - `NHD: Clear output` (`msg.output` number or array, optional `msg.stream` = `"all"` | `"video"` | `"audio"`)
+  - `NHD: Route input → output` (`msg.input`, `msg.output` number, `"group:<name>"`, or array mixing them, optional `msg.stream` = `"all"` | `"video"` | `"audio"`)
+  - `NHD: Clear output` (`msg.output` number, `"group:<name>"`, or array mixing them, optional `msg.stream` = `"all"` | `"video"` | `"audio"`)
   - `NHD: USB n → input` (`msg.usb`, `msg.input`)
   - `NHD: Clear USB n` (`msg.usb`)
-  - `NHD: Display on output` / `NHD: Display standby output` (`msg.output` number or array)
-  - `NHD: Sink power output` (`msg.output` number or array, `msg.power` = `"on"` | `"off"`)
+  - `NHD: Display on output` / `NHD: Display standby output` (`msg.output` number, `"group:<name>"`, or array mixing them)
+  - `NHD: Sink power output` (`msg.output` number, `"group:<name>"`, or array mixing them, `msg.power` = `"on"` | `"off"`)
   - `NHD: Analog volume output` (`msg.output`, `msg.action` = `"up"` | `"down"` | `"mute"` | `"unmute"`)
   - `NHD: Video source switch input` (`msg.input`, `msg.source` = `"hdmi"` | `"usb-c"`)
 - **Video wall link ins (by name):** see [Video Walls](#video-walls). Every one takes `msg.wall` and `msg.scene` (the scene or wscene name):
@@ -90,8 +90,8 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
   - `NHD: Window adjust` (`msg.window`, `msg.x`, `msg.y`, `msg.h`, `msg.v`)
   - `NHD: Window layer` (`msg.window`, `msg.layer` = `"up"` | `"down"` | `"top"` | `"bottom"`)
 - **Link in `NHD Poll Now`:** triggers a 2 s-debounced poll (`matrix video get`, `matrix audio get`, `matrix usb get`, `config get devicelist`, `vw get`). Each request restarts the 2 s timer, so a burst of `matrix set` and `notify` lines runs one poll.
-- **Link in `NHD Discover`:** triggers a 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`).
-- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.endpointsOnline`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active`, `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>`, `nhd.videowall.<wall>.window.<window>`.
+- **Link in `NHD Discover`:** triggers a 3 s-collapsed discovery (`config get name`, `scene get`, `wscene2 get`, `config get devicejsonstring`).
+- **Link out `-> NHD State Changed`:** emits `{ topic, payload }` on `nhd.online`, `nhd.onlineSince`, `nhd.endpointsOnline`, `nhd.groups`, `nhd.routes.video.out<n>`, `nhd.routes.audio.out<n>`, `nhd.routes.usb.usb<n>`, `nhd.displayPower.out<n>`, `nhd.sinkPower.out<n>`, `nhd.audioMute.out<n>`, `nhd.inputPort.in<n>`, `nhd.videowallOutputs`, `nhd.videowall.<wall>.active`, `nhd.videowall.<wall>.lscreen.<scene>_<lscreen>`, `nhd.videowall.<wall>.window.<window>`.
 
 ## Commands Sent
 
@@ -106,6 +106,7 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
 | `config set device sinkpower on\|off <out...>` | Sec 8.1 |
 | `config set device audio volume up\|down\|mute\|unmute analog <out>` | Sec 9.1 |
 | `config get devicelist`, `config get name` | Sec 13.1, 13.2 |
+| `config get devicejsonstring` | Sec 13.1, Appendix A |
 | `matrix video get`, `matrix audio get`, `matrix usb get` | Sec 13.3 |
 | `scene active <wall>-<scene>` | Sec 10.1 |
 | `scene set <wall>-<scene> <X> <Y> <TX>` | Sec 10.1 |
@@ -125,14 +126,16 @@ Set aliases in NetworkHD Console as `IN<n>...` (TX/TRX), `OUT<n>...` (RX/TRX), a
 ```js
 global.nhd = {
   online: true | false,                                // from NHD Watchdog
+  onlineSince: 1766414111000 | null,                   // ms epoch set on Watchdog Back online, null on Offline
   endpoints: {
     inputs:  { "<n>": "<alias>" },                     // config get name
     outputs: { "<n>": "<alias>" },                     // config get name
     usb:     { "<n>": "<alias>" }                      // config get name
   },
   ids: { "<lowercase alias>": "in<n>" | "out<n>" | "usb<n>" }, // + "<alias> rx": "out<m>" for combined TRX
-  problems: ["<plain text>", ...],                     // discovery, unknown endpoint, or vw failure
+  problems: ["<plain text>", ...],                     // discovery, unknown endpoint/group, or vw failure
   endpointsOnline: ["in<n>", "out<n>", ...],           // config get devicelist
+  groups: { "<name>": ["out<n>", ...] },               // config get devicejsonstring (sequence order, excl. ungrouped)
   routes: {
     video: { "out<n>": "in<m>" | "null" | "<alias>" }, // matrix video get
     audio: { "out<n>": "in<m>" | "null" | "<alias>" }, // matrix audio get
@@ -160,11 +163,13 @@ global.nhd = {
 | Key | Read by | Notes |
 | --- | --- | --- |
 | `online` | `nhd-matrix-ui`, `nhd-videowall-ui` | Owned solely by `NHD Watchdog`. |
+| `onlineSince` | Room tabs (P1 status banner) | Ms epoch set when `NHD Watchdog` emits `Back online`, cleared to `null` on `Offline`. |
 | `endpoints.inputs`, `endpoints.outputs` | `nhd-matrix-ui`, `nhd-videowall-ui` | Map of endpoint number strings to exact discovered aliases. |
 | `endpoints.usb` | Room tabs | Map of USB endpoint numbers to exact discovered aliases. |
 | `ids` | Driver parser | Reverse lookup (lowercase alias to `in<n>` / `out<n>` / `usb<n>`; combined TRX adds `<alias> rx`). |
-| `problems` | `NHD problems` debug | Replaced on each discovery run; command/ack errors append deduplicated entries. |
+| `problems` | `NHD problems` debug | Replaced on each discovery run; command/ack errors append deduplicated entries (unknown/empty `group:<name>` included). |
 | `endpointsOnline` | Room tabs | Online endpoint IDs from `devicelist is ...` (combined TRX expands to both `in<n>` and `out<m>`). |
+| `groups` | Room tabs, Zones UI (ADR 0025) | Console display groups from `config get devicejsonstring` (Sec 13.1, Appendix A). Excludes TX endpoints and `"ungrouped"`; combined TRX resolves via `<alias> rx`. Each group's `out<n>` array is sorted by `group.sequence` ascending (tie-broken by output number) and deduplicated. Committed atomically on closing `]` (or immediately for single-line JSON). |
 | `routes.video` | `nhd-matrix-ui`, `nhd-videowall-ui` | Values are `"in<n>"`, `"null"`, or the raw alias if unknown. |
 | `routes.audio`, `routes.usb` | Room tabs | Same value format as `routes.video`. |
 | `displayPower`, `sinkPower`, `audioMute`, `inputPort` | Room tabs | Updated from controller command acks; no separate GET exists for CEC/inputPort. |
@@ -177,7 +182,7 @@ global.nhd = {
 | `videowalls.<wall>.lscreenOutputs` | `nhd-matrix-ui`, `nhd-videowall-ui` | Maps each `<scene>_<lscreen>` key to the decoder numbers (`{ "<outNum>": true }`) its `Row n:` lines cover; committed on the blank-line end of `vw get`. |
 | `videowalls.<wall>.windows` | Room tabs | Only meaningful while `active.type` is `"wscene"`; activating a wscene clears it. |
 
-**Parser working state (`global.nhd_parser`).** Internal cursors and discovery staging live in a separate sibling global object (`matrixSection`, `vwSection`, `discovered`) per [ADR 0022](../../../docs/adr/0022-parser-working-state-separate-global.md). `Route by keyword` keeps all rules pure regex so lines remain strictly FIFO; multi-line `scene get`, `wscene2 get` and `vw get` body lines buffer in core `join` nodes and commit to `global.nhd` in one write on the blank line ending each reply. Room tabs and components never read `global.nhd_parser`.
+**Parser working state (`global.nhd_parser`).** Internal cursors and discovery staging live in a separate sibling global object (`matrixSection`, `vwSection`, `discovered`) per [ADR 0022](../../../docs/adr/0022-parser-working-state-separate-global.md). `Route by keyword` keeps all rules pure regex so lines remain strictly FIFO; multi-line `scene get`, `wscene2 get`, `vw get` and `config get devicejsonstring` body lines buffer in core `join` nodes and commit to `global.nhd` in one write on the blank line (or closing `]` for `devicejsonstring`) ending each reply. Room tabs and components never read `global.nhd_parser`.
 
 ## Video Walls
 

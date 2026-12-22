@@ -658,5 +658,29 @@ describe('engine', function () {
       );
       assert.ok(!usbReply.includes('USB2-Spare'));
     });
+
+    it('nhd-ctl answers config get devicejsonstring with Appendix A JSON and display groups', async function () {
+      const sim = await startSim(profiles.get('nhd-ctl'));
+      const client = await openClient(sim.port);
+      await client.waitFor((s) => s.includes('Welcome to NetworkHD\r\n'));
+      client.clear();
+
+      client.send('config get devicejsonstring\r\n');
+      const reply = await client.waitFor((s) => s.includes('>]\r\n') || s.includes('unknown command\r\n'));
+      assert.ok(reply.startsWith('>device json string:[\r\n'), `unexpected header: ${reply.slice(0, 40)}`);
+      const body = reply
+        .split('\r\n')
+        .map((line) => line.replace(/^>/, ''))
+        .join('\n')
+        .replace(/^device json string:/, '');
+      const devices = JSON.parse(body);
+      assert.strictEqual(devices.length, 7);
+      const d1 = devices.find((d) => d.aliasName === 'DISPLAY1');
+      const d2 = devices.find((d) => d.aliasName === 'DISPLAY2');
+      assert.deepStrictEqual(d1.group, [{ name: 'Lobby', sequence: 2 }]);
+      assert.deepStrictEqual(d2.group, [{ name: 'Lobby', sequence: 1 }]);
+      const trx = devices.find((d) => d.aliasName === 'IN5OUT5-LAPTOP-LOUNGE');
+      assert.deepStrictEqual(trx.group, [{ name: 'Lounge', sequence: 1 }]);
+    });
   });
 });

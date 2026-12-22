@@ -8,7 +8,7 @@
 
 | Model | Prefix | Env var | Firmware | API doc |
 | --- | --- | --- | --- | --- |
-| NHD-CTL-PROv2 (Driver `nhd-ctl` 2.2.0, generated 2 inputs, 5 outputs, no USB) | NHD | `NHD_IP` = `192.0.2.10` (NHD tab) | not recorded | `api/NetworkHD_API_v6.7.pdf` |
+| NHD-CTL-PROv2 (Driver `nhd-ctl` 2.3.0, generated 2 inputs, 5 outputs, no USB) | NHD | `NHD_IP` = `192.0.2.10` (NHD tab) | not recorded | `api/NetworkHD_API_v6.7.pdf` |
 | SYN-TP10-B touch panel | none | none | not recorded | none |
 
 The NHD tab also sets `NHD_INPUTS=2`, `NHD_OUTPUTS=5`, `NHD_VW_WALL=TestVW`, `NHD_VW_SCENE=Combined`, `NHD_VW_LSCREEN=Full` and `NHD_VW_WSCENE=Windows`. The four `NHD_VW_*` variables only feed the driver's video wall test buttons. The room tab sets `LOCK1_PIN=1234` (see Secrets below).
