@@ -25,6 +25,8 @@ CHECKS=(
   "lock-screen-formal|components/lock-screen.json .claude/skills/verify-lock-screen-formal/|node .claude/skills/verify-lock-screen-formal/scripts/verify_lock_screen.mjs"
   "videowall-ui-formal|components/nhd-videowall-ui.json .claude/skills/verify-nhd-videowall-ui-formal/|node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs"
   "zones-ui-formal|components/nhd-zones-ui.json .claude/skills/verify-nhd-zones-ui-formal/|node .claude/skills/verify-nhd-zones-ui-formal/scripts/verify_nhd_zones_ui.mjs"
+  "service-ui-formal|components/nhd-service-ui.json .claude/skills/verify-nhd-service-ui-formal/|node .claude/skills/verify-nhd-service-ui-formal/scripts/verify_nhd_service_ui.mjs"
+  "home-ui-formal|components/nhd-home-ui.json .claude/skills/verify-nhd-home-ui-formal/|node .claude/skills/verify-nhd-home-ui-formal/scripts/verify_nhd_home_ui.mjs"
 )
 ALWAYS_ALL_PREFIXES="tests/check.sh .githooks/"
 

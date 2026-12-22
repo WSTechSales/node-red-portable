@@ -13,6 +13,8 @@ Reusable Node-RED subflows for WyreStorm AV control flows. Each component lives 
 - [NHD Matrix UI](nhd-matrix-ui.json) (`nhd-matrix-ui`, 1.3.0): drives a paged 10-inch NetworkHD matrix page (`IN_SLOTS` inputs on the left with Up/Down arrows, `OUT_SLOTS` outputs on the right with Left/Right arrows) directly from `global.nhd`. Excludes only decoders currently covered by an active Logical Screen (`EXCLUDE_VW_OUTPUTS`, default `true`) plus optional `EXCLUDE_OUTPUTS`, so Split-mode and uncovered wall displays remain accessible on P3 Displays. Tap an input to select it, tap an output to route, hold an output for `CLEAR_HOLD_MS` (default `800`) to clear. Emits instant optimistic feedback (`EXPECT_TIMEOUT_MS`, default `8000`) and reconciles on state refresh.
 - [NHD Video Wall UI](nhd-videowall-ui.json) (`nhd-videowall-ui`, 3.0.0): target-first NetworkHD video wall UI for P4 Video Walls, P5 Scenes, and P6 Wall Routing (ADR 0025). P4 cards show each wall's active scene and tap straight to P6; P5 cards tap to open P6 for that scene without recalling it, hold `HOLD_MS` (default `800`) to recall, and show `hold to recall` when inactive; P6 puts Logical Screens then uncovered wall displays on the left (`_TG1..4`) and sources on the right (`_SRC1..6`), lights the source matching the active target, shows `hold: clear` on lit display sources (holding a lit source clears a display; Logical Screens and unlit sources ignore holds), and includes `_SCENES` to clean up holds on P6's local flip to P5. Emits instant optimistic feedback (`EXPECT_TIMEOUT_MS`, default `8000`).
 - [NHD Zones UI](nhd-zones-ui.json) (`nhd-zones-ui`, 1.0.0): target-first NetworkHD routing and power component for P3 Zones and P9 Zone displays (ADR 0025, replaces `nhd-matrix-ui`). Lists **All Displays** first followed by non-empty Console display groups (`global.nhd.groups`, excluding all video wall decoders and `EXCLUDE_OUTPUTS`). Tap a zone to select it or hold for `HOLD_MS` (default `800`) to open P9; P9 lists **Whole zone** then each display with **Display On** / **Display Off** (active target) and **Zone On** / **Zone Off** (entire zone). Tap a source to route, hold a lit source to clear only matching displays (holding an unlit source does nothing). Emits instant optimistic route, clear, and power feedback (`EXPECT_TIMEOUT_MS`, default `8000`).
+- [NHD Service UI](nhd-service-ui.json) (`nhd-service-ui`, 1.0.0): NetworkHD P7 Service reboot page component (ADR 0025). Lists the 5 categories (**Controller**, **All endpoints**, **Encoders**, **Decoders**, **Zones**), puts an **All …** tile first on every multi-target category, requires a 3 s hold (`HOLD_MS`, default `3000`, never a tap) to emit `{ endpoint }` to `nhd-ctl`'s `NHD Reboot` link in (2.5.0), and displays `Rebooting m:ss` from `global.<PREFIX>.rebooting` until cleared (keeping **Controller** visible while offline).
+- [NHD Home UI](nhd-home-ui.json) (`nhd-home-ui`, 1.0.0): NetworkHD P1 Home status banner and **Displays On** / **Displays Off** component (ADR 0025). Shows `NHD Online` with uptime from `global.<PREFIX>.onlineSince` (accepting 1970 SYN-CTL epochs) or `NHD Offline`; holding the banner for 2 s (`BANNER_HOLD_MS`, default `2000`) emits `page: P8` (`SERVICE_KEYPAD_PAGE`). **Displays On** / **Displays Off** send `{ output }` for every discovered decoder to `NHD: Display on output` / `NHD: Display standby output` (API 8.1) and check `global.<PREFIX>.displayPowerAt["out<n>"]` at 15 s (`ACK_TIMEOUT_MS`, default `15000`) to report decoders the NHD did not echo.
 
 ## Lock screen
 
@@ -245,9 +247,83 @@ Target-first video wall component for P4 Video Walls, P5 Scenes, and P6 Wall Rou
 - **Outputs:** unchanged 5-port layout (Output 1 `scene`, Output 2 `lscreen`, Output 3 `route`, Output 4 `clear`, Output 5 `feedback`) plus status port.
 - **Internal state:** replaces `selectedScene`, `selectedInput`, `inPage`, and `holds` with `viewedScene`, `selectedTarget`, `srcPage`, `sceneHolds`, and `srcHolds`.
 
+## NHD Service UI
+
+NetworkHD P7 Service reboot component (`components/nhd-service-ui.json`, 1.0.0, [ADR 0025](../docs/adr/0025-zones-first-nhd-panel.md)).
+
+### Scope
+
+**In**
+
+- Five categories on the left (`_CAT1..5`, paged with `_CAT_PREV` / `_CAT_NEXT`): **Controller**, **All endpoints**, **Encoders**, **Decoders**, and **Zones** (`global.<PREFIX>.groups`, alphabetical, non-empty groups only).
+- Reboot targets on the right (`_TGT1..6`, paged with `_TGT_PREV` / `_TGT_NEXT`), with an **All …** tile first on every multi-target category (`All endpoints`, `All encoders`, `All decoders`, `All zones`).
+- Every reboot requires a `HOLD_MS` (default `3000`, non-positive values fall back to `3000`) hold on `_TGT<s>` (`Push` + `Release`). Releasing early cancels the hold and emits nothing.
+- Output 1 (`Reboot`) emits `{ endpoint }` matching `nhd-ctl` 2.5.0's `NHD Reboot` link in (`"controller"`, `"in<n>"`, `"out<n>"`, `"group:<name>"`, or a non-empty array of endpoint IDs). Never mixes `"controller"` with endpoints.
+- Rebooting state derives solely from `global.<PREFIX>.rebooting` (never set optimistically). Active targets show `Rebooting m:ss` (status `2`), driven by a 1 s tick timer (`TICK_MS`) that runs only while at least one key is rebooting. **Controller** keeps showing `Rebooting m:ss` while `online === false`.
+- Every `CAT<s>` and `TGT<s>` Push checks the last drawn snapshot (`state.shown`, including target membership); silent changes redraw and emit nothing. `_BACK` cancels active holds without emitting `page`.
+- Single node-context state object `"state"` (ADR 0021) with complete feedback payloads and arrow `text1: ""`.
+
+**Out**
+
+- Lock screen gating (`LOCK2` / P8, wired by the site in Q41).
+- Device reset / factory default (`config set device reset`, API 5.2).
+- Wiring into `sites/lock-demo` (Q41).
+
+**Non-goals**
+
+- Polling `devicelist` or sending Telnet commands directly (wires to `nhd-ctl`'s `NHD Reboot` link in).
+- Optimistic `Rebooting` feedback before the NHD acknowledges the reboot.
+- Allowing a tap reboot or `HOLD_MS <= 0`.
+
+**Exit criteria**
+
+- One spec per behaviour in `components/test/nhd-service-ui_spec.js`.
+- The formal verifier (`.claude/skills/verify-nhd-service-ui-formal`) passes in `tests/check.sh` and catches all deliberate mutations under `--self-test`.
+- `tools/validate_flow.py components/nhd-service-ui.json` exits `0`.
+- Proven on hardware once wired into `lock-demo` (Q41).
+
+## NHD Home UI
+
+NetworkHD P1 Home status banner and **Displays On** / **Displays Off** component (`components/nhd-home-ui.json`, 1.0.0, [ADR 0025](../docs/adr/0025-zones-first-nhd-panel.md)).
+
+### Scope
+
+**In**
+
+- Status banner (`_STATUS`, `Push` + `Release`): shows `NHD Online` (status `2`) with elapsed uptime (`Up m:ss` / `h:mm:ss` / `d h:mm`) from `global.<PREFIX>.onlineSince` (accepting 1970 SYN-CTL epochs, Q43), or `NHD Offline` (status `1`, `Offline` / `Waiting...`).
+- Hold `_STATUS` for `BANNER_HOLD_MS` (default `2000`) to emit `page: SERVICE_KEYPAD_PAGE` (default `P8`) on the `_STATUS` feedback item, both online and offline. Releasing early cancels the hold and emits nothing.
+- Uptime tick timer (`TICK_MS`, default `1000`) runs only while `online === true` and `onlineSince` is a valid non-negative finite number.
+- **Displays On** / **Displays Off** (`_DISP_ON`, `_DISP_OFF`, `Push`): target every discovered decoder in `global.<PREFIX>.endpoints.outputs` (sorted ascending, including wall decoders). Output 1 emits `{ output }` for `NHD: Display on output` (API 8.1 `config set device cec onetouchplay`); Output 2 emits `{ output }` for `NHD: Display standby output` (API 8.1 `config set device cec standby`). No raw CEC hex is used.
+- At send time, records `sentAt = Date.now()` and checks `global.<PREFIX>.displayPowerAt["out<n>"]` strictly at `ACK_TIMEOUT_MS` (default `15000`, timer-based so `rbe` does not matter). Counts a decoder acknowledged only when that timestamp is a finite number `>= sentAt`; lists any unacknowledged decoders as `No ack: OUT<n>, ...` (status `1`) or `All acked` (status `2`). Never infers acknowledgement from `global.<PREFIX>.displayPower`.
+- `_DISP_ON` and `_DISP_OFF` Push check the last drawn snapshot (`state.shown`: `online` and `outKey`); silent changes redraw and emit nothing.
+- Single node-context state object `"state"` (ADR 0021) with complete feedback payloads.
+
+**Driver dependency (pending follow-up)**
+
+- `global.<PREFIX>.displayPowerAt["out<n>"]` does not exist yet in `nhd-ctl` 2.5.0. A follow-up updates `nhd-ctl` to record `$millis()` each time it parses a `config set device cec onetouchplay|standby` echo for that output, regardless of whether `displayPower` changed. Until that lands, `nhd-home-ui` specs test against fixtures that set `displayPowerAt`, and real hardware will report every decoder as `No ack` after 15 s.
+
+**Out**
+
+- Lock screen keypad (`LOCK2` / P8) and **Control** button (`LOCK1_OPEN` -> P2), wired by the site in Q41.
+- Raw CEC commands (`NHD Send CEC`, API 8.2) or custom CEC hex codes.
+- Wiring into `sites/lock-demo` (Q41).
+
+**Non-goals**
+
+- Inferring display power acknowledgement from `global.<PREFIX>.displayPower` (ADR 0025: acknowledged means the NHD echoed the command).
+- Detecting whether the attached display actually turned on or off (the NHD reports nothing about the display itself here).
+- Polling or sending Telnet commands directly.
+
+**Exit criteria**
+
+- One spec per behaviour in `components/test/nhd-home-ui_spec.js`.
+- The formal verifier (`.claude/skills/verify-nhd-home-ui-formal`) passes in `tests/check.sh` and catches all deliberate mutations under `--self-test`.
+- `tools/validate_flow.py components/nhd-home-ui.json` exits `0`.
+- `nhd-ctl` follow-up publishes `global.<PREFIX>.displayPowerAt["out<n>"]`, and proven on hardware once wired into `lock-demo` (Q41).
+
 ## Component rules
 
-- `function` nodes are allowed only inside component subflows. Each `function` node inside a component must be named for what it does, have a non-empty Description (`info`), and stay small and single-purpose. A stateful UI component may use one `function` node instead when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour in `components/test/`. Current examples: `nhd-matrix-ui`, `nhd-videowall-ui`, and `nhd-zones-ui`. Bare `function` nodes on a tab remain flagged by the validator and fail if `info` is empty.
+- `function` nodes are allowed only inside component subflows. Each `function` node inside a component must be named for what it does, have a non-empty Description (`info`), and stay small and single-purpose. A stateful UI component may use one `function` node instead when it is built from named functions, keeps all state in one node-context object, and has a spec per behaviour in `components/test/`. Current examples: `nhd-matrix-ui`, `nhd-videowall-ui`, `nhd-zones-ui`, `nhd-service-ui`, and `nhd-home-ui`. Bare `function` nodes on a tab remain flagged by the validator and fail if `info` is empty.
 - Six helpers are duplicated between `nhd-matrix-ui` and `nhd-videowall-ui`: `readPosInt`, `readMs`, `displayLabel`, `sortedNumericKeys`, `parseRouteInput`, and `clearAllHolds`. (`clearAllHolds` differs only in signature: `nhd-matrix-ui` passes `state`, `nhd-videowall-ui` closes over it.) Sharing them waits for a third NHD UI component. See [ADR 0021](../docs/adr/0021-single-function-node-for-stateful-ui-components.md).
 - Components keep internal state in their own node-scoped `context`, never in `flow` or `global` context.
 - A component may time its own presses when the timing is part of its contract (Lock screen Delete tap and hold). **Hold-press** is for presses wired on room tabs.

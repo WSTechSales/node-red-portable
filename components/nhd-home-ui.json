@@ -1,0 +1,199 @@
+[
+    {
+        "id": "avcomp_nhd_home_ui",
+        "type": "subflow",
+        "name": "nhd-home-ui",
+        "info": "Drives the NetworkHD P1 Home status banner and Displays On / Displays Off buttons from `global.<PREFIX>` (ADR 0025).\n\n**Status banner (`_STATUS`, `Push` + `Release`)**\n- Shows `NHD Online` (status `2`, `Up m:ss` / `h:mm:ss` / `d h:mm` from `global.<PREFIX>.onlineSince`, accepting 1970 SYN-CTL epochs) or `NHD Offline` (status `1`, `Offline` / `Waiting...`).\n- Holding the banner for `BANNER_HOLD_MS` (default `2000`) emits `page: SERVICE_KEYPAD_PAGE` (default `P8`) on the `_STATUS` feedback item, both online and offline. Releasing early cancels the hold and emits nothing.\n- A tick timer (`TICK_MS`, default `1000`) runs only while `online === true` and `onlineSince` is a valid non-negative number.\n\n**Displays On / Displays Off (`_DISP_ON`, `_DISP_OFF`, `Push`)**\n- Targets every discovered decoder in `global.<PREFIX>.endpoints.outputs` (sorted ascending, including video wall decoders).\n- Emits `{ output }` to Output 1 (`Display on` -> `NHD: Display on output`, API 8.1 `config set device cec onetouchplay`) or Output 2 (`Display off` -> `NHD: Display standby output`, API 8.1 `config set device cec standby`). No raw CEC hex is sent.\n- Records `sentAt = Date.now()` at send time. At `ACK_TIMEOUT_MS` (default `15000`), reads `global.<PREFIX>.displayPowerAt[\"out<n>\"]` and marks a decoder acknowledged only when that value is a finite number `>= sentAt`. Never infers acks from `global.<PREFIX>.displayPower`.\n- **Driver dependency:** `global.<PREFIX>.displayPowerAt` is pending the `nhd-ctl` follow-up that records `$millis()` on every `config set device cec onetouchplay|standby` echo regardless of `rbe` (`Only real changes`).\n- Every `_DISP_ON` / `_DISP_OFF` Push checks the last drawn snapshot (`state.shown`). A silent change redraws instead of sending stale targets.\n\n**Interface**\n- **Input:** `ui command` events for `<PATH_PREFIX>_*`, and state refresh triggers (any other message, e.g. `NHD State Changed`).\n- **Output 1 (Display on):** `{ output }` (number or array of numbers).\n- **Output 2 (Display off):** `{ output }` (number or array of numbers).\n- **Output 3 (Feedback):** array of `{ path, payload }`.\n- **Status:** online/offline and uptime.\n\n**Properties**\n- `BANNER_HOLD_MS` (2000): hold duration on `_STATUS` to request `SERVICE_KEYPAD_PAGE` (ms).\n- `ACK_TIMEOUT_MS` (15000): deadline for checking `displayPowerAt` echoes (ms).\n- `TICK_MS` (1000): uptime tick interval while online (ms).\n- `PREFIX` (`nhd`), `PATH_PREFIX` (`NHD_HOME`), `SERVICE_KEYPAD_PAGE` (`P8`).\n\n**Changelog**\n- `1.0.0`: Initial release for ADR 0025 P1 Home.",
+        "category": "AV components",
+        "in": [
+            {
+                "x": 60,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nhu_fn"
+                    }
+                ]
+            }
+        ],
+        "out": [
+            {
+                "x": 460,
+                "y": 40,
+                "wires": [
+                    {
+                        "id": "avcomp_nhu_fn",
+                        "port": 0
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 100,
+                "wires": [
+                    {
+                        "id": "avcomp_nhu_fn",
+                        "port": 1
+                    }
+                ]
+            },
+            {
+                "x": 460,
+                "y": 160,
+                "wires": [
+                    {
+                        "id": "avcomp_nhu_fn",
+                        "port": 2
+                    }
+                ]
+            }
+        ],
+        "env": [
+            {
+                "name": "BANNER_HOLD_MS",
+                "type": "num",
+                "value": "2000",
+                "ui": {
+                    "label": {
+                        "en-US": "Banner hold to open Service keypad (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "ACK_TIMEOUT_MS",
+                "type": "num",
+                "value": "15000",
+                "ui": {
+                    "label": {
+                        "en-US": "CEC echo ack timeout (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "TICK_MS",
+                "type": "num",
+                "value": "1000",
+                "ui": {
+                    "label": {
+                        "en-US": "Uptime tick interval (ms)"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "num"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PREFIX",
+                "type": "str",
+                "value": "nhd",
+                "ui": {
+                    "label": {
+                        "en-US": "Global state prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "PATH_PREFIX",
+                "type": "str",
+                "value": "NHD_HOME",
+                "ui": {
+                    "label": {
+                        "en-US": "Button path prefix"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            },
+            {
+                "name": "SERVICE_KEYPAD_PAGE",
+                "type": "str",
+                "value": "P8",
+                "ui": {
+                    "label": {
+                        "en-US": "Service keypad page ID"
+                    },
+                    "type": "input",
+                    "opts": {
+                        "types": [
+                            "str"
+                        ]
+                    }
+                }
+            }
+        ],
+        "meta": {
+            "module": "av-components-nhd-home-ui",
+            "type": "nhd-home-ui",
+            "version": "1.0.0",
+            "author": "WyreStorm AV Control",
+            "desc": "NetworkHD P1 Home status banner (2 s hold to Service keypad) and Displays On/Off with 15 s echo ack check."
+        },
+        "color": "#d1c4e9",
+        "inputLabels": [
+            "Panel / State"
+        ],
+        "outputLabels": [
+            "Display on",
+            "Display off",
+            "Feedback"
+        ],
+        "icon": "font-awesome/fa-home",
+        "status": {
+            "x": 460,
+            "y": 220,
+            "wires": [
+                {
+                    "id": "avcomp_nhu_fn",
+                    "port": 3
+                }
+            ]
+        }
+    },
+    {
+        "id": "avcomp_nhu_fn",
+        "type": "function",
+        "z": "avcomp_nhd_home_ui",
+        "name": "Home banner and display power UI",
+        "info": "Tracks banner hold timer, uptime tick timer, active Displays On/Off echo acknowledgement check, and last drawn snapshot in one node-context state object for P1 Home.",
+        "func": "function readPosMs(name, fallback) {\n    const raw = env.get(name);\n    if (raw === undefined || raw === null || raw === \"\") return fallback;\n    const n = Number(raw);\n    return Number.isFinite(n) && n > 0 ? n : fallback;\n}\n\nfunction sortedNumericKeys(obj) {\n    if (!obj || typeof obj !== \"object\") return [];\n    const list = Array.isArray(obj) ? obj : Object.keys(obj);\n    return list\n        .map(Number)\n        .filter(n => Number.isSafeInteger(n) && n > 0)\n        .sort((a, b) => a - b);\n}\n\nfunction isPlainObject(value) {\n    return Boolean(value && typeof value === \"object\" && !Array.isArray(value));\n}\n\nfunction asObject(value) {\n    return isPlainObject(value) ? value : {};\n}\n\nfunction isValidEpoch(value) {\n    return typeof value === \"number\" && Number.isFinite(value) && value >= 0;\n}\n\nfunction outArg(nums) {\n    return nums.length === 1 ? nums[0] : nums.slice();\n}\n\nfunction formatDuration(elapsedMs) {\n    const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));\n    if (totalSec >= 86400) {\n        const days = Math.floor(totalSec / 86400);\n        const rem = totalSec % 86400;\n        const hrs = Math.floor(rem / 3600);\n        const mins = Math.floor((rem % 3600) / 60);\n        return days + \"d \" + hrs + \":\" + (mins < 10 ? \"0\" + mins : String(mins));\n    }\n    if (totalSec >= 3600) {\n        const hrs = Math.floor(totalSec / 3600);\n        const rem = totalSec % 3600;\n        const mins = Math.floor(rem / 60);\n        const secs = rem % 60;\n        return hrs + \":\" + (mins < 10 ? \"0\" + mins : String(mins)) + \":\" + (secs < 10 ? \"0\" + secs : String(secs));\n    }\n    const mins = Math.floor(totalSec / 60);\n    const secs = totalSec % 60;\n    return mins + \":\" + (secs < 10 ? \"0\" + secs : String(secs));\n}\n\nfunction isAckedSince(powerAt, outNum, sentAt) {\n    const t = powerAt[\"out\" + outNum];\n    return typeof t === \"number\" && Number.isFinite(t) && t >= sentAt;\n}\n\nconst state = context.get(\"state\") || {};\nif (state.bannerHold === undefined) state.bannerHold = null;\nif (state.cecCheck === undefined) state.cecCheck = null;\nif (state.tickTimer === undefined) state.tickTimer = null;\nif (state.shown === undefined) state.shown = null;\ncontext.set(\"state\", state);\n\nconst bannerHoldMs = readPosMs(\"BANNER_HOLD_MS\", 2000);\nconst ackTimeoutMs = readPosMs(\"ACK_TIMEOUT_MS\", 15000);\nconst tickMs = readPosMs(\"TICK_MS\", 1000);\nconst prefix = String(env.get(\"PREFIX\") || \"nhd\");\nconst pathPrefix = String(env.get(\"PATH_PREFIX\") || \"NHD_HOME\");\nconst serviceKeypadPage = String(env.get(\"SERVICE_KEYPAD_PAGE\") || \"P8\");\n\nfunction cancelBannerHold() {\n    const entry = state.bannerHold;\n    if (!entry) return;\n    if (entry.timer) {\n        clearTimeout(entry.timer);\n        entry.timer = null;\n    }\n    state.bannerHold = null;\n}\n\nfunction cancelCecTimer() {\n    if (state.cecCheck && state.cecCheck.timer) {\n        clearTimeout(state.cecCheck.timer);\n        state.cecCheck.timer = null;\n    }\n}\n\nfunction stopTickTimer() {\n    if (state.tickTimer && state.tickTimer.timer) {\n        clearTimeout(state.tickTimer.timer);\n    }\n    state.tickTimer = null;\n}\n\nfunction ensureTickTimer() {\n    if (state.tickTimer) return;\n    const entry = { timer: null };\n    state.tickTimer = entry;\n    entry.timer = setTimeout(() => {\n        if (state.tickTimer !== entry) return;\n        state.tickTimer = null;\n        emitFeedback(null, null);\n    }, tickMs);\n}\n\nfunction computeView(now) {\n    const nhd = global.get(prefix) || {};\n    const online = nhd.online;\n    const onlineSince = isValidEpoch(nhd.onlineSince) ? nhd.onlineSince : null;\n    const outputs = asObject(nhd.endpoints && nhd.endpoints.outputs);\n    const outNums = sortedNumericKeys(outputs);\n    const powerAt = asObject(nhd.displayPowerAt);\n\n    if (online === true && onlineSince !== null) {\n        ensureTickTimer();\n    } else {\n        stopTickTimer();\n    }\n\n    return { online, onlineSince, outNums, powerAt, now };\n}\n\nfunction powerButtonFeedback(text1, dir, view) {\n    if (view.online !== true) {\n        return { status: 1, text1, text2: view.online === false ? \"Offline\" : \"Waiting...\", value: \"\" };\n    }\n    if (view.outNums.length === 0) {\n        return { status: 1, text1, text2: \"No decoders\", value: \"\" };\n    }\n    const check = state.cecCheck;\n    if (check && check.dir === dir) {\n        if (check.phase === \"pending\") {\n            return { status: 1, text1, text2: \"Waiting...\", value: \"\" };\n        }\n        if (check.unacked.length === 0) {\n            return { status: 2, text1, text2: \"All acked\", value: \"\" };\n        }\n        return { status: 1, text1, text2: \"No ack: \" + check.unacked.map(n => \"OUT\" + n).join(\", \"), value: \"\" };\n    }\n    return { status: 1, text1, text2: \"\", value: \"\" };\n}\n\nfunction emitFeedback(out, nav) {\n    const view = computeView(Date.now());\n    state.shown = {\n        online: view.online,\n        outKey: view.outNums.join(\",\")\n    };\n\n    const bannerPayload = view.online === true\n        ? {\n            status: 2,\n            text1: \"NHD Online\",\n            text2: view.onlineSince !== null ? (\"Up \" + formatDuration(view.now - view.onlineSince)) : \"Online\",\n            value: \"\"\n        }\n        : {\n            status: 1,\n            text1: \"NHD Offline\",\n            text2: view.online === false ? \"Offline\" : \"Waiting...\",\n            value: \"\"\n        };\n    const statusPath = pathPrefix + \"_STATUS\";\n    if (nav && nav.path === statusPath) bannerPayload.page = nav.page;\n\n    const fb = [\n        { path: statusPath, payload: bannerPayload },\n        { path: pathPrefix + \"_DISP_ON\", payload: powerButtonFeedback(\"Displays On\", \"on\", view) },\n        { path: pathPrefix + \"_DISP_OFF\", payload: powerButtonFeedback(\"Displays Off\", \"off\", view) }\n    ];\n\n    const o = out || {};\n    const statusObj = {\n        fill: view.online === true ? (state.cecCheck && state.cecCheck.phase === \"pending\" ? \"yellow\" : \"green\") : \"red\",\n        shape: \"dot\",\n        text: view.online === true\n            ? (view.onlineSince !== null ? \"Online \" + formatDuration(view.now - view.onlineSince) : \"Online\")\n            : (view.online === false ? \"Offline\" : \"Waiting for NHD\")\n    };\n    node.status(statusObj);\n    node.send([o.dispOn || null, o.dispOff || null, fb, { payload: statusObj }]);\n}\n\nconst pfx = pathPrefix + \"_\";\nconst suffix = typeof msg.path === \"string\" && msg.path.startsWith(pfx) ? msg.path.slice(pfx.length) : null;\nconst event = msg.websocket && msg.websocket.originalData ? msg.websocket.originalData.event : undefined;\n\nif (suffix === \"STATUS\") {\n    if (event === \"Push\") {\n        cancelBannerHold();\n        const entry = { timer: null, fired: false };\n        state.bannerHold = entry;\n        entry.timer = setTimeout(() => {\n            if (state.bannerHold !== entry) return;\n            entry.timer = null;\n            entry.fired = true;\n            emitFeedback(null, { path: pathPrefix + \"_STATUS\", page: serviceKeypadPage });\n        }, bannerHoldMs);\n        return null;\n    }\n    if (event === \"Release\") {\n        cancelBannerHold();\n        return null;\n    }\n    return null;\n}\n\nif (suffix === \"DISP_ON\" || suffix === \"DISP_OFF\") {\n    if (event !== \"Push\") return null;\n    const view = computeView(Date.now());\n    const liveOutKey = view.outNums.join(\",\");\n    if (!state.shown || state.shown.online !== view.online || state.shown.outKey !== liveOutKey) {\n        emitFeedback(null, null);\n        return null;\n    }\n    if (view.online !== true || view.outNums.length === 0) return null;\n\n    const dir = suffix === \"DISP_ON\" ? \"on\" : \"off\";\n    cancelCecTimer();\n    const entry = {\n        dir,\n        sentAt: Date.now(),\n        outNums: view.outNums.slice(),\n        phase: \"pending\",\n        unacked: [],\n        timer: null\n    };\n    state.cecCheck = entry;\n    entry.timer = setTimeout(() => {\n        if (state.cecCheck !== entry) return;\n        const nhd = global.get(prefix) || {};\n        const powerAt = asObject(nhd.displayPowerAt);\n        entry.timer = null;\n        entry.phase = \"done\";\n        entry.unacked = entry.outNums.filter(n => !isAckedSince(powerAt, n, entry.sentAt));\n        emitFeedback(null, null);\n    }, ackTimeoutMs);\n\n    const payload = { output: outArg(entry.outNums) };\n    const out = dir === \"on\" ? { dispOn: payload } : { dispOff: payload };\n    emitFeedback(out, null);\n    return null;\n}\n\nemitFeedback(null, null);\nreturn null;",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"state\", { bannerHold: null, cecCheck: null, tickTimer: null, shown: null });",
+        "finalize": "const state = context.get(\"state\");\nif (state) {\n    if (state.bannerHold && state.bannerHold.timer) clearTimeout(state.bannerHold.timer);\n    state.bannerHold = null;\n    if (state.cecCheck && state.cecCheck.timer) clearTimeout(state.cecCheck.timer);\n    state.cecCheck = null;\n    if (state.tickTimer && state.tickTimer.timer) clearTimeout(state.tickTimer.timer);\n    state.tickTimer = null;\n}",
+        "libs": [],
+        "x": 240,
+        "y": 100,
+        "wires": [
+            [],
+            [],
+            [],
+            []
+        ]
+    }
+]
