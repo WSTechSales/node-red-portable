@@ -29,11 +29,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-- **Q55** [feature] nhd-videowall-ui 4.0.0: source-first routing on P6 Wall Routing (ADR 0026) (2026-12-22)
-  - ADR 0026. P6: inputs left, Logical screens then uncovered wall displays right. Same select-input/tap-output/hold-display-to-clear rules as zones 2.0.0; Logical screen has no clear. P4/P5 unchanged. Act only on what the panel last drew. Update specs, formal verifier (+self-test), README. Component only: do not touch sites/ or tools/.
-  - dispatch: ctx_43e4fd99a257 (codex gpt-6.3-astra high, feature role)
-  - branch: Messaiga/feat/q55-videowall-source-first
-  - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.))
 - **Q54** [feature] nhd-zones-ui 2.0.0: source-first routing on P3 Zones and P9 Zone displays (ADR 0026) (2026-12-22)
   - ADR 0026. Inputs left, zones/displays right. Tap input selects (stays selected until another input or leaving the page); tap output routes it; outputs on the selected input are lit; tiles name current source; zone shows 'on n of m'; hold display 800 ms clears; P3 hold zone opens P9; P9 hold Whole zone clears the zone; output tap with no input does nothing. Act only on what the panel last drew. Update specs, formal verifier (+self-test), README Scope and wiring. Component only: do not touch sites/ or tools/nhd_panel_layout.py.
   - dispatch: ctx_5455592cf40b (codex gpt-6.3-astra high, feature role)
@@ -306,3 +301,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Branch Messaiga/feat/q41-lockdemo-service-home at ffcc1a5 passes just check (CHECK PASS), validate_flow.py (0 errors, 0 warnings), and sites/lock-demo/test.sh (21/21). After 3 ship tries, gpt-6.3-astra blocked on one real gap plus one nit: (1) flow.lock2Unlocked survives a same-tab redeploy while lock-screen re-initializes locked — add an inject (once: true, onceDelay: 0.1) wired to nhdsh_lock2_close_flag to reset flow.lock2Unlocked = false on deploy, plus a redeploy regression test in sites/lock-demo/test.sh; (2) nit in sites/lock-demo/notes.md:46 saying only nhd-home-ui sends P8 (LOCK2 also sends P8 on Back-hold relock).
   - branch: Messaiga/feat/q41-lockdemo-service-home
   - shipped 3721ad9; reviewed by gpt-6.3-astra via codex
+- **Q55** [feature] nhd-videowall-ui 4.0.0: source-first routing on P6 Wall Routing (ADR 0026) (2026-12-22)
+  - ADR 0026. P6: inputs left, Logical screens then uncovered wall displays right. Same select-input/tap-output/hold-display-to-clear rules as zones 2.0.0; Logical screen has no clear. P4/P5 unchanged. Act only on what the panel last drew. Update specs, formal verifier (+self-test), README. Component only: do not touch sites/ or tools/.
+  - dispatch: ctx_43e4fd99a257 (codex gpt-6.3-astra high, feature role)
+  - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.))
+  - branch: Messaiga/feat/q55-videowall-source-first
+  - shipped b8aa1fd; reviewed by skipped (--no-review, Ryan)
