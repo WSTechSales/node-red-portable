@@ -1,5 +1,7 @@
 # Zones-first NHD panel: pick the target, then the source
 
+> **Routing pattern superseded by [ADR 0026](0026-source-first-routing.md)** (source-first, 2026-12-22). Pages, zones, video walls, Service and Lock screens below still apply.
+
 The NHD panel routes by **Zone** first. A **Zone** is a NetworkHD Console display group, read from `config get devicejsonstring` (API v6.7, 13.2 and Appendix A). The panel lists zones, then video walls, then single displays inside a zone. Decided by Ryan in the 2026-12-22 maintenance grill, from the page-by-page review of lock-demo.
 
 Every routing page uses one pattern:
