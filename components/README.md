@@ -105,7 +105,7 @@ The flow validator warns about feedback-only displays. The vendor validator requ
 
 ### Wiring
 
-Use one instance for both pages. Wire a deploy refresh and `NHD State Changed` to the input. Match `PREFIX` to the driver global (default `nhd`). Prefix the suffixes below with `PATH_PREFIX` (default `NHD_Z`). Share input paths and status IDs between P3 and P9.
+Use one instance for both pages. Wire a deploy refresh and `NHD State Changed` to the input. Match `PREFIX` to the driver global (default `nhd`). Prefix the suffixes below with `PATH_PREFIX` (default `NHD_Z`). P3 and P9 use the same input suffixes and status IDs. On a new panel each page's input buttons still need unique Component IDs (ADR 0019): give P9 its own paths, rename them to the `_SRC<s>` suffixes before the component input, and send each `_SRC<s>` feedback to both pages' `ui feedback` nodes (lock-demo does this with `NHD_Z9_SRC*`).
 
 | Page | Control | Events |
 | --- | --- | --- |
