@@ -339,6 +339,32 @@ describe("nhd-videowall-ui 3.0.0 component subflow", function () {
     assert.deepEqual(received.byPath.NHD_VW_SRC2, { status: 2, text1: "Laptop", text2: "IN2", value: "" });
   });
 
+  it("P6 tapping another source while the lit source is held routes it and cancels the hold", async () => {
+    const { received, config, mark, waitForEmit } = await loadVideowall(
+      { HOLD_MS: 200 },
+      wallState({ type: "scene", name: "Split" })
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "initial wall feedback");
+    before = mark();
+    sendPanel("NHD_VW_W2", "Push");
+    await waitForEmit(before, "MainWall Split target list", { pages: 1 });
+    assert.equal(received.byPath.NHD_VW_SRC1.text2, "hold: clear");
+
+    // Hold lit IN1 on TL, and before the hold completes tap IN2 with another finger
+    sendPanel("NHD_VW_SRC1", "Push");
+    await wait(60);
+    before = mark();
+    await tap("NHD_VW_SRC2");
+    await waitForEmit(before, "route IN2 to TL", { route: 1 });
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    sendPanel("NHD_VW_SRC1", "Release");
+    await wait(config.HOLD_MS + NO_SEND_MARGIN_MS);
+    assert.deepEqual(received.route, [{ input: 2, output: 1, stream: "all" }]);
+    assert.deepEqual(received.clear, [], "the held source must not clear the route the tap just sent");
+  });
+
   it("P6 Split scene routes selected display on source tap, clears on lit source hold, ignores unlit source hold", async () => {
     const { received, globalCtx, config, mark, waitForEmit } = await loadVideowall(
       { HOLD_MS: 60 },

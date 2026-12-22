@@ -574,7 +574,7 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
   function replay(trace) {
     const h = createHarness(fnNode, { TARGET_SLOTS: 2, SRC_SLOTS: 2 }, splitWorld({ out1: "in1", out2: "null" }));
     h.sendRefresh();
-    const tracker = { srcHold: {}, lastTarget: h.getState().selectedTarget };
+    const tracker = { srcHold: {}, lastTarget: h.getState().selectedTarget, seq: 0, pushAt: {}, routeAt: {} };
     for (let i = 0; i < trace.length; i++) {
       const act = trace[i];
       const label = `src-trace[${i}] ${JSON.stringify(act)}`;
@@ -587,6 +587,8 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
         const prevTargetPage = h.getState().targetPage;
         const holdBefore = act.suffix === "SRC1" ? clone(h.getState().srcHolds["1"]) : null;
         out = h.sendPanel(act.suffix, act.event);
+        const srcPushed = /^SRC(\d+)$/.exec(act.suffix);
+        if (srcPushed && act.event === "Push") tracker.pushAt[srcPushed[1]] = ++tracker.seq;
         if (act.suffix === "SRC1" && act.event === "Push") {
           const e = h.getState().srcHolds["1"];
           if (e) tracker.srcHold[1] = { litAtPush: e.litAtPush, inNum: e.inNum, cleared: false };
@@ -616,6 +618,7 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
           assert.equal(Object.keys(h.getState().srcHolds).length, 0, `${label}: I2 TG_NEXT left srcHolds`);
         }
         checkOutputs(out, h, null, label);
+        for (const r of out.route) tracker.routeAt[r.output] = ++tracker.seq;
       } else if (act.type === "refresh") {
         h.setNhd(splitWorld(act.routes));
         out = h.sendRefresh("nhd.routes");
@@ -636,6 +639,9 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
             assert.equal(out.clear.length, 0, `${label}: I2 unlit source hold emitted clear`);
             assert.equal(out.route.length, 0, `${label}: I2 unlit source hold emitted route`);
           } else if (out.clear.length > 0) {
+            // I2: a hold never clears a route sent after that hold's own press (another finger's tap wins)
+            assert.ok((tracker.pushAt[slot] || 0) > (tracker.routeAt[out.clear[0].output] || 0),
+              `${label}: I2 hold cleared a route sent after its press`);
             assert.equal(out.clear.length, 1, `${label}: I2 hold emitted >1 clear`);
             assert.equal(out.route.length, 0, `${label}: I2 hold emitted route`);
             assert.equal(h.getState().pendingRoutes[String(out.clear[0].output)]?.expected, null, `${label}: I1 clear missing pending=null`);
@@ -665,6 +671,7 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
       { type: "panel", suffix: "SRC1", event: "Push" },
       { type: "panel", suffix: "SRC1", event: "Release" },
       { type: "panel", suffix: "SRC2", event: "Push" },
+      { type: "panel", suffix: "SRC2", event: "Release" },
       { type: "panel", suffix: "TG2", event: "Push" },
       { type: "panel", suffix: "TG_NEXT", event: "Push" },
       { type: "panel", suffix: "SCENES", event: "Push" },
@@ -903,6 +910,21 @@ function runSuiteBoundariesAndEdges(fnNode) {
     assert.equal(h.sendPanel("SRC1", "Release").route.length, 0, "b1: release after hold routed");
     checkIdleAfterFinalize(h, "b1-fin");
     checks += 6;
+  }
+
+  // 1b. Two fingers: hold lit SRC1, tap SRC2 at 600 ms, reach 800 ms before the device confirms -> route IN2, no clear
+  {
+    const h = createHarness(fnNode, { HOLD_MS: 800, EXPECT_TIMEOUT_MS: 8000 }, splitWorld({ out1: "in1" }));
+    checkOutputs(h.sendRefresh(), h, null, "b1b-init");
+    h.sendPanel("SRC1", "Push");
+    h.tick(600);
+    h.sendPanel("SRC2", "Push");
+    const tap = h.sendPanel("SRC2", "Release");
+    assert.equal(tap.route.length, 1, "b1b: tap on SRC2 did not route");
+    assert.equal(h.tick(300).clear.length, 0, "b1b: held SRC1 cleared the route SRC2 just sent");
+    assert.equal(h.sendPanel("SRC1", "Release").route.length, 0, "b1b: release of the cancelled hold routed");
+    checkIdleAfterFinalize(h, "b1b-fin");
+    checks += 3;
   }
 
   // 2. HOLD_MS boundary on P5 scene (799ms -> open P6 without recall, 800ms -> recall in place without page)
@@ -1194,6 +1216,7 @@ if (selfTest) {
     ["if (!sceneHoldMatchesView(slot, state.sceneHolds[slot], view)) {", "if (false) {"],
     ["state.viewedScene = null;\n            state.targetPage = 0;", "state.targetPage = 0;"],
     ["if (isScenes) {\n    clearAllHolds();", "if (isScenes) {"],
+    ["            clearHoldMap(\"srcHolds\"); // a new route replaces any other source still being held on this target\n", ""],
     ["state.viewedScene = entry.scene === wallActive ? null : entry.scene;", "state.viewedScene = null;"],
     ["setPendingScene(liveView.currentWall, entry.scene);\n            emitFeedback({ scene: { wall: liveView.currentWall, scene: entry.scene } }, null);",
      "emitFeedback(null, null);"],
