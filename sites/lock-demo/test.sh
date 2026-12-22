@@ -697,6 +697,27 @@ else
   fail_f P7-BACK-RELOCK "Hold P7 Back relocks LOCK2 to P8" "LOCK2_PIN status=1 page=P8, lastPage=P8" "state=$(summarize_panel "$st_l2rel")"
 fi
 
+# 18b. A redeploy while LOCK2 is unlocked must not leave the flow gate open (lock-screen re-initializes locked)
+press_lock2_digits 5 6 7 8
+if st_l2re="$(panel_wait 'b.get("LOCK2_PIN", {}).get("page") == "P7" and p.get("lastPage") == "P7"' 5)"; then
+  "$NR" deploy "$TMP_FLOW" >/dev/null
+  # Wait for the once-injects (Service refresh at 4 s) and the driver to be online again.
+  sleep 6
+  nhd_wait 'g.get("online") is True' 15 >/dev/null || true
+  "$NR" press 1 NHD_SVC_CAT3 100 >/dev/null
+  sleep 1
+  sim_snapshot "$WORK_DIR/nhd-rb-redeploy-b.json"
+  "$NR" press 1 NHD_SVC_TGT2 3300 >/dev/null
+  sleep 3.8
+  if bad="$(assert_no_sim_cmd "$WORK_DIR/nhd-rb-redeploy-b.json" '^config set (device )?reboot')"; then
+    pass_f LOCK2-REDEPLOY "A redeploy while LOCK2 is unlocked closes the reboot gate"
+  else
+    fail_f LOCK2-REDEPLOY "Redeploy closes the reboot gate" "no reboot cmd" "got=${bad:-?}"
+  fi
+else
+  fail_f LOCK2-REDEPLOY "Unlock LOCK2 before redeploy" "page=P7" "state=$(summarize_panel "$st_l2re")"
+fi
+
 # 19. P1 Displays Off No ack case (TCP proxy drops only cec standby while NHD stays online)
 PROXY_HOST="127.0.0.15"
 "$ENGINE" exec -d "$NR_CONTAINER" node -e '

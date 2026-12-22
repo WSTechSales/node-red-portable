@@ -20573,7 +20573,8 @@
             "nhdsh_lock2_event",
             "nhdsh_lock2_ev_sw",
             "nhdsh_lock2_open_flag",
-            "nhdsh_lock2_close_flag"
+            "nhdsh_lock2_close_flag",
+            "nhdsh_lock2_inj_reset"
         ],
         "x": 40,
         "y": 1660,
@@ -22010,6 +22011,32 @@
         "x": 620,
         "y": 2290,
         "wires": []
+    },
+    {
+        "id": "nhdsh_lock2_inj_reset",
+        "type": "inject",
+        "z": "ldm_tab",
+        "g": "nhdsh_lock2_grp",
+        "name": "Start locked on deploy",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 390,
+        "y": 2340,
+        "wires": [
+            [
+                "nhdsh_lock2_close_flag"
+            ]
+        ]
     },
     {
         "id": "nhdsh_svc_lock2_gate",
