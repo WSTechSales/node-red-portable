@@ -16,21 +16,27 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Blocked by guard during node-red-portable feat-q36-synctl-watch (now shipped and worktree removed): `$tmp`: can't verify what an unexpanded variable deletes. No allow.txt rule proposed; unexpanded variables in rm should stay blocked, or tighten the guard only if you want temp-dir patterns allowed.
 - **Q45** [test] Hardware check for nhd-videowall-ui 3.0.0 (after Q41 wires lock-demo): 1) With MainWall active on Split, tap an inactive scene (e.g. Combined) on P5 to open P6 without recalling, then tap a source on its Logical Screen and record synctl watch output. Confirm whether vw change <wall>-<scene>_<lscreen> <TX> updates the inactive scene or returns an error/affects live output. 2) Test 800 ms hold feel on P5 scene recall (stays on P5, updates P4 active scene) and P6 lit display source clear (shows Unrouted, Release does not re-route); verify holding a lit Logical Screen source or unlit display source does nothing. (2026-12-22)
 - **Q46** [test] Bench test nhd-ctl 2.4.0 IR, serial and CEC send/listen (Q33): with an IR emitter/receiver or RS-232 device attached to an NHD endpoint (and a 600-series endpoint for matrix infrared2/serial2 set), run NHD Send IR, NHD Send Serial (ASCII and hex), NHD Send CEC, and NHD Listen (on/off) via runtime/nr synctl watch; confirm commands echo with no unparsed errors, attached device responds, and -> NHD Received emits {endpoint, kind, format, data} matching real API framing (especially multi-line serialinfo infolen and line endings). (2026-12-22)
+- **Q48** [test] Bench check for nhd-ctl 2.5.0 reboot (Q34, API 5.1): 1) Run runtime/nr synctl watch lock-demo --out /tmp/nhd-reboot-bench.log --duration 120. 2) Trigger NHD Reboot with msg.endpoint = 'in1' (single TX), 'out1' (single RX), or 'group:<zone>' (zone) and verify raw reply matches 'the following device will reboot now:' + one alias per line (note whether a blank line follows), global.nhd.rebooting sets each endpoint true, stays true while missing from devicelist, and clears once seen back online (watch for early clear if a poll lands within ~1-2 s of ack). 3) Trigger NHD Reboot with msg.endpoint = 'controller' and verify reply 'system will reboot now', global.nhd.rebooting.controller stays true while offline (onlineSince null), and clears on Watchdog Back online with a new onlineSince. (2026-12-22)
 
 ## queued-for-review
 
 ## claimed
 
-## queued
-
 - **Q34** [feature] nhd-ctl 2.5.0: reboot controller, endpoints and zones (2026-12-22)
   - Driver README Scope. Link in NHD Reboot: controller (config set reboot) or a list of encoders, decoders or group:<name> (config set device reboot, API 5.1). Publish per-endpoint rebooting state cleared when the endpoint is seen online again, for the Service page countdown. After 2.4.0.
-- **Q35** [feature] nhd-ctl 2.6.0: Multiview (2026-12-22)
-  - Driver README Scope. Every API section 11 command and the 13.5 queries, with published Multiview state per decoder; simulator support. Built, not proven on hardware (no Multiview decoder on the bench). After 2.5.0, because every driver item edits nhd-ctl.json, generate.py, test.sh and lock-demo's generated tab.
+  - branch: Messaiga/feat/q34-nhd-reboot
+  - dispatch: ctx_6bb1fe77e191 (antigravity gemini-helium high, feature role)
+
+## queued
+
 - **Q40** [feature] Service and Home components: P7 reboot page and P1 status banner and Displays On/Off (2026-12-22)
   - ADR 0025. Service: categories Controller, All endpoints, Encoders, Decoders, Zones; every reboot is a 3 s hold; Rebooting m:ss until the endpoint is online. Home: banner online/offline and time since global.nhd.onlineSince, hold 2 s opens P8; Displays On/Off sends cec to every decoder and shows the decoders the NHD did not acknowledge within 15 s. After nhd-ctl 2.5.0.
+- **Q47** [feature] lock-demo zones and video walls first: P3, P9 and P4-P6 wired to nhd-zones-ui and nhd-videowall-ui 3.0.0 (2026-12-22)
+  - Split from Q41 (Ryan 2026-12-22) so Ryan can bench-test zones and walls before Service/Home exist. ADR 0025 pages P3 Zones, P9 Zone displays, P4 Walls, P5 Scenes, P6 Wall Routing. tools/nhd_panel_layout.py builds those pages and keeps today's P1/P2 (Home, Control keypad) working; lock-demo panel source and manifest regenerate; the Room tab replaces nhd-matrix-ui with nhd-zones-ui 1.0.0 and updates nhd-videowall-ui to 3.0.0, wired per both component READMEs. Remove nhd-matrix-ui from the site. No P7/P8 or Home banner (Q40/Q41). Simulator-proved; add a needs-ryan item for a recorded synctl watch bench pass per new page.
+  - Dispatch after Q34 lands: Q34 regenerates sites/lock-demo/flows/lock-demo.json.
 - **Q41** [feature] lock-demo zones-first panel: generator layout, panel source and wiring (2026-12-22)
   - ADR 0025. tools/nhd_panel_layout.py builds the 9 pages (P1-P9, Multiview tab placeholder), lock-demo panel source and manifest regenerate, Room tab wires the new components and a second Lock screen instance LOCK2 for P8 with LOCK2_PIN. After the zones, videowall 3.0.0 and Service/Home items. Then Ryan runs a recorded bench pass per page.
+  - Split 2026-12-22: zones and video walls moved to the new item above. Q41 now covers P1 Home banner and Displays On/Off, P7 Service, P8 keypad with LOCK2/LOCK2_PIN, and the Multiview placeholder tab. After Q40.
 
 ## approved
 
@@ -51,6 +57,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q25** [followup] Extend drivers/*/kodi/test.sh to the full driver contract (Reference Driver Checklist bar 3) (2026-12-22)
   - Grill 2026-12-21 Q6 (Ryan: yes). Today it checks only startup and Player.Open. Cover every link in, every State Changed topic, offline after reply silence and socket lost, and the unparsed debug staying empty; drivers/networkhd/nhd-ctl/test.sh is the template. Start after Q20 puts driver tests in CI.
   - Grill 2026-12-22 (ADR 0024): start by writing this driver's README ## Scope (In, Out, Non-goals, exit criteria), then extend the test to it.
+- **Q35** [feature] nhd-ctl 2.6.0: Multiview (2026-12-22)
+  - Driver README Scope. Every API section 11 command and the 13.5 queries, with published Multiview state per decoder; simulator support. Built, not proven on hardware (no Multiview decoder on the bench). After 2.5.0, because every driver item edits nhd-ctl.json, generate.py, test.sh and lock-demo's generated tab.
+  - Ryan 2026-12-22: hold until a Multiview decoder is on the bench; do not dispatch before then. Q40 follows Q34 directly.
 
 ## done
 
