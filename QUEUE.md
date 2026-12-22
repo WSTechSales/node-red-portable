@@ -27,14 +27,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Claude 2026-12-22: fixed the last review block (route on Release cancels other srcHolds), spec + verifier invariant + boundary case; retrying ship.
   - branch: Messaiga/feat/q39-videowall-ui-3
   - ship: no other-family reviewer available (gemini-4-neon via antigravity: exit 0, no verdict (jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)). Alternatively, re-run with --dangerously-skip-permissions to auto-approve all tools.))
-
-## claimed
-
 - **Q33** [feature] nhd-ctl 2.4.0: send IR, serial and CEC; listen for received IR, serial and CEC (2026-12-22)
   - Driver README Scope. Link ins NHD Send IR (infrared, API 8.2), NHD Send Serial (serial -b/-r/-n/-h, 8.2), NHD Send CEC (cec, 8.1); NHD Listen on/off per endpoint or group (matrix infrared2 set <ep> api, serial2 on 600-series, config set device cec notify, 6.5/6.6/12.2); one link out -> NHD Received with {endpoint, kind, format, data} from notify irinfo/serialinfo/cecinfo. Events, not state. After the 2.3.0 Zones item lands. IR and serial stay built, not proven on hardware.
-  - branch: Messaiga/feat/q33-nhd-send-listen
   - Ryan 2026-12-22 grill Q19 order: next after Q32 landed (d036e9d).
   - dispatch: ctx_b59b23e4a2dc (antigravity gemini-helium high, feature role)
+  - branch: Messaiga/feat/q33-nhd-send-listen
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+
+## claimed
 
 ## queued
 
