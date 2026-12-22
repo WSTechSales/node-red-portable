@@ -590,6 +590,10 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
         out = h.sendPanel(act.suffix, act.event);
         // I9: a press acts only on what the panel showed: the shown target, and the input the pressed slot showed
         const srcM = /^SRC(\d+)$/.exec(act.suffix);
+        const tgVisible = Object.entries(shownBefore.ids || {}).filter(([k]) => /^TG\d+$/.test(k)).map(([, v]) => v);
+        if (out.route.length || out.lscreen.length) {
+          assert.ok(tgVisible.includes(shownBefore.target), `${label}: I9 acted on a target not visible on the panel`);
+        }
         for (const r of out.route) {
           assert.ok(String(shownBefore.target).endsWith("\u0000out:" + r.output), `${label}: I9 routed a display the panel did not show selected`);
           if (srcM) assert.equal((shownBefore.ids || {})[act.suffix], r.input, `${label}: I9 routed an input the slot did not show`);
@@ -1199,8 +1203,8 @@ if (selfTest) {
     ["reconcileHolds(view);", ""],
     ["if (entry.wall !== view.currentWall || entry.scene !== view.p6Scene || entry.targetKey !== view.activeTarget.selKey || entry.srcPage !== state.srcPage) {",
      "if (false) {"],
-    ["if (entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        if (targetIdentity(view) !== (state.shown",
-     "if (targetIdentity(view) !== (state.shown"],
+    ["if (entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        const shownNow = state.shown",
+     "const shownNow = state.shown"],
     ["entry.fired = true;\n            if (!entry.litAtPush", "if (!entry.litAtPush"],
 
     // I3: feedback completeness, active scene on P4, hold to recall on P5, hold: clear only on lit display
