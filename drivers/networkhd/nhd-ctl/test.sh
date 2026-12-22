@@ -245,8 +245,11 @@ grp_inject("test_sl_bad_ser_spec", "NHD Send Serial", endpoint="out1", data="OK"
 grp_inject("test_sl_bad_ser_cr", "NHD Send Serial", endpoint="out1", data="OK", cr=1)
 grp_inject("test_sl_bad_ser_lf", "NHD Send Serial", endpoint="out1", data="OK", lf="yes")
 grp_inject("test_sl_bad_ser_hex", "NHD Send Serial", endpoint="out1", data="4c 6f", hex="true")
+grp_inject("test_sl_bad_ser_hex_gg", "NHD Send Serial", endpoint="out1", data="GG", hex=True)
+grp_inject("test_sl_bad_ser_hex_nospace", "NHD Send Serial", endpoint="out1", data="4c6f", hex=True)
 grp_inject("test_sl_bad_cec_quote", "NHD Send CEC", output=1, data='FF"36')
 grp_inject("test_sl_bad_cec_space", "NHD Send CEC", output=1, data="FF 36")
+grp_inject("test_sl_bad_cec_odd", "NHD Send CEC", output=1, data="FF3")
 grp_inject("test_sl_bad_cec_tx", "NHD Send CEC", output="in1", data="FF36")
 grp_inject("test_sl_bad_lst_kind", "NHD Listen", endpoint="out1", kind="audio", enabled=True)
 grp_inject("test_sl_bad_lst_en", "NHD Listen", endpoint="out1", kind="cec")
@@ -1332,8 +1335,11 @@ for tid in \
   test_sl_bad_ser_cr \
   test_sl_bad_ser_lf \
   test_sl_bad_ser_hex \
+  test_sl_bad_ser_hex_gg \
+  test_sl_bad_ser_hex_nospace \
   test_sl_bad_cec_quote \
   test_sl_bad_cec_space \
+  test_sl_bad_cec_odd \
   test_sl_bad_cec_tx \
   test_sl_bad_lst_kind \
   test_sl_bad_lst_en \
@@ -1350,6 +1356,7 @@ wait_nhd 'all(p in g.get("problems", []) for p in [
   "invalid serial cr",
   "invalid serial lf",
   "invalid serial hex",
+  "invalid serial hex data",
   "CEC data contains double quote",
   "invalid CEC data",
   "invalid endpoint in1",
@@ -1418,10 +1425,8 @@ wait_ctx nhd_received 'len(g) >= 13' 6
 "$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN ascii 9:' '>  READY ' >/dev/null
 wait_ctx nhd_received 'len(g) >= 14' 6
 
-# serialinfo completed by infolen followed quickly (50ms, well under the 250ms quiet timer) by a normal poll reply
-"$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN ascii 7:' 'VOL=042' >/dev/null
-sleep 0.05
-"$NR" sim send nhd-ctl 'matrix video information:' 'IN1-PRESENT OUT1-MAIN' '' >/dev/null
+# serialinfo completed by infolen followed immediately (0ms, same TCP chunk) by a multi-line poll reply
+"$NR" sim send nhd-ctl 'notify serialinfo OUT1-MAIN ascii 7:' 'VOL=042' 'matrix video information:' 'IN1-PRESENT OUT1-MAIN' '' >/dev/null
 wait_ctx nhd_received 'len(g) >= 15' 6
 wait_nhd 'g.get("routes", {}).get("video", {}).get("out1") == "in1"' 6
 

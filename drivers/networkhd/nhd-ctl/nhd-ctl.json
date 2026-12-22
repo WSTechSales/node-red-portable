@@ -356,7 +356,6 @@
             "drv_nhd_z_dj_catch",
             "drv_nhd_z_dj_prob",
             "drv_nhd_sl_ser_open_sw",
-            "drv_nhd_sl_ser_line_sw",
             "drv_nhd_sl_ser_start",
             "drv_nhd_sl_ser_timer",
             "drv_nhd_sl_ser_cancel",
@@ -374,7 +373,14 @@
             "drv_nhd_sl_ser_hdr_prev_flush",
             "drv_nhd_sl_ser_hdr_pass",
             "drv_nhd_sl_ser_zero_sw",
-            "drv_nhd_sl_ser_done_sw"
+            "drv_nhd_sl_ser_done_sw",
+            "drv_nhd_sl_ser_break",
+            "drv_nhd_sl_ser_brk_maybe_flush",
+            "drv_nhd_sl_ser_brk_flush",
+            "drv_nhd_sl_ser_body_pad",
+            "drv_nhd_sl_ser_rk_pad1",
+            "drv_nhd_sl_ser_rk_pad2",
+            "drv_nhd_sl_ser_still_open_sw"
         ],
         "x": 40,
         "y": 3896,
@@ -1188,8 +1194,8 @@
         "checkall": "false",
         "repair": false,
         "outputs": 32,
-        "x": 250,
-        "y": 4196,
+        "x": 420,
+        "y": 4246,
         "wires": [
             [
                 "drv_nhd_pstage_end_sw"
@@ -10541,9 +10547,23 @@
             },
             {
                 "t": "set",
+                "p": "badHexData",
+                "pt": "msg",
+                "to": "sHex = \"on\" and $count(badHex) = 0 and $length(dataStr) > 0 and $not($contains(dataStr, \"\\\"\")) and $not($contains(dataStr, /^[0-9A-Fa-f]{2}( [0-9A-Fa-f]{2})*$/)) ? [\"invalid serial hex data\"] : []",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
+                "p": "badFlags",
+                "pt": "msg",
+                "to": "$append(badCr, $append(badLf, $append(badHex, badHexData)))",
+                "tot": "jsonata"
+            },
+            {
+                "t": "set",
                 "p": "fieldProblems",
                 "pt": "msg",
-                "to": "$append(badEmpty, $append(badQuote, $append(badNl, $append(badSpec, $append(badCr, $append(badLf, badHex))))))",
+                "to": "$append(badEmpty, $append(badQuote, $append(badNl, $append(badSpec, badFlags))))",
                 "tot": "jsonata"
             },
             {
@@ -10635,7 +10655,7 @@
                 "t": "set",
                 "p": "badHex",
                 "pt": "msg",
-                "to": "$length(dataStr) > 0 and $not($contains(dataStr, \"\\\"\")) and $not($contains(dataStr, /^[0-9A-Fa-f]+$/)) ? [\"invalid CEC data\"] : []",
+                "to": "$length(dataStr) > 0 and $not($contains(dataStr, \"\\\"\")) and $not($contains(dataStr, /^([0-9A-Fa-f]{2})+$/)) ? [\"invalid CEC data\"] : []",
                 "tot": "jsonata"
             },
             {
@@ -11118,49 +11138,14 @@
         "checkall": "false",
         "repair": false,
         "outputs": 2,
-        "x": 280,
+        "x": 480,
         "y": 4096,
         "wires": [
             [
-                "drv_nhd_sl_ser_line_sw"
+                "drv_nhd_sl_ser_body_pad"
             ],
             [
-                "drv_nhd_041"
-            ]
-        ]
-    },
-    {
-        "id": "drv_nhd_sl_ser_line_sw",
-        "type": "switch",
-        "z": "drv_nhd_tab",
-        "g": "drv_nhd_004",
-        "name": "Serialinfo body or notify?",
-        "property": "payload",
-        "propertyType": "msg",
-        "rules": [
-            {
-                "t": "regex",
-                "v": "^(notify (irinfo|cecinfo|video|endpoint)\\s|matrix\\s+(video\\s+|audio\\s+|usb\\s+)?information:|devicelist is\\b|Video wall information:|scene list:|wscene2 list:|device json string:|config set device |\\S+['\u2019]s alias is\\s)",
-                "vt": "str",
-                "case": true
-            },
-            {
-                "t": "else"
-            }
-        ],
-        "checkall": "false",
-        "repair": false,
-        "outputs": 2,
-        "x": 480,
-        "y": 6186,
-        "wires": [
-            [
-                "drv_nhd_sl_ser_flush",
-                "drv_nhd_sl_ser_cancel",
-                "drv_nhd_sl_ser_reenter"
-            ],
-            [
-                "drv_nhd_sl_ser_body"
+                "drv_nhd_sl_ser_rk_pad1"
             ]
         ]
     },
@@ -11765,7 +11750,7 @@
         "type": "switch",
         "z": "drv_nhd_tab",
         "g": "drv_nhd_004",
-        "name": "Serialinfo header?",
+        "name": "Serialinfo boundary?",
         "property": "payload",
         "propertyType": "msg",
         "rules": [
@@ -11776,18 +11761,27 @@
                 "case": true
             },
             {
+                "t": "regex",
+                "v": "^(notify (irinfo|cecinfo|video|endpoint)\\s|matrix\\s+(video\\s+|audio\\s+|usb\\s+)?information:|devicelist is\\b|Video wall information:|scene list:|wscene2 list:|device json string:|config set device |\\S+['\u2019]s alias is\\s)",
+                "vt": "str",
+                "case": true
+            },
+            {
                 "t": "else"
             }
         ],
         "checkall": "false",
         "repair": false,
-        "outputs": 2,
+        "outputs": 3,
         "info": "Intercepts notify serialinfo headers at wave 0 so Start serialinfo sets serialOpen=true in wave 1 before body1 checks Serialinfo open? in wave 1.",
-        "x": 160,
+        "x": 180,
         "y": 4046,
         "wires": [
             [
                 "drv_nhd_sl_ser_start"
+            ],
+            [
+                "drv_nhd_sl_ser_break"
             ],
             [
                 "drv_nhd_sl_ser_open_sw"
@@ -11919,8 +11913,7 @@
         "y": 6476,
         "wires": [
             [
-                "drv_nhd_sl_ser_flush",
-                "drv_nhd_sl_ser_cancel"
+                "drv_nhd_sl_ser_still_open_sw"
             ]
         ]
     },
@@ -11942,6 +11935,208 @@
         "outputs": 1,
         "x": 960,
         "y": 6376,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_still_open_sw"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_break",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Break serialinfo on header",
+        "rules": [
+            {
+                "t": "set",
+                "p": "wasOpen",
+                "pt": "msg",
+                "to": "nhd_parser.serialOpen",
+                "tot": "global"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialOpen",
+                "pt": "global",
+                "to": "false",
+                "tot": "bool"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialGot",
+                "pt": "global",
+                "to": "0",
+                "tot": "num"
+            },
+            {
+                "t": "set",
+                "p": "nhd_parser.serialLen",
+                "pt": "global",
+                "to": "-1",
+                "tot": "num"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Clears serialOpen in wave 1 so any route/body line arriving in the same TCP chunk goes straight to Route by keyword.",
+        "x": 480,
+        "y": 4046,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_brk_maybe_flush"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_brk_maybe_flush",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Break flushed serialinfo?",
+        "property": "wasOpen",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "true"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 2,
+        "x": 480,
+        "y": 6096,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_brk_flush",
+                "drv_nhd_sl_ser_cancel",
+                "drv_nhd_sl_ser_reenter"
+            ],
+            [
+                "drv_nhd_sl_ser_reenter"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_brk_flush",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Flush serialinfo on header",
+        "rules": [
+            {
+                "t": "delete",
+                "p": "payload",
+                "pt": "msg"
+            },
+            {
+                "t": "set",
+                "p": "complete",
+                "pt": "msg",
+                "to": "true",
+                "tot": "bool"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 740,
+        "y": 6046,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_join"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_body_pad",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Serialinfo body hop",
+        "rules": [],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Equalizes BFS hop count (4 hops from Serialinfo boundary?) into Buffer serialinfo lines.",
+        "x": 480,
+        "y": 6196,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_body"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_rk_pad1",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Normal line hop 1",
+        "rules": [],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Equalizes BFS hop count (4 hops from Serialinfo boundary?) with interrupting headers into Route by keyword.",
+        "x": 200,
+        "y": 4146,
+        "wires": [
+            [
+                "drv_nhd_sl_ser_rk_pad2"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_rk_pad2",
+        "type": "change",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Normal line hop 2",
+        "rules": [],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "info": "Equalizes BFS hop count (4 hops from Serialinfo boundary?) with interrupting headers into Route by keyword.",
+        "x": 200,
+        "y": 4196,
+        "wires": [
+            [
+                "drv_nhd_041"
+            ]
+        ]
+    },
+    {
+        "id": "drv_nhd_sl_ser_still_open_sw",
+        "type": "switch",
+        "z": "drv_nhd_tab",
+        "g": "drv_nhd_004",
+        "name": "Serialinfo still open?",
+        "property": "nhd_parser.serialOpen",
+        "propertyType": "global",
+        "rules": [
+            {
+                "t": "true"
+            }
+        ],
+        "checkall": "false",
+        "repair": false,
+        "outputs": 1,
+        "x": 960,
+        "y": 6426,
         "wires": [
             [
                 "drv_nhd_sl_ser_flush",
