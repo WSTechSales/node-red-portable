@@ -12,19 +12,13 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q31** [followup] Guard block: approval flag rejected (2026-12-22)
   - Guard blocked an agent command in node-red-portable for using Ryan's approval flag. Review whether this was an unintended attempt or a note mentioning the flag (no allow.txt rule proposed; it is a protected gate flag).
   - Claude 2026-12-22: this was my 2026-12-21 memory note that quoted the flag name while explaining how ship works, not an attempt to pass it. I reworded the note; nothing to change in the guard.
-- **Q42** [test] Verify runtime/nr synctl watch <bench-site> --out /tmp/q36-bench.log against a real SYN-CTL (HTTPS wss:// with self-signed cert and web login token) and NHD-CTL: trigger a matrix route or discovery command on the panel, confirm timestamped "NHD raw replies:" lines appear in the log and stdout, press Ctrl-C, confirm "restored previous flows and verified" prints, and confirm DEBUG_RAW is back to false with no new Node-RED project commit. (2026-12-22)
 - **Q43** [test] Bench: verify nhd-ctl 2.3.0 Zones (config get devicejsonstring, global.nhd.groups, group:<name>) and global.nhd.onlineSince. Steps: 1) In NetworkHD Console, create a display group (e.g. BenchZone) with at least two decoders in non-numeric sequence order. 2) Deploy lock-demo (or nhd-ctl 2.3.0) with DEBUG_RAW=true and trigger NHD Discover. 3) Confirm the raw reply format of config get devicejsonstring (header spacing before [, line endings, TX ungrouped entries, combined TRX if present, closing ]) and update docs/style-guide.md quirks table if it differs from Appendix A. 4) Check global.nhd.groups matches the Console group in sequence order and global.nhd.onlineSince is a ms epoch integer. 5) Send msg.output='group:<BenchZone>' on Route, Clear, Sink power, and Display on/standby; confirm each sends one command listing every decoder in sequence order and unknown group reports 'unknown group ...' with nothing sent. 6) Disconnect the NHD briefly and confirm global.nhd.onlineSince clears to null, then sets to a new ms epoch on reconnect. (2026-12-22)
+- **Q44** [followup] Guard block: feat-q36-synctl-watch ran a delete with unexpanded $tmp (2026-12-22)
+  - Blocked by guard during node-red-portable feat-q36-synctl-watch (now shipped and worktree removed): `$tmp`: can't verify what an unexpanded variable deletes. No allow.txt rule proposed; unexpanded variables in rm should stay blocked, or tighten the guard only if you want temp-dir patterns allowed.
 
 ## queued-for-review
 
 ## claimed
-
-- **Q32** [feature] nhd-ctl 2.3.0: Zones (Console display groups) and online-since (2026-12-22)
-  - ADR 0024/0025, driver README Scope. Discover each decoder's Console display group from config get devicejsonstring (API 13.2, Appendix A), publish global.nhd.groups {<name>: [out<n>...] in sequence order}, accept group:<name> wherever the driver takes a decoder list (route, breakaway, sinkpower, cec, later reboot) and send one command covering the group. Also publish global.nhd.onlineSince (ms epoch, set when the Watchdog sees the NHD come online, cleared offline) for the P1 status banner. Simulator profile gets groups. Regenerate lock-demo's tab (ADR 0023). Bench: Ryan creates a Console display group.
-  - Ryan 2026-12-22 grill Q19: dispatch.
-  - dispatch: ctx_2c861447b8b2 (antigravity gemini-helium high, feature role)
-  - branch: Messaiga/feat/q32-nhd-zones
-  - branch is Messaiga/feat/q32-nhd-zones (Orca adds the prefix)
 
 ## queued
 
@@ -220,3 +214,12 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Claude 2026-12-22: fixed both review blocks in a997e94 (refuse existing --out before any write; refuse project switch between active_project and read_flows), 62/62 synctl tests, CHECK PASS. Retrying ship.
   - branch: Messaiga/feat/q36-synctl-watch
   - shipped 860df1a; reviewed by gpt-6.3-astra via codex
+- **Q42** [test] Verify runtime/nr synctl watch <bench-site> --out /tmp/q36-bench.log against a real SYN-CTL (HTTPS wss:// with self-signed cert and web login token) and NHD-CTL: trigger a matrix route or discovery command on the panel, confirm timestamped "NHD raw replies:" lines appear in the log and stdout, press Ctrl-C, confirm "restored previous flows and verified" prints, and confirm DEBUG_RAW is back to false with no new Node-RED project commit. (2026-12-22)
+  - Claude 2026-12-22 on the bench (SYN-CTL 192.168.20.102 HTTPS, NHD 192.168.20.100): watch backed up 498 nodes, enabled DEBUG_RAW, recorded 38 timestamped NHD raw replies lines (discovery, scene/wscene2 lists, matrix video/audio, devicelist, vw get) to /tmp/q42-bench.log and stdout; SIGINT -> 'restored previous flows and verified', exit 0. Afterwards DEBUG_RAW false, flow rev identical to before, no new project commit (latest still c36c0a0 09:52 deploy).
+- **Q32** [feature] nhd-ctl 2.3.0: Zones (Console display groups) and online-since (2026-12-22)
+  - ADR 0024/0025, driver README Scope. Discover each decoder's Console display group from config get devicejsonstring (API 13.2, Appendix A), publish global.nhd.groups {<name>: [out<n>...] in sequence order}, accept group:<name> wherever the driver takes a decoder list (route, breakaway, sinkpower, cec, later reboot) and send one command covering the group. Also publish global.nhd.onlineSince (ms epoch, set when the Watchdog sees the NHD come online, cleared offline) for the P1 status banner. Simulator profile gets groups. Regenerate lock-demo's tab (ADR 0023). Bench: Ryan creates a Console display group.
+  - Ryan 2026-12-22 grill Q19: dispatch.
+  - dispatch: ctx_2c861447b8b2 (antigravity gemini-helium high, feature role)
+  - branch is Messaiga/feat/q32-nhd-zones (Orca adds the prefix)
+  - branch: Messaiga/feat/q32-nhd-zones
+  - shipped d036e9d; reviewed by gpt-6.3-astra via codex
