@@ -109,7 +109,7 @@ Momentary push/release timer for touch panel `ui command` buttons (`components/h
 
 ### Scope
 
-**Finished** at 1.0.0 (ADR 0024). It takes only bug fixes from here.
+**Not yet marked finished** (ADR 0024): `MAX_MS` expiring before `HOLD_MS` (emitting `Tap` on Output 1) does not yet have a spec in `components/test/hold-press_spec.js`.
 
 **In**
 
@@ -118,7 +118,7 @@ Momentary push/release timer for touch panel `ui command` buttons (`components/h
 - Emits `Hold` (Output 2) at `HOLD_MS`, then repeats every `REPEAT_MS` (default `0`, disabled) while held.
 - Repeat-only mode (`HOLD_MS = 0`): emits `Hold` immediately on Push, repeats every `REPEAT_MS` while held, never emits `Tap`, and emits `Released after hold` on Release.
 - Emits `Released after hold` (Output 3) on release after hold or when the `MAX_MS` (default `10000`, `0` disables) safety stop fires while `held` (if `MAX_MS` expires before `HOLD_MS`, it emits `Tap` on Output 1 instead), using a release-shaped message carrying the push's `path` and `topic`.
-- Ignores stray `Release` events while `idle`, resets status to `idle` when a new `Push` arrives while `held` (missed release), and updates node status (`idle` / `held`).
+- Ignores stray `Release` events while `idle`, resets status to `idle` when a new `Push` arrives while `held` with `HOLD_MS > 0` (missed release; repeat-only mode stays `held`), and updates node status (`idle` / `held`).
 
 **Out**
 
