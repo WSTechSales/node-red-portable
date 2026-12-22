@@ -66,6 +66,7 @@ Reads the controller address and web interface account from gitignored `sites/SI
 | `runtime/nr synctl delete-project SITE NAME [--yes]` | Delete one inactive Project created by `synctl`. |
 | `runtime/nr synctl prune SITE [--dry-run] [--yes]` | Preview or delete all inactive Projects created by `synctl`. |
 | `runtime/nr synctl activate SITE PROJECT [--yes]` | Switch to an existing Project and verify it is active. |
+| `runtime/nr synctl watch SITE --out FILE [opts]` | Toggle `DEBUG_RAW` on in live flows, log timestamped `/comms` `debug` messages (default `NHD raw replies`), and restore previous flows on exit (`--node`, `--all`, `--duration`, `--yes`). |
 
 ### In-container device simulators (macOS, Linux, and Windows)
 

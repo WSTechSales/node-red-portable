@@ -238,6 +238,11 @@ synctl-delete-project site project *args:
 synctl-prune site *args:
     {{nr}} synctl prune {{quote(site)}} {{args}}
 
+# Toggle DEBUG_RAW on, record NHD raw replies debug output to FILE, and restore previous flows on exit (args: --node NAME, --all, --duration SECS, --yes)
+[group('synctl')]
+synctl-watch site out *args:
+    {{nr}} synctl watch {{quote(site)}} --out {{quote(out)}} {{args}}
+
 # ---------------------------------------------------------------- panel
 
 # Load a site's panel manifests into /panel-standin/

@@ -9,6 +9,8 @@ Usage:
   synctl.py delete-project SITE NAME [--yes]
   synctl.py prune SITE [--dry-run] [--yes]
   synctl.py activate SITE PROJECT [--yes]      switch to an existing project and verify
+  synctl.py watch    SITE --out FILE [--node NAME | --all] [--duration SECS] [--yes]
+                                              temporarily set DEBUG_RAW=true, record /comms debug output, restore on exit
 
 SITE is a site name under sites/ or a path to a site folder. Connection settings come from the
 gitignored sites/<site>/env.json. `nodeRed` describes the controller's web interface:
@@ -32,13 +34,20 @@ import base64
 import copy
 import dataclasses
 import datetime as dt
+import hashlib
 import ipaddress
 import json
+import os
 import re
 import secrets
 import shlex
+import signal
+import socket
 import ssl
+import struct
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -59,6 +68,8 @@ NOT_SET_RE = re.compile(r"(?:^|[^A-Za-z0-9])NOT-SET(?:$|[^A-Za-z0-9])", re.IGNOR
 WEB_PATHS = ("/api/v1/login", "/api/v1/nodered/url", "/api/v1/logout")  # the only web interface calls
 EXIT_REFUSED = 3  # nothing was changed on the controller
 EXIT_UNVERIFIED = 4  # a write was sent but the result could not be verified
+_WS_MAGIC = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+DEFAULT_WATCH_NODE = "NHD raw replies"
 
 
 class SynctlError(Exception):
@@ -387,7 +398,9 @@ def _device_addr_problem(value: str) -> Optional[str]:
     return None
 
 
-def apply_tab_env(flows: Sequence[Dict[str, Any]], overrides: Dict[str, Any]) -> List[Dict[str, Any]]:
+def apply_tab_env(
+    flows: Sequence[Dict[str, Any]], overrides: Dict[str, Any], *, check_device_addrs: bool = True
+) -> List[Dict[str, Any]]:
     """Return a copy of flows with tabEnv overrides applied to tab nodes only; refuse unknown vars or placeholders."""
     patched = copy.deepcopy(list(flows))
     by_name: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {}
@@ -410,6 +423,9 @@ def apply_tab_env(flows: Sequence[Dict[str, Any]], overrides: Dict[str, Any]) ->
         text = _env_value_text(name, raw_value)
         for _, entry in by_name[name]:
             entry["value"] = text
+
+    if not check_device_addrs:
+        return patched
 
     problems: List[str] = []
     for name, targets in by_name.items():
@@ -816,6 +832,375 @@ def switch_project(api: AdminApi, name: str) -> None:
     print(f"active project: {name}")
 
 
+# ---------------------------------------------------------------- /comms watch
+
+
+class _CommsClient:
+    """Minimal stdlib RFC 6455 client for Node-RED's /comms WebSocket (ws:// and wss://)."""
+
+    def __init__(self, base: str, token: str = "", timeout: float = 10.0) -> None:
+        self.base = base
+        self.token = token
+        self.timeout = timeout
+        self.sock: Optional[socket.socket] = None
+        self.buf = bytearray()
+        self.frag = bytearray()
+        self.frag_active = False
+
+    def _ws_target(self) -> Tuple[str, str, int, str]:
+        parsed = urllib.parse.urlparse(self.base)
+        scheme = parsed.scheme.lower()
+        if scheme not in ("http", "https"):
+            raise SynctlError(f"unsupported editor URL scheme '{parsed.scheme}' for /comms")
+        host = parsed.hostname
+        if not host:
+            raise SynctlError(f"editor URL '{self.base}' has no host")
+        port = parsed.port or (443 if scheme == "https" else 80)
+        path = parsed.path.rstrip("/") + "/comms"
+        return ("wss" if scheme == "https" else "ws"), host, port, path
+
+    def connect(self) -> None:
+        ws_scheme, host, port, path = self._ws_target()
+        host_hdr = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+        try:
+            raw_sock = socket.create_connection((host, port), timeout=self.timeout)
+            if ws_scheme == "wss":
+                # SYN-CTL ships a self-signed certificate, matching _opener().
+                ctx = ssl.create_default_context()
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                self.sock = ctx.wrap_socket(raw_sock, server_hostname=host)
+            else:
+                self.sock = raw_sock
+            self.sock.settimeout(self.timeout)
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            req = (
+                f"GET {path} HTTP/1.1\r\n"
+                f"Host: {host_hdr}\r\n"
+                "Upgrade: websocket\r\n"
+                "Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\n"
+                "Sec-WebSocket-Version: 13\r\n\r\n"
+            )
+            self.sock.sendall(req.encode("ascii"))
+            deadline = time.monotonic() + self.timeout
+            while b"\r\n\r\n" not in self.buf:
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    raise SynctlError(f"WebSocket handshake timed out for {ws_scheme}://{host_hdr}{path}")
+                self.sock.settimeout(rem)
+                chunk = self.sock.recv(4096)
+                if not chunk:
+                    raise SynctlError(f"WebSocket handshake closed by {host_hdr}")
+                self.buf.extend(chunk)
+            hdr_end = self.buf.index(b"\r\n\r\n")
+            hdr_text = bytes(self.buf[:hdr_end]).decode("iso-8859-1")
+            del self.buf[: hdr_end + 4]
+            lines = hdr_text.split("\r\n")
+            if not lines or " 101 " not in lines[0]:
+                raise SynctlError(f"WebSocket upgrade rejected: {lines[0] if lines else 'empty response'}")
+            headers: Dict[str, str] = {}
+            for line in lines[1:]:
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    headers[k.strip().lower()] = v.strip()
+            expected = base64.b64encode(hashlib.sha1((key + _WS_MAGIC).encode("ascii")).digest()).decode("ascii")
+            if headers.get("sec-websocket-accept") != expected:
+                raise SynctlError("WebSocket upgrade failed Sec-WebSocket-Accept verification")
+            if self.token:
+                self._send_json({"auth": self.token})
+                self._wait_auth(deadline)
+        except OSError as exc:
+            self.close()
+            raise SynctlError(f"cannot open /comms stream at {ws_scheme}://{host_hdr}{path}: {exc}") from exc
+        except SynctlError:
+            self.close()
+            raise
+
+    def _wait_auth(self, deadline: float) -> None:
+        # Node-RED handles {"auth": token} asynchronously; wait for {"auth": "ok"} before subscribing.
+        while True:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                raise SynctlError("timed out waiting for /comms authentication reply")
+            msgs = self.recv_messages(timeout=rem)
+            if msgs is None:
+                raise SynctlError("the controller closed /comms during authentication")
+            for item in msgs:
+                if "auth" in item:
+                    if item["auth"] == "ok":
+                        return
+                    raise SynctlError(f"the controller rejected /comms authentication: {item['auth']}")
+
+    def subscribe(self, topic: str) -> None:
+        self._send_json({"subscribe": topic})
+
+    def _send_json(self, obj: Dict[str, Any]) -> None:
+        self._send_frame(0x1, json.dumps(obj).encode("utf-8"))
+
+    def _send_frame(self, opcode: int, payload: bytes = b"") -> None:
+        if self.sock is None:
+            raise SynctlError("WebSocket is closed")
+        mask = os.urandom(4)
+        length = len(payload)
+        hdr = bytearray([0x80 | opcode])
+        if length < 126:
+            hdr.append(0x80 | length)
+        elif length < 65536:
+            hdr.append(0x80 | 126)
+            hdr.extend(struct.pack("!H", length))
+        else:
+            hdr.append(0x80 | 127)
+            hdr.extend(struct.pack("!Q", length))
+        hdr.extend(mask)
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        self.sock.sendall(bytes(hdr) + masked)
+
+    def _ensure(self, count: int, deadline: float) -> None:
+        assert self.sock is not None
+        while len(self.buf) < count:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                raise socket.timeout("timed out waiting for WebSocket frame")
+            self.sock.settimeout(rem)
+            chunk = self.sock.recv(max(4096, count - len(self.buf)))
+            if not chunk:
+                raise EOFError("WebSocket closed")
+            self.buf.extend(chunk)
+
+    def _read_frame(self, timeout: float) -> Tuple[bool, int, bytes]:
+        deadline = time.monotonic() + timeout
+        self._ensure(2, deadline)
+        b0, b1 = self.buf[0], self.buf[1]
+        pos = 2
+        fin = (b0 & 0x80) != 0
+        opcode = b0 & 0x0F
+        masked = (b1 & 0x80) != 0
+        length = b1 & 0x7F
+        if length == 126:
+            self._ensure(pos + 2, deadline)
+            length = struct.unpack("!H", self.buf[pos : pos + 2])[0]
+            pos += 2
+        elif length == 127:
+            self._ensure(pos + 8, deadline)
+            length = struct.unpack("!Q", self.buf[pos : pos + 8])[0]
+            pos += 8
+        mask_key: Optional[bytes] = None
+        if masked:
+            self._ensure(pos + 4, deadline)
+            mask_key = bytes(self.buf[pos : pos + 4])
+            pos += 4
+        self._ensure(pos + length, deadline)
+        payload = bytes(self.buf[pos : pos + length])
+        del self.buf[: pos + length]
+        if mask_key is not None:
+            payload = bytes(b ^ mask_key[i % 4] for i, b in enumerate(payload))
+        return fin, opcode, payload
+
+    def recv_messages(self, timeout: float = 0.5) -> Optional[List[Dict[str, Any]]]:
+        """Return decoded message dicts, [] on timeout, or None on close."""
+        if self.sock is None:
+            return None
+        deadline = time.monotonic() + timeout
+        while True:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                return []
+            try:
+                fin, opcode, payload = self._read_frame(rem)
+            except (socket.timeout, TimeoutError):
+                return []
+            except (EOFError, OSError):
+                return None
+            if opcode == 0x9:  # ping -> pong
+                try:
+                    self._send_frame(0xA, payload)
+                except OSError:
+                    return None
+                continue
+            if opcode == 0xA:  # pong
+                continue
+            if opcode == 0x8:  # close
+                return None
+            if opcode == 0x1:  # text
+                self.frag = bytearray(payload)
+                self.frag_active = not fin
+            elif opcode == 0x0 and self.frag_active:  # continuation
+                self.frag.extend(payload)
+                if fin:
+                    self.frag_active = False
+            else:
+                continue
+            if self.frag_active:
+                continue
+            try:
+                decoded = json.loads(self.frag.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            items = decoded if isinstance(decoded, list) else [decoded]
+            return [item for item in items if isinstance(item, dict)]
+
+    def close(self) -> None:
+        if self.sock is None:
+            return
+        try:
+            self._send_frame(0x8)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self.sock.close()
+        except Exception:  # noqa: BLE001
+            pass
+        self.sock = None
+
+
+def _utc_stamp() -> str:
+    now = dt.datetime.now(dt.timezone.utc)
+    return now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
+
+
+def _format_debug_line(data: Dict[str, Any]) -> str:
+    name = str(data.get("name") or data.get("id") or "debug")
+    payload = data.get("msg")
+    if isinstance(payload, str):
+        text = payload.replace("\r\n", "\\r\\n").replace("\n", "\\n")
+    else:
+        text = json.dumps(payload, ensure_ascii=False)
+    return f"{_utc_stamp()} {name}: {text}\n"
+
+
+def _debug_matches(data: Dict[str, Any], target_node: str, show_all: bool) -> bool:
+    if show_all:
+        return True
+    return data.get("name") == target_node or data.get("id") == target_node
+
+
+def _restore_live_flows(
+    api: AdminApi, site: Site, original: List[Dict[str, Any]], backup: Path
+) -> Optional[str]:
+    """Restore previous live flows without creating project commits; return error message or None."""
+    try:
+        rev_now, _ = read_flows(api)
+        push_flows(api, original, rev_now)
+        _, after = read_flows(api)
+        if len(after) != len(original) or _canonical(after) != _canonical(original):
+            raise SynctlError("live flows after restore differ from the backup")
+        print("restored previous flows and verified")
+        return None
+    except SynctlError as exc:
+        cmd = f"synctl rollback {site.name} --backup {shlex.quote(str(backup))}"
+        if not site.agent_deploy:
+            cmd += " --yes"
+        return f"could not restore previous flows ({exc}). Backup saved at {backup}; restore with: {cmd}"
+
+
+def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
+    if args.duration is not None and args.duration <= 0:
+        raise SynctlError("--duration must be a positive number of seconds", EXIT_REFUSED)
+    require_write_ok(site, args.yes, "watch")
+
+    api = connect()
+    project = active_project(api)
+    rev, live = read_flows(api)
+    patched = apply_tab_env(live, {"DEBUG_RAW": True}, check_device_addrs=False)
+    need_toggle = _canonical(patched) != _canonical(live)
+
+    backup: Optional[Path] = None
+    pushed = False
+    ws: Optional[_CommsClient] = None
+    stop_event = threading.Event()
+    on_main = threading.current_thread() is threading.main_thread()
+    prev_sigterm: Any = None
+    prev_sigint: Any = None
+    if on_main:
+        prev_sigterm = signal.getsignal(signal.SIGTERM)
+        prev_sigint = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGTERM, lambda _sig, _frame: stop_event.set())
+
+    out_path = Path(args.out)
+    target_node = str(args.node)
+    filter_desc = "all debug nodes" if args.all else f"'{target_node}'"
+    count = 0
+    stream_error: Optional[SynctlError] = None
+    restore_error: Optional[str] = None
+
+    try:
+        if need_toggle:
+            backup = write_backup(site, project, str(site.node_red.get("host")), live, kind="pre-watch")
+            print(f"backed up {len(live)} live nodes to {backup}")
+            push_flows(api, patched, rev)
+            pushed = True
+            _, after = read_flows(api)
+            if len(after) != len(patched) or _canonical(after) != _canonical(patched):
+                raise SynctlError("DEBUG_RAW toggle did not land as sent", EXIT_UNVERIFIED)
+            print("enabled DEBUG_RAW on live flows")
+        else:
+            print("DEBUG_RAW is already true on all tabs; not toggling or restoring")
+
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        ws = _CommsClient(api.base, api.token)
+        ws.connect()
+        ws.subscribe("debug")
+        print(f"watching {filter_desc} -> {out_path} (Ctrl-C to stop)")
+
+        deadline = (time.monotonic() + args.duration) if args.duration is not None else None
+        with out_path.open("w", encoding="utf-8") as fh:
+            while not stop_event.is_set():
+                timeout = 0.5
+                if deadline is not None:
+                    rem = deadline - time.monotonic()
+                    if rem <= 0:
+                        break
+                    timeout = min(timeout, rem)
+                try:
+                    msgs = ws.recv_messages(timeout=timeout)
+                except KeyboardInterrupt:
+                    stop_event.set()
+                    break
+                if msgs is None:
+                    raise SynctlError("the controller closed the /comms debug stream unexpectedly")
+                for item in msgs:
+                    if item.get("topic") != "debug":
+                        continue
+                    data = item.get("data")
+                    if not isinstance(data, dict) or not _debug_matches(data, target_node, args.all):
+                        continue
+                    line = _format_debug_line(data)
+                    fh.write(line)
+                    fh.flush()
+                    sys.stdout.write(line)
+                    sys.stdout.flush()
+                    count += 1
+    except KeyboardInterrupt:
+        stop_event.set()
+    except SynctlError as exc:
+        stream_error = exc
+    finally:
+        if on_main:
+            # Keep a second Ctrl-C or SIGTERM from cutting off the flow restore.
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        try:
+            if ws is not None:
+                ws.close()
+            if pushed and backup is not None:
+                restore_error = _restore_live_flows(api, site, live, backup)
+        finally:
+            if on_main:
+                signal.signal(signal.SIGINT, prev_sigint)
+                signal.signal(signal.SIGTERM, prev_sigterm)
+
+    if restore_error:
+        print(f"synctl: {restore_error}", file=sys.stderr)
+        if stream_error:
+            print(f"synctl: {stream_error}", file=sys.stderr)
+        return EXIT_UNVERIFIED
+    if stream_error:
+        raise stream_error
+    print(f"recorded {count} message(s) to {out_path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Deploy and inspect Site flows on a real SYN-CTL (ADR 0016).")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -848,12 +1233,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("site")
     p.add_argument("--dry-run", action="store_true", help="list projects without deleting them")
     p.add_argument("--yes", action="store_true")
+    p = sub.add_parser("watch", help="toggle DEBUG_RAW on, record /comms debug messages, and restore on exit")
+    p.add_argument("site")
+    p.add_argument("--out", required=True, metavar="FILE", help="output log file for timestamped debug messages")
+    filt = p.add_mutually_exclusive_group()
+    filt.add_argument("--node", default=DEFAULT_WATCH_NODE, metavar="NAME", help=f"debug node name or ID to record (default: {DEFAULT_WATCH_NODE})")
+    filt.add_argument("--all", action="store_true", help="record messages from every debug node")
+    p.add_argument("--duration", type=float, metavar="SECS", help="stop watching after SECS seconds")
+    p.add_argument("--yes", action="store_true", help="confirm toggling DEBUG_RAW when env.json does not set agentDeploy")
     return parser
 
 
 COMMANDS = {
     "status": cmd_status, "export": cmd_export, "deploy": cmd_deploy, "rollback": cmd_rollback,
-    "activate": cmd_activate, "delete-project": cmd_delete_project, "prune": cmd_prune,
+    "activate": cmd_activate, "delete-project": cmd_delete_project, "prune": cmd_prune, "watch": cmd_watch,
 }
 
 

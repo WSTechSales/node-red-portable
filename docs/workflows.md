@@ -69,6 +69,7 @@ With `sites/<site>/env.json` configured, you can inspect and deploy directly to 
 ```bash
 runtime/nr synctl status <site>
 runtime/nr synctl deploy <site> --new-project
+runtime/nr synctl watch <site> --out bench.log
 runtime/nr synctl rollback <site>
 ```
 
