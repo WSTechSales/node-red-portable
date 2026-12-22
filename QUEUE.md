@@ -16,6 +16,14 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
+- **Q36** [feature] runtime/nr synctl watch <site>: record controller debug output for bench passes (2026-12-22)
+  - ADR 0024 exit criteria. Turn DEBUG_RAW on via the deploy-time tab env override (ADR 0020) only for the session, subscribe to the editor's debug stream, and write timestamped messages from NHD raw replies (the NHD-CTL echoes each accepted command) to --out FILE. Read-only apart from the debug toggle; restore it on exit. Test against a scratch container, never real hardware. Update justfile and README System requirements if needed. Prior art: ~/.local/share/node-red-portable-bench/watch_comms.py.
+  - branch: feat/q36-synctl-watch
+  - Ryan 2026-12-22 grill Q19: dispatch.
+  - dispatch: ctx_fd7c2d8429f2 (antigravity gemini-helium high, feature role)
+  - Branch Messaiga/feat/q36-synctl-watch (0fcdc05, rebased on main 0d32723): synctl watch implemented with stdlib RFC 6455 /comms client, pre-watch backup, 60/60 unit tests, scratch Node-RED 4.0.9 container proof (duration + SIGINT), docs/skills/synctl-watch.md, justfile/nr/nr.ps1 updates; hardware check filed as Q42. Still blocked after 3 ship tries by 2 codex review findings: (1) tools/synctl.py:1109-1110,1144 project switch between active_project() and read_flows() could toggle DEBUG_RAW on the wrong project; (2) tools/synctl.py:1181 out_path.open("w") silently truncates an existing --out file (use "x" or require --overwrite).
+  - Claude 2026-12-22: fixed both review blocks in a997e94 (refuse existing --out before any write; refuse project switch between active_project and read_flows), 62/62 synctl tests, CHECK PASS. Retrying ship.
+
 ## claimed
 
 - **Q32** [feature] nhd-ctl 2.3.0: Zones (Console display groups) and online-since (2026-12-22)
@@ -23,11 +31,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - branch: feat/q32-nhd-zones
   - Ryan 2026-12-22 grill Q19: dispatch.
   - dispatch: ctx_2c861447b8b2 (antigravity gemini-helium high, feature role)
-- **Q36** [feature] runtime/nr synctl watch <site>: record controller debug output for bench passes (2026-12-22)
-  - ADR 0024 exit criteria. Turn DEBUG_RAW on via the deploy-time tab env override (ADR 0020) only for the session, subscribe to the editor's debug stream, and write timestamped messages from NHD raw replies (the NHD-CTL echoes each accepted command) to --out FILE. Read-only apart from the debug toggle; restore it on exit. Test against a scratch container, never real hardware. Update justfile and README System requirements if needed. Prior art: ~/.local/share/node-red-portable-bench/watch_comms.py.
-  - branch: feat/q36-synctl-watch
-  - Ryan 2026-12-22 grill Q19: dispatch.
-  - dispatch: ctx_fd7c2d8429f2 (antigravity gemini-helium high, feature role)
 
 ## queued
 
