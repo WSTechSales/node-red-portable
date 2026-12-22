@@ -1065,7 +1065,7 @@ def _format_debug_line(data: Dict[str, Any]) -> str:
     name = str(data.get("name") or data.get("id") or "debug")
     payload = data.get("msg")
     if isinstance(payload, str):
-        text = payload.replace("\r\n", "\\r\\n").replace("\n", "\\n")
+        text = payload.replace("\r\n", "\\r\\n").replace("\n", "\\n").replace("\r", "\\r")
     else:
         text = json.dumps(payload, ensure_ascii=False)
     return f"{_utc_stamp()} {name}: {text}\n"
@@ -1185,34 +1185,35 @@ def cmd_watch(site: Site, connect: Any, args: argparse.Namespace) -> int:
             print(f"watching {filter_desc} -> {out_path} (Ctrl-C to stop)")
 
             deadline = (time.monotonic() + args.duration) if args.duration is not None else None
-            with out_path.open("x", encoding="utf-8") as fh:
-                recording = True
-                while not stop_event.is_set():
-                    timeout = 0.5
-                    if deadline is not None:
-                        rem = deadline - time.monotonic()
-                        if rem <= 0:
+            if not stop_event.is_set():  # a signal during connect means nothing was recorded
+                with out_path.open("x", encoding="utf-8") as fh:
+                    recording = True
+                    while not stop_event.is_set():
+                        timeout = 0.5
+                        if deadline is not None:
+                            rem = deadline - time.monotonic()
+                            if rem <= 0:
+                                break
+                            timeout = min(timeout, rem)
+                        try:
+                            msgs = ws.recv_messages(timeout=timeout)
+                        except KeyboardInterrupt:
+                            stop_event.set()
                             break
-                        timeout = min(timeout, rem)
-                    try:
-                        msgs = ws.recv_messages(timeout=timeout)
-                    except KeyboardInterrupt:
-                        stop_event.set()
-                        break
-                    if msgs is None:
-                        raise SynctlError("the controller closed the /comms debug stream unexpectedly")
-                    for item in msgs:
-                        if item.get("topic") != "debug":
-                            continue
-                        data = item.get("data")
-                        if not isinstance(data, dict) or not _debug_matches(data, target_node, args.all):
-                            continue
-                        line = _format_debug_line(data)
-                        fh.write(line)
-                        fh.flush()
-                        sys.stdout.write(line)
-                        sys.stdout.flush()
-                        count += 1
+                        if msgs is None:
+                            raise SynctlError("the controller closed the /comms debug stream unexpectedly")
+                        for item in msgs:
+                            if item.get("topic") != "debug":
+                                continue
+                            data = item.get("data")
+                            if not isinstance(data, dict) or not _debug_matches(data, target_node, args.all):
+                                continue
+                            line = _format_debug_line(data)
+                            fh.write(line)
+                            fh.flush()
+                            sys.stdout.write(line)
+                            sys.stdout.flush()
+                            count += 1
     except KeyboardInterrupt:
         stop_event.set()
     except OSError as exc:

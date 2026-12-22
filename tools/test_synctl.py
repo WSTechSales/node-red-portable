@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1170,6 +1171,29 @@ class SynctlTests(unittest.TestCase):
         self.assertIn("already exists", out)
         self.assertEqual(out_file.read_text(), "earlier bench pass\n")
         self.assertEqual(self.writes(), [])
+
+    def test_watch_sigterm_during_connect_writes_no_log(self) -> None:
+        original = self._set_live_debug_flow("false")
+        real_subscribe = synctl._CommsClient.subscribe
+
+        def subscribe_then_sigterm(client: Any, topic: str) -> None:
+            real_subscribe(client, topic)
+            signal.raise_signal(signal.SIGTERM)
+
+        out_file = self.tmp / "sigterm-connect.log"
+        with mock.patch.object(synctl._CommsClient, "subscribe", subscribe_then_sigterm):
+            code, out = self.run_cli("watch", str(self.site), "--out", str(out_file), "--duration", "5.0")
+        self.assertEqual(code, 130, out)
+        self.assertIn("cancelled before recording started; no log written", out)
+        self.assertIn("restored previous flows and verified", out)
+        self.assertFalse(out_file.exists())
+        self.assertEqual(self.fake.flows, original)
+
+    def test_debug_line_escapes_every_line_break(self) -> None:
+        line = synctl._format_debug_line({"name": "NHD raw replies", "msg": "a\r\nb\nc\rd"})
+        self.assertTrue(line.endswith("NHD raw replies: a\\r\\nb\\nc\\rd\n"), line)
+        self.assertEqual(line.count("\n"), 1)
+        self.assertNotIn("\r", line)
 
     def test_watch_defers_sigint_during_initial_toggle_and_restores(self) -> None:
         original = self._set_live_debug_flow("false")
