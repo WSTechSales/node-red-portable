@@ -24,11 +24,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - branch: Messaiga/feat/q33-nhd-send-listen
   - Ryan 2026-12-22 grill Q19 order: next after Q32 landed (d036e9d).
   - dispatch: ctx_b59b23e4a2dc (antigravity gemini-helium high, feature role)
-- **Q38** [feature] nhd-zones-ui component for P3 Zones and P9 Zone displays (replaces nhd-matrix-ui) (2026-12-22)
-  - ADR 0025. Stateful UI component per ADR 0021 with a spec per behaviour and a formal verifier (ADR 0024). Target-first: zones (All Displays first, wall decoders excluded) on the left, sources on the right; lit sources with counts; hold a lit source to clear; hold a zone to open P9; P9 whole zone and each display, Display On/Off, Zone On/Off. After the 2.3.0 Zones driver item. Delete nhd-matrix-ui in the same wave once lock-demo uses this.
-  - branch: Messaiga/feat/q38-nhd-zones-ui
-  - Ryan 2026-12-22 grill Q19 order: next after Q32 landed (d036e9d).
-  - dispatch: ctx_08830aff1ea3 (antigravity gemini-helium high, feature role)
 
 ## queued
 
@@ -232,3 +227,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q43** [test] Bench: verify nhd-ctl 2.3.0 Zones (config get devicejsonstring, global.nhd.groups, group:<name>) and global.nhd.onlineSince. Steps: 1) In NetworkHD Console, create a display group (e.g. BenchZone) with at least two decoders in non-numeric sequence order. 2) Deploy lock-demo (or nhd-ctl 2.3.0) with DEBUG_RAW=true and trigger NHD Discover. 3) Confirm the raw reply format of config get devicejsonstring (header spacing before [, line endings, TX ungrouped entries, combined TRX if present, closing ]) and update docs/style-guide.md quirks table if it differs from Appendix A. 4) Check global.nhd.groups matches the Console group in sequence order and global.nhd.onlineSince is a ms epoch integer. 5) Send msg.output='group:<BenchZone>' on Route, Clear, Sink power, and Display on/standby; confirm each sends one command listing every decoder in sequence order and unknown group reports 'unknown group ...' with nothing sent. 6) Disconnect the NHD briefly and confirm global.nhd.onlineSince clears to null, then sets to a new ms epoch on reconnect. (2026-12-22)
   - Claude 2026-12-22: 2.3.0 deployed to the bench (10:06). Proven: groups Bar [out5] and Wall [out1-out4] discovered; group:Bar route via a temporary inject sent 'matrix set IN2-BYOD OUT5' then 'matrix set IN1-Media OUT5', state followed, no problems, nothing unparsed (log ~/.local/share/node-red-portable-bench/q43-group-route.log); devicejsonstring format confirmed (style guide). Committed flow redeployed after. Left for Ryan: onlineSince across an NHD disconnect/reconnect (unplug or power-cycle the NHD). Note the SYN-CTL clock reads 1970-08-10, so onlineSince is a 1970 timestamp; durations are still right.
   - Claude 2026-12-22: NHD power-cycled by Ryan. Watchdog marked offline at 10:12:17 and cleared onlineSince to null; back online at 10:12:40 with a new onlineSince 211 s after the old one (matches time since the 10:09 deploy); no problems. All Q43 checks done.
+- **Q38** [feature] nhd-zones-ui component for P3 Zones and P9 Zone displays (replaces nhd-matrix-ui) (2026-12-22)
+  - ADR 0025. Stateful UI component per ADR 0021 with a spec per behaviour and a formal verifier (ADR 0024). Target-first: zones (All Displays first, wall decoders excluded) on the left, sources on the right; lit sources with counts; hold a lit source to clear; hold a zone to open P9; P9 whole zone and each display, Display On/Off, Zone On/Off. After the 2.3.0 Zones driver item. Delete nhd-matrix-ui in the same wave once lock-demo uses this.
+  - Ryan 2026-12-22 grill Q19 order: next after Q32 landed (d036e9d).
+  - dispatch: ctx_08830aff1ea3 (antigravity gemini-helium high, feature role)
+  - branch: Messaiga/feat/q38-nhd-zones-ui
+  - shipped c5d0fed; reviewed by gpt-6.3-astra via codex
