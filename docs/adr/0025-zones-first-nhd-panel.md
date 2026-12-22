@@ -9,7 +9,7 @@ Every routing page uses one pattern:
 - A source tile is lit when the target shows it. A zone shows a count, such as `on 2 of 3`.
 - Hold a lit source to clear the displays that show it. The tile says `hold: clear`. A hold on an unlit source does nothing. A **Logical screen** has no clear.
 
-Pages for lock-demo (9 of Synergy's 10):
+Pages for lock-demo (9 pages; Synergy Designer has no 10-page limit, Ryan 2026-12-22):
 
 | Page | Purpose |
 | --- | --- |
@@ -40,5 +40,5 @@ Reason: the old panel had two routing patterns (a source-first matrix on P3 and 
 - `nhd-matrix-ui` is replaced by a zones component for P3 and P9. It gets no formal verifier of its own. Its replacement gets one (ADR 0024).
 - `nhd-videowall-ui` gets a major version for the P4 to P6 changes.
 - A Service component drives P7. Reboot on any panel sits behind a **Lock screen** (AGENTS.md).
-- A Multiview page later takes the tenth and last page.
+- A Multiview page is added later as page 10. Synergy Designer has no 10-page limit (Ryan, 2026-12-22), although the vendor plugin docs say 10.
 - "Did not acknowledge" means the NHD did not echo the command. It does not mean the display failed to turn on. The NHD reports nothing about the display itself here.

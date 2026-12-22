@@ -14,7 +14,7 @@ lock-demo is the **Reference site** (ADR 0024). It shows every **In** feature of
 
 **In:** the zones-first panel in [ADR 0025](../../docs/adr/0025-zones-first-nhd-panel.md): P1 Home, P2 Control keypad, P3 Zones, P9 Zone displays, P4 Video Walls, P5 Scenes, P6 Wall Routing, P7 Service and P8 Service keypad. Today's panel is the 7-page layout above (P3/P9 and P4–P6 wired; P7/P8 and the Home status banner pending).
 
-**Out:** IR and serial sends and listens. Their codes belong to whatever device is attached, so the driver's test controls and the simulator prove them. Multiview stays a placeholder tab until a Multiview decoder is proven on the bench, and then takes page 10, the last page Synergy allows.
+**Out:** IR and serial sends and listens. Their codes belong to whatever device is attached, so the driver's test controls and the simulator prove them. Multiview stays a placeholder tab until a Multiview decoder is proven on the bench, and then gets its own page (Synergy Designer has no 10-page limit).
 
 **Exit criteria**
 
