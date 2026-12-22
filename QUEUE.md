@@ -24,12 +24,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## queued-for-review
 
-- **Q40** [feature] Service and Home components: P7 reboot page and P1 status banner and Displays On/Off (2026-12-22)
-  - ADR 0025. Service: categories Controller, All endpoints, Encoders, Decoders, Zones; every reboot is a 3 s hold; Rebooting m:ss until the endpoint is online. Home: banner online/offline and time since global.nhd.onlineSince, hold 2 s opens P8; Displays On/Off sends cec to every decoder and shows the decoders the NHD did not acknowledge within 15 s. After nhd-ctl 2.5.0.
-  - dispatch: ctx_9d89322703f9 (antigravity gemini-helium high, feature role)
-  - branch: Messaiga/feat/q40-service-home
-  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
-
 ## claimed
 
 - **Q50** [feature] nhd-ctl 2.5.1: publish displayPowerAt per output on every CEC power echo (2026-12-22)
@@ -282,3 +276,9 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
   - branch: Messaiga/feat/q47-lockdemo-zones-walls
   - shipped 17a4def; reviewed by skipped (--no-review, Ryan)
+- **Q40** [feature] Service and Home components: P7 reboot page and P1 status banner and Displays On/Off (2026-12-22)
+  - ADR 0025. Service: categories Controller, All endpoints, Encoders, Decoders, Zones; every reboot is a 3 s hold; Rebooting m:ss until the endpoint is online. Home: banner online/offline and time since global.nhd.onlineSince, hold 2 s opens P8; Displays On/Off sends cec to every decoder and shows the decoders the NHD did not acknowledge within 15 s. After nhd-ctl 2.5.0.
+  - dispatch: ctx_9d89322703f9 (antigravity gemini-helium high, feature role)
+  - ship: no other-family reviewer available (no other-family reviewer seat in models.json)
+  - branch: Messaiga/feat/q40-service-home
+  - shipped e1376a6; reviewed by skipped (--no-review, Ryan)
