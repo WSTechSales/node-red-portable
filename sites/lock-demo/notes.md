@@ -2,7 +2,7 @@
 
 - Site: lock-demo
 - Rooms: Lock Demo Room (one touch panel, one NetworkHD system)
-- Node ID prefix for the room tab: `ldm_` (existing lock keypad), `nhdui_` (paged P3 Matrix UI, `LOCK1_K0`, P4-P6 Video Wall controller/subflow), `nhdui2_` (`LOCK1_OPEN`, P3 `NHD_BACK`), `nhdui3_` (P6 `Route display` link out), `nhdui4_` (6-page Video Wall wizard buttons, `Clear display` link out, and P4/P5/P6 Back hold-to-lock), `vwgrp_` (split P4/P5/P6 group headers and comments). The NHD tab keeps the generator's `drv_nhd_` IDs.
+- Node ID prefix for the room tab: `ldm_` (existing lock keypad), `nhdui_` (LOCK1_K0, P4-P6 Video Wall controller/subflow), `nhdui2_` (`LOCK1_OPEN`, P3 `NHD_BACK`), `nhdui3_` (P6 `Route display` link out), `nhdui4_` (P4-P6 wall/scene/target buttons, `Clear display` link out, and P4/P5/P6 Back hold-to-lock), `vwgrp_` (split P4/P5/P6 group headers and comments), `nhdz_` (P3/P9 `nhd-zones-ui` 1.0.0 controller, zones/displays/shared-sources/power nodes, P6 `NHD_VW_SRC*` and `NHD_VW_SCENES`). The NHD tab keeps the generator's `drv_nhd_` IDs.
 
 ## Devices
 
@@ -29,18 +29,19 @@ Endpoint numbers and the aliases the NHD must carry (set in NetworkHD Console):
 
 | Panel name | Manifest file | tpId | Notes |
 | --- | --- | --- | --- |
-| Lock demo | panels/lock-demo.json | "1" | 6 pages, 75 buttons: P1 Home, P2 Lock (large 0–9 keypad), P3 Displays (paged matrix), P4 Walls, P5 Scenes, P6 Wall Routing. Built by `tools/nhd_panel_layout.py`. Source: `panels/lock-demo.panel.json`. |
+| Lock demo | panels/lock-demo.json | "1" | 7 pages, 85 unique button paths (every page <= 18 buttons): P1 Home, P2 Lock (large 0–9 keypad), P3 Zones, P9 Zone displays, P4 Video Walls, P5 Scenes, P6 Wall Routing. Built by `tools/nhd_panel_layout.py`. Source: `panels/lock-demo.panel.json`. |
 
 Pages and paths:
 
 - **P1 Home (2 buttons):** a title banner (`P1_TITLE`, decorative) and a large `Routing` button (`LOCK1_OPEN`, local `pageFlip` to P2). When locked, opens P2 PIN keypad; when unlocked, `lock-screen` v2.3.0 jumps straight to P3.
 - **P2 Lock (13 buttons):** full safe-frame 10-inch keypad (`[92, 24, 1244, 732]`): `LOCK1_PIN` display banner (display-only, `ui feedback` only), `LOCK1_K1`..`LOCK1_K9` and `LOCK1_K0` (372×130 px, 68 pt digits), `LOCK1_BACK` (flips to P1), and `LOCK1_DEL` (tap deletes one digit, hold 600 ms clears all). Styled with WyreStorm Support Hub `--ws-*` tokens and Synergy Designer SVG icons.
-- **P3 Displays (18 buttons):** inside the background-safe frame. Shared top bar: `NHD_BACK` (tap returns to P1 without locking; hold 600 ms sends `LOCK1_RELOCK` to lock and return to P1), active `Displays` mode tab (`P3_MODE_DISP`, decorative), `Video Wall` mode tab (`P3_MODE_VW`, local flip to P4), and `Multiview` mode tab (`P3_MODE_MV`, decorative placeholder). Left column Inputs (`NHD_IN_UP`, `NHD_IN1`..`NHD_IN4`, `NHD_IN_DN`), right 2×3 grid Outputs (`NHD_OUT_PREV`, `NHD_OUT1`..`NHD_OUT6`, `NHD_OUT_NEXT`). Driven by `nhd-matrix-ui` v1.3.0. Automatically excludes decoders covered by an active Logical Screen (`global.nhd.videowallOutputs`). Tap output to route, hold 800 ms to clear (`matrix set null`).
-- **P4 Walls (12 buttons):** step 1 of the `nhd-videowall-ui` v2.0.2 wizard. Top bar: `NHD_VW_BACK_W` (tap returns to P3, hold 600 ms sends `LOCK1_RELOCK`), `P4_MODE_DISP` (local flip to P3), `P4_MODE_VW` (active, decorative), `P4_MODE_MV` (decorative). Paged 2×3 wall grid: `NHD_VW_W_PREV`, `NHD_VW_W1`..`NHD_VW_W6`, `NHD_VW_W_NEXT`.
-- **P5 Scenes (12 buttons):** step 2 of the `nhd-videowall-ui` v2.0.2 wizard. Top bar: `NHD_VW_BACK_SC` (tap returns to P4, hold 600 ms sends `LOCK1_RELOCK`), `P5_MODE_DISP` (local flip to P3), `P5_MODE_VW` (local flip to P4), `P5_MODE_MV` (decorative). Paged 2×3 scene grid: `NHD_VW_SC_PREV`, `NHD_VW_SC1`..`NHD_VW_SC6`, `NHD_VW_SC_NEXT`.
-- **P6 Wall Routing (18 buttons):** step 3 of the `nhd-videowall-ui` v2.0.2 wizard. Top bar: `NHD_VW_BACK_TG` (tap returns to P5, hold 600 ms sends `LOCK1_RELOCK`), `P6_MODE_DISP` (local flip to P3), `P6_MODE_VW` (local flip to P4), `P6_MODE_MV` (decorative). Left column Inputs (`NHD_VW_IN_UP`, `NHD_VW_IN1`..`NHD_VW_IN4`, `NHD_VW_IN_DN`), right 2×3 grid Targets (`NHD_VW_TG_PREV`, `NHD_VW_TG1`..`NHD_VW_TG6`, `NHD_VW_TG_NEXT`), showing active scene Logical Screens (`vw change`) alongside uncovered individual wall displays (`matrix set`, tap to route, hold to clear).
-- Every button carries a unique non-empty Component ID. Both P3 and P4–P6 use instant optimistic feedback (`8000 ms` timeout), and `NHD Poll Now` debounces polls to 2 s.
-- Nothing on P1 or P2 flips to P3–P6. Only the Lock screen component sends `P3`.
+- **P3 Zones (18 buttons):** target-first zone routing driven by `nhd-zones-ui` v1.0.0 (ADR 0025). Shared top bar: `NHD_BACK` (tap returns to P1 without locking; hold 600 ms sends `LOCK1_RELOCK`), active `Zones` tab (`P3_MODE_DISP`, decorative), `Video Wall` tab (`P3_MODE_VW`, local flip to P4), `Multiview` placeholder (`P3_MODE_MV`). Left column Zones (`NHD_Z_Z_PREV`, `NHD_Z_Z1`..`NHD_Z_Z4` `push_release`, `NHD_Z_Z_NEXT`), right 2×3 Sources grid (`NHD_Z_SRC_PREV`, `NHD_Z_SRC1`..`NHD_Z_SRC6` `push_release`, `NHD_Z_SRC_NEXT`). Tap a zone to select, hold 800 ms to open P9; tap a source to route, hold 800 ms on a lit source to clear matching displays.
+- **P9 Zone displays (18 buttons; drill-down from P3, shares `NHD_Z_SRC*` with P3):** no mode tabs so the page fits Synergy's 18-button cap. Top bar `NHD_Z_BACK` (local flip to P3; resets internal target to Whole zone), `NHD_Z_ZONE_ON`, `NHD_Z_ZONE_OFF`. Left column Displays (`DISP_SLOTS=3`: `NHD_Z_D_PREV`, `NHD_Z_D1`..`NHD_Z_D3`, `NHD_Z_D_NEXT`: Whole zone then zone displays), right compact 2×3 Sources grid (`NHD_Z_SRC*`) above `NHD_Z_DISP_ON` and `NHD_Z_DISP_OFF`.
+- **P4 Video Walls (12 buttons):** driven by `nhd-videowall-ui` v3.0.0 (ADR 0025). Top bar: `NHD_VW_BACK_W` (tap returns to P3, hold 600 ms sends `LOCK1_RELOCK`), `P4_MODE_DISP` (`Zones`, local flip to P3), `P4_MODE_VW` (active, decorative), `P4_MODE_MV` (decorative). Paged 2×3 wall grid: `NHD_VW_W_PREV`, `NHD_VW_W1`..`NHD_VW_W6` (shows active scene; tap opens P6), `NHD_VW_W_NEXT`.
+- **P5 Scenes (12 buttons):** top bar `NHD_VW_BACK_SC` (tap returns to P6, hold 600 ms sends `LOCK1_RELOCK`), `P5_MODE_DISP` (local flip to P3), `P5_MODE_VW` (local flip to P4), `P5_MODE_MV` (decorative). Paged 2×3 scene grid: `NHD_VW_SC_PREV`, `NHD_VW_SC1`..`NHD_VW_SC6` (`push_release`: tap opens P6 without recalling, hold 800 ms recalls in place), `NHD_VW_SC_NEXT`.
+- **P6 Wall Routing (18 buttons):** top bar `NHD_VW_BACK_TG` (tap returns to P4, hold 600 ms sends `LOCK1_RELOCK`), `P6_MODE_DISP` (local flip to P3), `P6_MODE_VW` (local flip to P4), `NHD_VW_SCENES` (local flip to P5; clears holds). Left column Targets (`NHD_VW_TG_PREV`, `NHD_VW_TG1`..`NHD_VW_TG4` push-only, `NHD_VW_TG_NEXT`), right 2×3 Sources grid (`NHD_VW_SRC_PREV`, `NHD_VW_SRC1`..`NHD_VW_SRC6` `push_release`, `NHD_VW_SRC_NEXT`). Shows Logical Screens then uncovered wall displays; holding a lit source clears a display target and ignores Logical Screens.
+- Every button carries a unique non-empty Component ID (except `NHD_Z_SRC*`, which is intentionally shared across P3 and P9 with identical type and statuses). Both `nhd-zones-ui` and `nhd-videowall-ui` use instant optimistic feedback (`8000 ms` timeout), and `NHD Poll Now` debounces polls to 2 s.
+- Nothing on P1 or P2 flips to P3–P6 or P9. Only the Lock screen component sends `P3`.
 
 Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware. Back and Lock also flip locally to P1. Verify that their Push events still reach the component and restore the prompt.
 
@@ -48,10 +49,12 @@ Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware.
 
 | Device | Command | API source (document + section) | Notes |
 | --- | --- | --- | --- |
-| NHD | `matrix set <in alias> <out alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 6.1 | documented. Sent on tap of an output slot on P3 Displays or an uncovered wall display on P6 Wall Routing. |
-| NHD | `matrix set null <out alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 6.1 | documented. Sent on 800 ms hold-press of an output slot on P3 Displays or an uncovered wall display on P6 Wall Routing. |
-| NHD | `scene active <wall>-<scene>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on tap of a scene slot on P5 Scenes (skipped if already active). |
-| NHD | `vw change <wall>-<scene>_<lscreen> <in alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on tap of a logical screen slot on P6 Wall Routing (routes currently selected input). |
+| NHD | `matrix set <in alias> <out alias...>` | `api/NetworkHD_API_v6.7.pdf` Sec 6.1 | documented. Sent on tap of a source on P3 Zones, P9 Zone displays, or an uncovered wall display on P6 Wall Routing. |
+| NHD | `matrix set null <out alias...>` | `api/NetworkHD_API_v6.7.pdf` Sec 6.1 | documented. Sent on 800 ms hold of a lit source on P3 Zones, P9 Zone displays, or an uncovered wall display on P6 Wall Routing. |
+| NHD | `config set device cec onetouchplay <out alias...>` | `api/NetworkHD_API_v6.7.pdf` Sec 12.1 | documented. Sent by **Display On** / **Zone On** on P9 Zone displays. |
+| NHD | `config set device cec standby <out alias...>` | `api/NetworkHD_API_v6.7.pdf` Sec 12.1 | documented. Sent by **Display Off** / **Zone Off** on P9 Zone displays. |
+| NHD | `scene active <wall>-<scene>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on 800 ms hold of a scene card on P5 Scenes. |
+| NHD | `vw change <wall>-<scene>_<lscreen> <in alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on tap of a source on P6 Wall Routing when a Logical Screen target is selected. |
 | NHD | `config get name` | Sec 13.2 | documented. Discovery on connect, 0.5 s after deploy and every 5 min. |
 | NHD | `config get devicejsonstring` | `api/NetworkHD_API_v6.7.pdf` Sec 13.1, Appendix A | documented (format unconfirmed on hardware). Discovery of Console display groups into `global.nhd.groups` (sequence order, excluding TX and `ungrouped`). |
 | NHD | `matrix video get <out aliases>`, `matrix audio get <out aliases>` | Sec 13.3 | documented. Polling, debounced to 2 s. |
