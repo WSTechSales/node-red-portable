@@ -427,7 +427,7 @@ test-generated-tabs:
 test-e4:
     bash sites/e4-boston/test.sh
 
-# lock-demo end-to-end simulator test (P1-P6 lock, matrix routing, video wall, relock)
+# lock-demo end-to-end simulator test (P1-P9 home banner/CEC acks, LOCK1/LOCK2, zones, video wall, service reboot, relock)
 [group('test')]
 test-lock:
     bash sites/lock-demo/test.sh

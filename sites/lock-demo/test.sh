@@ -611,10 +611,11 @@ fi
 sleep 0.9
 if st_short="$(panel_wait 'p.get("lastPage") == "P2" and b.get("NHD_HOME_STATUS", {}).get("page") in (None, "")' 2)"; then
   "$NR" press 1 NHD_HOME_STATUS 2300 >/dev/null
-  if st_p8="$(panel_wait 'p.get("lastPage") == "P8" and b.get("NHD_HOME_STATUS", {}).get("page") == "P8"' 5)"; then
+  # Check lastPage (persistent) rather than NHD_HOME_STATUS.page, which the 1 s uptime tick replaces.
+  if st_p8="$(panel_wait 'p.get("lastPage") == "P8"' 5)"; then
     pass_f P1-BANNER-HOLD-P8 "Banner short release stays off P8; 2 s hold opens P8 Service keypad"
   else
-    fail_f P1-BANNER-HOLD-P8 "Banner 2 s hold opens P8" "lastPage=P8, NHD_HOME_STATUS.page=P8" "state=$(summarize_panel "$st_p8")"
+    fail_f P1-BANNER-HOLD-P8 "Banner 2 s hold opens P8" "lastPage=P8" "state=$(summarize_panel "$st_p8")"
   fi
 else
   fail_f P1-BANNER-HOLD-P8 "Banner short release stays off P8" "lastPage=P2, no page" "state=$(summarize_panel "$st_short")"
@@ -646,17 +647,20 @@ if st_cat="$(panel_wait 'b.get("NHD_SVC_CAT3", {}).get("status") == 2 and b.get(
     if got_cmd="$(wait_sim_cmds "$WORK_DIR/nhd-rb-hold-b.json" 10 '["config set device reboot IN1-Media"]')" && \
        got_nhd="$(nhd_wait 'g.get("rebooting",{}).get("in1") is True' 8)" && \
        st_rb="$(panel_wait 'b.get("NHD_SVC_TGT2", {}).get("status") == 2 and str(b.get("NHD_SVC_TGT2", {}).get("text2", "")).startswith("Rebooting ")' 5)"; then
-      # Simulate IN1-Media dropping off devicelist, then returning online so rebooting clears.
+      # Simulate IN1-Media dropping off devicelist, wait until the driver observes it offline, then return it online.
       "$NR" sim set "$SIM_NAME" devicelist '"IN2-BYOD OUT1-TL OUT2-TR OUT3-BL OUT4-BR OUT5"' >/dev/null
       "$NR" sim send "$SIM_NAME" 'notify endpoint lost' >/dev/null
-      sleep 3
-      "$NR" sim set "$SIM_NAME" devicelist '"IN1-Media IN2-BYOD OUT1-TL OUT2-TR OUT3-BL OUT4-BR OUT5"' >/dev/null
-      "$NR" sim send "$SIM_NAME" 'notify endpoint found' >/dev/null
-      if got_clr="$(nhd_wait 'not g.get("rebooting",{}).get("in1")' 12)" && \
-         st_clr="$(panel_wait 'b.get("NHD_SVC_TGT2", {}).get("status") == 1 and "hold 3 s" in str(b.get("NHD_SVC_TGT2", {}).get("text2", ""))' 6)"; then
-        pass_f P7-SERVICE-REBOOT "2.9 s release sends nothing; 3 s hold reboots IN1-Media, shows Rebooting m:ss, then clears"
+      if ! off_obs="$(nhd_wait '"in1" not in g.get("endpointsOnline", [])' 12)"; then
+        fail_f P7-SERVICE-REBOOT "Observe IN1-Media offline in devicelist" "in1 absent from endpointsOnline" "nhd=${off_obs:-?}"
       else
-        fail_f P7-SERVICE-REBOOT "Reboot clears when IN1-Media returns" "rebooting.in1 cleared, TGT2 status=1 hold 3 s" "nhd=${got_clr:-?} state=$(summarize_panel "${st_clr:-}")"
+        "$NR" sim set "$SIM_NAME" devicelist '"IN1-Media IN2-BYOD OUT1-TL OUT2-TR OUT3-BL OUT4-BR OUT5"' >/dev/null
+        "$NR" sim send "$SIM_NAME" 'notify endpoint found' >/dev/null
+        if got_clr="$(nhd_wait 'not g.get("rebooting",{}).get("in1")' 12)" && \
+           st_clr="$(panel_wait 'b.get("NHD_SVC_TGT2", {}).get("status") == 1 and "hold 3 s" in str(b.get("NHD_SVC_TGT2", {}).get("text2", ""))' 6)"; then
+          pass_f P7-SERVICE-REBOOT "2.9 s release sends nothing; 3 s hold reboots IN1-Media, shows Rebooting m:ss, then clears"
+        else
+          fail_f P7-SERVICE-REBOOT "Reboot clears when IN1-Media returns" "rebooting.in1 cleared, TGT2 status=1 hold 3 s" "nhd=${got_clr:-?} state=$(summarize_panel "${st_clr:-}")"
+        fi
       fi
     else
       fail_f P7-SERVICE-REBOOT "3 s hold reboots IN1-Media" "config set device reboot IN1-Media, rebooting.in1=True, Rebooting m:ss" "cmds=${got_cmd:-?} nhd=${got_nhd:-?} state=$(summarize_panel "${st_rb:-}")"
