@@ -1011,6 +1011,39 @@ function runSuiteBoundariesAndEdges(fnNode) {
     checks += 3;
   }
 
+  // 11. Unknown raw source alias displays verbatim on P9 and does not confirm pending clear
+  {
+    const rawWorld = {
+      online: true,
+      endpoints: { inputs: { "1": "IN1-Media" }, outputs: { "1": "OUT1-Lobby" } },
+      groups: { Lobby: ["out1"] },
+      videowallOutputs: {},
+      routes: { video: { out1: "GuestLaptop" } },
+    };
+    const h = createHarness(fnNode, { HOLD_MS: 800, EXPECT_TIMEOUT_MS: 8000 }, rawWorld);
+    const init = h.sendRefresh();
+    const d2 = init.feedback[0].find((f) => f.path === "NHD_Z_D2");
+    assert.equal(d2.payload.text2, "GuestLaptop", "b11: P9 hid raw unknown alias as Unrouted");
+
+    h.sendPanel("SRC1", "Push");
+    h.sendPanel("SRC1", "Release");
+    h.sendPanel("SRC1", "Push");
+    const clr = h.tick(800);
+    assert.equal(clr.clear.length, 1, "b11: hold did not emit clear");
+    assert.ok(h.getState().pendingRoutes["1"] && h.getState().pendingRoutes["1"].expected === null);
+
+    // Raw alias refresh must NOT confirm pending clear
+    h.sendRefresh("nhd.routes");
+    assert.ok(h.getState().pendingRoutes["1"], "b11: raw alias falsely confirmed pending clear");
+    assert.equal(h.activeTimers().length, 1, "b11: clear timer lost on raw alias refresh");
+
+    // Timeout reverts display back to raw alias "GuestLaptop"
+    const rev = h.tick(8000);
+    assert.equal(rev.feedback[0].find((f) => f.path === "NHD_Z_D2").payload.text2, "GuestLaptop", "b11: timeout lost raw alias");
+    assert.equal(h.activeTimers().length, 0);
+    checks += 2;
+  }
+
   return checks;
 }
 
@@ -1038,7 +1071,10 @@ console.log(
 if (selfTest) {
   const breaks = [
     // I1: pending lifecycle
-    ["if (parseRouteInput(videoRoutes[\"out\" + key]) === entry.expected) {\n            if (entry.timer) clearTimeout(entry.timer);\n            delete state.pendingRoutes[key];\n        }",
+    ["const matches = entry.expected === null\n            ? (actual.num === null && actual.alias === null)\n            : (actual.num === entry.expected);",
+     "const matches = actual.num === entry.expected;"],
+    ["return { num: null, alias: raw };", "return { num: null, alias: null };"],
+    ["if (matches) {\n            if (entry.timer) clearTimeout(entry.timer);\n            delete state.pendingRoutes[key];\n        }",
      "if (false) {}"],
     ["if (displayPower[\"out\" + key] === entry.expected) {\n            if (entry.timer) clearTimeout(entry.timer);\n            delete state.pendingPower[key];\n        }",
      "if (false) {}"],

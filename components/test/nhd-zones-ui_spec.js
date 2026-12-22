@@ -718,4 +718,52 @@ describe("nhd-zones-ui component subflow", function () {
     await waitForEmit(before, "route OUT1 only after vw get", { route: 1 });
     assert.deepEqual(received.route, [{ input: 1, output: 1, stream: "all" }]);
   });
+
+  it("displays raw unknown source aliases on P9 and does not let them confirm a pending clear", async () => {
+    const state = {
+      online: true,
+      endpoints: {
+        inputs: { "1": "IN1-Media" },
+        outputs: { "1": "OUT1-Lobby" },
+      },
+      groups: { Lobby: ["out1"] },
+      videowallOutputs: {},
+      routes: { video: { out1: "GuestLaptop" } },
+    };
+    const { received, globalCtx, mark, waitForEmit } = await loadZones(
+      { HOLD_MS: 60, EXPECT_TIMEOUT_MS: 200 },
+      state
+    );
+    let before = mark();
+    sendRefresh();
+    await waitForEmit(before, "raw alias feedback");
+    assert.deepEqual(received.byPath.NHD_Z_D2, { status: 1, text1: "Lobby", text2: "GuestLaptop", value: "" });
+    assert.equal(received.byPath.NHD_Z_SRC1.status, 1);
+
+    // Tap SRC1 -> pending in1; then hold SRC1 -> pending clear (null)
+    before = mark();
+    sendPanel("NHD_Z_SRC1", "Push");
+    await wait(10);
+    sendPanel("NHD_Z_SRC1", "Release");
+    await waitForEmit(before, "pending route in1", { route: 1 });
+    assert.equal(received.byPath.NHD_Z_D2.text2, "Media");
+
+    before = mark();
+    sendPanel("NHD_Z_SRC1", "Push");
+    await waitForEmit(before, "pending clear", { clear: 1 });
+    sendPanel("NHD_Z_SRC1", "Release");
+    assert.equal(received.byPath.NHD_Z_D2.text2, "Unrouted");
+
+    // Refresh reporting unknown alias "GuestLaptop" must NOT confirm pending clear
+    globalCtx.set("nhd", state);
+    before = mark();
+    sendRefresh("nhd.routes");
+    await waitForEmit(before, "refresh with raw alias while clear pending");
+    assert.equal(received.byPath.NHD_Z_D2.text2, "Unrouted");
+
+    // After timeout, reverts to raw alias "GuestLaptop"
+    before = mark();
+    await waitForEmit(before, "clear timeout reverts to raw alias");
+    assert.equal(received.byPath.NHD_Z_D2.text2, "GuestLaptop");
+  });
 });
