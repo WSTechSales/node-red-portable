@@ -23,16 +23,16 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q52** [test] Hardware check for nhd-service-ui and nhd-home-ui (after Q41 wires lock-demo and nhd-ctl publishes displayPowerAt): 1) On P1 Home, confirm status banner shows NHD Online with ticking uptime (even with a 1970 SYN-CTL clock), hold banner 2 s to open P8 Service keypad (both online and with NHD disconnected), and tap/release < 2 s does nothing. 2) Press Displays On then Displays Off (including a repeat Displays On while already on); confirm config set device cec onetouchplay/standby goes to every decoder in synctl watch, button shows Waiting... then All acked or No ack: OUT<n> after 15 s. 3) On P7 Service (behind LOCK2), check Controller, All endpoints, Encoders, Decoders and Zones categories, confirm tap does not reboot, hold 3 s triggers NHD Reboot and shows Rebooting m:ss until back online (Controller stays Rebooting m:ss while offline). (2026-12-22)
 - **Q53** [test] Test Synergy's 18-buttons-per-page and 10-page guidance on the SYN-TP10-B (2026-12-22)
   - Ryan 2026-12-22: both numbers come from the vendor plugin docs and look like WyreStorm design recommendations. Build a throwaway panel with one 19+ button page and 11+ pages, push it to the bench panel, and record whether Designer and the panel accept, render and send every button. Update the style guide quirks row with the result. Until then tools/nhd_panel_layout.py keeps enforcing 18 per page.
-
-## queued-for-review
-
-## claimed
-
 - **Q41** [feature] lock-demo zones-first panel: generator layout, panel source and wiring (2026-12-22)
   - ADR 0025. tools/nhd_panel_layout.py builds the 9 pages (P1-P9, Multiview tab placeholder), lock-demo panel source and manifest regenerate, Room tab wires the new components and a second Lock screen instance LOCK2 for P8 with LOCK2_PIN. After the zones, videowall 3.0.0 and Service/Home items. Then Ryan runs a recorded bench pass per page.
   - Split 2026-12-22: zones and video walls moved to the new item above. Q41 now covers P1 Home banner and Displays On/Off, P7 Service, P8 keypad with LOCK2/LOCK2_PIN, and the Multiview placeholder tab. After Q40.
   - branch: Messaiga/feat/q41-lockdemo-service-home
   - dispatch: ctx_8d51b87d4fba (antigravity gemini-helium high, feature role)
+  - Branch Messaiga/feat/q41-lockdemo-service-home at ffcc1a5 passes just check (CHECK PASS), validate_flow.py (0 errors, 0 warnings), and sites/lock-demo/test.sh (21/21). After 3 ship tries, gpt-6.3-astra blocked on one real gap plus one nit: (1) flow.lock2Unlocked survives a same-tab redeploy while lock-screen re-initializes locked — add an inject (once: true, onceDelay: 0.1) wired to nhdsh_lock2_close_flag to reset flow.lock2Unlocked = false on deploy, plus a redeploy regression test in sites/lock-demo/test.sh; (2) nit in sites/lock-demo/notes.md:46 saying only nhd-home-ui sends P8 (LOCK2 also sends P8 on Back-hold relock).
+
+## queued-for-review
+
+## claimed
 
 ## queued
 
