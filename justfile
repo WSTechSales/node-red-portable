@@ -437,6 +437,12 @@ test-lock:
 test-nhd-generate:
     python3 -m unittest drivers/networkhd/nhd-ctl/test_generate.py
 
+# Run the nhd-videowall-ui formal verifier (pass --self-test to also prove every deliberate break is caught)
+[group('test')]
+[positional-arguments]
+test-videowall-ui-formal *args:
+    node .claude/skills/verify-nhd-videowall-ui-formal/scripts/verify_nhd_videowall_ui.mjs "$@"
+
 # Run the nhd-zones-ui formal verifier (pass --self-test to prove mutations are caught)
 [group('test')]
 [positional-arguments]
