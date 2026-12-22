@@ -19,21 +19,29 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q48** [test] Bench check for nhd-ctl 2.5.0 reboot (Q34, API 5.1): 1) Run runtime/nr synctl watch lock-demo --out /tmp/nhd-reboot-bench.log --duration 120. 2) Trigger NHD Reboot with msg.endpoint = 'in1' (single TX), 'out1' (single RX), or 'group:<zone>' (zone) and verify raw reply matches 'the following device will reboot now:' + one alias per line (note whether a blank line follows), global.nhd.rebooting sets each endpoint true, stays true while missing from devicelist, and clears once seen back online (watch for early clear if a poll lands within ~1-2 s of ack). 3) Trigger NHD Reboot with msg.endpoint = 'controller' and verify reply 'system will reboot now', global.nhd.rebooting.controller stays true while offline (onlineSince null), and clears on Watchdog Back online with a new onlineSince. (2026-12-22)
 - **Q49** [followup] Guard block: feat-q33-nhd-send-listen ran git checkout with uncommitted changes (2026-12-22)
   - Blocked by guard during node-red-portable feat-q33-nhd-send-listen (worktree already removed): `git checkout` would discard uncommitted changes in tools/validate_flow.py tools/test_validate_flow.py. Real attempt at an irreversible action; no allow.txt rule proposed.
+- **Q51** [test] Bench-test lock-demo Q47 pages (P3 Zones, P9 Zone displays, P4 Video Walls, P5 Scenes, P6 Wall Routing) with runtime/nr synctl watch lock-demo --out <file>. Steps: (1) build & push lock-demo .wtp and deploy lock-demo flow to bench SYN-CTL; (2) unlock P1->P2 with 1234 -> P3 Zones; (3) P3: tap a Console zone, tap a source (expect matrix set and 'hold: clear'), hold unlit source (no-op), hold lit source 800 ms (expect matrix set null), hold zone 800 ms to open P9; (4) P9: verify Whole zone + displays, tap single display, route source, test Display On/Off and Zone On/Off (expect cec onetouchplay/standby), tap Back to P3 (resets to Whole zone); (5) P4: verify active scene on wall cards, tap wall -> P6 directly; (6) P6: tap Scenes -> P5, hold inactive scene 800 ms (recalls in place without flipping), tap scene -> P6 without recalling, route source to Logical Screen (no hold: clear) and uncovered display (hold lit source clears); (7) hold Back 600 ms to relock to P2. Record results in sites/lock-demo/notes.md. (2026-12-22)
 
 ## queued-for-review
 
 ## claimed
 
-## queued
-
-- **Q40** [feature] Service and Home components: P7 reboot page and P1 status banner and Displays On/Off (2026-12-22)
-  - ADR 0025. Service: categories Controller, All endpoints, Encoders, Decoders, Zones; every reboot is a 3 s hold; Rebooting m:ss until the endpoint is online. Home: banner online/offline and time since global.nhd.onlineSince, hold 2 s opens P8; Displays On/Off sends cec to every decoder and shows the decoders the NHD did not acknowledge within 15 s. After nhd-ctl 2.5.0.
 - **Q47** [feature] lock-demo zones and video walls first: P3, P9 and P4-P6 wired to nhd-zones-ui and nhd-videowall-ui 3.0.0 (2026-12-22)
   - Split from Q41 (Ryan 2026-12-22) so Ryan can bench-test zones and walls before Service/Home exist. ADR 0025 pages P3 Zones, P9 Zone displays, P4 Walls, P5 Scenes, P6 Wall Routing. tools/nhd_panel_layout.py builds those pages and keeps today's P1/P2 (Home, Control keypad) working; lock-demo panel source and manifest regenerate; the Room tab replaces nhd-matrix-ui with nhd-zones-ui 1.0.0 and updates nhd-videowall-ui to 3.0.0, wired per both component READMEs. Remove nhd-matrix-ui from the site. No P7/P8 or Home banner (Q40/Q41). Simulator-proved; add a needs-ryan item for a recorded synctl watch bench pass per new page.
   - Dispatch after Q34 lands: Q34 regenerates sites/lock-demo/flows/lock-demo.json.
+  - branch: Messaiga/feat/q47-lockdemo-zones-walls
+  - dispatch: ctx_4702930f398c (antigravity gemini-helium high, feature role)
+- **Q40** [feature] Service and Home components: P7 reboot page and P1 status banner and Displays On/Off (2026-12-22)
+  - ADR 0025. Service: categories Controller, All endpoints, Encoders, Decoders, Zones; every reboot is a 3 s hold; Rebooting m:ss until the endpoint is online. Home: banner online/offline and time since global.nhd.onlineSince, hold 2 s opens P8; Displays On/Off sends cec to every decoder and shows the decoders the NHD did not acknowledge within 15 s. After nhd-ctl 2.5.0.
+  - branch: Messaiga/feat/q40-service-home
+  - dispatch: ctx_9d89322703f9 (antigravity gemini-helium high, feature role)
+
+## queued
+
 - **Q41** [feature] lock-demo zones-first panel: generator layout, panel source and wiring (2026-12-22)
   - ADR 0025. tools/nhd_panel_layout.py builds the 9 pages (P1-P9, Multiview tab placeholder), lock-demo panel source and manifest regenerate, Room tab wires the new components and a second Lock screen instance LOCK2 for P8 with LOCK2_PIN. After the zones, videowall 3.0.0 and Service/Home items. Then Ryan runs a recorded bench pass per page.
   - Split 2026-12-22: zones and video walls moved to the new item above. Q41 now covers P1 Home banner and Displays On/Off, P7 Service, P8 keypad with LOCK2/LOCK2_PIN, and the Multiview placeholder tab. After Q40.
+- **Q50** [feature] nhd-ctl 2.5.1: publish displayPowerAt per output on every CEC power echo (2026-12-22)
+  - Q40 dependency (2026-12-22): nhd-home-ui Displays On/Off counts a decoder as acknowledged when global.nhd.displayPowerAt["out<n>"] >= the time it sent. Set it to $millis() each time the parser sees a config set device cec onetouchplay|standby echo for that output (API 8.1), even when displayPower does not change (rbe suppresses repeat events today). Additive contract, README state table, driver test for a repeat on->on echo. Dispatch after Q47 lands (regenerates lock-demo.json); before Q41.
 
 ## approved
 
