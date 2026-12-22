@@ -591,11 +591,11 @@ function runSuiteSourceInterleavings(fnNode, maxDepth = 4) {
         // I9: a press acts only on what the panel showed: the shown target, and the input the pressed slot showed
         const srcM = /^SRC(\d+)$/.exec(act.suffix);
         for (const r of out.route) {
-          assert.equal(shownBefore.target, "out:" + r.output, `${label}: I9 routed a display the panel did not show selected`);
+          assert.ok(String(shownBefore.target).endsWith("\u0000out:" + r.output), `${label}: I9 routed a display the panel did not show selected`);
           if (srcM) assert.equal((shownBefore.ids || {})[act.suffix], r.input, `${label}: I9 routed an input the slot did not show`);
         }
         for (const r of out.lscreen) {
-          assert.ok(String(shownBefore.target).startsWith("ls:"), `${label}: I9 sent a Logical Screen the panel did not show selected`);
+          assert.equal(shownBefore.target, `${r.wall}\u0000ls:${r.scene}_${r.lscreen}`, `${label}: I9 sent a Logical Screen the panel did not show selected`);
         }
         const srcPushed = /^SRC(\d+)$/.exec(act.suffix);
         if (srcPushed && act.event === "Push") tracker.pushAt[srcPushed[1]] = ++tracker.seq;
@@ -1199,8 +1199,8 @@ if (selfTest) {
     ["reconcileHolds(view);", ""],
     ["if (entry.wall !== view.currentWall || entry.scene !== view.p6Scene || entry.targetKey !== view.activeTarget.selKey || entry.srcPage !== state.srcPage) {",
      "if (false) {"],
-    ["if (entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        if (state.selectedTarget !== (state.shown",
-     "if (state.selectedTarget !== (state.shown"],
+    ["if (entry.timer) {\n            clearTimeout(entry.timer);\n            entry.timer = null;\n        }\n        if (targetIdentity(view) !== (state.shown",
+     "if (targetIdentity(view) !== (state.shown"],
     ["entry.fired = true;\n            if (!entry.litAtPush", "if (!entry.litAtPush"],
 
     // I3: feedback completeness, active scene on P4, hold to recall on P5, hold: clear only on lit display
