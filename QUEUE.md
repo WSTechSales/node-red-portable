@@ -12,23 +12,31 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 - **Q31** [followup] Guard block: approval flag rejected (2026-12-22)
   - Guard blocked an agent command in node-red-portable for using Ryan's approval flag. Review whether this was an unintended attempt or a note mentioning the flag (no allow.txt rule proposed; it is a protected gate flag).
   - Claude 2026-12-22: this was my 2026-12-21 memory note that quoted the flag name while explaining how ship works, not an attempt to pass it. I reworded the note; nothing to change in the guard.
+- **Q42** [test] Verify runtime/nr synctl watch <bench-site> --out /tmp/q36-bench.log against a real SYN-CTL (HTTPS wss:// with self-signed cert and web login token) and NHD-CTL: trigger a matrix route or discovery command on the panel, confirm timestamped "NHD raw replies:" lines appear in the log and stdout, press Ctrl-C, confirm "restored previous flows and verified" prints, and confirm DEBUG_RAW is back to false with no new Node-RED project commit. (2026-12-22)
 
 ## queued-for-review
 
 ## claimed
 
-## queued
-
 - **Q32** [feature] nhd-ctl 2.3.0: Zones (Console display groups) and online-since (2026-12-22)
   - ADR 0024/0025, driver README Scope. Discover each decoder's Console display group from config get devicejsonstring (API 13.2, Appendix A), publish global.nhd.groups {<name>: [out<n>...] in sequence order}, accept group:<name> wherever the driver takes a decoder list (route, breakaway, sinkpower, cec, later reboot) and send one command covering the group. Also publish global.nhd.onlineSince (ms epoch, set when the Watchdog sees the NHD come online, cleared offline) for the P1 status banner. Simulator profile gets groups. Regenerate lock-demo's tab (ADR 0023). Bench: Ryan creates a Console display group.
+  - branch: feat/q32-nhd-zones
+  - Ryan 2026-12-22 grill Q19: dispatch.
+  - dispatch: ctx_2c861447b8b2 (antigravity gemini-helium high, feature role)
+- **Q36** [feature] runtime/nr synctl watch <site>: record controller debug output for bench passes (2026-12-22)
+  - ADR 0024 exit criteria. Turn DEBUG_RAW on via the deploy-time tab env override (ADR 0020) only for the session, subscribe to the editor's debug stream, and write timestamped messages from NHD raw replies (the NHD-CTL echoes each accepted command) to --out FILE. Read-only apart from the debug toggle; restore it on exit. Test against a scratch container, never real hardware. Update justfile and README System requirements if needed. Prior art: ~/.local/share/node-red-portable-bench/watch_comms.py.
+  - branch: feat/q36-synctl-watch
+  - Ryan 2026-12-22 grill Q19: dispatch.
+  - dispatch: ctx_fd7c2d8429f2 (antigravity gemini-helium high, feature role)
+
+## queued
+
 - **Q33** [feature] nhd-ctl 2.4.0: send IR, serial and CEC; listen for received IR, serial and CEC (2026-12-22)
   - Driver README Scope. Link ins NHD Send IR (infrared, API 8.2), NHD Send Serial (serial -b/-r/-n/-h, 8.2), NHD Send CEC (cec, 8.1); NHD Listen on/off per endpoint or group (matrix infrared2 set <ep> api, serial2 on 600-series, config set device cec notify, 6.5/6.6/12.2); one link out -> NHD Received with {endpoint, kind, format, data} from notify irinfo/serialinfo/cecinfo. Events, not state. After the 2.3.0 Zones item lands. IR and serial stay built, not proven on hardware.
 - **Q34** [feature] nhd-ctl 2.5.0: reboot controller, endpoints and zones (2026-12-22)
   - Driver README Scope. Link in NHD Reboot: controller (config set reboot) or a list of encoders, decoders or group:<name> (config set device reboot, API 5.1). Publish per-endpoint rebooting state cleared when the endpoint is seen online again, for the Service page countdown. After 2.4.0.
 - **Q35** [feature] nhd-ctl 2.6.0: Multiview (2026-12-22)
   - Driver README Scope. Every API section 11 command and the 13.5 queries, with published Multiview state per decoder; simulator support. Built, not proven on hardware (no Multiview decoder on the bench). After 2.5.0, because every driver item edits nhd-ctl.json, generate.py, test.sh and lock-demo's generated tab.
-- **Q36** [feature] runtime/nr synctl watch <site>: record controller debug output for bench passes (2026-12-22)
-  - ADR 0024 exit criteria. Turn DEBUG_RAW on via the deploy-time tab env override (ADR 0020) only for the session, subscribe to the editor's debug stream, and write timestamped messages from NHD raw replies (the NHD-CTL echoes each accepted command) to --out FILE. Read-only apart from the debug toggle; restore it on exit. Test against a scratch container, never real hardware. Update justfile and README System requirements if needed. Prior art: ~/.local/share/node-red-portable-bench/watch_comms.py.
 - **Q37** [followup] Scope sections for Watchdog, Hold-press, Expect-confirm and nhd-videowall-ui (2026-12-22)
   - ADR 0024 and AGENTS.md Scope rule. Write each component's ## Scope (In, Out, Non-goals, exit criteria) in components/README.md from what it does today; nhd-videowall-ui's In list follows ADR 0025. Skip nhd-matrix-ui, which the zones component replaces. Docs only.
 - **Q38** [feature] nhd-zones-ui component for P3 Zones and P9 Zone displays (replaces nhd-matrix-ui) (2026-12-22)
