@@ -181,6 +181,10 @@ _Avoid_: roadmap, parity
 Every **In** item of a **Scope** is built and its exit criteria pass. A finished artifact takes only bug fixes, hardware **Quirks**, API revisions and regeneration (ADR 0024).
 _Avoid_: done (for a queue item, which is a different thing)
 
+**Bench tag**:
+An annotated git tag, `bench-YYYY-MM-DD`, on the exact commit whose **Page**s all passed a recorded session on the **Bench controller**. The newest one is the stable version.
+_Avoid_: release, stable branch
+
 **Room tab**:
 The site-specific tab (`AV Room Control`) holding modes, **Panel** wiring and site values in env vars.
 

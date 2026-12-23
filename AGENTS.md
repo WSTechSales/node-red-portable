@@ -43,6 +43,8 @@ GLOSSARY.md / docs/adr/           project terms and architecture decisions (from
 - Edits: edit incrementally from the latest export. Keep existing node IDs, give new nodes a fresh ID prefix, and move nothing unasked.
 - Driver tabs in sites: a generated driver tab in a site is regenerated from its driver, never hand-edited. A fix found in a hand-built device tab is ported to its Control driver and that driver's test in the same work (ADR 0023).
 - Scope: a Control driver, Component or the Reference site takes a new feature only when its README `## Scope` lists it under **In**. Anything else needs Ryan's scope decision first, recorded in that Scope section or an ADR (ADR 0024).
+- Bench tag: `main` is not proof that a flow works on hardware. The newest `bench-YYYY-MM-DD` tag is. Until the first one, lock-demo, the NHD driver and the NHD panel components take only bug fixes. After it, a site with more than three open bench tests gets no new features (ADR 0027).
+- Item size: one queue item changes one driver, component or site. Commit regenerated JSON separately (ADR 0027).
 - Touch panel: `tpId` must be a string (e.g., `"1"`). `buttonType` must be `"Button"` or `"Slider"`. Feedback `msg.payload` must be an object carrying every field the button shows (replace semantics). `status` must be one of that button's status IDs. `ui command` and `ui feedback` for a button share `tpId` + `path`, matching the panel file exactly. On new panel designs, give every button a unique non-empty Component ID (`button.path`) so the SYN-TP10-B does not draw a highlighted outline (ADR 0019).
 - Reboot on a panel: put every reboot control behind a **Lock screen** (ADR 0025).
 - Validation: `tools/validate_flow.py` must exit 0 before delivering.

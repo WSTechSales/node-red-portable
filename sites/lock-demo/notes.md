@@ -73,7 +73,7 @@ When Q56 (`07d6ba2`) flipped P3, P9, and P6 from target-first to source-first ro
 | NHD | `scene active <wall>-<scene>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on 800 ms hold of a scene card on P5 Scenes. |
 | NHD | `vw change <wall>-<scene>_<lscreen> <in alias>` | `api/NetworkHD_API_v6.7.pdf` Sec 10.1 | documented. Sent on tap of a Logical Screen on P6 Wall Routing while an input is selected. |
 | NHD | `config get name` | Sec 13.2 | documented. Discovery on connect, 0.5 s after deploy and every 5 min. |
-| NHD | `config get devicejsonstring` | `api/NetworkHD_API_v6.7.pdf` Sec 13.1, Appendix A | documented (format unconfirmed on hardware). Discovery of Console display groups into `global.nhd.groups` (sequence order, excluding TX and `ungrouped`). |
+| NHD | `config get devicejsonstring` | `api/NetworkHD_API_v6.7.pdf` Sec 13.1, Appendix A | documented; format confirmed on hardware 2026-12-22. Discovery of Console display groups into `global.nhd.groups` (sequence order, excluding TX and `ungrouped`). |
 | NHD | `matrix video get <out aliases>`, `matrix audio get <out aliases>` | Sec 13.3 | documented. Polling, debounced to 2 s. |
 | NHD | `config get devicelist` | Sec 13.1 | documented. Polling. |
 | NHD | `config set reboot` | `api/NetworkHD_API_v6.7.pdf` Sec 5.1 | documented (unconfirmed on hardware). Sent by P7 Service **Controller** target (3 s hold) via `NHD Reboot` (`msg.endpoint = "controller"`). Sets `global.nhd.rebooting.controller = true` until Watchdog `Back online`. |
