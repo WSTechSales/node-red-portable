@@ -251,10 +251,15 @@ synctl-watch site out *args:
 panel-load site="e4-boston":
     {{nr}} panels {{quote("sites/" + site)}}
 
-# Regenerate the source-first lock-demo layout, manifest and local panel file (requires vendor and env.json)
+# Generate the lock-demo panel source from panel-base.json and the dark background, or compare with --check
 [group('panel')]
-panel-layout-lock:
-    python3 tools/nhd_panel_layout.py --base sites/lock-demo/panels/lock-demo.panel.json --out sites/lock-demo/panels/lock-demo.panel.json
+[positional-arguments]
+panel-source-lock *args:
+    python3 tools/nhd_panel_layout.py --base sites/lock-demo/panel-base.json --background assets/panel-backgrounds/wyrestorm-dark.jpg --out sites/lock-demo/panels/lock-demo.panel.json "$@"
+
+# Regenerate the lock-demo source, manifest and local panel file (requires vendor and env.json)
+[group('panel')]
+panel-layout-lock: panel-source-lock
     {{nr}} panel build lock-demo
 
 # Build a site's panel sources into .wtp (needs sites/<site>/env.json and `just vendor`) and regenerate manifests
@@ -402,7 +407,7 @@ dev-e4 debug_raw="false":
 
 # ---------------------------------------------------------------- test
 
-# Run container-free checks, installing missing npm test dependencies
+# Run container-free checks including lock-demo panel regeneration, installing missing npm test dependencies
 [group('test')]
 check:
     bash tests/check.sh

@@ -11,6 +11,7 @@ CHECKS=(
   "validator-tests|tools/|run_pytest tools/test_validate_flow.py tools/test_panel_source.py tools/test_synctl.py tools/test_nhd_panel_layout.py"
   "nhd-generate-tests|drivers/networkhd/nhd-ctl/generate.py drivers/networkhd/nhd-ctl/test_generate.py drivers/networkhd/nhd-ctl/nhd-ctl.json|run_pytest drivers/networkhd/nhd-ctl/test_generate.py"
   "generated-tabs|sites/ drivers/networkhd/nhd-ctl/|python3 drivers/networkhd/nhd-ctl/test_site_tabs.py"
+  "lock-demo-layout|sites/lock-demo/panel-base.json sites/lock-demo/panels/lock-demo.panel.json tools/nhd_panel_layout.py assets/panel-icons/ assets/panel-backgrounds/wyrestorm-dark.jpg|check_lock_demo_layout"
   "panel-sources|sites/ tools/panel_source.py|python3 tools/panel_source.py check"
   "components-npm|components/|run_npm components"
   "device-sim-npm|palette/node-red-device-sim/|run_npm palette/node-red-device-sim"
@@ -44,6 +45,12 @@ validate() {
     printf '%s\n%s\n' "$1" "$out"
     return 1
   fi
+}
+
+check_lock_demo_layout() {
+  python3 tools/nhd_panel_layout.py --check --base sites/lock-demo/panel-base.json \
+    --background assets/panel-backgrounds/wyrestorm-dark.jpg \
+    --out sites/lock-demo/panels/lock-demo.panel.json
 }
 
 check_flows() {

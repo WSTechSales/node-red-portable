@@ -1,0 +1,55 @@
+{
+  "fileVersion": 0,
+  "background": {
+    "imageBytes": [],
+    "transparency": null,
+    "fileName": null
+  },
+  "logo": null,
+  "network": null,
+  "theme": {
+    "name": "ObsidianTeal",
+    "color": {
+      "primary": 4278217052,
+      "50": 4278217052,
+      "100": 4278217052,
+      "200": 4278217052,
+      "300": 4278217052,
+      "400": 4278217052,
+      "500": 4278217052,
+      "600": 4278217052,
+      "700": 4278217052,
+      "800": 4278217052,
+      "900": 4278217052
+    }
+  },
+  "pages": [],
+  "device": {
+    "uuid": "",
+    "category": "other",
+    "ip": "",
+    "port": 8899,
+    "tpID": "1",
+    "protocol": "websocket",
+    "webSocketMode": "normal",
+    "username": "",
+    "password": "",
+    "survivalInterval": 5,
+    "activateCommands": "",
+    "presetCommands": {},
+    "presetCommandsTab": {
+      "Default": {
+        "uuid": "347558f1-bbad-45c8-a39b-d07f43ef024f",
+        "label": "Default",
+        "presetCommands": {}
+      }
+    }
+  },
+  "stateRefreshInterval": null,
+  "triggers": {},
+  "matrixReSetMode": "disable",
+  "matrixSetDelayMode": "disable",
+  "setTimeOutScreenType": "never",
+  "transferFavoriteIps": [],
+  "transferCustomNames": {}
+}

@@ -1,5 +1,13 @@
 # Testing lock-demo with the simulator
 
+## Check the panel before simulation
+
+Run `just panel-source-lock --check` for the same read-only comparison as `just check` (`lock-demo-layout`). Use `just panel-source-lock` to regenerate the source alone or `just panel-layout-lock` to also build the manifest and local panel file with vendor tools and `env.json`.
+
+Keep the [base metadata](../../sites/lock-demo/panel-base.json) outside `panels/` so it stays separate from panel manifests. The generator supplies the pages, SVG icons and `wyrestorm-dark.jpg`. Using the output as its own base would silently preserve hand edits to the theme, triggers and device settings. The independent inputs let factory skip the full source diff while reviewers still see every input. Keep hand-maintained panel sources out of `.factory/review-skip`.
+
+## Run the simulator
+
 `just test-lock` runs [sites/lock-demo/test.sh](../../sites/lock-demo/test.sh) in an isolated Node-RED container (`nrp-lock-test`, port `18896`, temporary `NR_DATA`) with the `nhd-ctl` simulator named `lock-nhd` on `127.0.0.14`. It patches `NHD_IP` in a temporary copy of `sites/lock-demo/flows/lock-demo.json`, loads `sites/lock-demo/panels/lock-demo.json`, runs all checks, and removes only the container it started on exit. Pass `--keep` to `bash sites/lock-demo/test.sh --keep` to keep the container and data dir for inspection.
 
 ## Non-obvious details

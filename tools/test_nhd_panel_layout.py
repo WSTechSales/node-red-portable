@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
@@ -642,6 +644,36 @@ class NhdPanelLayoutTest(unittest.TestCase):
                         0,
                         f"validate-wtp.py failed:\n{result.stdout}\n{result.stderr}",
                     )
+
+    def test_check_compares_entire_output_without_writing(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="nhd-panel-check.") as tmp:
+            out = Path(tmp) / "panels" / "demo.panel.json"
+            args = [
+                "--base", str(REPO_ROOT / "sites/lock-demo/panel-base.json"),
+                "--background", str(REPO_ROOT / "assets/panel-backgrounds/wyrestorm-dark.jpg"),
+                "--out", str(out), "--no-videowall",
+            ]
+            with redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(nhd_panel_layout.main(args + ["--check"]), 1)
+            self.assertIn(str(out), errors.getvalue())
+            self.assertFalse(out.parent.exists())
+
+            self.assertEqual(nhd_panel_layout.main(args), 0)
+            self.assertEqual(nhd_panel_layout.main(args + ["--check"]), 0)
+            generated = out.read_bytes()
+            for field in ("pages", "theme"):
+                with self.subTest(field=field):
+                    panel = json.loads(generated)
+                    if field == "pages":
+                        panel["pages"][0]["layout"]["elements"][0]["button"]["statuses"][0]["text1"] += "!"
+                    else:
+                        panel["theme"]["name"] += "!"
+                    edited = (json.dumps(panel, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+                    out.write_bytes(edited)
+                    with redirect_stderr(io.StringIO()) as errors:
+                        self.assertEqual(nhd_panel_layout.main(args + ["--check"]), 1)
+                    self.assertIn("regenerate", errors.getvalue())
+                    self.assertEqual(out.read_bytes(), edited)
 
     def test_cli_generates_panel(self) -> None:
         with tempfile.TemporaryDirectory(prefix="nhd-panel-cli.") as tmp:
