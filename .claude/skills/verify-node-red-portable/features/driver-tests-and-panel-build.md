@@ -2,7 +2,7 @@
 
 ## Sub-features
 - Per-driver simulator harness: `just driver-test <driver>` (runs `drivers/*/<driver>/test.sh`), and `just driver-test-all`
-- Panel build: `runtime/nr panel build <site>` encrypts `sites/<site>/panels/*.panel.json` to a `.wtp`, or to `.preview.wtp` while the SYN-CTL address is the placeholder `192.0.2.1` (AGENTS.md "Panel source and manifests")
+- Panel build: `runtime/nr panel build <site>` encrypts `sites/<site>/panels/*.panel.json` to a `.wtp`, or to `.preview.wtp` while the SYN-CTL address is the placeholder `192.0.2.1` (`docs/agents/panel-design.md`, "Panel source and manifests")
 
 ## How to get to it (user POV)
 A driver author runs `just driver-test nhd-ctl` to prove the stored driver against its simulator. A panel designer edits a panel source, runs `runtime/nr panel build <site>`, and takes the `.preview.wtp` into Synergy Designer until the real SYN-CTL address is known.
