@@ -184,6 +184,8 @@ Integrators should never have to read or write JavaScript on a flow tab. Any log
   - `category` set to `"AV components"`.
   - Colour `#d1c4e9`.
 - **Embedded copies and drift:** each site flow embeds a copy of the subflows it uses; `tools/validate_flow.py` checks embedded copies against `components/` and reports drift.
+- **Stateful UI components act only on what the panel last drew.** Keep a snapshot of the drawn controls (`state.shown`), and on every Push check it before you emit. Drop a press whose control changed since the last draw, and cancel holds when the selection, page or device state changes under them. Put this in from the first commit of a new UI component. Q39 and Q41 took 8 and 6 review rounds rediscovering it one symptom at a time.
+- **Try a new interaction pattern on the panel before building specs and a formal verifier for it.** A stand-in flow or a panel mock deployed to the bench is enough. ADR 0025's target-first routing was built three times over (Q38, Q39, Q47), then rebuilt source-first (ADR 0026) after one look at the bench.
 - **Instance naming:** name each component instance on the tab for what that button, page, or watchdog does, never just the component type — for example `Select: tap Select, hold 600 ms Context`, `Feedback: Main`, or `APO Watchdog`.
 
 ### Current components

@@ -1,0 +1,6 @@
+# Files ship's reviewer sees only as --stat lines (factory docs/skills/ship.md).
+# List only files `just check` proves match their generator; anything else must stay reviewed.
+# Panel manifests with a .panel.json source beside them (tools/panel_source.py check rebuilds them).
+# Not e4-boston.json or _template's example-panel.json: no source, so hand-maintained.
+sites/lock-demo/panels/lock-demo.json
+components/examples/lock-screen.json
