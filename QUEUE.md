@@ -45,6 +45,10 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Grill 2026-12-23. On hold: Ryan wants no flow work for now.
 - **Q63** [chore] Refresh the end-to-end verification record (2026-12-23)
   - Grill 2026-12-23. On hold: Ryan wants no flow work for now.
+- **Q64** [feature] Offer updates by kind: hardware work from a bench tag, tooling after just check (2026-12-23)
+  - Ryan 2026-12-23: approve the design before anyone builds it. Today check-update and update follow origin/main, so every merge is offered to every clone (40 merges since 2026-12-20, none bench-proven).
+  - Problem: update is a git fast-forward, so it cannot take the tooling and leave the flows. Proposal: the updater follows the newest stable-* tag instead of origin/main. An agent may tag main when the commits since the last stable tag touch only tooling and just check passes. If they touch flows, drivers, components or panels, the commit needs a bench tag first.
+  - Settle in the design: which paths count as hardware work (generated files included), what a waiting flow change does to an urgent tooling fix (a branch from the last stable tag), clones already ahead of the tag, and no tag yet. Windows (nr.ps1) has no update command today, so decide whether it gets one.
 
 ## done
 
