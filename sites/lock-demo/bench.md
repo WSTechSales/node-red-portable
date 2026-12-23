@@ -19,7 +19,7 @@ Use this session to prove all 9 pages on the **Bench controller** ([ADR 0027](..
    runtime/nr synctl watch lock-demo --out /tmp/lock-demo-bench-1.log
    ```
 
-4. Confirm that the NHD has a zone with two or more displays, and a wall with an uncovered display.
+4. Confirm that the NHD has a zone with two or more displays, and a wall with two or more uncovered displays.
 
 Stop the recording with Ctrl-C at the end. It then restores the previous flows.
 
@@ -49,9 +49,9 @@ Say the step number before each step, so the agent can match it to the log. The 
 
 ### P4 Video Walls and P5 Scenes
 
-12. Check that each wall card shows its active scene. Tap a wall. P6 opens.
+12. Look at the wall cards. After a deploy, a card shows `No active scene` until a scene is recalled (ADR 0013). Tap a wall. P6 opens.
 13. Press **Scenes**, then tap a scene. P6 opens with no input selected, and no scene is recalled.
-14. Go back to P5 and hold an inactive scene for 800 ms. One `scene active` is sent, and P5 stays open.
+14. Go back to P5 and hold an inactive scene for 800 ms. One `scene active` is sent, and P5 stays open. Go to P4. The card for that wall shows the scene. Use this wall for P6.
 
 ### P6 Wall Routing
 
