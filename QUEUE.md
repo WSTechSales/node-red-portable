@@ -31,11 +31,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-- **Q60** [followup] check.sh: prove lock-demo.panel.json matches tools/nhd_panel_layout.py output, then add it to .factory/review-skip (2026-12-23)
-  - 2026-12-23 token audit: the panel source was 2.4k-3.2k changed lines in Q41/Q47 and reaches every reviewer. Add a --check mode to nhd_panel_layout.py (rebuild from the base panel, compare), run it in tests/check.sh, then list sites/lock-demo/panels/lock-demo.panel.json in .factory/review-skip once factory Q23 lands. Leave out any panel that has hand edits the generator doesn't reproduce.
-  - branch: chore/q60-panel-review-skip
-  - dispatch: ctx_ac903e41733a
-
 ## queued
 
 ## approved
@@ -352,3 +347,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - dispatch: ctx_f3b71abcc8e6
   - branch: Messaiga/chore/q59-rename-p3-p6-nodes
   - shipped b3d9830; reviewed by gpt-6.3-astra via codex
+- **Q60** [followup] check.sh: prove lock-demo.panel.json matches tools/nhd_panel_layout.py output, then add it to .factory/review-skip (2026-12-23)
+  - 2026-12-23 token audit: the panel source was 2.4k-3.2k changed lines in Q41/Q47 and reaches every reviewer. Add a --check mode to nhd_panel_layout.py (rebuild from the base panel, compare), run it in tests/check.sh, then list sites/lock-demo/panels/lock-demo.panel.json in .factory/review-skip once factory Q23 lands. Leave out any panel that has hand edits the generator doesn't reproduce.
+  - dispatch: ctx_ac903e41733a
+  - branch: chore/q60-panel-review-skip
+  - shipped 98781f1; reviewed by gemini-4-neon via antigravity
