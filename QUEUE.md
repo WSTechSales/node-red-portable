@@ -31,10 +31,12 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-## queued
-
 - **Q59** [chore] lock-demo: rename P3/P6 nodes whose names no longer match their paths (2026-12-22)
   - From the Q56 review: nhdz_cmd_NHD_Z_SRC5/6 now carry NHD_Z_Z5/6 and nhdz_cmd_NHD_VW_SRC5/6 carry NHD_VW_TG5/6, and their feedback node names follow the old paths. AGENTS.md keeps node IDs, so fix the node names (and info) only, and note the ID history in sites/lock-demo/notes.md. Low priority.
+  - branch: chore/q59-rename-p3-p6-nodes
+  - dispatch: ctx_f3b71abcc8e6
+
+## queued
 
 ## approved
 
