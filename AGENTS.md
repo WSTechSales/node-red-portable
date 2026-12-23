@@ -5,6 +5,18 @@ This workspace builds and edits Node-RED control flows for WyreStorm AV systems.
 - Production target: a WyreStorm SYN-CTL controller running Node-RED with WyreStorm touch panel nodes (`ui command` and `ui feedback`), driving a SYN-TP10-B Synergy touch panel.
 - Local development: a Node-RED 4.0.9 container with a stand-in palette (`palette/node-red-panel-standin/`) providing the same two node types so flows move to the controller unchanged.
 
+## Proof and release
+
+This project holds two kinds of work. Decide which one a change is by what it can alter on the controller or the panel.
+
+| | Flows, drivers, components, panels | Tooling (`runtime/nr`, `tools/`, tests, docs) |
+|---|---|---|
+| What proves a change | `just check` and the **Simulator**, then the bench session | `just check`, on each platform the change touches |
+| What counts as a release | a **Bench tag** (ADR 0027) | the merge to `main` |
+| What only the maintainer does | press the panel on the bench, judge look and feel | test Windows and macOS on a real machine |
+
+A tooling change that alters a generated flow or panel, or what a deploy sends, counts as flow work.
+
 ## Before any flow work
 1. Read `docs/style-guide.md` in full.
 2. Read `skills/node-red-flows/SKILL.md` for the build and edit procedure.
