@@ -41,7 +41,7 @@ The physical CameraUSB rename stays with Q1.
    `global.nhd.endpoints` and `global.nhd.ids` with empty maps and emits synthetic
    count mismatches (`found 0 input(s)...`). Because the timeout also fires on
    periodic rediscovery (and redeploys keep in-memory context), wiping the map on an
-   unanswered `config get name` violates the reply-derived state rule in `AGENTS.md`.
+   unanswered `config get name` violates the reply-derived state rule in `docs/agents/flow-work.md`.
    Reporting only `"no endpoints discovered"` keeps the last confirmed
    `endpoints`/`ids` intact on periodic rediscovery and leaves them unset on a true
    cold start; the next valid discovery replaces them from real replies and clears

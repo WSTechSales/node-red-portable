@@ -7,6 +7,7 @@ Flows run on a real SYN-CTL and drive real AV hardware. These block too:
 - a device command that the vendor API document or a recorded bench result does not support
 - a command that can reach a device without the press that should cause it
 - a change to `runtime/nr` that `runtime/nr.ps1` also needs and does not get
+- a test that was deleted, skipped or loosened so that a change passes
 - anything in the shared kit that needs the maintainer's own workspace to work
 
 A page or driver feature marked "not proven on hardware" is not a blocker by itself.
