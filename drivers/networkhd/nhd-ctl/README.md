@@ -42,7 +42,7 @@ This driver covers what a SYN-CTL panel or a **Room tab** needs to run an NHD sy
 - Every **In** item is in "Commands Sent".
 - Every **In** feature has one recorded bench pass (`runtime/nr synctl watch`).
 
-Built, not proven on hardware: IR and serial (no device on the bench ports), reboot (2.5.0, simulator only), and Multiview (no Multiview decoder on the bench). The driver is not **Finished** until a bench proves them.
+Built, not proven on hardware: IR and serial (no device on the bench ports), raw CEC send and listen, reboot (2.5.0, simulator only), and Multiview (no Multiview decoder on the bench). The driver is not **Finished** until a bench proves them.
 
 ## Environment Variables
 
@@ -251,7 +251,7 @@ The Q-SYS NetworkHD plugin (1.2.1.0, `docs/reference/qsys-networkhd-1.2.1.0/`) i
 | Audio return, ARC (`matrix audio3 set`, ARC query) | 6.3, 13.3 | Out |
 | TX and RX audio settings beyond RX analog volume and mute | 7.2, 9.1 | Out |
 | IR and serial per endpoint (send, listen) | 6.5, 6.6, 8.2, 12.2 | In, built (not proven on hardware) |
-| CEC per endpoint beyond on and standby (raw `cec`, listen) | 8.2, 12.1, 12.2 | In, built |
+| CEC per endpoint beyond on and standby (raw `cec`, listen) | 8.2, 12.1, 12.2 | In, built (not proven on hardware) |
 | Reboot per endpoint and controller | 5.1 | In, built (not proven on hardware) |
 | Multiview (single encoder, preset and custom layouts, PiP, queries) | 11, 13.5 | In (2.6.0) |
 | Image preview | 14 | Non-goal |

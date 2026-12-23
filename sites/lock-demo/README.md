@@ -19,7 +19,7 @@ lock-demo is the **Reference site** (ADR 0024). It shows every **In** feature of
 **Exit criteria**
 
 - `tests/check.sh` prints `CHECK PASS`, and `sites/lock-demo/test.sh` passes.
-- A recorded bench pass for each page (`runtime/nr synctl watch`), noted in `notes.md`.
+- A recorded bench pass for each page ([`bench.md`](bench.md)), noted in `notes.md` and marked with a bench tag (ADR 0027).
 - The generated NHD tab matches the driver (ADR 0023).
 
 `env.json` and the `.wtp` files are gitignored. See `sites/_template/README.md` for the build steps.
