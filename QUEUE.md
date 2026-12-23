@@ -31,11 +31,6 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
 
 ## claimed
 
-- **Q59** [chore] lock-demo: rename P3/P6 nodes whose names no longer match their paths (2026-12-22)
-  - From the Q56 review: nhdz_cmd_NHD_Z_SRC5/6 now carry NHD_Z_Z5/6 and nhdz_cmd_NHD_VW_SRC5/6 carry NHD_VW_TG5/6, and their feedback node names follow the old paths. AGENTS.md keeps node IDs, so fix the node names (and info) only, and note the ID history in sites/lock-demo/notes.md. Low priority.
-  - branch: chore/q59-rename-p3-p6-nodes
-  - dispatch: ctx_f3b71abcc8e6
-
 ## queued
 
 ## approved
@@ -347,3 +342,8 @@ Edit with `just -f ~/AI-Engineering/Projects/factory/justfile queue-…` or by h
   - Superseded 2026-12-22: nhd-videowall-ui 3.0.0 was replaced by source-first 4.0.0 (ADR 0026); bench check moves to Q57.
 - **Q51** [test] Bench-test lock-demo Q47 pages (P3 Zones, P9 Zone displays, P4 Video Walls, P5 Scenes, P6 Wall Routing) with runtime/nr synctl watch lock-demo --out <file>. Steps: (1) build & push lock-demo .wtp and deploy lock-demo flow to bench SYN-CTL; (2) unlock P1->P2 with 1234 -> P3 Zones; (3) P3: tap a Console zone, tap a source (expect matrix set and 'hold: clear'), hold unlit source (no-op), hold lit source 800 ms (expect matrix set null), hold zone 800 ms to open P9; (4) P9: verify Whole zone + displays, tap single display, route source, test Display On/Off and Zone On/Off (expect cec onetouchplay/standby), tap Back to P3 (resets to Whole zone); (5) P4: verify active scene on wall cards, tap wall -> P6 directly; (6) P6: tap Scenes -> P5, hold inactive scene 800 ms (recalls in place without flipping), tap scene -> P6 without recalling, route source to Logical Screen (no hold: clear) and uncovered display (hold lit source clears); (7) hold Back 600 ms to relock to P2. Record results in sites/lock-demo/notes.md. (2026-12-22)
   - Superseded 2026-12-22: the Q47 target-first pages were replaced by source-first (Q56); bench check moves to Q57/Q58.
+- **Q59** [chore] lock-demo: rename P3/P6 nodes whose names no longer match their paths (2026-12-23)
+  - From the Q56 review: nhdz_cmd_NHD_Z_SRC5/6 now carry NHD_Z_Z5/6 and nhdz_cmd_NHD_VW_SRC5/6 carry NHD_VW_TG5/6, and their feedback node names follow the old paths. AGENTS.md keeps node IDs, so fix the node names (and info) only, and note the ID history in sites/lock-demo/notes.md. Low priority.
+  - dispatch: ctx_f3b71abcc8e6
+  - branch: Messaiga/chore/q59-rename-p3-p6-nodes
+  - shipped b3d9830; reviewed by gpt-6.3-astra via codex
