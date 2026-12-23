@@ -2,7 +2,7 @@
 
 - Site: lock-demo
 - Rooms: Lock Demo Room (one touch panel, one NetworkHD system)
-- Node ID prefix for the room tab: `ldm_` (existing lock keypad), `nhdui_` (LOCK1_K0, P4-P6 Video Wall controller/subflow), `nhdui2_` (`LOCK1_OPEN`, P3 `NHD_BACK`), `nhdui3_` (P6 `Route display` link out), `nhdui4_` (P4-P6 wall/scene/target buttons, `Clear display` link out, and P4/P5/P6 Back hold-to-lock), `vwgrp_` (split P4/P5/P6 group headers and comments), `nhdz_` (P3/P9 `nhd-zones-ui` 2.0.0 controller, zones/displays/inputs/power nodes, P6 `NHD_VW_SRC*`, `NHD_VW_TG5`/`TG6` reused IDs, and `NHD_VW_SCENES`), `nhdsh_` (P1 `nhd-home-ui` 1.0.0, P7 `nhd-service-ui` 1.0.0 + Back hold-to-relock, P8 `LOCK2` keypad), `sf_` (source-first exit reset nodes `P3_MODE_VW`, `P6_MODE_DISP`, `P6_MODE_VW`, P9 fourth display slot `NHD_Z_D4`, and P9 unique input paths `NHD_Z9_SRC*` translated to `NHD_Z_SRC*`). The NHD tab keeps the generator's `drv_nhd_` IDs.
+- Node ID prefix for the room tab: `ldm_` (existing lock keypad), `nhdui_` (LOCK1_K0, P4-P6 Video Wall controller/subflow), `nhdui2_` (`LOCK1_OPEN`, P3 `NHD_BACK`), `nhdui3_` (P6 `Route display` link out), `nhdui4_` (P4-P6 wall/scene/target buttons, `Clear display` link out, and P4/P5/P6 Back hold-to-lock), `vwgrp_` (split P4/P5/P6 group headers and comments), `nhdz_` (P3/P9 `nhd-zones-ui` 2.0.0 controller, zones/displays/inputs/power nodes, P3 `NHD_Z_Z5`/`Z6` reused IDs, P6 `NHD_VW_SRC*`, P6 `NHD_VW_TG5`/`TG6` reused IDs, and `NHD_VW_SCENES`), `nhdsh_` (P1 `nhd-home-ui` 1.0.0, P7 `nhd-service-ui` 1.0.0 + Back hold-to-relock, P8 `LOCK2` keypad), `sf_` (source-first exit reset nodes `P3_MODE_VW`, `P6_MODE_DISP`, `P6_MODE_VW`, P9 fourth display slot `NHD_Z_D4`, and P9 unique input paths `NHD_Z9_SRC*` translated to `NHD_Z_SRC*`). The NHD tab keeps the generator's `drv_nhd_` IDs.
 
 ## Devices
 
@@ -46,6 +46,21 @@ Pages and paths:
 - Nothing on P1 or P2 flips to P3–P9, and nothing on P8 flips to P7. Only `LOCK1` sends `P3`, only `LOCK2` sends `P7`, and `P8` comes from `nhd-home-ui` after a 2 s banner hold or from `LOCK2` when a P7 Back hold relocks it.
 
 Confirm 600 ms Delete, 20 s idle clear, countdown and page feedback on hardware. Back and Lock also flip locally to P1. Verify that their Push events still reach the component and restore the prompt.
+
+### Reused node IDs (Q56 source-first flip)
+
+When Q56 (`07d6ba2`) flipped P3, P9, and P6 from target-first to source-first routing (ADR 0026), eight existing `ui command` / `ui feedback` nodes kept their original `*_SRC5`/`*_SRC6` node IDs per AGENTS.md. Their `name`, `path`, and group (`g`) were updated in Q56 to match the new slots, and their `info` fields record this history (Q59):
+
+| Node ID | Previous path / name / group (before `07d6ba2`) | Current path / name / group |
+| --- | --- | --- |
+| `nhdz_cmd_NHD_Z_SRC5` | `NHD_Z_SRC5` / `Source 5 TP` / `nhdz_src_grp` | `NHD_Z_Z5` / `Zone 5 TP` / `nhdz_p3_grp` |
+| `nhdz_fb_NHD_Z_SRC5` | `NHD_Z_SRC5` / `Source 5 TP status` / `nhdz_src_grp` | `NHD_Z_Z5` / `Zone 5 TP status` / `nhdz_p3_grp` |
+| `nhdz_cmd_NHD_Z_SRC6` | `NHD_Z_SRC6` / `Source 6 TP` / `nhdz_src_grp` | `NHD_Z_Z6` / `Zone 6 TP` / `nhdz_p3_grp` |
+| `nhdz_fb_NHD_Z_SRC6` | `NHD_Z_SRC6` / `Source 6 TP status` / `nhdz_src_grp` | `NHD_Z_Z6` / `Zone 6 TP status` / `nhdz_p3_grp` |
+| `nhdz_cmd_NHD_VW_SRC5` | `NHD_VW_SRC5` / `VW Source 5 TP` / `vwgrp_p6_in_grp` | `NHD_VW_TG5` / `Target 5 TP` / `vwgrp_p6_tg_grp` |
+| `nhdz_fb_NHD_VW_SRC5` | `NHD_VW_SRC5` / `VW Source 5 TP status` / `vwgrp_p6_in_grp` | `NHD_VW_TG5` / `Target 5 TP status` / `vwgrp_p6_tg_grp` |
+| `nhdz_cmd_NHD_VW_SRC6` | `NHD_VW_SRC6` / `VW Source 6 TP` / `vwgrp_p6_in_grp` | `NHD_VW_TG6` / `Target 6 TP` / `vwgrp_p6_tg_grp` |
+| `nhdz_fb_NHD_VW_SRC6` | `NHD_VW_SRC6` / `VW Source 6 TP status` / `vwgrp_p6_in_grp` | `NHD_VW_TG6` / `Target 6 TP status` / `vwgrp_p6_tg_grp` |
 
 ## Commands
 
