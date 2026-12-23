@@ -3,7 +3,7 @@
 Read this before you change `runtime/`, `tools/`, `tests/`, `scripts/` or the docs.
 
 ## Rules
-- `justfile`: when adding or changing simulator profiles, scripts, `runtime/nr` commands or test commands, update the matching `justfile` recipe and its `# doc` comment.
+- `justfile`: a new command, script or simulator profile that people run gets a recipe. Update a recipe and its `# doc` comment when the command, its options or what it does for the user changes. A change inside a script that is run the same way needs no `justfile` edit.
 - Windows CLI parity: `runtime/nr.ps1` covers the core local loop, `vendor`, `panel`, and `synctl`. Day-one onboarding commands (`setup`, `update`, `uninstall`, `site new`, `report`) are bash-first in `runtime/nr` until a Windows user needs them.
 - System requirements: when adding or changing any host tool, runtime, or dependency, update the **System requirements** section in `README.md`.
 - `touch-ctl-cli`: never modify or patch it; it comes from WyreStorm engineering. Work around its behaviour in our tools (ADR 0017) and hand CLI bugs to the user to raise with engineering.
