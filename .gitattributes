@@ -12,3 +12,4 @@ sites/* export-ignore
 sites/*/** export-ignore
 sites/_template -export-ignore
 sites/_template/** -export-ignore
+sites/lock-demo/panels/lock-demo.panel.json text eol=lf

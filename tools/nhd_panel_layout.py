@@ -14,7 +14,7 @@ Every status of every button must pass `check_button_text_fit`, also with the lo
 labels the flow components push (`runtime_text_samples`); `build_nhd_panel` raises otherwise.
 
 Usage:
-  python3 tools/nhd_panel_layout.py --base BASE.panel.json --out OUT.panel.json \
+  python3 tools/nhd_panel_layout.py --base BASE.json --out OUT.panel.json [--check] [--background IMAGE] \
       [--title "Lock demo"] [--subtitle "Enter the PIN to reach Routing"] [--no-videowall]
 """
 
@@ -1216,8 +1216,10 @@ def build_nhd_panel(
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Generate a 1280x800 NHD + Lock Screen panel source JSON.")
-    parser.add_argument("--base", type=Path, required=True, help="Base .panel.json to preserve metadata from")
+    parser.add_argument("--base", type=Path, required=True, help="Base panel JSON to preserve metadata from")
+    parser.add_argument("--background", type=Path, help="Replace the base panel's background image bytes")
     parser.add_argument("--out", type=Path, required=True, help="Output .panel.json path")
+    parser.add_argument("--check", action="store_true", help="Compare with --out without writing any files")
     parser.add_argument("--title", default="Lock demo", help="Home page title")
     parser.add_argument("--subtitle", default="Enter the PIN to reach Routing", help="Home page subtitle")
     parser.add_argument(
@@ -1225,19 +1227,32 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    base_panel = json.loads(args.base.read_text(encoding="utf-8"))
     try:
+        base_panel = json.loads(args.base.read_text(encoding="utf-8"))
+        if args.background:
+            if not isinstance(base_panel.get("background"), dict):
+                raise ValueError(f"{args.base} needs a background object for --background")
+            base_panel["background"]["imageBytes"] = list(args.background.read_bytes())
         out_panel = build_nhd_panel(
             base_panel,
             title=args.title,
             subtitle=args.subtitle,
             include_videowall=not args.no_videowall,
         )
-    except ValueError as exc:
+        rendered = (json.dumps(out_panel, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        if args.check:
+            if not args.out.is_file() or args.out.read_bytes() != rendered:
+                print(
+                    f"error: {args.out} is missing or out of date. Rerun without --check to regenerate.",
+                    file=sys.stderr,
+                )
+                return 1
+        else:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_bytes(rendered)
+    except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(out_panel, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return 0
 
 

@@ -4,3 +4,5 @@
 # Not e4-boston.json or _template's example-panel.json: no source, so hand-maintained.
 sites/lock-demo/panels/lock-demo.json
 components/examples/lock-screen.json
+# lock-demo-layout rebuilds the complete source from panel-base.json, the JPEG and SVGs.
+sites/lock-demo/panels/lock-demo.panel.json
